@@ -1,36 +1,59 @@
 {
-  "generated_at": "2026-12-09T13:07:46.703221+00:00",
+  "generated_at": "2026-12-10T05:21:29.115362+00:00",
   "candidates": [
     {
-      "strategy": "clone_hl_copy_Auros_66M",
+      "strategy": "smc_fair_value_gap_v1",
       "total_trades": 11,
-      "win_rate": 0.0909,
-      "avg_pnl_pct": -0.009,
-      "total_pnl_pct": -0.0986
-    },
-    {
-      "strategy": "",
-      "total_trades": 101,
-      "win_rate": 0.2772,
-      "avg_pnl_pct": -0.0363,
-      "total_pnl_pct": -3.6672
+      "win_rate": 0.1818,
+      "avg_pnl_pct": -0.1026,
+      "total_pnl_pct": -1.1282
     },
     {
       "strategy": "SCALP",
-      "total_trades": 88,
-      "win_rate": 0.2841,
-      "avg_pnl_pct": -0.0856,
-      "total_pnl_pct": -7.5312
+      "total_trades": 48,
+      "win_rate": 0.2083,
+      "avg_pnl_pct": -0.0102,
+      "total_pnl_pct": -0.4913
+    },
+    {
+      "strategy": "",
+      "total_trades": 30,
+      "win_rate": 0.3,
+      "avg_pnl_pct": -0.0249,
+      "total_pnl_pct": -0.7458
+    },
+    {
+      "strategy": "VelocityGainerStrategy",
+      "total_trades": 19,
+      "win_rate": 0.3158,
+      "avg_pnl_pct": 0.0012,
+      "total_pnl_pct": 0.0222
     }
   ],
   "donors": [
     {
-      "strategy": "prediction_market_consensus",
-      "total_trades": 10,
-      "win_rate": 0.6,
-      "avg_pnl_pct": 0.0066,
-      "avg_tp_dist": 0.026173,
-      "avg_sl_dist": 0.017114
+      "strategy": "stocktwits/stocktwits:EarlyBirdEmail",
+      "total_trades": 11,
+      "win_rate": 1.0,
+      "avg_pnl_pct": 0.0515,
+      "avg_tp_dist": 0.03,
+      "avg_sl_dist": 0.02
+    },
+    {
+      "strategy": "luxalgo_confluence",
+      "total_trades": 14,
+      "win_rate": 0.7857,
+      "avg_pnl_pct": 0.0218,
+      "avg_tp_dist": 0.03,
+      "avg_sl_dist": 0.02
+    },
+    {
+      "strategy": "short_dominant_engine",
+      "total_trades": 16,
+      "win_rate": 0.5625,
+      "avg_pnl_pct": 0.0191,
+      "avg_tp_dist": 0.03,
+      "avg_sl_dist": 0.02
     }
   ],
   "mutations": [
@@ -60539,17 +60562,261 @@
         "donor_tp_dist": 0.026173,
         "donor_sl_dist": 0.017114
       }
+    },
+    {
+      "parent": "smc_fair_value_gap_v1",
+      "type": "inverse",
+      "generation": 1,
+      "status": "active",
+      "mutated_strategy_name": "smc_fair_value_gap_v1_mut_inverse_g1",
+      "created_at": "2026-12-10T05:21:29.114830+00:00",
+      "parent_wr": 0.1818,
+      "parent_trades": 11,
+      "params": {
+        "flip": true,
+        "tp_mult": 1.0,
+        "sl_mult": 1.0
+      }
+    },
+    {
+      "parent": "smc_fair_value_gap_v1",
+      "type": "tighter_stops",
+      "generation": 1,
+      "status": "active",
+      "mutated_strategy_name": "smc_fair_value_gap_v1_mut_tight_g1",
+      "created_at": "2026-12-10T05:21:29.114857+00:00",
+      "parent_wr": 0.1818,
+      "parent_trades": 11,
+      "params": {
+        "flip": false,
+        "tp_mult": 0.6,
+        "sl_mult": 0.6
+      }
+    },
+    {
+      "parent": "smc_fair_value_gap_v1",
+      "type": "regime_gate",
+      "generation": 1,
+      "status": "active",
+      "mutated_strategy_name": "smc_fair_value_gap_v1_mut_regime_g1",
+      "created_at": "2026-12-10T05:21:29.114875+00:00",
+      "parent_wr": 0.1818,
+      "parent_trades": 11,
+      "params": {
+        "required_regime": "unknown",
+        "best_regime_wr": 0.1818
+      }
+    },
+    {
+      "parent": "smc_fair_value_gap_v1",
+      "type": "crossover",
+      "generation": 1,
+      "status": "active",
+      "mutated_strategy_name": "smc_fair_value_gap_v1_mut_cross_g1",
+      "created_at": "2026-12-10T05:21:29.114883+00:00",
+      "parent_wr": 0.1818,
+      "parent_trades": 11,
+      "params": {
+        "flip": true,
+        "donor": "stocktwits/stocktwits:EarlyBirdEmail",
+        "donor_wr": 1.0,
+        "donor_tp_dist": 0.03,
+        "donor_sl_dist": 0.02
+      }
+    },
+    {
+      "parent": "SCALP",
+      "type": "inverse",
+      "generation": 3,
+      "status": "active",
+      "mutated_strategy_name": "SCALP_mut_inverse_g3",
+      "created_at": "2026-12-10T05:21:29.115032+00:00",
+      "parent_wr": 0.2083,
+      "parent_trades": 48,
+      "params": {
+        "flip": true,
+        "tp_mult": 1.0,
+        "sl_mult": 1.0
+      }
+    },
+    {
+      "parent": "SCALP",
+      "type": "tighter_stops",
+      "generation": 3,
+      "status": "active",
+      "mutated_strategy_name": "SCALP_mut_tight_g3",
+      "created_at": "2026-12-10T05:21:29.115036+00:00",
+      "parent_wr": 0.2083,
+      "parent_trades": 48,
+      "params": {
+        "flip": false,
+        "tp_mult": 0.6,
+        "sl_mult": 0.6
+      }
+    },
+    {
+      "parent": "SCALP",
+      "type": "regime_gate",
+      "generation": 3,
+      "status": "active",
+      "mutated_strategy_name": "SCALP_mut_regime_g3",
+      "created_at": "2026-12-10T05:21:29.115054+00:00",
+      "parent_wr": 0.2083,
+      "parent_trades": 48,
+      "params": {
+        "required_regime": "unknown",
+        "best_regime_wr": 0.2083
+      }
+    },
+    {
+      "parent": "SCALP",
+      "type": "crossover",
+      "generation": 3,
+      "status": "active",
+      "mutated_strategy_name": "SCALP_mut_cross_g3",
+      "created_at": "2026-12-10T05:21:29.115060+00:00",
+      "parent_wr": 0.2083,
+      "parent_trades": 48,
+      "params": {
+        "flip": true,
+        "donor": "stocktwits/stocktwits:EarlyBirdEmail",
+        "donor_wr": 1.0,
+        "donor_tp_dist": 0.03,
+        "donor_sl_dist": 0.02
+      }
+    },
+    {
+      "parent": "",
+      "type": "inverse",
+      "generation": 3,
+      "status": "active",
+      "mutated_strategy_name": "_mut_inverse_g3",
+      "created_at": "2026-12-10T05:21:29.115187+00:00",
+      "parent_wr": 0.3,
+      "parent_trades": 30,
+      "params": {
+        "flip": true,
+        "tp_mult": 1.0,
+        "sl_mult": 1.0
+      }
+    },
+    {
+      "parent": "",
+      "type": "tighter_stops",
+      "generation": 3,
+      "status": "active",
+      "mutated_strategy_name": "_mut_tight_g3",
+      "created_at": "2026-12-10T05:21:29.115190+00:00",
+      "parent_wr": 0.3,
+      "parent_trades": 30,
+      "params": {
+        "flip": false,
+        "tp_mult": 0.6,
+        "sl_mult": 0.6
+      }
+    },
+    {
+      "parent": "",
+      "type": "regime_gate",
+      "generation": 3,
+      "status": "active",
+      "mutated_strategy_name": "_mut_regime_g3",
+      "created_at": "2026-12-10T05:21:29.115205+00:00",
+      "parent_wr": 0.3,
+      "parent_trades": 30,
+      "params": {
+        "required_regime": "unknown",
+        "best_regime_wr": 0.3
+      }
+    },
+    {
+      "parent": "",
+      "type": "crossover",
+      "generation": 3,
+      "status": "active",
+      "mutated_strategy_name": "_mut_cross_g3",
+      "created_at": "2026-12-10T05:21:29.115208+00:00",
+      "parent_wr": 0.3,
+      "parent_trades": 30,
+      "params": {
+        "flip": true,
+        "donor": "stocktwits/stocktwits:EarlyBirdEmail",
+        "donor_wr": 1.0,
+        "donor_tp_dist": 0.03,
+        "donor_sl_dist": 0.02
+      }
+    },
+    {
+      "parent": "VelocityGainerStrategy",
+      "type": "inverse",
+      "generation": 1,
+      "status": "active",
+      "mutated_strategy_name": "VelocityGainerStrategy_mut_inverse_g1",
+      "created_at": "2026-12-10T05:21:29.115335+00:00",
+      "parent_wr": 0.3158,
+      "parent_trades": 19,
+      "params": {
+        "flip": true,
+        "tp_mult": 1.0,
+        "sl_mult": 1.0
+      }
+    },
+    {
+      "parent": "VelocityGainerStrategy",
+      "type": "tighter_stops",
+      "generation": 1,
+      "status": "active",
+      "mutated_strategy_name": "VelocityGainerStrategy_mut_tight_g1",
+      "created_at": "2026-12-10T05:21:29.115338+00:00",
+      "parent_wr": 0.3158,
+      "parent_trades": 19,
+      "params": {
+        "flip": false,
+        "tp_mult": 0.6,
+        "sl_mult": 0.6
+      }
+    },
+    {
+      "parent": "VelocityGainerStrategy",
+      "type": "regime_gate",
+      "generation": 1,
+      "status": "active",
+      "mutated_strategy_name": "VelocityGainerStrategy_mut_regime_g1",
+      "created_at": "2026-12-10T05:21:29.115348+00:00",
+      "parent_wr": 0.3158,
+      "parent_trades": 19,
+      "params": {
+        "required_regime": "unknown",
+        "best_regime_wr": 0.3158
+      }
+    },
+    {
+      "parent": "VelocityGainerStrategy",
+      "type": "crossover",
+      "generation": 1,
+      "status": "active",
+      "mutated_strategy_name": "VelocityGainerStrategy_mut_cross_g1",
+      "created_at": "2026-12-10T05:21:29.115353+00:00",
+      "parent_wr": 0.3158,
+      "parent_trades": 19,
+      "params": {
+        "flip": true,
+        "donor": "stocktwits/stocktwits:EarlyBirdEmail",
+        "donor_wr": 1.0,
+        "donor_tp_dist": 0.03,
+        "donor_sl_dist": 0.02
+      }
     }
   ],
   "promoted": [],
   "killed": [],
   "summary": {
-    "total_candidates": 3,
-    "total_donors": 1,
-    "new_mutations_created": 12,
-    "total_active_mutations": 3973,
+    "total_candidates": 4,
+    "total_donors": 3,
+    "new_mutations_created": 16,
+    "total_active_mutations": 3989,
     "total_promoted": 0,
     "total_killed": 0
   },
-  "evaluated_at": "2026-12-09T13:07:46.832686+00:00"
+  "evaluated_at": "2026-12-10T05:21:29.279856+00:00"
 }
