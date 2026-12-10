@@ -2,7 +2,7 @@ name: Claude Gainer ML  Live Scanner
 
 on:
   schedule:
-    - cron: '23,53 * * * *'  # Every 30 min (was 4h  bottleneck for FC-PRO)
+    - cron: '23 */2 * * *'  # Every 30 min (was 4h  bottleneck for FC-PRO)
   workflow_dispatch:
     inputs:
       mode:
@@ -141,7 +141,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add claude_gainer_ml/tracker/ claude_gainer_ml/data/ updates/data/ || true
+          git add claude_gainer_ml/tracker/ updates/data/
           git diff --staged --quiet || git commit -m "Claude Gainer ML scan $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
           bash .github/scripts/safe_push.sh
 
