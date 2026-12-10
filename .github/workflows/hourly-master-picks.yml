@@ -59,17 +59,10 @@ jobs:
           asyncio.run(main())
           PYEOF
       
-# DISABLED 2026-12-10: owner policy - discord alerts off, trading data intact
-#       - name: Send top picks to Discord
-#         env:
-#           DISCORD_MASTER_PICKS: ${{ secrets.DISCORD_MASTER_PICKS }}
-#           DISCORD_FRESHPICKS: ${{ secrets.DISCORD_FRESHPICKS }}
-#           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-#           MASTER_MIN_UNIQUE_SYSTEMS: "2"
-#           MASTER_MIN_CONSENSUS_SCORE: "0.55"
-#         run: |
-#           python scripts/send_top_picks_now.py
-      
+      - name: Send top picks to Discord
+        # DISABLED 2026-12-10: owner policy - discord alerts off, trading data intact
+        if: false
+        run: echo "disabled by owner policy 2026-12-10"
       - name: Commit tracker and consensus data
         run: |
           git config --local user.email "picks@github.com"
