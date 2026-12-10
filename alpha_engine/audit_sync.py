@@ -553,7 +553,7 @@ def sync_all_portfolios(conn: Optional[sqlite3.Connection] = None):
             try:
                 conn.execute("""
                     INSERT INTO portfolio_snapshots
-                        (timestamp, system, equity, positions, realized_pnl, unrealized_pnl)
+                        (`timestamp`, `system`, equity, positions, realized_pnl, unrealized_pnl)
                     VALUES (?, ?, ?, ?, ?, ?)
                 """, (
                     now,
@@ -605,7 +605,7 @@ def sync_closed_trades(conn: Optional[sqlite3.Connection] = None):
         try:
             conn.execute("""
                 INSERT OR IGNORE INTO trade_log
-                    (system, symbol, direction, entry_price, exit_price,
+                    (`system`, symbol, direction, entry_price, exit_price,
                      pnl_pct, pnl_dollar, entry_time, exit_time,
                      strategy, elite_score, trade_type, ml_score, confidence)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -637,7 +637,7 @@ def sync_closed_trades(conn: Optional[sqlite3.Connection] = None):
                 try:
                     conn.execute("""
                         INSERT OR IGNORE INTO trade_log
-                            (system, symbol, direction, entry_price, exit_price,
+                            (`system`, symbol, direction, entry_price, exit_price,
                              pnl_pct, pnl_dollar, entry_time, exit_time,
                              strategy, elite_score, trade_type, ml_score, confidence)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -669,7 +669,7 @@ def sync_closed_trades(conn: Optional[sqlite3.Connection] = None):
                 try:
                     conn.execute("""
                         INSERT OR IGNORE INTO trade_log
-                            (system, symbol, direction, entry_price, exit_price,
+                            (`system`, symbol, direction, entry_price, exit_price,
                              pnl_pct, pnl_dollar, entry_time, exit_time,
                              strategy, elite_score, trade_type, ml_score, confidence)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -701,7 +701,7 @@ def sync_closed_trades(conn: Optional[sqlite3.Connection] = None):
                 try:
                     conn.execute("""
                         INSERT OR IGNORE INTO trade_log
-                            (system, symbol, direction, entry_price, exit_price,
+                            (`system`, symbol, direction, entry_price, exit_price,
                              pnl_pct, pnl_dollar, entry_time, exit_time,
                              strategy, elite_score, trade_type, ml_score, confidence)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -896,19 +896,19 @@ def sync_to_mysql(sqlite_path: Path = AUDIT_DB_PATH, mysql_config: Optional[dict
             CREATE TABLE IF NOT EXISTS portfolio_snapshots (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 timestamp VARCHAR(64),
-                system VARCHAR(64),
+                `system` VARCHAR(64),
                 equity DOUBLE,
                 positions INT,
                 realized_pnl DOUBLE,
                 unrealized_pnl DOUBLE,
-                INDEX idx_snap_system (system),
+                INDEX idx_snap_system (`system`),
                 INDEX idx_snap_ts (timestamp)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """)
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS trade_log (
                 id INT AUTO_INCREMENT PRIMARY KEY,
-                system VARCHAR(64),
+                `system` VARCHAR(64),
                 symbol VARCHAR(32),
                 direction VARCHAR(16),
                 entry_price DOUBLE,
@@ -922,8 +922,8 @@ def sync_to_mysql(sqlite_path: Path = AUDIT_DB_PATH, mysql_config: Optional[dict
                 trade_type VARCHAR(32),
                 ml_score DOUBLE,
                 confidence DOUBLE,
-                UNIQUE KEY uq_trade (system, symbol, strategy, entry_time),
-                INDEX idx_trade_system (system),
+                UNIQUE KEY uq_trade (`system`, symbol, strategy, entry_time),
+                INDEX idx_trade_system (`system`),
                 INDEX idx_trade_symbol (symbol)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """)
@@ -956,7 +956,7 @@ def sync_to_mysql(sqlite_path: Path = AUDIT_DB_PATH, mysql_config: Optional[dict
             try:
                 cursor.execute("""
                     INSERT INTO portfolio_snapshots
-                        (timestamp, system, equity, positions, realized_pnl, unrealized_pnl)
+                        (`timestamp`, `system`, equity, positions, realized_pnl, unrealized_pnl)
                     VALUES (%s, %s, %s, %s, %s, %s)
                 """, (r["timestamp"], r["system"], r["equity"],
                       r["positions"], r["realized_pnl"], r["unrealized_pnl"]))
@@ -970,7 +970,7 @@ def sync_to_mysql(sqlite_path: Path = AUDIT_DB_PATH, mysql_config: Optional[dict
             try:
                 cursor.execute("""
                     INSERT IGNORE INTO trade_log
-                        (system, symbol, direction, entry_price, exit_price,
+                        (`system`, symbol, direction, entry_price, exit_price,
                          pnl_pct, pnl_dollar, entry_time, exit_time,
                          strategy, elite_score, trade_type, ml_score, confidence)
                     VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
@@ -1036,9 +1036,13 @@ def run_full_sync():
         conn.close()
         mysql_count = sync_to_mysql()
 
+        # Report the MySQL figure even when it is 0: the snapshot/trade counts above are
+        # SQLite writes, so omitting the MySQL clause made a total push failure read as a
+        # healthy sync ("0 snapshots, 785 trades, 4 ML metrics" with 0 rows in MySQL).
+        _mysql_note = (f", {mysql_count} MySQL rows" if mysql_count > 0
+                       else ", 0 MySQL rows (PUSH FAILED - see the MySQL sync line above)")
         print(f"  [AUDIT SYNC] Complete: {snap_count} snapshots, "
-              f"{trade_count} trades, {ml_count} ML metrics"
-              + (f", {mysql_count} MySQL rows" if mysql_count > 0 else ""))
+              f"{trade_count} trades, {ml_count} ML metrics" + _mysql_note)
         return {
             "snapshots": snap_count,
             "trades": trade_count,
