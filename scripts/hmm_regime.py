@@ -13,8 +13,9 @@ import datetime
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-# 2026-12-10: the sys.path insert above is not enough when this module is imported as
+# 2026-12-10: no sys.path insert here - Python already puts a script's own directory on sys.path, and
+# an explicit insert put scripts/ at sys.path[0] for the whole pytest session (see scripts/utils.py).
+# 2026-12-10: a plain `from utils import` is not enough when this module is imported as
 # `scripts.hmm_regime`. pytest has usually already imported the repo-root `utils` package, so
 # `sys.modules['utils']` is the root one (a docstring-only module) and
 # `from utils import post_to_api` raised
