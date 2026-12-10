@@ -2,7 +2,12 @@ name: Prediction Quality Tracker
 
 on:
   schedule:
-    - cron: '37 * * * *'  # Staggered from :00 mega-cluster (was 100+ workflows at :00)
+    # 2026-12-10: was '37 * * * *' (24 commits/day). Each run force-adds a 692 KB file that .gitignore lists and that no
+    # code reads (a grep of main finds the workflow, the script, .gitignore and six prose docs - no audit_trail/,
+    # audit_dashboard/ or alpha_engine/ consumer). 16 commits landed on 2026-12-10 alone, so ~11 MB of uncompressed
+    # objects in twelve hours for data nothing consumes. 6-hourly keeps the series and the git history at a quarter of
+    # the cost; if the history turns out not to matter, upload-artifact is cheaper still.
+    - cron: '37 */6 * * *'  # Staggered from :00 mega-cluster (was 100+ workflows at :00)
   workflow_dispatch:
 
 concurrency:
