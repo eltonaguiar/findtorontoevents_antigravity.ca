@@ -11,7 +11,7 @@
 # module-existence guard so the workflow remains green.
 #
 # Patterns adopted from .github/workflows/audit-dashboard.yml (PR #436):
-#   - fetch-depth: 1 (no step uses git history)
+#   - fetch-depth: 0
 #   - concurrency split by event type
 #   - `if: always()` on artifact upload + step summary
 #
@@ -57,9 +57,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          # No step uses git history (no log/diff/merge-base/tags/blame) - only
-          # the working tree is needed, so a full-history checkout is pure waste.
-          fetch-depth: 1
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Set up Python
         uses: actions/setup-python@v7
