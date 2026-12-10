@@ -170,6 +170,23 @@
    "why": "compute_verdict and append_to_closed_picks_json both dropped source_system, so 89.62% of the closed ledger read as provenance-less and pick-data-quality-gate could not be enforced. A test proves both handoffs.",
    "validated_run": null,
    "validated_by": "tests/test_active_picks_sync_provenance.py - 3 passed with the fix, 3 failed with KeyError when the handoffs are stripped; related suite 61 passed"
+  },
+  {
+   "id": "daily-picks-snapshot-verify-gates",
+   "path": ".github/workflows/daily-picks-snapshot.yml",
+   "must_contain": [
+    "::error::crypto check failed",
+    "::error::momentum check failed",
+    "::error::wins check failed"
+   ],
+   "must_not_contain": [
+    "|| echo \"Crypto: $RESULT\"",
+    "|| echo \"Momentum: $RESULT\"",
+    "|| echo \"Wins: $RESULT\""
+   ],
+   "why": "Three verify steps combined continue-on-error, '|| true' + '|| echo' and a python block with no else branch, so a 502 HTML body reported success. Removing the masks exposed a hard w['algorithm'] subscript that crashed on valid rows; now .get-based.",
+   "validated_run": null,
+   "validated_by": "each step's block executed under bash against a stubbed curl in 5 response shapes: before 0/0/0/0/0, after 0/0/1/1/1 with the empty-ok case warning"
   }
  ]
 }
