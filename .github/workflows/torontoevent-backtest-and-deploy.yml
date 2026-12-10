@@ -244,7 +244,12 @@ jobs:
                   try:
                       ftp.cwd(part)
                   except:
-                      ftp.mkd(part); ftp.cwd(part)
+                      try:
+                          ftp.mkd(part); ftp.cwd(part)
+                      except Exception as e:
+                          print(f"   mkd {part}: {e}")
+                          return False
+              return True
 
           def upload(ftp, local_path, remote_path):
               parts = remote_path.split("/")
