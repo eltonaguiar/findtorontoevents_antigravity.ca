@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import re
 import json
 import os
 import sys
@@ -29,6 +30,34 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 
 API = "https://api.github.com"
+
+# The target repositories are PUBLIC. Run logs routinely contain the full command line of
+# a curl that carries ?key=..., echoed env vars, and provider tokens. Archiving them
+# verbatim would publish exactly the credentials the fleet is trying to rotate, so every
+# line is scrubbed before it is written and the redaction count is recorded per run.
+REDACTIONS = [
+    (re.compile(r"(ghp_[A-Za-z0-9]{20,})"), "<github-pat>"),
+    (re.compile(r"(github_pat_[A-Za-z0-9_]{20,})"), "<github-pat>"),
+    (re.compile(r"(sk-[A-Za-z0-9]{16,})"), "<api-key>"),
+    (re.compile(r"(AKIA[0-9A-Z]{16})"), "<aws-key>"),
+    (re.compile(r"((?:key|token|secret|password|passwd|pwd)=)[^&\s\"'\]]+", re.I), r"\1<redacted>"),
+    (re.compile(r"(Authorization:\s*Bearer\s+)\S+", re.I), r"\1<redacted>"),
+    (re.compile(r"(--password\s+|-p\s*)[^\s]+"), r"\1<redacted>"),
+    (re.compile(r"(--token|--key|--api-key|--auth)\s+\S+", re.I), r"\1 <redacted>"),
+    (re.compile(r"(-H\s*['\"]?(?:X-Api-Key|Authorization)[^\n]*?:\s*)[^\s'\"]+", re.I), r"\1<redacted>"),
+    (re.compile(r"\b([a-z0-9_]{4,}1234560)\b"), "<db-password>"),   # DB password family
+    (re.compile(r"\b(livetrader2026)\b"), "<legacy-api-key>"),      # live-monitor literal
+]
+_redaction_count = 0
+
+
+def scrub(line: str) -> str:
+    """Remove credential-shaped substrings. Returns the safe line."""
+    global _redaction_count
+    for rx, repl in REDACTIONS:
+        line, n = rx.subn(repl, line)
+        _redaction_count += n
+    return line
 REPO = os.environ.get("GHA_REPO", "eltonaguiar/findtorontoevents_antigravity.ca")
 STATE = os.path.join("gha_logs", ".archive_state.json")
 BAD = {"failure", "timed_out", "cancelled", "startup_failure"}
@@ -86,6 +115,8 @@ def recent_runs(tok: str, days: int, pages: int = 6):
 
 
 def archive_run(run: dict, tok: str, date_dir: str, dry: bool) -> dict | None:
+    global _redaction_count
+    _redaction_count = 0
     rid = run["id"]
     if dry:
         return {"id": rid, "dry_run": True}
@@ -117,12 +148,25 @@ def archive_run(run: dict, tok: str, date_dir: str, dry: bool) -> dict | None:
             for line in zf.read(name).decode("utf-8", "replace").splitlines():
                 if not line.strip():
                     continue
-                fh.write(json.dumps({"job": name.split("/")[0], "line": line[:2000]}, ensure_ascii=False) + "\n")
+                fh.write(json.dumps({"job": name.split("/")[0], "line": scrub(line)[:2000]}, ensure_ascii=False) + "\n")
                 lines += 1
+    if lines == 0:
+        os.remove(path)
+        path = os.path.join(date_dir, f"{rid}.no_logs.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"id": rid, "workflow": run.get("name"), "conclusion": run.get("conclusion"),
+                       "created_at": run.get("created_at"), "html_url": run.get("html_url"),
+                       "reason": "log archive downloaded but contained no step output "
+                                 "(job produced no logs, e.g. cancelled at startup)"}, fh, indent=1)
+        return {"id": rid, "workflow": run.get("name"), "conclusion": run.get("conclusion"),
+                "created_at": run.get("created_at"), "branch": run.get("head_branch"),
+                "html_url": run.get("html_url"), "path": path.replace("\\", "/"),
+                "bytes": os.path.getsize(path), "lines": 0, "no_logs": True,
+                "redactions": _redaction_count}
     return {"id": rid, "workflow": run.get("name"), "conclusion": run.get("conclusion"),
             "created_at": run.get("created_at"), "branch": run.get("head_branch"),
             "html_url": run.get("html_url"), "path": path.replace("\\", "/"),
-            "bytes": os.path.getsize(path), "lines": lines}
+            "bytes": os.path.getsize(path), "lines": lines, "redactions": _redaction_count}
 
 
 def main(argv=None) -> int:
