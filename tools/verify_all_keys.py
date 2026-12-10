@@ -226,7 +226,9 @@ def t_gemini(key: str) -> tuple[str, str]:
 
 
 def t_github_models(key: str) -> tuple[str, str]:
-    return t_openai_compat("https://models.inference.ai.azure.com/chat/completions", key, "gpt-4o-mini")
+    # 2026-12-10 (#1950): models.inference.ai.azure.com is NXDOMAIN; GitHub Models is served
+    # from models.github.ai (same migration as tools/consult_multi.py:273).
+    return t_openai_compat("https://models.github.ai/inference/chat/completions", key, "gpt-4o-mini")
 
 
 def t_together(key: str) -> tuple[str, str]:

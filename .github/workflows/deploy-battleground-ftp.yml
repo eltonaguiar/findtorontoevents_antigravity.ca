@@ -29,7 +29,7 @@ concurrency:
 jobs:
   deploy:
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: [self-hosted, gx10]
     timeout-minutes: 5
 
     steps:
@@ -208,6 +208,6 @@ jobs:
       - name: Notify sandbox on failure
         if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
-          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
+          DISCORD_WEBHOOK_SANDBOX: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: bash .github/notify-failure.sh "Deploy Battleground to FTP" "$DISCORD_WEBHOOK_SANDBOX" "${{ github.repository }}" "${{ github.run_id }}"
 

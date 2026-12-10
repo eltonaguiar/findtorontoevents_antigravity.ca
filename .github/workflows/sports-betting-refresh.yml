@@ -71,27 +71,35 @@ jobs:
       # "|| echo", every vendor/auth failure was swallowed. The endpoint answered
       # {"ok":false,"error":"missing THE_ODDS_API_KEY and ODDS_API_IO_KEY"} on runs as late as
       # 2026-11-16 while this job was green; lm_sports_odds has had no new row since 2026-09-07.
+      # 2026-12-10 (second pass, #1972): the first fail-loud fix still exited 0. `raise SystemExit(1)`
+      # sat inside the `try`, and a bare `except:` catches SystemExit too - it printed 'Parse error'
+      # and the step went green. `|| true` also turned an unreachable endpoint into an empty body
+      # that took the same path. Now curl's status is checked and only JSON errors are caught.
       continue-on-error: false
       run: |
         echo "=== Fetching odds from The Odds API ==="
-        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sports_odds.php?action=fetch&key=livetrader2026&budget_safe=1") || true
+        if ! RESULT=$(curl -sS --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sports_odds.php?action=fetch&key=livetrader2026&budget_safe=1"); then
+          echo "::error title=odds fetch failed::sports_odds.php is unreachable"
+          exit 1
+        fi
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
             d = json.load(sys.stdin)
-            if d.get('ok'):
-                print(f'Sports fetched: {d.get(\"sports_fetched\",0)}')
-                print(f'Events cached: {d.get(\"events_cached\",0)}')
-                print(f'Odds rows: {d.get(\"odds_rows\",0)}')
-                print(f'Credits used (request): {d.get(\"credits_used\",0)}')
-                print(f'Credits remaining: {d.get(\"credits_remaining\",\"?\")}')
-                print(f'Monthly used: {d.get(\"monthly_used\",\"?\")}')
-                for sd in d.get('sport_details', []):
-                    print(f'  {sd.get(\"short_name\",sd.get(\"sport\",\"?\"))}: {sd.get(\"events\",0)} events, {sd.get(\"odds_rows\",0)} odds')
-            else:
-                print('::error title=odds fetch failed::' + str(d.get(\"error\",\"unknown\")))
-                raise SystemExit(1)
-        except: print('Parse error')
+        except Exception as e:
+            print(f'::error title=odds fetch failed::unparseable response: {e}')
+            raise SystemExit(1)
+        if not d.get('ok'):
+            print('::error title=odds fetch failed::' + str(d.get('error','unknown')))
+            raise SystemExit(1)
+        print(f'Sports fetched: {d.get(\"sports_fetched\",0)}')
+        print(f'Events cached: {d.get(\"events_cached\",0)}')
+        print(f'Odds rows: {d.get(\"odds_rows\",0)}')
+        print(f'Credits used (request): {d.get(\"credits_used\",0)}')
+        print(f'Credits remaining: {d.get(\"credits_remaining\",\"?\")}')
+        print(f'Monthly used: {d.get(\"monthly_used\",\"?\")}')
+        for sd in d.get('sport_details', []):
+            print(f'  {sd.get(\"short_name\",sd.get(\"sport\",\"?\"))}: {sd.get(\"events\",0)} events, {sd.get(\"odds_rows\",0)} odds')
         "
 
     - name: Analyze value bets (all sports, min EV 4%)

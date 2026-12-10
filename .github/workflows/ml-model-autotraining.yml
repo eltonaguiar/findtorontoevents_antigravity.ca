@@ -391,10 +391,13 @@ jobs:
           exit 0
 
       - name: Commit trained models
-        # A3.1: skip commit if regression gate detected a regression
+        # A3.1: skip commit if regression gate detected a regression.
+        # Requires an EXPLICIT pass: the previous `!= 'false'` also accepted an empty output, so a gate step
+        # that never wrote one (skipped / crashed / timed out) let the commit proceed unchecked. Note these
+        # comments must stay OUTSIDE the folded scalar below - inside `if: >` a '#' is literal text, not a comment.
         if: >
           steps.check.outputs.needs_training == 'true' &&
-          steps.regression_gate.outputs.regression_passed != 'false'
+          steps.regression_gate.outputs.regression_passed == 'true'
         run: |
           git config --local user.email "ml-bot@github.com"
           git config --local user.name "ML Training Bot"
@@ -456,7 +459,7 @@ jobs:
       - name: Notify Discord
         if: ${{ vars.DISCORD_ENABLED == 'true' && (steps.check.outputs.needs_training == 'true') }}
         env:
-          DISCORD_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_ML_ALERTS || '' }}
+          DISCORD_WEBHOOK: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           if [ -z "$DISCORD_WEBHOOK" ]; then
             echo "No Discord webhook configured"
