@@ -149,6 +149,16 @@
    "validated_by": "post-merge dispatch on main: all six checks executed and passed (19 categories, 78 birthday freebies, 14 free today, 6 active Canadian, HTTP 200, 1 Starbucks match). First branch dispatch failed with IndentationError, which proved the gate had become real."
   },
   {
+    "id": "ab-analysis-outcome-compensated-count",
+    "path": "tools/gha_quality_framework.py",
+    "must_contain": [
+      "q7_outcome_compensated"
+    ],
+    "why": "Second half of the ab-analysis outcome gate: the workflow aggregator exits 1 on a crashed producer step, and the Q7 counter in the quality framework reports how many outcome-reader masks were treated as compensated. This token was only ever in the framework, never in ab_analysis.yml, so the survival check now anchors it to the file that carries it.",
+    "validated_run": null,
+    "validated_by": "tools/check_fix_survivals.py locally: before 1 FAIL (ab-analysis-outcome-gate missing [outcome_compensated]), after 17/17 ok; --self-test still detects a reverted fixture"
+  },
+  {
    "id": "q7-gate-compensated-ack",
    "path": "tools/gha_quality_framework.py",
    "must_contain": [
@@ -193,8 +203,7 @@
    "path": ".github/workflows/ab_analysis.yml",
    "must_contain": [
     "Gate: step outcomes and gate verdicts",
-    "O_DSR",
-    "outcome_compensated"
+    "O_DSR"
    ],
    "why": "Seven steps masked a crash into success, and cot_step7 itself returned 0 on GATE: FAIL. A last-step aggregator reads each pre-mask outcome and exits 1 on a crash while surfacing the DB_MISSING and DSR FAIL verdicts as warnings plus job-summary JSON. Q7 now counts outcome-reader masks as compensated.",
    "validated_run": null,

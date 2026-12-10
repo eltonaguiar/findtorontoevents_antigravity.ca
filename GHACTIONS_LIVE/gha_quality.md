@@ -2,7 +2,7 @@
 
 - workflows scanned: 421 (parse errors: 0)
 - aggregate score: 97.4/100
-- blocking violations: 20
+- blocking violations: 18
 - runtime signals merged: True
 
 ## Findings by rule
@@ -14,11 +14,12 @@
 | Q3 | write-all-default | P1 | 6 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 1 |
-| Q6 | orphan-artifact | P2 | 162 |
-| Q7 | silent-failure | P0 | 13 |
+| Q6 | orphan-artifact | P2 | 163 |
+| Q7 | silent-failure | P0 | 11 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 19 |
-| Q10 | dead-schedule | P2 | 24 |
+| Q10 | dead-schedule | P2 | 25 |
+| Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
 
@@ -40,8 +41,6 @@
 | Q7 | Deploy FindCryptoPairs to FTP | gate-shaped step swallows failure: Verify URLs |
 | Q7 | Live Trading Monitor  Auto Refresh | gate-shaped step swallows failure: Check circuit breakers |
 | Q7 | Meme Coin Scanner v2  Fixed & Monitored | gate-shaped step swallows failure: Health Check |
-| Q7 | Meta-Strategy Permutation Engine | gate-shaped step swallows failure: Run autopoietic health check |
-| Q7 | Meta-Strategy Permutation Engine | gate-shaped step swallows failure: Update forward test matches (real price validation) |
 | Q7 | Pick Data Quality Gate | gate-shaped step swallows failure: Run pick-data-quality gate |
 | Q7 | SEC EDGAR  Insider Trades & 13F Holdings | gate-shaped step swallows failure: Check conviction picks (multi-fund overlap) |
 | Q7 | [torontoevent.net] Deploy Live Monitor APIs | gate-shaped step swallows failure: Verify endpoints on torontoevent.net |
@@ -52,8 +51,6 @@
 | Workflow | Score |
 |---|---|
 | Cross-System Signal Aggregator | 48 |
-| Meta-Strategy Permutation Engine | 50 |
-| Meme Coin Scanner v2  Fixed & Monitored | 65 |
 | Verified pilot daily | 70 |
 | [torontoevent.net] Deploy Rise of the Claw | 72 |
 | Regime Terminal  HMM Live Scanner | 73 |
@@ -63,9 +60,11 @@
 | Deploy Battleground to FTP | 75 |
 | Deploy FindCryptoPairs to FTP | 75 |
 | Live Trading Monitor  Auto Refresh | 75 |
+| Meme Coin Scanner v2  Fixed & Monitored | 75 |
 | Pick Data Quality Gate | 75 |
 | SEC EDGAR  Insider Trades & 13F Holdings | 75 |
 | [torontoevent.net] Deploy Live Monitor APIs | 75 |
+| AI Tournament Pipeline — Daily Picks + DB Ingest | 82 |
 
 ## Advisory findings (P2)
 

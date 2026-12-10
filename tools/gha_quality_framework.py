@@ -66,6 +66,9 @@ RULES: Dict[str, Dict[str, Any]] = {
            "why": "one secret referenced by more workflows than the fan-in bound widens blast radius"},
     "Q10": {"name": "dead-schedule", "severity": "P2",
             "why": "a cron whose workflow has not run in > 2x its interval is silently dead"},
+    "Q13": {"name": "outcome-ref-unresolved", "severity": "P1",
+            "why": "a step reads steps.<id>.outcome for an id that does not exist in that job, so the guard can "
+                   "never resolve - permanently red, or permanently green because it never matches"},
     "Q12": {"name": "schedule-string-drift", "severity": "P1",
             "why": "an `if: github.event.schedule == '<cron>'` that names a cron the file no longer has means "
                    "that step never runs on schedule - it fails open, silently, with a green badge"},
@@ -87,6 +90,10 @@ NON_GATE_ACTION_RE = re.compile(r"^(commit|deploy|push|upload|download|mirror|pr
 # 2026-12-10: a step whose pre-mask `outcome`/`conclusion` is read by another step in the same job is
 # compensated by design (multi-asset-scanner.yml, ab_analysis.yml). Matched on ids so the reader must
 # actually name the step.
+# Q12b: the same drift through a shell variable - `CRON="${{ github.event.schedule }}"` followed by
+# `[ "$CRON" = "0 5,11,17,23 * * *" ]`. meta-strategy.yml did exactly this and its full pipeline never ran.
+SCHED_VAR_ASSIGN_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=\"?\$\{\{\s*github\.event\.schedule\s*\}\}")
+CRON_SHAPE_RE = re.compile(r"^\s*[\d*,\-/]+\s+[\d*,\-/]+\s+[\d*,\-/]+\s+[\d*,\-/]+\s+[\d*,\-/]+\s*$")
 SCHEDULE_REF_RE = re.compile(r"github\.event\.schedule\s*==\s*['\"]([^'\"]+)['\"]")
 OUTCOME_REF_RE = re.compile(r"steps\.([A-Za-z0-9_-]+)\.(?:outcome|conclusion)")
 TOLERANT_DECL_RE = re.compile(
@@ -123,6 +130,7 @@ class Workflow:
     acknowledged_gate_steps: List[str] = field(default_factory=list)
     outcome_gate_steps: List[str] = field(default_factory=list)
     dangling_schedule_refs: List[str] = field(default_factory=list)
+    unresolved_outcome_refs: List[str] = field(default_factory=list)
     has_timeout: bool = False
     job_timeouts: Dict[str, Optional[int]] = field(default_factory=dict)
     reusable_jobs: Set[str] = field(default_factory=set)   # jobs that `uses:` a reusable workflow
@@ -217,10 +225,17 @@ def inventory(wf: Workflow) -> None:
             for _st in _steps:
                 _blob = " ".join(str(_st.get(k)) for k in ("run", "if", "env", "with") if _st.get(k))
                 _readers.update(m.group(1) for m in OUTCOME_REF_RE.finditer(_blob))
+            # Q13: a reader that names a step id which does not exist can never resolve - the guard is
+            # either permanently red (compares '' to success) or permanently green (never matches).
+            _ids = {str(st.get("id")) for st in _steps if st.get("id")}
+            for _u in sorted(_readers - _ids):
+                wf.unresolved_outcome_refs.append(f"{jname}:{_u}")
             for step in _steps:
                 _scan_step(wf, step, str(jname), outcome_readers=_readers)
                 _cond = " ".join(str(step.get(k) or "") for k in ("if", "run", "env"))
                 wf.dangling_schedule_refs.extend(SCHEDULE_REF_RE.findall(_cond))
+                if isinstance(step.get("run"), str):
+                    wf.dangling_schedule_refs.extend(_schedule_var_literals(step["run"]))
     # a workflow-level timeout does not exist in GHA; timeouts are per job
     wf.has_timeout = bool(wf.job_timeouts) and all(v is not None for v in wf.job_timeouts.values())
 
@@ -413,6 +428,17 @@ def q6_orphan_artifact(wfs: List[Workflow]) -> List[Dict[str, Any]]:
     return out
 
 
+def _schedule_var_literals(run: str) -> List[str]:
+    """Cron-shaped literals compared against a variable assigned from github.event.schedule."""
+    out: List[str] = []
+    for var in set(SCHED_VAR_ASSIGN_RE.findall(run)):
+        for m in re.finditer(r'\$\{?' + re.escape(var) + r'\}?"?\s*=+\s*"([^"]+)"', run):
+            lit = m.group(1)
+            if CRON_SHAPE_RE.match(lit):
+                out.append(lit)
+    return out
+
+
 def q12_schedule_string_drift(wfs: List[Workflow]) -> List[Dict[str, Any]]:
     """An `if:` naming a cron this file no longer schedules never matches, so the step is skipped forever.
 
@@ -428,6 +454,21 @@ def q12_schedule_string_drift(wfs: List[Workflow]) -> List[Dict[str, Any]]:
             out.append(_finding("Q12", wf.name,
                                 f"if: names a cron the file does not schedule: {ref!r}",
                                 f"scheduled: {', '.join(sorted(live))}"))
+    return out
+
+
+def q13_outcome_ref_unresolved(wfs: List[Workflow]) -> List[Dict[str, Any]]:
+    """A reader naming a step id that is not in its job.
+
+    Found 2026-12-10 by my own aggregator: I added `${{ steps.execute.outcome }}` to live-monitor-refresh.yml
+    before re-adding `id: execute` to the step, so every reference resolved to an empty string and the aggregate
+    step failed while all seven producers were green.
+    """
+    out = []
+    for wf in wfs:
+        for ref in wf.unresolved_outcome_refs:
+            out.append(_finding("Q13", wf.name,
+                                f"reads steps.<id>.outcome for an id that does not exist: {ref}"))
     return out
 
 
@@ -610,6 +651,7 @@ def build_report(wfs: List[Workflow], runtime: Optional[Dict[str, Any]] = None) 
     findings += q10_dead_schedule(wfs, runtime)
     findings += q11_dispatch_default_shadows_var(wfs)
     findings += q12_schedule_string_drift(wfs)
+    findings += q13_outcome_ref_unresolved(wfs)
 
     broken = set()
     if runtime:
@@ -740,6 +782,44 @@ jobs:
           git add out.json
           git commit -m "report"
           git push
+"""
+
+UNRESOLVED_WF = """\
+name: unresolved-wf
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify thing
+        id: probe
+        continue-on-error: true
+        run: python tools/probe.py
+      - name: Gate outcomes
+        if: always()
+        env:
+          O_ONE: ${{ steps.probe.outcome }}
+          O_TWO: ${{ steps.missing.outcome }}
+        run: python -c "import os,sys; sys.exit(0)"
+"""
+
+DRIFT_VAR_WF = """\
+name: drift-var-wf
+on:
+  schedule:
+    - cron: '56 5,11,17,23 * * *'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Mode
+        run: |
+          CRON="${{ github.event.schedule }}"
+          if [ "$CRON" = "0 5,11,17,23 * * *" ]; then
+            echo full
+          fi
 """
 
 DRIFT_WF = """\
@@ -987,6 +1067,12 @@ def self_test() -> Tuple[bool, List[str]]:
                 _wf_from_text(TEMP_WRITE_WF, "temp1"),
                 _wf_from_text(TEMP_WRITE_WF.replace("temp-wf", "temp-wf2"), "temp2"),
             ]),
+        "PIN Q13 an outcome reference to a missing id fires":
+            len(q13_outcome_ref_unresolved([_wf_from_text(UNRESOLVED_WF, "unres")])) == 1,
+        "PIN Q13 all references resolvable is silent":
+            not q13_outcome_ref_unresolved([_wf_from_text(UNRESOLVED_WF.replace("steps.missing", "steps.probe"), "unres2")]),
+        "PIN Q12 a cron compared through a shell variable still fires":
+            len(q12_schedule_string_drift([_wf_from_text(DRIFT_VAR_WF, "driftvar")])) == 1,
         "PIN Q12 an if naming a cron the file no longer schedules fires":
             len(q12_schedule_string_drift([_wf_from_text(DRIFT_WF, "drift")])) == 1,
         "PIN Q12 a matching cron reference is silent":

@@ -46,12 +46,62 @@ function _val($arr, $key, $default = null) {
 }
 
 // Database connection
+// FIX: the working endpoint (meme_scanner.php) resolves the DB password from an
+// .env file on the server, not from getenv() alone. Without that lookup this endpoint
+// could never authenticate, so every scan persisted nothing while still returning ok.
+function _msm_env_candidates() {
+    $dir = dirname(__FILE__);
+    $dirs = array();
+    for ($i = 0; $i < 6; $i++) {
+        $dirs[] = $dir;
+        $parent = dirname($dir);
+        if ($parent === $dir) { break; }
+        $dir = $parent;
+    }
+    $paths = array();
+    foreach ($dirs as $d) {
+        $paths[] = $d . '/.env';
+        $paths[] = $d . '/live-monitor/api/.env';
+    }
+    return $paths;
+}
+
+function _msm_cred($key, $default) {
+    $v = @getenv($key);
+    if ($v !== false && $v !== '') { return $v; }
+    $paths = _msm_env_candidates();
+    foreach ($paths as $pth) {
+        if (!file_exists($pth) || !is_readable($pth)) { continue; }
+        $raw = @file_get_contents($pth);
+        if ($raw === false) { continue; }
+        $lines = preg_split('/\r?\n/', $raw);
+        foreach ($lines as $line) {
+            $line = trim($line);
+            if ($line === '' || $line[0] === '#' || strpos($line, '=') === false) { continue; }
+            $eq = strpos($line, '=');
+            $k = trim(substr($line, 0, $eq));
+            if ($k !== $key) { continue; }
+            $val = trim(substr($line, $eq + 1));
+            $len = strlen($val);
+            if ($len >= 2 && (($val[0] === '"' && $val[$len - 1] === '"') || ($val[0] === "'" && $val[$len - 1] === "'"))) {
+                $val = substr($val, 1, $len - 2);
+            }
+            return $val;
+        }
+    }
+    return $default;
+}
+
 function getDB() {
     static $db = null;
     if ($db === null) {
         $host = getenv('DB_HOST') ? getenv('DB_HOST') : 'mysql.50webs.com';
         $user = getenv('DB_USER') ? getenv('DB_USER') : 'ejaguiar1_stocks';
-        $pass = getenv('DB_PASS') ? getenv('DB_PASS') : 'stocks';
+        // FIX: the default password was 'stocks', which does not authenticate, so every
+        // scan logged nothing and getStats() answered "Database connection failed".
+        // meme_scanner.php uses DB_STOCKS_PASSWORD (fallback 'testing123') for the same
+        // ejaguiar1_stocks account on the same host -- use the same credential.
+        $pass = getenv('DB_PASS') ? getenv('DB_PASS') : _msm_cred('DB_STOCKS_PASSWORD', 'testing123');
         $name = getenv('DB_NAME') ? getenv('DB_NAME') : 'ejaguiar1_stocks';
 
         try {
@@ -66,9 +116,26 @@ function getDB() {
 }
 
 // Fetch with caching and failover
+// FIX: the old inline normalisation used str_replace(array('XBT','ZUSD','USD','USDT','X'),'')
+// which stripped the letter X from anywhere in the symbol (XRP -> RP, XLM -> LM) and
+// removed 'USD' before 'USDT' (PEPEUSDT -> PEPET). Normalise only the quote suffix
+// and one leading X prefix.
+function normalizeKrakenPair($pair) {
+    $sym = str_replace(array('ZUSDT', 'ZUSD', 'USDT', 'USD'), '', $pair);
+    if ($sym === 'XXBT' || $sym === 'XBT') return 'BTC';
+    if ($sym === 'XXDG' || $sym === 'XDG') return 'DOGE';
+    if (preg_match('/^X([A-Z]{3,})$/', $sym, $m)) $sym = $m[1];
+    $sym = str_replace('XBT', 'BTC', $sym);
+    return $sym;
+}
+
 function fetchWithFailover($urls, $timeout) {
     if (!$timeout) $timeout = 30;
-    $cacheFile = sys_get_temp_dir() . '/meme_scanner_cache.json';
+    // FIX: cache key must include the URL set. getBTCRegime() and scanMemeCoins()
+    // call this with different endpoints; a single shared cache file let the tiny
+    // BTC-regime response satisfy the full scan, truncating it to a few coins.
+    $cacheKey = md5(implode('|', array_keys($urls)) . '|' . implode('|', array_values($urls)));
+    $cacheFile = sys_get_temp_dir() . '/meme_scanner_cache_' . $cacheKey . '.json';
     $cacheTime = 300;
 
     if (file_exists($cacheFile) && (time() - filemtime($cacheFile)) < $cacheTime) {
@@ -119,10 +186,27 @@ function getBTCRegime() {
     $price = 0;
     $change24h = 0;
 
-    if ($result['source'] === 'kraken' && isset($data['result']['XXBTZUSD'])) {
-        $ticker = $data['result']['XXBTZUSD'];
+    // FIX: we request pair=XBTUSDT from Kraken, which answers under key 'XBTUSDT';
+    // the old code only looked for 'XXBTZUSD' (the USD pair), so $change24h was
+    // always 0 and the regime was permanently reported as 'chop'.
+    $btcKey = null;
+    if ($result['source'] === 'kraken' && isset($data['result']) && is_array($data['result'])) {
+        foreach ($data['result'] as $k => $v) {
+            if (stripos($k, 'XBT') !== false || stripos($k, 'BTC') !== false) { $btcKey = $k; break; }
+        }
+    }
+    if ($btcKey !== null) {
+        $ticker = $data['result'][$btcKey];
         $price = floatval($ticker['c'][0]);
-        $change24h = floatval($ticker['p'][1]) * 100;
+        // FIX: 'p' is the 24h volume-weighted average price, not a change
+        // (p[1]*100 yielded ~9,200,000 for BTC, pinning the regime at 'bull').
+        // Use the open price like the kraken branch in scanMemeCoins() already does.
+        $open = isset($ticker['o']) ? floatval($ticker['o']) : 0;
+        if ($open > 0) {
+            $change24h = (($price - $open) / $open) * 100;
+        } else {
+            $change24h = 0;
+        }
     }
 
     if ($change24h < -5) {
@@ -305,9 +389,19 @@ function scanMemeCoins() {
     if ($source === 'crypto_com' && isset($data['result']['data'])) {
         foreach ($data['result']['data'] as $ticker) {
             $pair = $ticker['i'];
-            if (strpos($pair, '_USDT') === false) continue;
-            
-            $sym = str_replace('_USDT', '', $pair);
+            // FIX: the venue migrated its spot instruments from *_USDT to *_USD
+            // (e.g. ACH_USD). Requiring _USDT matched zero instruments, so the
+            // crypto.com branch never contributed and the scan fell back to the
+            // 6 hard-coded Kraken pairs. Accept both quotes and skip derivatives.
+            if (strpos($pair, '_PERP') !== false || strpos($pair, '-PERP') !== false) continue;
+            if (strpos($pair, '_USDT') !== false) {
+                $sym = str_replace('_USDT', '', $pair);
+            } elseif (substr($pair, -4) === '_USD') {
+                $sym = substr($pair, 0, -4);
+            } else {
+                continue;
+            }
+            if ($sym === '' || strpos($sym, '_') !== false) continue;
             $is_meme = false;
             foreach ($MEME_KEYWORDS as $word) {
                 if (strpos($sym, $word) !== false) { $is_meme = true; break; }
@@ -336,7 +430,7 @@ function scanMemeCoins() {
         }
     } elseif ($source === 'kraken' && isset($data['result'])) {
         foreach ($data['result'] as $pair => $ticker) {
-            $sym = str_replace(array('XBT', 'ZUSD', 'USD', 'USDT', 'X'), '', $pair);
+            $sym = normalizeKrakenPair($pair);
             $coinData = array(
                 'pair' => $sym . '_USDT',
                 'tier' => 'established',
@@ -389,10 +483,12 @@ function scanMemeCoins() {
 
     // Store scan timestamp for freshness tracking
     $db = getDB();
+    $db_recorded = false;
     if ($db) {
         try {
             $stmt = $db->prepare("INSERT INTO meme_scanner_log (scan_time, coins_scanned, winners_found, btc_regime, version) VALUES (NOW(), ?, ?, ?, ?)");
             $stmt->execute(array(count($allCoins), count($winners), $btcRegime['regime'], SCANNER_VERSION));
+            $db_recorded = true;
         } catch (Exception $e) {
             error_log("Failed to log scan: " . $e->getMessage());
         }
@@ -406,6 +502,7 @@ function scanMemeCoins() {
         'btc_regime' => $btcRegime,
         'winners' => array_slice($winners, 0, 10),
         'elapsed_sec' => $elapsed,
+        'db_recorded' => $db_recorded,
         'fixes_applied' => array(
             'inverted_tiers_fixed' => true,
             'real_market_data' => true,
