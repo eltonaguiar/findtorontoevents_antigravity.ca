@@ -2,7 +2,7 @@
 
 - workflows scanned: 421 (parse errors: 0)
 - aggregate score: 98.1/100
-- blocking violations: 7
+- blocking violations: 6
 - runtime signals merged: True
 
 ## Findings by rule
@@ -11,7 +11,7 @@
 |---|---|---|---|
 | Q1 | cron-stampede | P2 | 59 |
 | Q2 | unpinned-action | P1 | 0 |
-| Q3 | write-all-default | P1 | 6 |
+| Q3 | write-all-default | P1 | 5 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 1 |
 | Q6 | orphan-artifact | P2 | 163 |
@@ -31,7 +31,6 @@
 | Q3 | Claude Code Gainer ML Tracker | pushes to the repo but declares no `permissions:` |
 | Q3 | Strategy Genome Evolution | pushes to the repo but declares no `permissions:` |
 | Q3 | Overnight Mutations | pushes to the repo but declares no `permissions:` |
-| Q3 | [torontoevent.net] Run Backtests & Deploy Dashboards | pushes to the repo but declares no `permissions:` |
 | Q3 | Weekly Strategy Scorecard | pushes to the repo but declares no `permissions:` |
 | Q5 | (repo) | 2 workflows write tmp/audit/result.json |
 
@@ -48,12 +47,12 @@
 | ALPHA ENGINE - Live Autonomous Scanner | 85 |
 | ETF & Bond Scanner | 85 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Run Backtests & Deploy Dashboards | 87 |
 | Benchmark Comparison  Daily | 87 |
 | Overnight Mutations | 87 |
-| [torontoevent.net] Run Backtests & Deploy Dashboards | 87 |
 | Weekly Strategy Scorecard | 87 |
 | Hourly Master Picks to Discord | 88 |
+| KIMI Goldmine Data Collection | 88 |
+| Spike Scanner | 88 |
 
 ## Advisory findings (P2)
 
