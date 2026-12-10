@@ -36,7 +36,7 @@ jobs:
         FTP_HOST: ${{ secrets.FTP_HOST }}
         FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
         FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
-        DISCORD_BOT_TOKEN: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_BOT_TOKEN || '' }}
+        DISCORD_BOT_TOKEN: ""  # Discord delivery disabled 2026-12-10 (owner directive)
       run: |
         # IMPORTANT: Read existing .env first, then merge our keys in.
         # Previous bug: this step OVERWROTE the entire .env, wiping DB credentials

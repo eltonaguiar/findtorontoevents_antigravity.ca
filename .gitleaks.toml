@@ -117,3 +117,24 @@ regexTarget = "line"
 regexes = [
   '''^\s*(?:key|restore-keys):\s*(?:pip|pead-cache|npm|node|cargo|go)-[A-Za-z0-9._${} /-]*$''',
 ]
+
+# --- merged from main (#2028): exact proven non-secret values, secret-targeted ---
+[[rules.allowlists]]
+description = 'Proven actions/cache key from walk-forward-backtest.yml (#1993)'
+regexTarget = 'secret'
+regexes = ['''^pip-walk-forward-py311-v1$''']
+
+[[rules.allowlists]]
+description = 'Synthetic sample in the #1993 verification note'
+regexTarget = 'secret'
+regexes = ['''^sk-live-abc123$''']
+
+[[rules.allowlists]]
+description = 'Proven actions/cache key from ml-battleground-retrain.yml'
+regexTarget = 'secret'
+regexes = ['''^pip-ml-battleground-torch-cpu-py312-v1$''']
+
+[[rules.allowlists]]
+description = 'Public crypto-winner-scan query selector (not a credential)'
+regexTarget = 'secret'
+regexes = ['''^cryptoscan2026$''']

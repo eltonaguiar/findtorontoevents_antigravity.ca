@@ -96,8 +96,11 @@ def test_line_targeted_patterns_are_rule_level():
     rules = {rule["id"]: rule for rule in cfg.get("rules", [])}
     assert "generic-api-key" in rules
     rule_allowlists = rules["generic-api-key"]["allowlists"]
-    assert [a["regexTarget"] for a in rule_allowlists] == ["line", "line"]
-    assert [a["regexes"] for a in rule_allowlists] == [[r] for r in LINE_TARGETED_REGEXES]
+    line_entries = [a for a in rule_allowlists if a["regexTarget"] == "line"]
+    assert [a["regexes"] for a in line_entries] == [[r] for r in LINE_TARGETED_REGEXES]
+    secret_entries = [a for a in rule_allowlists if a["regexTarget"] == "secret"]
+    # exact-value secret-targeted entries merged from #2028 must be preserved
+    assert secret_entries, "secret-targeted exact-value allowlists missing"
 
 
 @pytest.mark.skipif(GITLEAKS is None, reason="gitleaks binary not available")
