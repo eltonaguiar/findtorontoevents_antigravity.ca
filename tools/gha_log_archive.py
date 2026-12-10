@@ -46,7 +46,6 @@ REDACTIONS = [
     (re.compile(r"(--token|--key|--api-key|--auth)\s+\S+", re.I), r"\1 <redacted>"),
     (re.compile(r"(-H\s*['\"]?(?:X-Api-Key|Authorization)[^\n]*?:\s*)[^\s'\"]+", re.I), r"\1<redacted>"),
     (re.compile(r"\b([a-z0-9_]{4,}1234560)\b"), "<db-password>"),   # DB password family
-    (re.compile(r"\b(livetrader2026)\b"), "<legacy-api-key>"),      # live-monitor literal
 ]
 _redaction_count = 0
 
