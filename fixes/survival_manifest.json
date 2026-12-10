@@ -1,0 +1,78 @@
+{
+ "schema": "fix-survival/v1",
+ "note": "One entry per merged fix that carries a validating run id. Textual on purpose: this asserts the change survived, not that it is correct.",
+ "fixes": [
+  {
+   "id": "polymarket-push-fails-loudly",
+   "path": ".github/workflows/polymarket-signals.yml",
+   "must_contain": [
+    "push failed",
+    "exit 1"
+   ],
+   "why": "PR #1854: a retry loop that exited 0 after three failed pushes, discarding the run's output",
+   "validated_run": null,
+   "validated_by": "PR #1854 (merged acefd22a) - the defect was read from the 23:44:10Z push failure that recovered at 23:44:22Z; no single run id proves the fail-loudly path"
+  },
+  {
+   "id": "genome-ftp-single-retry",
+   "path": ".github/workflows/genome-daily-pipeline.yml",
+   "must_contain": [
+    "tdot_try1"
+   ],
+   "why": "PR #1856: one gated retry for a flaky FTP 530 instead of continue-on-error",
+   "validated_run": "48425268119"
+  },
+  {
+   "id": "scanner-empty-book-reason",
+   "path": "claude_gainer_ml/live_scanner.py",
+   "must_contain": [
+    "empty_reason",
+    "top_probability",
+    "book stays empty"
+   ],
+   "why": "PR #1857: an empty book is now explained instead of reported as a healthy scan",
+   "validated_run": "48446162076"
+  },
+  {
+   "id": "tracker-unmasked",
+   "path": ".github/workflows/claude-gainer-tracker.yml",
+   "must_contain": [
+    "python tp_sl_tracker.py"
+   ],
+   "must_not_contain": [
+    "tp_sl_tracker.py || echo"
+   ],
+   "why": "PR #1859: `|| echo 'No active picks to track'` turned every crash into a reassuring message and exited 0",
+   "validated_run": "48451036604"
+  },
+  {
+   "id": "multi-asset-push-fails-loudly",
+   "path": ".github/workflows/multi-asset-scanner.yml",
+   "must_contain": [
+    "pushed=1",
+    "push failed on all 5 attempts"
+   ],
+   "why": "PR #1861: five failed pushes ended on `sleep`, status 0, green with nothing committed",
+   "validated_run": "48454058935"
+  },
+  {
+   "id": "variation-portfolio-null-confidence",
+   "path": "copy_trader_intel/variation_portfolio_builder.py",
+   "must_contain": [
+    "_price(",
+    "explicit null as absent"
+   ],
+   "why": "PR #1862: dict.get returned a stored None, crashing the builder on the first variant so no portfolio was produced",
+   "validated_run": "48454058935"
+  },
+  {
+   "id": "zero-job-run-guard",
+   "path": ".github/workflows/zero-job-run-guard.yml",
+   "must_contain": [
+    "check_zero_job_runs.py"
+   ],
+   "why": "PR #1858: a file that cannot be parsed creates a run with 0 jobs and no log, invisible to every log-based method",
+   "validated_run": "48448867766"
+  }
+ ]
+}
