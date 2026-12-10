@@ -470,7 +470,7 @@ def score_market_resilience(closed_picks: list, strategy_perf: dict) -> dict:
     loss_dates: dict[str, int] = {}
     for p in closed_picks:
         if p.get("status") != "WON":
-            d = p.get("exit_date", "")[:10]
+            d = str(p.get("exit_date") or "")[:10]
             if d:
                 loss_dates[d] = loss_dates.get(d, 0) + 1
     if loss_dates:
