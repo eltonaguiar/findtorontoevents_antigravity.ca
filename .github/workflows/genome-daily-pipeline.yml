@@ -335,7 +335,7 @@ jobs:
       # were red with try1 and retry both 530. Pause before retrying and allow a third attempt.
       - name: Pause before retrying the tdotevent.ca deploy
         if: steps.tdot_try1.outcome == 'failure'
-        run: sleep 60
+        run: sleep 300
 
       - name: Deploy to tdotevent.ca (retry after a 530)
         id: tdot_try2
@@ -350,11 +350,11 @@ jobs:
           protocol: ftps
 
       - name: Pause before the third tdotevent.ca attempt
-        if: steps.tdot_try2.outcome == 'failure'
-        run: sleep 90
+        if: failure() && steps.tdot_try2.outcome == 'failure'
+        run: sleep 300
 
       - name: Deploy to tdotevent.ca (third attempt)
-        if: steps.tdot_try2.outcome == 'failure'
+        if: failure() && steps.tdot_try2.outcome == 'failure'
         uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287  # v4.4.0
         with:
           server: ${{ secrets.FTP_SERVER_TDOTEVENT }}
