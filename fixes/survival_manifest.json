@@ -130,6 +130,23 @@
    "why": "PR for wakeup 291: Q5 counted `git add` as producing, so data/freshpicks_gate_state.json was reported as '6 workflows write it' when one script writes it and six commit it. 18 of 19 Q5 findings were staging-only.",
    "validated_run": null,
    "validated_by": "self-test (Q5 still fires on two real writers; new PIN holds staging-only silent) plus --check against the pre-change baseline showing 0 NEW of 34 before the baseline was tightened 103 -> 34"
+  },
+  {
+   "id": "deals-verify-gates-real",
+   "path": ".github/workflows/deals-refresh.yml",
+   "must_contain": [
+    "::error::deals page returned HTTP",
+    "::error::search returned 0 Starbucks results",
+    "::error::deals API reported"
+   ],
+   "must_not_contain": [
+    "continue-on-error: true",
+    "|| echo \"Birthday",
+    "|| echo \"Search"
+   ],
+   "why": "PR #1871: the six verification steps could not fail three ways at once (continue-on-error, '|| echo' swallowing the exit code, error branches that printed without sys.exit). The framework scored this workflow 0/100 with six swallowed gates.",
+   "validated_run": "48464153603",
+   "validated_by": "post-merge dispatch on main: all six checks executed and passed (19 categories, 78 birthday freebies, 14 free today, 6 active Canadian, HTTP 200, 1 Starbucks match). First branch dispatch failed with IndentationError, which proved the gate had become real."
   }
  ]
 }
