@@ -6926,5 +6926,39 @@ def main():
         print(f"  [AUDIT] Sync skipped (non-fatal): {_audit_err}")
 
 
+def _enforce_scan_health_exit() -> int:
+    """Return a nonzero exit code when this run must not be reported green.
+
+    alpha-engine-fast run 48523286219 concluded SUCCESS while its log held a
+    total premiumIndex outage and 26 swallowed strategy exceptions. A total
+    market-data outage is always fatal; a majority of strategies failing
+    means the scan output cannot be trusted either. Isolated strategy errors
+    are annotated by scanner.run_strategies() but stay non-fatal.
+    """
+    try:
+        import scan_health as _sh
+    except ImportError:  # imported as alpha_engine.production_scanner
+        try:
+            from alpha_engine import scan_health as _sh
+        except ImportError:
+            return 0
+    if _sh.exit_code() == 1:
+        _outages = _sh.data_outages()
+        if _outages:
+            print(
+                f"::error::Market-data outage: {', '.join(_outages)}"
+                " -- failing the run instead of masking it"
+            )
+        else:
+            print(
+                f"::error::{len(_sh.strategy_failures())} of "
+                f"{_sh.strategies_attempted()} strategies failed"
+                " -- failing the run"
+            )
+        return 1
+    return 0
+
+
 if __name__ == "__main__":
     main()
+    sys.exit(_enforce_scan_health_exit())

@@ -32,6 +32,12 @@ if sys.platform == "win32":
 
 import requests
 
+
+try:
+    import scan_health as _scan_health
+except ImportError:  # imported as alpha_engine.<module> (repo root on sys.path)
+    from alpha_engine import scan_health as _scan_health
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -112,6 +118,7 @@ def _fetch_premium_index(session: requests.Session) -> list[dict]:
     print("::error::All premiumIndex endpoints failed (Binance fapi + Bybit)")
     global FETCH_FAILED
     FETCH_FAILED = True
+    _scan_health.record_data_outage("premiumIndex (Binance fapi + Bybit)")
     return []
 
 
