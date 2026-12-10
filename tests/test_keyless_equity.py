@@ -241,3 +241,12 @@ def test_fundamentals_predicate_trips_after_failure_limit():
     assert pn._yahoo_fundamentals_allowed("AAPL") is True
     with patch.object(pn, "_YF_INFO_FAILS", pn._YF_INFO_FAIL_LIMIT):
         assert pn._yahoo_fundamentals_allowed("AAPL") is False
+
+
+def test_insider_skip_covers_non_equity_classes():
+    """Run #589 still logged 70 404s - every one a crypto -USD symbol, from insider_purchases."""
+    from tools import picks_now_professional as pn
+
+    for sym in ("BTC-USD", "ETH-USD", "EURUSD=X", "GC=F"):
+        assert pn._class_for_symbol(sym) != "equity", sym
+    assert pn._class_for_symbol("AAPL") == "equity"

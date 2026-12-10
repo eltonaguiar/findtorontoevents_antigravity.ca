@@ -706,7 +706,10 @@ class QuantScorer:
         # once the .info breaker has tripped (Yahoo is clearly down for this run).
         insider_shares = None
         try:
-            if not _yahoo_fundamentals_allowed(sym):
+            if _class_for_symbol(sym) != "equity" or not _yahoo_fundamentals_allowed(sym):
+                # crypto/forex/commodity have no insider filings at all; funds 404 by
+                # design; the breaker covers a Yahoo-wide outage. Run #589 still had 70
+                # 404s, all of them `-USD` crypto symbols, which this closes.
                 raise LookupError("insider data not applicable / yahoo unavailable")
             ins = yf.Ticker(sym).insider_purchases
             if ins is not None and not ins.empty and 'Shares' in ins.columns:
@@ -1260,8 +1263,9 @@ _YF_INFO_FAIL_LIMIT = 15
 def _yahoo_fundamentals_allowed(sym: str) -> bool:
     """False for funds (404 by design) and once Yahoo has failed 15 times in a row.
 
-    Single predicate for all three Yahoo `.info`/`insider_purchases` call sites, so a
-    new call site cannot silently reintroduce the 207-requests-per-run 404 storm.
+    Single predicate for the Yahoo `.info` call sites. `insider_purchases` additionally
+    requires an equity class (crypto/forex/commodity have no filings), because the
+    predicate alone still let 70 `-USD` 404s through on run #589.
     """
     return sym.upper() not in _FUND_SYMBOLS and _YF_INFO_FAILS < _YF_INFO_FAIL_LIMIT
 
