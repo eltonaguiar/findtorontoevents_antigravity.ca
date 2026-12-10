@@ -66,6 +66,9 @@ RULES: Dict[str, Dict[str, Any]] = {
            "why": "one secret referenced by more workflows than the fan-in bound widens blast radius"},
     "Q10": {"name": "dead-schedule", "severity": "P2",
             "why": "a cron whose workflow has not run in > 2x its interval is silently dead"},
+    "Q12": {"name": "schedule-string-drift", "severity": "P1",
+            "why": "an `if: github.event.schedule == '<cron>'` that names a cron the file no longer has means "
+                   "that step never runs on schedule - it fails open, silently, with a green badge"},
     "Q11": {"name": "dispatch-default-shadows-var", "severity": "P2",
             "why": "`inputs.x || vars.Y` can never reach vars.Y when the dispatch input has a non-empty default, so a manual run silently uses the wrong threshold"},
 }
@@ -84,6 +87,7 @@ NON_GATE_ACTION_RE = re.compile(r"^(commit|deploy|push|upload|download|mirror|pr
 # 2026-12-10: a step whose pre-mask `outcome`/`conclusion` is read by another step in the same job is
 # compensated by design (multi-asset-scanner.yml, ab_analysis.yml). Matched on ids so the reader must
 # actually name the step.
+SCHEDULE_REF_RE = re.compile(r"github\.event\.schedule\s*==\s*['\"]([^'\"]+)['\"]")
 OUTCOME_REF_RE = re.compile(r"steps\.([A-Za-z0-9_-]+)\.(?:outcome|conclusion)")
 TOLERANT_DECL_RE = re.compile(
     r"optional|non[- ]fatal|non[- ]blocking|best[- ]effort|advisory|informational|"
@@ -118,6 +122,7 @@ class Workflow:
     silent_gate_steps: List[str] = field(default_factory=list)
     acknowledged_gate_steps: List[str] = field(default_factory=list)
     outcome_gate_steps: List[str] = field(default_factory=list)
+    dangling_schedule_refs: List[str] = field(default_factory=list)
     has_timeout: bool = False
     job_timeouts: Dict[str, Optional[int]] = field(default_factory=dict)
     reusable_jobs: Set[str] = field(default_factory=set)   # jobs that `uses:` a reusable workflow
@@ -214,6 +219,8 @@ def inventory(wf: Workflow) -> None:
                 _readers.update(m.group(1) for m in OUTCOME_REF_RE.finditer(_blob))
             for step in _steps:
                 _scan_step(wf, step, str(jname), outcome_readers=_readers)
+                _cond = " ".join(str(step.get(k) or "") for k in ("if", "run", "env"))
+                wf.dangling_schedule_refs.extend(SCHEDULE_REF_RE.findall(_cond))
     # a workflow-level timeout does not exist in GHA; timeouts are per job
     wf.has_timeout = bool(wf.job_timeouts) and all(v is not None for v in wf.job_timeouts.values())
 
@@ -406,6 +413,24 @@ def q6_orphan_artifact(wfs: List[Workflow]) -> List[Dict[str, Any]]:
     return out
 
 
+def q12_schedule_string_drift(wfs: List[Workflow]) -> List[Dict[str, Any]]:
+    """An `if:` naming a cron this file no longer schedules never matches, so the step is skipped forever.
+
+    Found 2026-12-10 while throttling meme-scanner-v2: changing the cron without changing the step's
+    `github.event.schedule == '...'` guard turns the scan step into dead code, and the run stays green.
+    """
+    out = []
+    for wf in wfs:
+        live = set(wf.crons)
+        if not live:
+            continue
+        for ref in sorted(set(wf.dangling_schedule_refs) - live):
+            out.append(_finding("Q12", wf.name,
+                                f"if: names a cron the file does not schedule: {ref!r}",
+                                f"scheduled: {', '.join(sorted(live))}"))
+    return out
+
+
 def q7_acknowledged_count(wfs: List[Workflow]) -> int:
     """Swallow-shaped gate steps whose author declared the compensating exit inline."""
     return sum(len(wf.acknowledged_gate_steps) for wf in wfs)
@@ -584,6 +609,7 @@ def build_report(wfs: List[Workflow], runtime: Optional[Dict[str, Any]] = None) 
     findings += q9_secret_sprawl(wfs)
     findings += q10_dead_schedule(wfs, runtime)
     findings += q11_dispatch_default_shadows_var(wfs)
+    findings += q12_schedule_string_drift(wfs)
 
     broken = set()
     if runtime:
@@ -714,6 +740,21 @@ jobs:
           git add out.json
           git commit -m "report"
           git push
+"""
+
+DRIFT_WF = """\
+name: drift-wf
+on:
+  schedule:
+    - cron: '7 * * * *'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Scan
+        if: github.event.schedule == '6-59/10 * * * *'
+        run: echo hi
 """
 
 OUTCOME_READER_WF = """\
@@ -946,6 +987,10 @@ def self_test() -> Tuple[bool, List[str]]:
                 _wf_from_text(TEMP_WRITE_WF, "temp1"),
                 _wf_from_text(TEMP_WRITE_WF.replace("temp-wf", "temp-wf2"), "temp2"),
             ]),
+        "PIN Q12 an if naming a cron the file no longer schedules fires":
+            len(q12_schedule_string_drift([_wf_from_text(DRIFT_WF, "drift")])) == 1,
+        "PIN Q12 a matching cron reference is silent":
+            not q12_schedule_string_drift([_wf_from_text(DRIFT_WF.replace("6-59/10 * * * *", "7 * * * *"), "drift2")]),
         "PIN Q7 a masked step whose outcome another step reads is not a silent gate":
             (not q7_silent_failure([_wf_from_text(OUTCOME_READER_WF, "or")])
              and len(_wf_from_text(OUTCOME_READER_WF, "or").outcome_gate_steps) == 1),
