@@ -48,16 +48,24 @@ $PF_ADMIN_KEY = getenv('ADMIN_API_KEY') !== false ? getenv('ADMIN_API_KEY') : ''
 $PF_VERSION   = '1.0.0-CURSORCODE_Feb152026';
 
 // Connect to main stocks DB (has lm_signals, stock_picks, forex data)
-$conn = new mysqli($servername, $username, $password, $dbname);
-if ($conn->connect_error) {
-    echo json_encode(array('ok' => false, 'error' => 'DB connection failed'));
+// 2026-12-10: without mysqli_report(OFF) a failed connect raises
+// mysqli_sql_exception on PHP 8.1+, which terminates the request with an
+// empty 500 body (this file is what made ?action=status undiagnosable).
+if (function_exists('mysqli_report')) {
+    mysqli_report(MYSQLI_REPORT_OFF);
+}
+$conn = @new mysqli($servername, $username, $password, $dbname);
+if ($conn->connect_errno || $conn->connect_error) {
+    http_response_code(503);
+    echo json_encode(array('ok' => false, 'error' => 'Database connection failed',
+                           'error_code' => $conn->connect_errno));
     exit;
 }
 $conn->set_charset('utf8');
 
 // Connect to meme/crypto DB for pump forensics + meme scanner data
-$meme_conn = new mysqli('mysql.50webs.com', 'ejaguiar1_memecoin', getenv('MEMECOIN_DB_PASS') ?: '', 'ejaguiar1_memecoin');
-if ($meme_conn->connect_error) {
+$meme_conn = @new mysqli('mysql.50webs.com', 'ejaguiar1_memecoin', getenv('MEMECOIN_DB_PASS') ?: '', 'ejaguiar1_memecoin');
+if ($meme_conn->connect_errno || $meme_conn->connect_error) {
     $meme_conn = null; // graceful degradation
 }
 if ($meme_conn) { $meme_conn->set_charset('utf8'); }
