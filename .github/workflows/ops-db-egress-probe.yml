@@ -20,6 +20,14 @@ on:
         description: Schema to select after login
         required: true
         default: ejaguiar1_stocks
+      expect_login:
+        description: Fail the run when the login is rejected (diagnostics default to reporting only)
+        required: true
+        default: 'no'
+        type: choice
+        options:
+          - 'no'
+          - 'yes'
 
 permissions:
   contents: read
@@ -74,6 +82,7 @@ jobs:
           DB_HOST: mysql.50webs.com
           DB_USER: ${{ inputs.db_user }}
           DB_NAME: ${{ inputs.db_name }}
+          EXPECT_LOGIN: ${{ inputs.expect_login }}
         run: |
           python3 - <<'PYEOF'
           import os, subprocess, sys
@@ -110,9 +119,19 @@ jobs:
               print("  error: %s" % msg)
               # The 1045 text carries the client IP the server saw: that is the GRANT target.
               print("")
-              print("  If this is a 1045, the 'user'@'<ip>' in the message is the exact host a")
-              print("  GRANT must name. Add it server-side, then re-run this probe.")
-              sys.exit(1)
+              print("")
+              print("  If this is a 1045, the 'user'@'<ip>' in the message names the host the")
+              print("  server saw - useful when the request is for a GRANT, and equally useful")
+              print("  when it proves the rejected host is the runner's own address (i.e. the")
+              print("  password is wrong everywhere, not the IP blocked).")
+              # A diagnostic must not masquerade as an incident: exit non-zero only when
+              # the caller explicitly asked for a hard verdict.
+              if os.environ.get("EXPECT_LOGIN", "no").strip().lower() == "yes":
+                  sys.exit(1)
+              print("")
+              print("::warning title=DB login rejected::user=%s was rejected; reporting only "
+                    "(expect_login=no)" % user)
+              sys.exit(0)
           PYEOF
 
       - name: Compare the two DB passwords the workflows choose between
@@ -125,6 +144,7 @@ jobs:
           DB_HOST: mysql.50webs.com
           DB_USER: ${{ inputs.db_user }}
           DB_NAME: ${{ inputs.db_name }}
+          EXPECT_LOGIN: ${{ inputs.expect_login }}
         run: |
           python3 - <<'PYEOF'
           import os, subprocess, sys
