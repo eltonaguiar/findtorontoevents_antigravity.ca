@@ -89,3 +89,42 @@ def test_production_scanner_guard_passes_clean_run():
     from alpha_engine import production_scanner as ps
 
     assert ps._enforce_scan_health_exit() == 0
+
+
+def test_fatal_scan_health_stops_main_before_side_effects(monkeypatch):
+    from alpha_engine import production_scanner as ps
+
+    scan_health.record_data_outage("premiumIndex (Binance fapi + Bybit)")
+
+    # Everything main() touches before generation is either already guarded by
+    # a _HAS_* flag or stubbed here; the gate's own behaviour is under test.
+    for flag in (
+        "_HAS_CB_AGGREGATOR",
+        "_HAS_RISK_CONTROLS",
+        "_HAS_MACRO_PIPELINE",
+        "_HAS_ANOMALY_DETECTOR",
+        "_HAS_UNIVERSE_MGR",
+        "_HAS_MISSED_OPP",
+        "_HAS_UNIVERSE_EXPANDER",
+        "_HAS_WHALE_INDEX",
+    ):
+        monkeypatch.setattr(ps, flag, False, raising=False)
+    monkeypatch.setattr(ps, "get_macro_snapshot", lambda: None, raising=False)
+    monkeypatch.setattr(ps, "fetch_market_context", lambda: {})
+    monkeypatch.setattr(ps, "run_full_cycle", lambda: {})
+
+    published = MagicMock()
+    alerted = MagicMock()
+    monkeypatch.setattr(ps, "write_premium_signals", published)
+    monkeypatch.setattr(ps, "send_discord_alerts", alerted)
+
+    audit_sync = MagicMock()
+    monkeypatch.setitem(sys.modules, "audit_sync", audit_sync)
+    monkeypatch.setitem(sys.modules, "model_calibration", MagicMock())
+    monkeypatch.setitem(sys.modules, "crypto_risk_gates", MagicMock())
+
+    ps.main()
+
+    published.assert_not_called()
+    alerted.assert_not_called()
+    audit_sync.run_full_sync.assert_not_called()
