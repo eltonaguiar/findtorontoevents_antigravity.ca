@@ -12,9 +12,11 @@ from unittest.mock import MagicMock
 
 import pytest
 
-# Mock the heavy genome package before importing generate_picks
-_genome_mock = MagicMock()
-# Provide the names that generate_picks.py imports at module level
+# Mock the heavy genome package before importing generate_picks.
+# MUST be a real module, not MagicMock: MagicMock.__getattr__ raises
+# AttributeError: __spec__ and pytest collection of any later
+# `from genome.X import ...` dies (CI 2026-12-11, test_mega_mutation_kline_order).
+_genome_mock = types.ModuleType("genome")
 _genome_mock.DNAPermutationEngine = MagicMock
 _genome_mock.DNABacktester = MagicMock
 _genome_mock.StrategyRegistry = MagicMock
@@ -22,12 +24,9 @@ _genome_mock.StrategyDNA = MagicMock
 _genome_mock.create_strategy_dna = MagicMock()
 _genome_mock.CombinationLogic = MagicMock()
 _genome_mock.MarketRegime = MagicMock()
+_genome_mock.__path__ = []
 
 sys.modules["genome"] = _genome_mock
-# A MagicMock is not a package: without __path__ anything that later imports
-# `genome.<submodule>` raises "'genome' is not a package". Give it an empty
-# __path__ so full-package imports elsewhere in the suite are not poisoned.
-_genome_mock.__path__ = []
 
 # Now load generate_picks without pandas chain
 _spec = importlib.util.spec_from_file_location(
@@ -37,6 +36,13 @@ _spec = importlib.util.spec_from_file_location(
 _mod = importlib.util.module_from_spec(_spec)
 sys.modules["genome.generate_picks"] = _mod
 _spec.loader.exec_module(_mod)
+
+# Drop the stub. Leaving it in sys.modules makes Python treat genome as an
+# empty package, so later tests fail with ModuleNotFoundError for real
+# submodules (CI #2153: genome.mega_mutation_live_tracker / genome.mutation_lab).
+if sys.modules.get("genome") is _genome_mock:
+    del sys.modules["genome"]
+sys.modules.pop("genome.generate_picks", None)
 
 should_emit_pick = _mod.should_emit_pick
 
