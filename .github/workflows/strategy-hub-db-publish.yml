@@ -48,9 +48,9 @@ jobs:
         env:
           DB_PASSWORDS_JSON: ${{ secrets.DB_PASSWORDS_JSON }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
-          DB_HOST_STOCKS: ${{ secrets.DB_HOST_STOCKS }}
-          DB_USER_STOCKS: ${{ secrets.DB_USER_STOCKS }}
-          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS }}
+          DB_HOST_STOCKS: ${{ vars.DB_HOST_STOCKS }}
+          DB_USER_STOCKS: ${{ vars.DB_USER_STOCKS }}
+          DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS }}
         run: |
           set -o pipefail
           python3 -m pip install --quiet pandas yfinance
@@ -64,9 +64,9 @@ jobs:
           DB_PASSWORDS_JSON: ${{ secrets.DB_PASSWORDS_JSON }}
           # Legacy per-DB fallbacks, used only if the JSON secret is absent.
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
-          DB_HOST_STOCKS: ${{ secrets.DB_HOST_STOCKS }}
-          DB_USER_STOCKS: ${{ secrets.DB_USER_STOCKS }}
-          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS }}
+          DB_HOST_STOCKS: ${{ vars.DB_HOST_STOCKS }}
+          DB_USER_STOCKS: ${{ vars.DB_USER_STOCKS }}
+          DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS }}
         run: |
           set -o pipefail
           python3 tools/strategy_hub.py --publish-db --db-only

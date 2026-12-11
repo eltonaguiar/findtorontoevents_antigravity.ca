@@ -79,9 +79,9 @@ jobs:
         # to the submission merge only if the DB rebuild fails.
         env:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
-          DB_HOST_STOCKS: ${{ secrets.DB_HOST_STOCKS || 'mysql.50webs.com' }}
-          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || 'ejaguiar1_stocks' }}
-          DB_USER_STOCKS: ${{ secrets.DB_USER_STOCKS || 'ejaguiar1_stocks' }}
+          DB_HOST_STOCKS: ${{ vars.DB_HOST_STOCKS || 'mysql.50webs.com' }}
+          DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || 'ejaguiar1_stocks' }}
+          DB_USER_STOCKS: ${{ vars.DB_USER_STOCKS || 'ejaguiar1_stocks' }}
         run: |
           if python tools/ai_tournament/rebuild_latest_from_db.py; then
             echo "rebuilt picks_latest from full DB"
