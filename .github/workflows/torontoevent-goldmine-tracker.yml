@@ -3,9 +3,9 @@ name: "[torontoevent.net] Goldmine Tracker - Archive & Maintain"
 on:
   schedule:
     # Run 3x daily: 2 AM, 1 PM, 7 PM EST (7 AM, 6 PM, midnight UTC)
-    - cron: '15 7 * * *'     # 2 AM EST - overnight cleanup
-    - cron: '15 18 * * *'    # 1 PM EST - intraday check
-    - cron: '15 0 * * *'     # 7 PM EST - evening close
+    - cron: '3 7 * * *'      # 2 AM EST - overnight cleanup (staggered minute)
+    - cron: '12 18 * * *'    # 1 PM EST - intraday check (staggered minute)
+    - cron: '42 0 * * *'     # 7 PM EST - evening close (staggered minute)
   workflow_dispatch:
 
 permissions:
