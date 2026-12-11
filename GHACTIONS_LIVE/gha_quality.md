@@ -18,7 +18,7 @@
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 16 |
-| Q10 | dead-schedule | P2 | 25 |
+| Q10 | dead-schedule | P2 | 26 |
 | Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
@@ -34,9 +34,9 @@ _None._
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| F821 undefined names | 90 |
-| QA Market Validation | 90 |
-| Rapid Validation Engine | 90 |
+| ALPHA ENGINE FAST Tighter TP/SL, Shorter Holds | 90 |
+| CI Tests | 90 |
+| [torontoevent.net] Rapid Validation Engine | 90 |
 | Workflow lint (actionlint) | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
