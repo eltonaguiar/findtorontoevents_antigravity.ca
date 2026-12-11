@@ -56,3 +56,67 @@ def test_unchanged_secret_is_not_drift():
 def test_unavailable_lookup_is_not_drift():
     # no token / no permission must never look like a rotation
     assert watchdog.compute_drift({"A": "unavailable: 403"}, {"A": "2026-12-01T00:00:00Z"}) == {}
+
+
+class _FakeResp:
+    def __init__(self, status, body):
+        self.status = status
+        self._body = body
+
+    def read(self):
+        return self._body.encode()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _patch_urlopen(monkeypatch, bodies):
+    """Serve `bodies` in order from urllib.request.urlopen; return the call log."""
+    seq = list(bodies)
+    calls = []
+
+    def fake(req, timeout=None):
+        calls.append(req.full_url)
+        return _FakeResp(200, seq.pop(0))
+
+    monkeypatch.setattr(watchdog.urllib.request, "urlopen", fake)
+    monkeypatch.setattr(watchdog.time, "sleep", lambda _s: None)
+    return calls
+
+
+def test_non_json_200_is_retried_and_a_later_json_body_passes(monkeypatch):
+    # 2026-12-11: torontoevent.net intermittently answered the hosted runner with
+    # an HTML body while 12/12 probes from outside returned JSON seconds later.
+    calls = _patch_urlopen(monkeypatch, ["<html>502</html>", '{"ok": true}'])
+    status, body, err = watchdog.probe("https://example.test/x")
+    assert (status, err) == (200, None)
+    assert watchdog.classify(status, body, err)[0] == "ok"
+    assert len(calls) == 2
+
+
+def test_non_json_on_every_attempt_still_fails(monkeypatch):
+    # Retrying must not turn a persistently broken host into a green run.
+    calls = _patch_urlopen(monkeypatch, ["<html>a</html>", "<html>b</html>", "<html>c</html>"])
+    status, body, err = watchdog.probe("https://example.test/x", attempts=3)
+    assert len(calls) == 3
+    verdict, reason = watchdog.classify(status, body, err)
+    assert verdict == "fail" and "not JSON" in reason
+
+
+def test_hint_requires_a_1045_or_503_failure():
+    # The 2026-12-11 red printed "drift + 1045" while neither string was in the log.
+    drift = {"TORONTOEVENT_DB_PASS": ("a", "b")}
+    transient = [{"check": "net_pair_fingerprint", "verdict": "fail",
+                  "reason": "200 but body is not JSON"}]
+    assert watchdog.failure_hint(drift, transient) == ""
+    real = [{"check": "net_pair_fingerprint", "verdict": "fail",
+             "reason": "503 + error_code 1045 - database credentials rejected"}]
+    assert "Restore the value that last worked" in watchdog.failure_hint(drift, real)
+
+
+def test_hint_needs_both_drift_and_a_credential_failure():
+    assert watchdog.failure_hint({}, [{"check": "x", "verdict": "fail", "reason": "HTTP 503"}]) == ""
+    assert watchdog.failure_hint({"A": ("a", "b")}, []) == ""
