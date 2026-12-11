@@ -22,6 +22,8 @@ permissions:
 concurrency:
   group: picks-now-live-pnl-writer
   cancel-in-progress: false
+  # queue: max keeps a pending writer instead of replacing it (see tests/test_concurrency_queue_policy.py)
+  queue: max
 
 jobs:
   refresh:
