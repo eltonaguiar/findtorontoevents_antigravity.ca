@@ -396,6 +396,9 @@ jobs:
         # --verify runs first so a partition that drops or duplicates a file fails here,
         # not as a silently missing test in the results.
         run: |
+          # Weights come from ci/test_durations.json (per-file seconds recorded from a real
+          # junit run). Byte-balance gave 271 s vs 458 s legs; measured weights give ~230 s
+          # vs ~199 s on the same commit. A missing weights file falls back to bytes.
           python3 tools/ci_test_shards.py --of 2 --verify
           python3 tools/ci_test_shards.py --shard ${{ matrix.shard }} --of 2 --print > /tmp/shard_files.txt
           echo "shard ${{ matrix.shard }}/2 -> $(wc -w < /tmp/shard_files.txt) test file(s)"
@@ -501,6 +504,10 @@ jobs:
         with:
           name: coverage-data-py${{ matrix.python-version }}-shard${{ matrix.shard }}
           path: .coverage.${{ matrix.shard }}
+          # `.coverage.<n>` is a DOTFILE and upload-artifact excludes hidden files by
+          # default: without this the step reports success, uploads nothing, and the
+          # merge job finds 0 artifacts ("Total of 0 artifact(s) downloaded").
+          include-hidden-files: true
           if-no-files-found: warn
 
       - name: Coverage summary
@@ -560,6 +567,10 @@ jobs:
         run: |
           if [ "${{ needs.test.result }}" != "success" ]; then
             echo "::error title=coverage-ratchet::a test shard did not pass (${{ needs.test.result }}); no coverage verdict is possible"
+            exit 1
+          fi
+          if [ ! -d covdata ]; then
+            echo "::error title=coverage-ratchet::no coverage-data artifacts were downloaded, so no coverage can be measured. Check the shards' 'Upload coverage data' steps (include-hidden-files)."
             exit 1
           fi
           ls -la covdata

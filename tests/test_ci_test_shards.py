@@ -114,11 +114,53 @@ def test_verify_detects_an_empty_shard(tmp_path):
     assert any("empty" in p for p in shards.verify(files, [files, []]))
 
 
+def test_measured_weights_beat_byte_balance(tmp_path):
+    """A small file that is slow must not be weighed by its size.
+
+    Measured 2026-12-11: a byte-balanced cut produced 271 s vs 458 s legs because
+    bytes do not predict a slow test. With durations supplied, the slow file is
+    separated from the bulk even though it is tiny.
+    """
+    _make(tmp_path, ["test_fast_a.py", "test_fast_b.py", "test_slow.py"])
+    files = shards.discover(tmp_path)
+    durations = {"tests/test_slow.py": 300.0}
+    parts = shards.split(files, 2, tmp_path, durations)
+    assert shards.verify(files, parts) == []
+    slow_shard = [p.name for p in parts[0] if p.name == "test_slow.py"] or [
+        p.name for p in parts[1] if p.name == "test_slow.py"
+    ]
+    assert slow_shard == ["test_slow.py"]
+
+
+def test_unmeasured_files_still_carry_a_small_weight(tmp_path):
+    """A file with no timing must not weigh exactly 0, or runs of new files
+    would silently pile onto one shard."""
+    _make(tmp_path, ["test_new.py"], {"test_new.py": 400_000})
+    files = shards.discover(tmp_path)
+    assert shards.weights_for(files, tmp_path, {})[0] > 0
+
+
+def test_load_weights_tolerates_missing_and_garbage(tmp_path):
+    assert shards.load_weights(tmp_path / "absent.json") == {}
+    bad = tmp_path / "bad.json"
+    bad.write_text("not json", encoding="utf-8")
+    assert shards.load_weights(bad) == {}
+    mixed = tmp_path / "mixed.json"
+    mixed.write_text('{"a.py": 1.5, "b.py": "x", "c.py": -2, "d.py": 0}', encoding="utf-8")
+    assert shards.load_weights(mixed) == {"a.py": 1.5, "d.py": 0.0}
+
+
+def test_load_weights_normalises_backslashes(tmp_path):
+    p = tmp_path / "w.json"
+    p.write_text('{"tests\\\\test_a.py": 2.0}', encoding="utf-8")
+    assert shards.load_weights(p) == {"tests/test_a.py": 2.0}
+
+
 def test_cli_print_emits_this_shards_files_only(tmp_path, capsys):
     _make(tmp_path, [f"test_{i:02d}.py" for i in range(10)])
     files = shards.discover(tmp_path)
     expected = shards.split(files, 2, tmp_path)[0]
-    rc = shards.main(["--root", str(tmp_path), "--of", "2", "--shard", "1", "--print"])
+    rc = shards.main(["--root", str(tmp_path), "--of", "2", "--no-weights", "--shard", "1", "--print"])
     out = capsys.readouterr().out.split()
     assert rc == 0
     assert out == [p.as_posix() for p in expected]
@@ -126,7 +168,7 @@ def test_cli_print_emits_this_shards_files_only(tmp_path, capsys):
 
 def test_cli_verify_fails_on_a_bad_assignment(tmp_path, monkeypatch, capsys):
     _make(tmp_path, ["test_a.py", "test_b.py"])
-    monkeypatch.setattr(shards, "split", lambda files, of, root: [[files[0]], []])
+    monkeypatch.setattr(shards, "split", lambda files, of, root, durations=None: [[files[0]], []])
     rc = shards.main(["--root", str(tmp_path), "--of", "2", "--verify"])
     assert rc == 2
     assert "empty" in capsys.readouterr().err

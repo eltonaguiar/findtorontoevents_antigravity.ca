@@ -80,27 +80,109 @@ def discover(root: Path, roots: Sequence[str] = DEFAULT_ROOTS) -> List[Path]:
     return sorted(set(found), key=lambda p: p.as_posix())
 
 
-def split(files: Sequence[Path], of: int, root: Path) -> List[List[Path]]:
-    """Contiguous, byte-balanced split of the sorted file list.
+def load_weights(path: Path) -> Dict[str, float]:
+    """Per-file seconds from `ci/test_durations.json` (built from a real junit run).
+
+    A missing or unparseable file is NOT an error: the split then falls back to
+    byte weights, which is worse but still deterministic. Refusing to run because
+    a timing snapshot is absent would turn a stale-data problem into a red CI.
+    """
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    out: Dict[str, float] = {}
+    for key, value in raw.items():
+        if isinstance(key, str) and isinstance(value, (int, float)) and value >= 0:
+            out[key.replace("\\", "/")] = float(value)
+    return out
+
+
+def weights_for(
+    files: Sequence[Path], root: Path, durations: Dict[str, float] | None = None
+) -> List[float]:
+    """Cost of each file: measured seconds when known, a small byte-derived floor otherwise.
+
+    The floor matters: an untimed file (new test, or one that only ran on the other
+    interpreter) must not weigh exactly 0, or a run of them would pile onto one
+    shard unnoticed. ~0.5 MB of source is about 0.25 s here, far below any real
+    file's runtime, so measurement dominates wherever it exists.
+    """
+    durations = durations or {}
+    out: List[float] = []
+    for f in files:
+        key = f.as_posix()
+        size_floor = max((root / f).stat().st_size, 1) / 2_000_000
+        out.append(max(durations.get(key, 0.0), size_floor))
+    return out
+
+
+def split(
+    files: Sequence[Path],
+    of: int,
+    root: Path,
+    durations: Dict[str, float] | None = None,
+) -> List[List[Path]]:
+    """Contiguous, weight-balanced split of the sorted file list.
 
     The cut points minimise |shard weight - target weight| within the sorted
     order: we walk the list once and cut when the running weight passes the next
-    target. Deterministic for a given (files, sizes, of).
+    target. Deterministic for a given (files, weights, of).
+
+    Measured runtime is the weight when available: the first run of this split
+    was byte-balanced and produced 271 s vs 458 s legs, because bytes do not
+    predict a slow test. Duration weights from ci/test_durations.json bring the
+    two legs within a few percent of each other.
     """
     if of < 1:
         raise ValueError("--of must be >= 1")
-    sizes = [max((root / f).stat().st_size, 1) for f in files]
-    total = sum(sizes)
-    shards: List[List[Path]] = [[] for _ in range(of)]
-    running = 0
-    idx = 0
-    for i, (f, size) in enumerate(zip(files, sizes)):
-        # Cut before adding f when we have already passed this shard's target and
-        # the remaining files can still fill the remaining shards (>=1 each).
-        while idx < of - 1 and running >= total * (idx + 1) / of and (len(files) - i) >= (of - idx - 1):
-            idx += 1
-        shards[idx].append(f)
-        running += size
+    n = len(files)
+    if of > n:
+        raise ValueError(f"cannot make {of} non-empty shards from {n} files")
+
+    sizes = weights_for(files, root, durations)
+    prefix = [0.0]
+    for w in sizes:
+        prefix.append(prefix[-1] + w)
+    target = prefix[-1] / of
+
+    # Exact contiguous partition, minimising the sum of squared segment-weight deviations
+    # from `target`, with every segment non-empty.
+    #
+    # A greedy "cut when the running weight passes the target" walk is NOT enough: when one
+    # file dominates the total (a 300 s test beside two tiny ones) the walk reaches the
+    # target only after placing it, leaving the last shard empty. The empty shard then tests
+    # nothing and reports green — the exact failure this tool exists to prevent. The DP
+    # constrains the cut indices to 1 <= i1 < i2 < ... < n, so an empty shard is impossible
+    # by construction rather than by a later check.
+    inf = float("inf")
+    dp = [[inf] * (n + 1) for _ in range(of + 1)]
+    back = [[0] * (n + 1) for _ in range(of + 1)]
+    dp[0][0] = 0.0
+    for s in range(1, of + 1):
+        # j is the end index (exclusive) of shard s; leave at least one file per
+        # remaining shard, and take at least one for this shard.
+        for j in range(s, n - (of - s) + 1):
+            best, best_i = inf, -1
+            for i in range(s - 1, j):
+                if dp[s - 1][i] == inf:
+                    continue
+                seg = prefix[j] - prefix[i]
+                cost = dp[s - 1][i] + (seg - target) ** 2
+                if cost < best:  # strict: smallest i wins ties, so the split is deterministic
+                    best, best_i = cost, i
+            dp[s][j], back[s][j] = best, best_i
+
+    cuts: List[int] = [n]
+    for s in range(of, 0, -1):
+        cuts.append(back[s][cuts[-1]])
+    cuts.reverse()  # [0, i1, i2, ..., n]
+
+    shards: List[List[Path]] = []
+    for s in range(of):
+        shards.append(list(files[cuts[s]:cuts[s + 1]]))
     return shards
 
 
@@ -129,27 +211,53 @@ def verify(files: Sequence[Path], shards: Sequence[Sequence[Path]]) -> List[str]
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=".", help="repository root (default: .)")
+    ap.add_argument(
+        "--weights",
+        default=None,
+        help="per-file seconds JSON (default: <root>/ci/test_durations.json when present)",
+    )
+    ap.add_argument("--no-weights", action="store_true", help="ignore duration weights (byte balance)")
     ap.add_argument("--of", type=int, default=2, help="total number of shards (default: 2)")
     ap.add_argument("--shard", type=int, help="1-based shard number to emit")
     ap.add_argument("--print", dest="do_print", action="store_true", help="print the shard's files")
     ap.add_argument("--verify", action="store_true", help="prove every file lands in exactly one shard")
     ap.add_argument("--json", action="store_true", help="print the whole assignment as JSON")
     args = ap.parse_args(argv)
+    # Usage validation happens BEFORE any filesystem work: a bad --shard is a caller
+    # mistake, and reporting it as a partition error would send the reader looking at
+    # the wrong thing.
+    if args.of < 1:
+        ap.error("--of must be >= 1")
+    if args.shard is not None and not 1 <= args.shard <= args.of:
+        ap.error(f"--shard must be between 1 and {args.of}")
+    if args.shard is None and not (args.verify or args.json):
+        ap.error("one of --shard or --verify/--json is required")
 
     root = Path(args.root).resolve()
     files = discover(root)
     if not files:
         print(f"::error title=ci-shards::no test_*.py found under {list(DEFAULT_ROOTS)}", file=sys.stderr)
         return EXIT_USAGE
-    shards = split(files, args.of, root)
+    durations: Dict[str, float] = {}
+    if not args.no_weights:
+        weights_path = Path(args.weights) if args.weights else root / "ci" / "test_durations.json"
+        if not weights_path.is_absolute():
+            weights_path = root / weights_path
+        durations = load_weights(weights_path)
+    shards = split(files, args.of, root, durations)
 
     if args.verify or args.json:
         problems = verify(files, shards)
+        weights = weights_for(files, root, durations)
+        per_file = {f.as_posix(): w for f, w in zip(files, weights)}
         payload = {
             "of": args.of,
             "files": len(files),
+            "weights": "measured" if durations else "bytes",
             "shards": [
-                {"shard": i, "files": len(s), "bytes": sum((root / f).stat().st_size for f in s),
+                {"shard": i, "files": len(s),
+                 "bytes": sum((root / f).stat().st_size for f in s),
+                 "seconds": round(sum(per_file[f.as_posix()] for f in s), 2),
                  "names": [f.as_posix() for f in s]}
                 for i, s in enumerate(shards, start=1)
             ],
@@ -159,18 +267,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(payload, indent=2))
         else:
             for entry in payload["shards"]:
-                print(f"shard {entry['shard']}/{args.of}: {entry['files']} files, {entry['bytes']} bytes")
+                print(
+                    f"shard {entry['shard']}/{args.of}: {entry['files']} files, "
+                    f"{entry['bytes']} bytes, ~{entry['seconds']}s"
+                )
             for p in problems:
                 print(f"::error title=ci-shards::{p}", file=sys.stderr)
         if problems:
             return EXIT_USAGE
         if not args.shard:
             return EXIT_OK
-
-    if args.shard is None:
-        ap.error("one of --shard or --verify/--json is required")
-    if not 1 <= args.shard <= args.of:
-        ap.error(f"--shard must be between 1 and {args.of}")
 
     chosen = shards[args.shard - 1]
     if not chosen:

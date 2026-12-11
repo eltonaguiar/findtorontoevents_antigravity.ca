@@ -53,8 +53,33 @@ order a file family runs in, so the partition is deliberately conservative:
 - The known-drift visibility run now runs on shard 1 only (it is a fixed node-id list, so
   a second copy adds cost and no signal).
 
-Measured partition on this commit: **shard 1 = 478 files / 3,010,905 B, shard 2 = 470
-files / 3,005,650 B**, `--verify` clean, 0 gaps, 0 duplicates.
+### The first cut was balanced by bytes, and the first real run proved that wrong
+
+PR run `48827501936` (both shards green):
+
+| shard | files | tests passed | pytest time |
+|---|---|---|---|
+| 1 | 477 | 6,024 | **270.8 s** |
+| 2 | 471 | 4,999 | **457.6 s** |
+
+Byte balance produced legs 1.7x apart, so the job's wall clock (9m53s) barely beat the
+unsplit 10m42s. Bytes do not predict a slow test. The same run's junit artifacts were
+used to record per-file seconds into `ci/test_durations.json` (942 files, 428.9 s of test
+time; top: `test_money_ready_verdict.py` 47.5 s, `test_concurrency_queue_policy.py` 35.2 s,
+`test_panel_filename_guard.py` 31.7 s), and the cut is now weighted by measured runtime:
+
+| shard | files | est. seconds |
+|---|---|---|
+| 1 | 577 | **230.5 s** |
+| 2 | 371 | **199.1 s** |
+
+That is ~57% less pytest wall clock than the 533 s single-process step, and the cut stays
+contiguous so file families are still not separated. `--of 3` also verifies cleanly
+(138.9 / 145.5 / 145.2 s), so more shards are a later option without redesign.
+
+The weight file is a snapshot, not a promise: an unmeasured file falls back to a small
+byte-derived floor (never 0, or runs of new tests would pile onto one shard), and a missing
+or unparseable file falls back to byte balance rather than failing CI.
 
 ### Peer claims, reconciled
 
@@ -69,12 +94,33 @@ files / 3,005,650 B**, `--verify` clean, 0 gaps, 0 duplicates.
   why this change shards across runners and cuts contiguously instead of parallelising
   inside one process.
 
+### Defects the implementation and its first CI runs caught
+
+1. **`actions/download-artifact@v6` against a fleet floor of v8.** The action-pin ratchet
+   (`tests/test_action_pin_baseline.py`) failed the `actionlint` job on the first push.
+   Fixed in `c4656ac`.
+2. **The coverage merge found 0 artifacts.** `.coverage.<n>` is a dotfile and
+   `upload-artifact` excludes hidden files by default, so the upload step reported success
+   while uploading nothing and the ratchet died on a missing `covdata` directory (exit 2).
+   Fix: `include-hidden-files: true`, plus an explicit named error when no data arrives.
+   This also **proved the fail-closed behaviour works**: on run `48827223365` shard 1 was
+   red and the ratchet job failed instead of passing with no measurement.
+3. **The greedy partition could leave an empty shard.** With one dominant file (300 s
+   beside two tiny ones) the "cut when past target" walk placed the heavy file before
+   cutting, so the last shard had no files — a shard that tests nothing and reports green.
+   Caught by the new test, replaced with an exact DP partition that minimises squared
+   segment deviation and cannot produce an empty shard by construction.
+
 ### Verification
 
-- `python -m pytest tests/test_ci_test_shards.py -q` → **14 passed** (covers: discovery
-  excluding `__pycache__`, exactly-once coverage, contiguity, byte-balancing, determinism,
-  non-empty shards, detection of a dropped file, a duplicate and an empty shard, and the
-  CLI's print/verify/exit codes).
+- `python -m pytest tests/test_ci_test_shards.py -q` → **18 passed** (discovery excluding
+  `__pycache__`, exactly-once coverage, contiguity, determinism, non-empty shards, dropped
+  file, duplicate, empty shard, measured-vs-byte weighting, non-zero floor for unmeasured
+  files, tolerant/garbage/backslash weight loading, and the CLI's print/verify/exit codes).
+- `tests/test_action_pin_baseline.py` → 9 passed (the pin floor that caught the first push).
+- On PR run `48827501936`: `test (3.12, shard 1/2)` and `test (3.12, shard 2/2)` both
+  **success**, 6,024 and 4,999 tests passed, **no shared-state failure** — the coupling
+  risk the xdist revert documented did not reproduce across runners.
 - `python tools/ci_test_shards.py --of 2 --verify` → exit 0, 478/470 files, no problems.
 - `python scripts/schedule_guard_lint.py --root .` → 425 workflows, **0 findings**.
 - `python scripts/concurrency_queue_lint.py --root .` → **0 errors, 0 warnings**.
