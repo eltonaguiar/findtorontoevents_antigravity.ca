@@ -1396,6 +1396,31 @@ SUPER_MUTATION_STRATEGIES = {
 }
 
 
+# A super mutation scans bars from index 55 upward and stops at the FIRST bar whose
+# conditions hold — correct for a backtest, wrong for a live pick. `_base_signal()`
+# stamps `datetime.now(timezone.utc)`, so a signal that fired 215 bars (5 weeks) ago
+# was published as today's entry, 63 % above the market. Observed in the promoter's
+# output on 2026-12-11: 3 of 3 regime_filtered_obv_divergence rows and 1 of 1
+# drawdown_keltner_recovery row carried prices from 13-234 bars back under a
+# same-second timestamp. See updates/2026-12-11-super-mutation-live-price.md.
+#
+# A signal that fired on the final bar has entry_price == that bar's close, so the
+# price test is the bar test. Anything else is history, not a pick.
+LIVE_PRICE_TOLERANCE = 0.01
+
+
+def _fired_on_latest_bar(signal: dict, last_close: float,
+                         tol: float = LIVE_PRICE_TOLERANCE) -> bool:
+    """True only if the signal's entry is the latest bar's own close."""
+    try:
+        entry = float(signal.get("entry_price"))
+    except (TypeError, ValueError):
+        return False
+    if not last_close or last_close <= 0 or entry <= 0:
+        return False
+    return abs(entry / last_close - 1.0) <= tol
+
+
 def run_all_super_mutations(
     df: pd.DataFrame, symbol: str, context: dict | None = None
 ) -> list[dict]:
@@ -1412,13 +1437,20 @@ def run_all_super_mutations(
     Returns:
         List of signal dicts from all strategies that fire.
     """
+    last_close = float(df["Close"].iloc[-1]) if df is not None and len(df) else 0.0
     all_signals = []
     for name, meta in SUPER_MUTATION_STRATEGIES.items():
         try:
-            signals = meta["fn"](df, symbol, context)
-            if signals:
-                logger.info(f"[super_mutation] {symbol} {name}: {len(signals)} signal(s)")
-            all_signals.extend(signals)
+            signals = meta["fn"](df, symbol, context) or []
+            live = [s for s in signals if _fired_on_latest_bar(s, last_close)]
+            stale = len(signals) - len(live)
+            if stale:
+                logger.warning(
+                    f"[super_mutation] {symbol} {name}: dropped {stale} stale "
+                    f"signal(s) that fired on an earlier bar, not the latest one")
+            if live:
+                logger.info(f"[super_mutation] {symbol} {name}: {len(live)} signal(s)")
+            all_signals.extend(live)
         except Exception as e:
             logger.warning(f"[super_mutation] {symbol} {name} error: {e}")
     return all_signals

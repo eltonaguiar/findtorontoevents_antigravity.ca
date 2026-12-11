@@ -54,6 +54,13 @@ async def main() -> None:
         export_data()
         return
 
+    # Seed on every run, not just --seed-only. The leaderboard query is
+    # `WHERE is_known_analyst = 1`, and seed_analysts() is the only thing that
+    # sets that flag (idempotent upsert). Scheduled runs never pass --seed-only,
+    # so without this the exports come out empty and the leaderboard is a stub
+    # no matter how many predictions were scraped (issue #2118).
+    seed_analysts()
+
     # Run the scraper
     total = run_scraper()
 
