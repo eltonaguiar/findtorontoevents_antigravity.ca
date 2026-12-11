@@ -163,7 +163,7 @@ jobs:
     # would show the same name twice with different verdicts. Nothing in this repo keys
     # on the name programmatically (checked: only docs/reports mention `test (3.11)`), and
     # the `protect main` ruleset has no required_status_checks, so a rename blocks nothing.
-    name: test (${{ matrix.python-version }}, shard ${{ matrix.shard }}/2)
+    name: test (${{ matrix.python-version }}, shard ${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -180,7 +180,7 @@ jobs:
         # whose on-disk state another file reads - is why the cut is CONTIGUOUS in sorted
         # path order rather than round-robin: alphabetically adjacent files are usually one
         # family (test_strategy_blocklist_*, test_money_ready_*), so they stay together.
-        shard: [1, 2]
+        shard: [1, 2, 3]
         # 2026-12-09: parallelising this suite was TRIED AND REVERTED - do not re-attempt
         # without first isolating global state. With `-n auto --dist loadfile` on the 3.12
         # leg (2 workers, 10,423 items) the suite finished in 311 s vs 409 s serial, and
@@ -396,12 +396,13 @@ jobs:
         # --verify runs first so a partition that drops or duplicates a file fails here,
         # not as a silently missing test in the results.
         run: |
-          # Weights come from ci/test_durations.json (per-file seconds recorded from a real
-          # junit run). Byte-balance gave 271 s vs 458 s legs; measured weights give ~230 s
-          # vs ~199 s on the same commit. A missing weights file falls back to bytes.
-          python3 tools/ci_test_shards.py --of 2 --verify
-          python3 tools/ci_test_shards.py --shard ${{ matrix.shard }} --of 2 --print > /tmp/shard_files.txt
-          echo "shard ${{ matrix.shard }}/2 -> $(wc -w < /tmp/shard_files.txt) test file(s)"
+          # Partition is byte-balanced and contiguous. Measured-time weights were tried and
+          # withdrawn: junit test time excludes module import/collection, so a leg estimated
+          # at 230 s ran 568 s (run 48834422175). Bytes are a weaker but honest proxy until
+          # per-file wall time is instrumented.
+          python3 tools/ci_test_shards.py --of 3 --verify
+          python3 tools/ci_test_shards.py --shard ${{ matrix.shard }} --of 3 --print > /tmp/shard_files.txt
+          echo "shard ${{ matrix.shard }}/3 -> $(wc -w < /tmp/shard_files.txt) test file(s)"
 
       - name: Run all tests (gating — known-drift quarantined)
         # --timeout guards against future genuinely-hanging tests (none seen

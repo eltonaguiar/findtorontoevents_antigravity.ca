@@ -214,7 +214,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument(
         "--weights",
         default=None,
-        help="per-file seconds JSON (default: <root>/ci/test_durations.json when present)",
+        help="per-file seconds JSON, opt-in (junit time excludes import cost; see docstring)",
     )
     ap.add_argument("--no-weights", action="store_true", help="ignore duration weights (byte balance)")
     ap.add_argument("--of", type=int, default=2, help="total number of shards (default: 2)")
@@ -239,8 +239,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"::error title=ci-shards::no test_*.py found under {list(DEFAULT_ROOTS)}", file=sys.stderr)
         return EXIT_USAGE
     durations: Dict[str, float] = {}
-    if not args.no_weights:
-        weights_path = Path(args.weights) if args.weights else root / "ci" / "test_durations.json"
+    if args.weights and not args.no_weights:
+        # Opt-in only. An auto-detected weights file made a miscalibrated model the
+        # default: junit `time` excludes module import/collection cost, so on the
+        # 2026-12-11 run a shard estimated at 230 s actually took 568 s. Byte balance is
+        # the honest default until per-file WALL time is instrumented.
+        weights_path = Path(args.weights)
         if not weights_path.is_absolute():
             weights_path = root / weights_path
         durations = load_weights(weights_path)

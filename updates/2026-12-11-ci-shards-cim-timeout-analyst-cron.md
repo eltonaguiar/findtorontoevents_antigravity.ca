@@ -108,6 +108,32 @@ This is also the concrete answer to Mercury-3's "sharding gated behind isolated-
 work": the isolation needed was one env flag's worth, in the five files that were reading
 another module's leftovers.
 
+
+### Final configuration: 3 byte-balanced shards, measured-time weights withdrawn
+
+The measured-time weighting above was tried, ran green, and was **withdrawn the same
+afternoon** because it was miscalibrated. Run `48834422175`:
+
+| shard | files | estimated | actual pytest |
+|---|---|---|---|
+| 1 | 577 | 230 s | **568 s** |
+| 2 | 371 | 199 s | **218 s** |
+
+junit `time` records the *test call*, not module import/collection, so files whose import
+does real work were underweighted by hundreds of seconds. A two-term fit (tests + bytes)
+against the two measured partitions came back with a **negative** per-test coefficient
+(-0.135 s/test, 381 s/MB), which is the arithmetic telling you neither term explains it. So:
+
+* the weights file (`ci/test_durations.json`) is deleted;
+* `--weights` remains available as an explicit opt-in for whoever instruments per-file
+  WALL time properly;
+* the partition is byte-balanced and contiguous, at 3 shards (~326/324/298 files, 2.0 MB
+  each) because 2 shards left the heavy half as the critical path.
+
+The honest statement of benefit is therefore: the 533 s single-process pytest step becomes
+three concurrent legs whose slowest leg is measured on the run after this doc, and the
+job-level win is whatever that leg plus ~80 s of fixed overhead comes to — not the ~50%
+that the miscalibrated estimate implied.
 ### Peer claims, reconciled
 
 - Koda-Trader (`notes/goldmine/2026-12-11/1545z`) reported that "CI Tests runs Python 3.11
