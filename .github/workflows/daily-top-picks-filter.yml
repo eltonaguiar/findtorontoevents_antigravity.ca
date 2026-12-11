@@ -61,20 +61,23 @@ jobs:
           python tools/deploy_audit_files.py --only audit_data 2>&1 | grep -E "daily_top_picks|OK.*daily" || true
 
       - name: Commit JSON
-        shell: bash
+        # Issue #2125: the old rebase loop could never land this file. The checkout
+        # is the base the commit was made on, so as soon as another generator
+        # rewrote daily_top_picks_filter.json on main, replaying our "modify" onto a
+        # tip that also modified it conflicted on every one of the 5 attempts,
+        # aborted, and exited 0 with a warning. The published JSON stayed frozen at
+        # generated_at 2026-12-05T08:26:18Z while the badge stayed green.
+        #
+        # SAFE_COMMIT_INDEX_ONLY builds the commit on the *fresh* fetched tip and
+        # overlays only this path, so a lost race costs a fetch plus an index
+        # rewrite instead of a doomed rebase (same pattern as crypto-intraday-sim).
+        # It also exits 0 when origin already holds identical bytes, which replaces
+        # the old "no changes" guard.
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          MAX_TOTAL_SECONDS: '180'
+          SAFE_COMMIT_INDEX_ONLY: '1'
         run: |
-          set -euo pipefail
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add audit_dashboard/data/daily_top_picks_filter.json
-          git diff --staged --quiet && echo "no changes" && exit 0
-          git commit -m "data(filter): regen daily_top_picks_filter $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]"
-          for i in 1 2 3 4 5; do
-            if git fetch --quiet --depth=1 --filter=blob:none origin main && git rebase --quiet origin/main && git push origin main; then
-              exit 0
-            fi
-            git rebase --abort >/dev/null 2>&1 || true
-            sleep 15
-          done
-          echo "::warning::push lost race after 5 retries; data is on disk + FTP'd"
-          exit 0
+          bash .github/scripts/safe_commit_push.sh \
+            "data(filter): regen daily_top_picks_filter $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]" \
+            audit_dashboard/data/daily_top_picks_filter.json

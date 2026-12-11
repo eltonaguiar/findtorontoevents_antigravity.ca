@@ -117,7 +117,9 @@ def get_conn():
         sys.path.insert(0, str(repo_root))
     try:
         from tools.db_env import get_stocks_creds  # noqa: WPS433
-        return pymysql.connect(**get_stocks_creds(), connect_timeout=20)
+        _creds = get_stocks_creds()  # already returns connect_timeout: override, do not re-pass
+        _creds["connect_timeout"] = 20
+        return pymysql.connect(**_creds)
     except Exception:
         pw = os.environ.get("DB_PASS_STOCKS") or os.environ.get("MYSQL_PASSWORD")
         if not pw:

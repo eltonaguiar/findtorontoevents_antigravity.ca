@@ -136,13 +136,24 @@ jobs:
           import ftplib, os, random, sys, time
           from pathlib import Path
 
+          sys.path.insert(0, os.environ.get("GITHUB_WORKSPACE", "."))
+          from tools.ftp_deploy_guard import describe, format_failure  # noqa: E402
+
+          phase = "connect"
+
           host = os.environ.get("FTP_HOST", "").strip()
           user = os.environ.get("FTP_USER", "")
           pwd = os.environ.get("FTP_PASS", "")
 
           if not all([host, user, pwd]):
-              print("::warning::GoDaddy FTP credentials not set (FTPGODADDYHOST_TE_DOTNET / FTPGODADDYUSER / FTPGODADDYPASS) — skipping torontoevent.net deploy")
-              sys.exit(0)
+              # 2026-12-11: a deploy workflow that cannot deploy must not report
+              # success. This used to warn and sys.exit(0), so the job stayed green
+              # while torontoevent.net kept serving the previous build. A secret that
+              # does not exist resolves to "", so empty counts as missing. Values are
+              # never printed - only the variable names.
+              print("::error title=torontoevent.net FTP::missing credentials "
+                    "FTPGODADDYHOST_TE_DOTNET / FTPGODADDYUSER / FTPGODADDYPASS")
+              sys.exit(1)
 
           src = Path("deploy_riseoftheclaw")
 
@@ -161,9 +172,11 @@ jobs:
                   t0 = time.time()
                   print(f" Connecting to {host} (torontoevent.net) attempt {attempt}/{MAX_RETRIES} via TLS (socket timeout {FTP_TIMEOUT}s)...")
                   ftp = ftplib.FTP_TLS(host, timeout=FTP_TIMEOUT)
+                  phase = "login"
                   ftp.login(user, pwd)
                   ftp.prot_p()
                   print(f" Connected (TLS) in {time.time()-t0:.1f}s")
+                  phase = "transfer"
 
                   def ensure_dir(ftp, remote_dir):
                       ftp.cwd("/")
@@ -257,7 +270,15 @@ jobs:
                   print(f"\n Deployed {uploaded} files to torontoevent.net in {time.time()-t0:.1f}s")
                   sys.exit(0)
               except Exception as e:
-                  print(f" torontoevent.net FTP attempt {attempt}/{MAX_RETRIES} failed after {time.time()-t0:.1f}s: {type(e).__name__}: {e}")
+                  print(f" torontoevent.net FTP attempt {attempt}/{MAX_RETRIES} failed after {time.time()-t0:.1f}s: "
+                        f"{format_failure(e, phase, attempt, MAX_RETRIES)}")
+                  _info = describe(e, phase)
+                  if not _info["retryable"]:
+                      # A rejected login, a bad certificate or a missing write
+                      # permission fails identically four times; fail fast and say why.
+                      print(f"::error title=torontoevent.net FTP::non-retryable "
+                            f"{_info['category']} at phase={_info['phase']}: {_info['hint']}")
+                      sys.exit(1)
                   try:
                       ftp.close()
                   except Exception:
@@ -286,21 +307,31 @@ jobs:
           import ftplib, os, sys, time
           from pathlib import Path
 
+          sys.path.insert(0, os.environ.get("GITHUB_WORKSPACE", "."))
+          from tools.ftp_deploy_guard import describe, format_failure  # noqa: E402
+
+          phase = "connect"
+
           host = os.environ.get("FTP_HOST", "")
           user = os.environ.get("FTP_USER", "")
           pwd = os.environ.get("FTP_PASS", "")
 
           if not all([host, user, pwd]):
-              print(" FTP credentials not set for findtorontoevents.ca, skipping")
-              exit(0)
+              # 2026-12-11: was a silent skip with exit 0.
+              print("::error title=findtorontoevents.ca FTP::missing credentials "
+                    "FTP_HOST / FTP_USERNAME_50WEBS / FTP_PASSWORD_50WEBS")
+              sys.exit(1)
 
           src = Path("deploy_riseoftheclaw")
 
           print(f" Connecting to {host} (findtorontoevents.ca / 50webs) via TLS...")
+          phase = "connect"
           ftp = ftplib.FTP_TLS(host, timeout=120)
+          phase = "login"
           ftp.login(user, pwd)
           ftp.prot_p()
           print(" Connected (TLS)")
+          phase = "transfer"
 
           # 50webs path is /findtorontoevents.ca/ for site root
           SITE_ROOT = "findtorontoevents.ca"
@@ -381,7 +412,13 @@ jobs:
                   print(f"\n Deployed {uploaded} files to findtorontoevents.ca (50webs)")
                   sys.exit(0)
               except Exception as e:
-                  print(f" findtorontoevents.ca FTP attempt {attempt} failed: {e}")
+                  print(f" findtorontoevents.ca FTP attempt {attempt}/{MAX_RETRIES} failed: "
+                        f"{format_failure(e, phase, attempt, MAX_RETRIES)}")
+                  _info = describe(e, phase)
+                  if not _info["retryable"]:
+                      print(f"::error title=findtorontoevents.ca FTP::non-retryable "
+                            f"{_info['category']} at phase={_info['phase']}: {_info['hint']}")
+                      sys.exit(1)
                   if attempt < MAX_RETRIES:
                       print(f"  Retrying in {BACKOFF}s...")
                       time.sleep(BACKOFF)

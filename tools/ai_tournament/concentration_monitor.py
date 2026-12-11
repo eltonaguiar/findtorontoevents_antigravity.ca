@@ -10,7 +10,12 @@ if str(_root) not in sys.path:
     sys.path.insert(0, str(_root))
 from tools.db_env import get_stocks_creds  # noqa: E402
 
-conn = pymysql.connect(**get_stocks_creds(), connect_timeout=15)
+# get_stocks_creds() already returns connect_timeout; override the dict instead of
+# re-passing it as a keyword (that raises TypeError: got multiple values for keyword
+# argument 'connect_timeout', which is how four DB tools silently never connected).
+_creds = get_stocks_creds()
+_creds["connect_timeout"] = 15
+conn = pymysql.connect(**_creds)
 cur = conn.cursor()
 
 # Per asset class concentration
