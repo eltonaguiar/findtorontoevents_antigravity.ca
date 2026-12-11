@@ -14,7 +14,7 @@ Logic:
   - TP: 2%, SL: 1.5%
 
 Data source: Binance Futures public API (premiumIndex endpoint, no auth needed)
-Failover chain: fapi.binance.com -> fapi1.binance.com -> fapi2.binance.com
+Failover chain: fapi.binance.com -> Bybit linear tickers (attributed cross-exchange fallback)
 
 Run: python funding_rate_arb.py
 """
@@ -41,10 +41,14 @@ except ImportError:  # imported as alpha_engine.<module> (repo root on sys.path)
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
+# Only the documented USD-M futures base. fapi1/fapi2 were carried as extra
+# failovers but are not documented hosts: measured 2026-12-11 they answer
+#     HTTP 202, content-type: text/html, empty body
+# for /fapi/v1/premiumIndex, i.e. a catch-all, not an API. Keeping them in the
+# chain bought a wasted round trip on every scan and made "all Binance sources
+# failed" harder to interpret. Bybit stays as an explicit, attributed fallback.
 FAPI_BASES = [
     "https://fapi.binance.com",
-    "https://fapi1.binance.com",
-    "https://fapi2.binance.com",
 ]
 
 BYBIT_BASES = ["https://api.bybit.com", "https://api.bytick.com"]
