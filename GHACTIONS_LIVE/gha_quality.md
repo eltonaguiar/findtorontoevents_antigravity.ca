@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 423 (parse errors: 0)
-- aggregate score: 99.0/100
+- workflows scanned: 425 (parse errors: 0)
+- aggregate score: 98.7/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -17,7 +17,7 @@
 | Q6 | orphan-artifact | P2 | 85 |
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
-| Q9 | secret-sprawl | P2 | 17 |
+| Q9 | secret-sprawl | P2 | 16 |
 | Q10 | dead-schedule | P2 | 25 |
 | Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
@@ -34,28 +34,28 @@ _None._
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| ALPHA ENGINE FAST Tighter TP/SL, Shorter Holds | 90 |
-| DB Sync: findtorontoevents.ca  torontoevent.net | 90 |
-| Audit Impact Tracker | 91 |
-| Claude Code Gainer ML Tracker | 91 |
-| Cross-System Signal Aggregator | 91 |
-| Hourly Master Picks to Discord | 91 |
-| Prediction Market Agents | 91 |
-| Spike Scanner | 91 |
-| 2hour-challenge | 94 |
-| AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
-| ALPHA ENGINE - ETF Emitter | 94 |
-| ALPHA ENGINE Gainer Capture (15min) | 94 |
+| CI Tests | 90 |
+| Conflict Marker Check | 90 |
+| DB Password Leak Guard | 90 |
+| F821 undefined names | 90 |
+| guard-bare-git-add | 90 |
+| masking-policy-lint | 90 |
+| No stale DB passwords | 90 |
+| panel-filename-guard | 90 |
+| Protected Path Guard | 90 |
+| Quant Auditor (fast PR check) | 90 |
+| Schedule Guard Gate | 90 |
+| Secret Scan (M-043) | 90 |
 
 ## Advisory findings (P2)
 
 - Q1 (repo): 13 workflows share cron minute :1
 - Q1 (repo): 6 workflows share cron minute :10
 - Q1 (repo): 7 workflows share cron minute :11
-- Q1 (repo): 6 workflows share cron minute :12
+- Q1 (repo): 7 workflows share cron minute :12
 - Q1 (repo): 6 workflows share cron minute :13
 - Q1 (repo): 11 workflows share cron minute :14
-- Q1 (repo): 8 workflows share cron minute :15
+- Q1 (repo): 5 workflows share cron minute :15
 - Q1 (repo): 3 workflows share cron minute :16
 - Q1 (repo): 9 workflows share cron minute :17
 - Q1 (repo): 4 workflows share cron minute :18
@@ -69,9 +69,9 @@ _None._
 - Q1 (repo): 6 workflows share cron minute :25
 - Q1 (repo): 5 workflows share cron minute :26
 - Q1 (repo): 4 workflows share cron minute :27
-- Q1 (repo): 4 workflows share cron minute :28
+- Q1 (repo): 3 workflows share cron minute :28
 - Q1 (repo): 9 workflows share cron minute :29
-- Q1 (repo): 11 workflows share cron minute :3
+- Q1 (repo): 12 workflows share cron minute :3
 - Q1 (repo): 5 workflows share cron minute :30
 - Q1 (repo): 4 workflows share cron minute :31
 - Q1 (repo): 5 workflows share cron minute :32
@@ -86,6 +86,6 @@ _None._
 - Q1 (repo): 5 workflows share cron minute :4
 - Q1 (repo): 9 workflows share cron minute :40
 - Q1 (repo): 14 workflows share cron minute :41
-- Q1 (repo): 6 workflows share cron minute :42
-- Q1 (repo): 12 workflows share cron minute :43
+- Q1 (repo): 7 workflows share cron minute :42
+- Q1 (repo): 13 workflows share cron minute :43
 - Q1 (repo): 3 workflows share cron minute :44
