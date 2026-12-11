@@ -23,6 +23,7 @@ deliberately out of scope: they cannot be checked statically.
 from __future__ import annotations
 
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 import yaml
@@ -31,7 +32,19 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW_DIR = REPO_ROOT / ".github" / "workflows"
 
 
+@lru_cache(maxsize=1)
 def _concurrency_by_file() -> dict[str, object]:
+    """Parse every workflow once.
+
+    Both tests in this module read this map, and the first one looks a member up
+    again inside its own loop: uncached that is one full parse of the workflow
+    directory per member, ~10x the whole suite's worth of YAML for a read-only
+    contract check. Measured on main 2026-12-11: 430 files, 9.93s for the shared
+    group test versus 0.99s for the single-pass test that follows it. The result
+    is memoised for the process, which is safe because nothing in the suite
+    writes .github/workflows; a test that edits a workflow must call
+    `_concurrency_by_file.cache_clear()` first.
+    """
     out: dict[str, object] = {}
     for path in sorted(WORKFLOW_DIR.glob("*.yml")):
         doc = yaml.safe_load(path.read_text(encoding="utf-8", errors="replace"))
@@ -41,8 +54,9 @@ def _concurrency_by_file() -> dict[str, object]:
 
 
 def test_shared_literal_groups_raise_the_pending_ceiling():
+    by_file = _concurrency_by_file()
     groups: dict[str, list[str]] = defaultdict(list)
-    for name, concurrency in _concurrency_by_file().items():
+    for name, concurrency in by_file.items():
         if isinstance(concurrency, dict):
             group = concurrency.get("group")
             if isinstance(group, str) and "$" + "{{" not in group:
@@ -53,7 +67,7 @@ def test_shared_literal_groups_raise_the_pending_ceiling():
         if len(members) < 2:
             continue
         for name in members:
-            concurrency = _concurrency_by_file()[name]
+            concurrency = by_file[name]
             if not isinstance(concurrency, dict) or concurrency.get("queue") != "max":
                 offenders.append(f"{name} (group {group!r})")
 
