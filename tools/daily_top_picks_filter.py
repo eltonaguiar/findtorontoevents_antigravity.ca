@@ -117,8 +117,19 @@ def get_conn():
         sys.path.insert(0, str(repo_root))
     try:
         from tools.db_env import get_stocks_creds  # noqa: WPS433
-        return pymysql.connect(**get_stocks_creds(), connect_timeout=20)
-    except Exception:
+        creds = get_stocks_creds()
+        # get_stocks_creds() already carries connect_timeout (and read_timeout).
+        # Passing connect_timeout again raises TypeError — "got multiple values for
+        # keyword argument" — before any socket opens, so the canonical path never
+        # ran; the except below then masked it into the legacy-password path and the
+        # 4-hourly job stayed green (issue #2123).
+        creds.pop("connect_timeout", None)
+        return pymysql.connect(**creds, connect_timeout=20)
+    except Exception as exc:  # noqa: BLE001
+        # Keep the legacy fallback, but say why: a silent jump to DB_PASS_STOCKS is
+        # what hid the TypeError above.
+        print(f"WARN: canonical db_env connect failed ({exc!r}); "
+              "falling back to the legacy DB_PASS_STOCKS path", file=sys.stderr)
         pw = os.environ.get("DB_PASS_STOCKS") or os.environ.get("MYSQL_PASSWORD")
         if not pw:
             print("ERR: no DB password resolvable (set DB_PASS_STOCKS)",
