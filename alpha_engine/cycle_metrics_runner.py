@@ -189,7 +189,7 @@ def run_cycle_metrics() -> dict:
         level = alert["level"]
         print(f"  {'!!!' if level == 'CRITICAL' else '!'} [{level}] {alert['message']}")
 
-    if not alerts:
+    if not alerts and all(r.get("status") == "ok" for r in results.values()):
         print("  All metrics within acceptable thresholds.")
 
     # Build summary
@@ -220,4 +220,4 @@ def run_cycle_metrics() -> dict:
 
 
 if __name__ == "__main__":
-    run_cycle_metrics()
+    sys.exit(1 if run_cycle_metrics()["modules_failed"] else 0)

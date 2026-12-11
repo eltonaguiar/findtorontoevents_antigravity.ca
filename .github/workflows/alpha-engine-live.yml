@@ -834,10 +834,12 @@ jobs:
 
       #  Institutional metrics: Sortino, drawdown, scorecard, overfit check 
       - name: Compute institutional cycle metrics
+        id: cycle_metrics
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
+        continue-on-error: true
         run: |
           cd alpha_engine
-          python cycle_metrics_runner.py || echo "Cycle metrics runner failed (non-fatal)"
+          python cycle_metrics_runner.py || { echo "::warning::Cycle metrics incomplete; results will be published before failing the job"; exit 1; }
 
       - name: Verify audit sources staleness
         run: python alpha_engine/audit_verify.py || echo "Audit verify failed"
@@ -1032,6 +1034,12 @@ jobs:
           except: pass
           " 2>/dev/null || echo "  Summary unavailable"
           echo "============================================"
+
+      - name: Fail on incomplete cycle metrics
+        if: always() && steps.cycle_metrics.outcome == 'failure'
+        run: |
+          echo "::error::Cycle metrics failed; see Compute institutional cycle metrics for details"
+          exit 1
 
       - name: Notify sandbox on failure
         # DISABLED 2026-12-10: owner policy - discord alerts off, trading data intact
