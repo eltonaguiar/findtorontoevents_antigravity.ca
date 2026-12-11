@@ -196,3 +196,46 @@ should come from the dispatch workflow, not from this workstation.
   point of fix 2 is to make that observable first.
 * `ci/test_wall_weights.json` still needs one dispatch run on CI to be
   authoritative (see the local-plugin caveat above).
+
+---
+
+## Follow-up (same day): the measured weights were silently ignored
+
+The first dispatch run produced `ci/test_wall_weights.json` (951 files, 14 that
+failed in isolation, 1089.9 s total) and committed it to main. Then:
+
+```
+python tools/ci_test_shards.py --of 3 --verify --weights ci/test_wall_weights.json
+shard 1/3: 326 files, 2009604 bytes, ~1.0s
+```
+
+`~1.0s` is a byte-scaled number, not a measured one. The weights file nests its
+map under `"files"` (so `_meta` can carry provenance); `load_weights` understood
+only the flat form, so it returned `{}` and the split fell back to bytes. The
+`--verify` step passed, because it checks coverage, not whether the weights were
+used — the same "silent fallback" shape as the DB bug in section 2.
+
+Fixed:
+
+* `load_weights` accepts both shapes (flat, and `{"files": {...}}`).
+* NEW `--require-weights`: exits 2 when `--weights` yielded no usable entries,
+  with `::error title=ci-shards::`. Without it, the fallback now emits a
+  `::warning` instead of nothing.
+* `measure-test-costs.yml` passes `--require-weights`, so a future format drift
+  fails the measuring job rather than committing a file that changes nothing.
+* 5 tests added (`tests/test_ci_test_shards.py`): both shapes, the fail-closed
+  flag, the warning path, and `--require-weights` without `--weights`.
+
+Result with the real weights:
+
+```
+shard 1/3: 331 files, ~362.53s
+shard 2/3: 278 files, ~362.77s
+shard 3/3: 342 files, ~364.62s
+```
+
+0.6% predicted spread, against the byte split that actually measured
+390 / 310 / 231 s. Note the weights are per-file process times, so a leg's real
+time adds pytest startup once plus the suite-wide fixed overhead (~80 s) that no
+partition can divide; the prediction is a balance check, not a promise. The
+measured legs from the next CI run are the number that counts.

@@ -184,3 +184,64 @@ def test_cli_rejects_out_of_range_shard(tmp_path):
     _make(tmp_path, ["test_a.py"])
     with pytest.raises(SystemExit):
         shards.main(["--root", str(tmp_path), "--of", "2", "--shard", "3", "--print"])
+
+
+# --- the weights file must actually be used -------------------------------- #
+# Measured weights from tools/measure_test_costs.py are nested:
+#   {"_meta": {...}, "files": {"tests/test_a.py": 1.2}, "failed": {...}}
+# load_weights first understood only the flat form, so it returned {} for the real
+# file, the split fell back to bytes, and `--verify` still passed. The split looked
+# unchanged and nothing said so. These pin both halves of the fix.
+
+
+def test_load_weights_accepts_the_measure_tool_shape(tmp_path):
+    import json
+
+    p = tmp_path / "w.json"
+    p.write_text(
+        json.dumps({"_meta": {"mode": "merge"}, "files": {"tests/test_a.py": 4.0}, "failed": {}}),
+        encoding="utf-8",
+    )
+    assert shards.load_weights(p) == {"tests/test_a.py": 4.0}
+
+
+def test_load_weights_still_accepts_the_flat_shape(tmp_path):
+    import json
+
+    p = tmp_path / "w.json"
+    p.write_text(json.dumps({"tests/test_a.py": 2.0}), encoding="utf-8")
+    assert shards.load_weights(p) == {"tests/test_a.py": 2.0}
+
+
+def test_require_weights_fails_when_nothing_usable_was_loaded(tmp_path, capsys):
+    """A silent fallback to bytes is the defect; --require-weights makes it red."""
+    import json
+
+    _make(tmp_path, ["test_a.py", "test_b.py"])
+    w = tmp_path / "w.json"
+    # No usable entries: a non-numeric value is skipped by load_weights, so the
+    # split would fall back to bytes without saying anything.
+    w.write_text(json.dumps({"_meta": {"mode": "merge"}, "files": {"tests/test_a.py": "n/a"}}), encoding="utf-8")
+    rc = shards.main(
+        ["--root", str(tmp_path), "--of", "2", "--verify", "--weights", str(w), "--require-weights"]
+    )
+    assert rc == shards.EXIT_USAGE
+    assert "yielded no usable per-file entries" in capsys.readouterr().err
+
+
+def test_without_require_weights_it_warns_instead_of_failing(tmp_path, capsys):
+    import json
+
+    _make(tmp_path, ["test_a.py", "test_b.py"])
+    w = tmp_path / "w.json"
+    w.write_text(json.dumps({"_meta": {"mode": "merge"}, "files": {"tests/test_a.py": "n/a"}}), encoding="utf-8")
+    rc = shards.main(["--root", str(tmp_path), "--of", "2", "--verify", "--weights", str(w)])
+    assert rc == shards.EXIT_OK
+    assert "::warning title=ci-shards::" in capsys.readouterr().err
+
+
+def test_require_weights_without_weights_is_a_usage_error(tmp_path, capsys):
+    _make(tmp_path, ["test_a.py", "test_b.py"])
+    rc = shards.main(["--root", str(tmp_path), "--of", "2", "--verify", "--require-weights"])
+    assert rc == shards.EXIT_USAGE
+    assert "--require-weights needs --weights" in capsys.readouterr().err
