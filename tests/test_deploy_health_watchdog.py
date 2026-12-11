@@ -116,6 +116,16 @@ def test_non_json_failure_names_the_body_it_got():
     assert "\n" not in reason
 
 
+def test_host_holding_page_is_named_as_such():
+    # run 48842561816 (2026-12-11 18:00Z) got this page while the endpoint served JSON
+    # to every other client: the reason must point at the host, not at the PHP endpoint.
+    verdict, reason = watchdog.classify(
+        200, "<html><head><title>One moment, please...</title></head></html>", None)
+    assert verdict == "fail"
+    assert "interstitial" in reason
+    assert watchdog.challenge_note('{"ok": true}') == ""
+
+
 def test_body_excerpt_is_bounded_and_names_an_empty_body():
     assert watchdog.body_excerpt("   \n\t ") == "empty body"
     long = watchdog.body_excerpt("x" * 500)
