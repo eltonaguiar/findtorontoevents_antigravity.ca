@@ -20,7 +20,7 @@ def _write(path, payload):
 def test_merge_takes_the_max_of_two_measurements(tmp_path):
     a = _write(tmp_path / "a.json", {"files": {"tests/test_a.py": 3.0, "tests/test_b.py": 9.0}})
     b = _write(tmp_path / "b.json", {"files": {"tests/test_a.py": 5.0, "tests/test_c.py": 1.0}})
-    files, failed, sources = mtc.merge([a, b])
+    files, failed, sources, startups = mtc.merge([a, b])
     assert files == {"tests/test_a.py": 5.0, "tests/test_b.py": 9.0, "tests/test_c.py": 1.0}
     assert failed == {}
     assert len(sources) == 2
@@ -29,7 +29,7 @@ def test_merge_takes_the_max_of_two_measurements(tmp_path):
 def test_merge_unions_failures_instead_of_dropping_them(tmp_path):
     a = _write(tmp_path / "a.json", {"files": {"tests/test_a.py": 0.2}, "failed": {"tests/test_a.py": "pytest exit 1"}})
     b = _write(tmp_path / "b.json", {"files": {"tests/test_b.py": 0.3}, "failed": {"tests/test_b.py": "pytest exit 2"}})
-    files, failed, _ = mtc.merge([a, b])
+    files, failed, _, _ = mtc.merge([a, b])
     assert failed == {"tests/test_a.py": "pytest exit 1", "tests/test_b.py": "pytest exit 2"}
     # A failed file keeps its (short) duration: it is then visible in the weights
     # file as a fast file with a failure note, not silently missing.
@@ -76,3 +76,10 @@ def test_startup_is_subtracted_and_floored_at_zero():
     assert mtc.adjust_for_startup(0.2, 0.4) == 0.0
     assert mtc.adjust_for_startup(3.8, 0.0) == 3.8
     assert mtc.adjust_for_startup(1.0, 1.0) == 0.0
+
+
+def test_merge_keeps_each_runners_startup_for_provenance(tmp_path):
+    a = _write(tmp_path / "a.json", {"_meta": {"startup_s": 0.41}, "files": {"tests/test_a.py": 2.0}})
+    b = _write(tmp_path / "b.json", {"_meta": {"startup_s": 0.37}, "files": {"tests/test_b.py": 3.0}})
+    _, _, _, startups = mtc.merge([a, b])
+    assert startups == {"a.json": 0.41, "b.json": 0.37}

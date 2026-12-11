@@ -151,17 +151,26 @@ def measure(
     return measured, failed
 
 
-def merge(paths: Sequence[Path]) -> tuple[Dict[str, float], Dict[str, str], List[str]]:
+def merge(
+    paths: Sequence[Path],
+) -> tuple[Dict[str, float], Dict[str, str], List[str], Dict[str, float]]:
     files: Dict[str, float] = {}
     failed: Dict[str, str] = {}
     sources: List[str] = []
+    startups: Dict[str, float] = {}
     for path in paths:
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
         sources.append(str(path))
+        # Keep each runner's measured startup: the merge takes the max per file but
+        # startup is a property of the runner, not of a file, and losing it makes the
+        # weights impossible to re-derive or audit later.
+        startup = (raw.get("_meta") or {}).get("startup_s")
+        if isinstance(startup, (int, float)):
+            startups[Path(path).name] = float(startup)
         for key, value in (raw.get("files") or {}).items():
             files[key] = max(files.get(key, 0.0), float(value))
         failed.update(raw.get("failed") or {})
-    return files, failed, sources
+    return files, failed, sources, startups
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -178,8 +187,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     root = Path(args.root).resolve()
     if args.merge:
-        files, failed, sources = merge(args.merge)
-        meta = {"mode": "merge", "sources": sources, "files": len(files), "failed": len(failed)}
+        files, failed, sources, startups = merge(args.merge)
+        meta = {
+            "mode": "merge", "sources": sources, "files": len(files),
+            "failed": len(failed), "startup_s": startups,
+        }
     else:
         discovered = discover(root, DEFAULT_ROOTS)
         if not discovered:
