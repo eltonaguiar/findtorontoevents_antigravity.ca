@@ -66,13 +66,6 @@ def violations(text: str) -> list[tuple[str, int, int]]:
     ]
 
 
-def workflow_files() -> list[Path]:
-    return sorted(
-        list(WORKFLOW_DIR.glob("*.yml")) + list(WORKFLOW_DIR.glob("*.yaml")),
-        key=lambda p: p.name.lower(),
-    )
-
-
 # --- parser behaviour -------------------------------------------------------
 
 
@@ -123,7 +116,7 @@ def test_untracked_action_is_not_held_to_a_floor():
     assert violations("      - uses: actions/cache@v4\n") == [("actions/cache", 4, 1)]
 
 
-def test_every_action_in_use_declares_a_floor():
+def test_every_action_in_use_declares_a_floor(workflow_catalog):
     """A slug used in any workflow must appear in MIN_MAJOR.
 
     The floor test below only visits slugs it already knows about, so an action
@@ -131,10 +124,8 @@ def test_every_action_in_use_declares_a_floor():
     the suite stays green. This is the assertion that closes the set.
     """
     used: dict[str, int] = {}
-    for path in workflow_files():
-        for slug, _major, _lineno in parse_pins(
-            path.read_text(encoding="utf-8", errors="replace")
-        ):
+    for text in workflow_catalog.texts().values():
+        for slug, _major, _lineno in parse_pins(text):
             used[slug] = used.get(slug, 0) + 1
     undeclared = sorted(slug for slug in used if slug not in MIN_MAJOR)
     assert not undeclared, (
@@ -151,12 +142,12 @@ def test_patch_and_prerelease_suffixes_still_compare_on_major():
 # --- the ratchet ------------------------------------------------------------
 
 
-def test_no_workflow_pins_a_tracked_action_below_its_floor():
+def test_no_workflow_pins_a_tracked_action_below_its_floor(workflow_catalog):
     offenders: list[str] = []
-    for path in workflow_files():
-        for slug, major, lineno in violations(path.read_text(encoding="utf-8", errors="replace")):
+    for name, text in workflow_catalog.texts().items():
+        for slug, major, lineno in violations(text):
             offenders.append(
-                f"{path.relative_to(REPO_ROOT)}:{lineno} pins {slug}@v{major} "
+                f".github/workflows/{name}:{lineno} pins {slug}@v{major} "
                 f"(floor v{MIN_MAJOR[slug]})"
             )
     assert not offenders, (
@@ -164,14 +155,15 @@ def test_no_workflow_pins_a_tracked_action_below_its_floor():
     )
 
 
-def test_workflow_dir_is_actually_scanned():
+def test_workflow_dir_is_actually_scanned(workflow_catalog):
     # Guards against a path/glob change silently turning the ratchet into a no-op.
-    files = workflow_files()
-    assert len(files) > 100, f"expected the full workflow set, found {len(files)}"
-    assert any(parse_pins(p.read_text(encoding="utf-8", errors="replace")) for p in files)
+    assert len(workflow_catalog) > 100, (
+        f"expected the full workflow set, found {len(workflow_catalog)}"
+    )
+    assert any(parse_pins(text) for text in workflow_catalog.texts().values())
 
 
-def test_floor_tracks_the_highest_major_in_use():
+def test_floor_tracks_the_highest_major_in_use(workflow_catalog):
     """The floor must not fall behind usage - this is what makes it a ratchet.
 
     test_no_workflow_pins_a_tracked_action_below_its_floor only rejects pins BELOW
@@ -185,10 +177,8 @@ def test_floor_tracks_the_highest_major_in_use():
     explicit floor that is only asserted against usage can only be raised.
     """
     used: dict[str, int] = {}
-    for path in workflow_files():
-        for slug, major, _lineno in parse_pins(
-            path.read_text(encoding="utf-8", errors="replace")
-        ):
+    for text in workflow_catalog.texts().values():
+        for slug, major, _lineno in parse_pins(text):
             if slug in MIN_MAJOR:
                 used[slug] = max(used.get(slug, 0), major)
     behind = [

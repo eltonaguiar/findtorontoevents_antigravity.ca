@@ -23,7 +23,6 @@ deliberately out of scope: they cannot be checked statically.
 from __future__ import annotations
 
 from collections import defaultdict
-from functools import lru_cache
 from pathlib import Path
 
 import yaml
@@ -32,29 +31,23 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW_DIR = REPO_ROOT / ".github" / "workflows"
 
 
-@lru_cache(maxsize=1)
-def _concurrency_by_file() -> dict[str, object]:
-    """Parse every workflow once.
+def _concurrency_by_file(workflow_catalog) -> dict[str, object]:
+    """Workflow-level `concurrency:` per file, from the shared process-wide parse.
 
-    Both tests in this module read this map, and the first one looks a member up
-    again inside its own loop: uncached that is one full parse of the workflow
-    directory per member, ~10x the whole suite's worth of YAML for a read-only
-    contract check. Measured on main 2026-12-11: 430 files, 9.93s for the shared
-    group test versus 0.99s for the single-pass test that follows it. The result
-    is memoised for the process, which is safe because nothing in the suite
-    writes .github/workflows; a test that edits a workflow must call
-    `_concurrency_by_file.cache_clear()` first.
+    This used to glob and `yaml.safe_load` every workflow itself (~1 s), memoised
+    per module with lru_cache. The catalogue gives the same one-parse-per-process
+    result without module-global state: a test that edits a workflow builds a
+    fresh catalogue (workflow_catalog.fresh()) instead of calling cache_clear()
+    and hoping no other test is mid-assertion.
     """
-    out: dict[str, object] = {}
-    for path in sorted(WORKFLOW_DIR.glob("*.yml")):
-        doc = yaml.safe_load(path.read_text(encoding="utf-8", errors="replace"))
-        if isinstance(doc, dict):
-            out[path.name] = doc.get("concurrency")
-    return out
+    return {
+        name: doc.get("concurrency")
+        for name, doc in workflow_catalog.mappings().items()
+    }
 
 
-def test_shared_literal_groups_raise_the_pending_ceiling():
-    by_file = _concurrency_by_file()
+def test_shared_literal_groups_raise_the_pending_ceiling(workflow_catalog):
+    by_file = _concurrency_by_file(workflow_catalog)
     groups: dict[str, list[str]] = defaultdict(list)
     for name, concurrency in by_file.items():
         if isinstance(concurrency, dict):
@@ -78,9 +71,9 @@ def test_shared_literal_groups_raise_the_pending_ceiling():
     )
 
 
-def test_queue_is_never_combined_with_cancel_in_progress_true():
+def test_queue_is_never_combined_with_cancel_in_progress_true(workflow_catalog):
     offenders = []
-    for name, concurrency in _concurrency_by_file().items():
+    for name, concurrency in _concurrency_by_file(workflow_catalog).items():
         if not isinstance(concurrency, dict):
             continue
         if "queue" in concurrency and concurrency.get("cancel-in-progress") is True:
