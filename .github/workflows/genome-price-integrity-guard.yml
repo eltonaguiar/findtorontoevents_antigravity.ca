@@ -32,7 +32,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install deps
-        run: python3 -m pip install --quiet pytest numpy
+        run: python3 -m pip install --quiet pytest numpy pandas
         # tools/crypto_bars.py is stdlib-only (urllib). The single non-stdlib import in
         # the chain is numpy: tests/test_mega_mutation_kline_order.py imports
         # genome.mega_mutation_live_tracker, and genome/__init__.py pulls in dna_engine
@@ -43,7 +43,8 @@ jobs:
         run: |
           python3 -m pytest \
             tests/test_mega_mutation_kline_order.py \
-            tests/test_genome_price_integrity.py -q
+            tests/test_genome_price_integrity.py \
+            tests/test_super_mutation_live_price.py -q
 
       # Exit 2 = a ledger not in the baseline holds non-market prices.
       # Exit 3 = the guard ran blind (no bars fetched); also a failure, because a
