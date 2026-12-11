@@ -22,8 +22,13 @@ AT_PO_COLS = ['pick_id', 'symbol', 'strategy', 'asset_class', 'status',
 
 def connect():
     from tools.db_env import get_stocks_creds
+    # get_stocks_creds() already returns connect_timeout and read_timeout, so
+    # passing them again raises TypeError before any socket opens (issue #2123).
+    creds = get_stocks_creds()
+    creds.pop('connect_timeout', None)
+    creds.pop('read_timeout', None)
     return pymysql.connect(
-        **get_stocks_creds(),
+        **creds,
         charset='utf8mb4',
         cursorclass=pymysql.cursors.DictCursor,
         connect_timeout=30,

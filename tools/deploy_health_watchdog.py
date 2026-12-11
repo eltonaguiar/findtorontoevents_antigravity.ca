@@ -11,6 +11,11 @@ Two checks, both cheap:
 1. **Liveness** — GET the critical endpoints on both hosts. A 200 with `"ok": true` passes.
    A 5xx, or a 200 whose body carries `error_code`, fails. Transient network errors are
    retried, then reported as a warning rather than a failure, so a blip is not a red run.
+   A 200 whose body is not JSON is retried too: on 2026-12-11 the shared host intermittently
+   answered torontoevent.net with an HTML/empty body from the hosted runner while 12/12
+   probes from outside returned JSON seconds later (runs 48692522596, 48714681485,
+   48716639785). One non-JSON body is a nudge, not a verdict — but every attempt being
+   non-JSON still fails the run.
 
 2. **Credential drift** — ask GitHub when the four TORONTOEVENT_DB_* secrets were last
    updated and compare against the committed baseline. If a secret changed AND the host is
@@ -83,21 +88,40 @@ def classify(status: int | None, body: str, error: str | None) -> tuple[str, str
     return "ok", "ok:true"
 
 
+def body_is_json(body: str) -> bool:
+    """Whether `body` parses as JSON. Pure, so the retry rule is testable."""
+    try:
+        json.loads(body)
+    except ValueError:
+        return False
+    return True
+
+
 def probe(url: str, attempts: int = 3, timeout: int = 20) -> tuple[int | None, str, str | None]:
-    last_err = None
+    """GET `url`, retrying transport errors *and* non-JSON 200 bodies.
+
+    Retrying inside probe keeps `classify` a pure single-sample decision: the
+    "200 but body is not JSON" failure still fires, but only after every attempt
+    returned a non-JSON body. An HTTP error status is deterministic and is
+    returned immediately, as before.
+    """
+    last: tuple[int | None, str, str | None] = (None, "", None)
     for i in range(attempts):
         req = urllib.request.Request(url, headers={"User-Agent": "deploy-health-watchdog/1.0"})
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return resp.status, resp.read().decode("utf-8", "replace"), None
+                body = resp.read().decode("utf-8", "replace")
+                last = (resp.status, body, None)
+                if resp.status != 200 or body_is_json(body):
+                    return last
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", "replace")
             return exc.code, body, None
         except Exception as exc:  # noqa: BLE001 - transport layer, reported not raised
-            last_err = str(exc)
-            if i + 1 < attempts:
-                time.sleep(2 * (i + 1))
-    return None, "", last_err
+            last = (None, "", str(exc))
+        if i + 1 < attempts:
+            time.sleep(2 * (i + 1))
+    return last
 
 
 def secret_timestamps(token: str | None) -> dict[str, str]:
@@ -127,6 +151,23 @@ def compute_drift(current: dict[str, str], baseline: dict[str, str]) -> dict[str
         if name in baseline and baseline[name] != ts and not ts.startswith("unavailable"):
             drift[name] = (baseline[name], ts)
     return drift
+
+
+def failure_hint(drift: dict[str, tuple[str, str]], failures: list[dict[str, Any]]) -> str:
+    """The "restore the value that last worked" hint — only for a real 1045/503.
+
+    Before 2026-12-11 this fired on any drift + failure pair, so a transient
+    non-JSON body printed "drift + 1045" (neither string appeared in the log) and,
+    in a repo sitting at the 100-secret cap, invited overwriting a working
+    credential. Gate it on an actual 1045/503 in a failure reason.
+    """
+    if not drift or not failures:
+        return ""
+    if not any("1045" in r["reason"] or "503" in r["reason"] for r in failures):
+        return ""
+    return ("  -> drift + 1045 in the same check: one of these secrets was changed and the host "
+            "now rejects it. Restore the value that last worked (docs: updates/2026-12-10-torontoevent-"
+            "live-monitor-500-instrumentation.md) and re-run the deploy.")
 
 
 def load_baseline() -> dict[str, Any]:
@@ -174,11 +215,7 @@ def main(argv: list[str] | None = None) -> int:
             for name, (was, now) in sorted(drift.items()):
                 print(f"  {name}: {was} -> {now}")
 
-    hint = ""
-    if drift and failures:
-        hint = ("  -> drift + 1045 in the same check: one of these secrets was changed and the host "
-                "now rejects it. Restore the value that last worked (docs: updates/2026-12-10-torontoevent-"
-                "live-monitor-500-instrumentation.md) and re-run the deploy.")
+    hint = failure_hint(drift, failures)
 
     for r in failures:
         print(f"::error title={r['check']}:: {r['reason']}{hint}")

@@ -26,8 +26,13 @@ CLOSED_STATUSES = ("LOST", "SL_HIT", "TIME_EXIT", "TP_HIT", "EXPIRED",
 
 def connect():
     from tools.db_env import get_stocks_creds
+    # get_stocks_creds() already returns connect_timeout; passing it again raises
+    # TypeError before any socket opens, so the daily pnl backfill never connected
+    # and the HARD_STOP alert could not fail (issue #2123).
+    creds = get_stocks_creds()
+    creds.pop("connect_timeout", None)
     return pymysql.connect(
-        **get_stocks_creds(),
+        **creds,
         connect_timeout=15,
         cursorclass=pymysql.cursors.DictCursor,
     )

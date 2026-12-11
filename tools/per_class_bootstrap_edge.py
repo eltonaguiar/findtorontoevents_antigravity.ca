@@ -20,7 +20,11 @@ def bootstrap_wr_ci(pnls, n_boot=2000, alpha=0.05, seed=42):
 
 def main():
     from tools.db_env import get_stocks_creds
-    c=pymysql.connect(**get_stocks_creds(), connect_timeout=15)
+    _creds=get_stocks_creds()
+    # Already in the creds dict; re-passing it is a TypeError before any socket
+    # opens (issue #2123).
+    _creds.pop("connect_timeout", None)
+    c=pymysql.connect(**_creds, connect_timeout=15)
     with c.cursor(pymysql.cursors.DictCursor) as cur:
         cur.execute("""SELECT asset_class, model_id, persona_id, symbol, direction, pnl_pct, exit_reason
                        FROM tournament_picks WHERE status IN ('WIN','LOSS') AND pnl_pct IS NOT NULL""")
