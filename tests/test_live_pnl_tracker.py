@@ -4,12 +4,22 @@ The 2026-12-04 split corruption shipped MTUM at -77.68% and QUAL at -75.81%.
 A blanket 50% quarantine would have hidden PANW +75.48%, a real five-month
 move, so the guard checks split history before quarantining a large non-crypto
 move. Crypto and memecoin are exempt.
+
+Also covers the 2026-12-11 lock-wait fix: the run used to hold one transaction
+open across ~188 network quote fetches and commit once, so a concurrent caller
+died with MySQL (1205, 'Lock wait timeout exceeded') — Model Picks Emission
+run 48691022676. Updates are now applied in short batches after pricing.
 """
 
 from datetime import datetime, timezone
 
+import pymysql
+import pytest
+
 from tools.live_pnl_tracker import (
+    UPDATE_BATCH_SIZE,
     _apply_split_adjustment,
+    _apply_updates,
     _should_quarantine,
     _split_factor,
 )
@@ -80,3 +90,87 @@ def test_adjusted_split_is_trusted_not_quarantined():
 def test_known_split_without_adjustment_is_quarantined():
     assert _should_quarantine("ETF", -75.81, 4.0) is True
     assert _should_quarantine("BOND", 594.8, 1 / 7) is True
+
+
+class _FakeCursor:
+    def __init__(self, conn):
+        self.conn = conn
+
+    def execute(self, sql, params=None):
+        self.conn.statements.append((sql, params))
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class _FakeConn:
+    """Records commits; optionally fails the first N commits or executions."""
+
+    def __init__(self, commit_errors=None, execute_error=None):
+        self.statements = []
+        self.commits = 0
+        self.rollbacks = 0
+        self._commit_errors = list(commit_errors or [])
+        self._execute_error = execute_error
+
+    def cursor(self):
+        return _FakeCursor(self)
+
+    def commit(self):
+        self.commits += 1
+        if self._commit_errors:
+            err = self._commit_errors.pop(0)
+            if err is not None:
+                raise err
+
+    def rollback(self):
+        self.rollbacks += 1
+
+
+def test_apply_updates_commits_in_batches_not_one_long_transaction():
+    rows = [(1.0, 0.5, i) for i in range(UPDATE_BATCH_SIZE * 2 + 1)]
+    conn = _FakeConn()
+
+    written = _apply_updates(conn, rows)
+
+    assert written == len(rows)
+    # One UPDATE per row, but only ceil(n / batch) commits, so no transaction
+    # spans the whole run.
+    assert len(conn.statements) == len(rows)
+    assert conn.commits == 3
+
+
+def test_apply_updates_retries_a_lock_wait_timeout(monkeypatch):
+    import tools.live_pnl_tracker as lpt
+
+    monkeypatch.setattr(lpt.time, "sleep", lambda _s: None)
+    lock_err = pymysql.err.OperationalError(
+        1205, "Lock wait timeout exceeded; try restarting transaction")
+    conn = _FakeConn(commit_errors=[lock_err])
+
+    written = _apply_updates(conn, [(1.0, 0.5, 7)])
+
+    assert written == 1
+    assert conn.rollbacks == 1
+    assert conn.commits == 2  # failed attempt + successful retry
+
+
+def test_apply_updates_does_not_swallow_other_operational_errors(monkeypatch):
+    import tools.live_pnl_tracker as lpt
+
+    monkeypatch.setattr(lpt.time, "sleep", lambda _s: None)
+    conn = _FakeConn(commit_errors=[
+        pymysql.err.OperationalError(2003, "Can't connect to MySQL server")])
+
+    with pytest.raises(pymysql.err.OperationalError):
+        _apply_updates(conn, [(1.0, 0.5, 7)])
+
+
+def test_apply_updates_with_nothing_priced_never_opens_a_transaction():
+    conn = _FakeConn()
+
+    assert _apply_updates(conn, []) == 0
+    assert conn.commits == 0

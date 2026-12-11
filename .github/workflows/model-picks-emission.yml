@@ -18,8 +18,13 @@ on:
 permissions:
   contents: write
 
+# Shared with `picks-now-live-pnl.yml`: both run tools/live_pnl_tracker.py --apply
+# against the same picks_now_tracker rows. Separate groups let the hourly run
+# (scheduled :17, often queued 14+ min late) collide with this one at 01:26Z;
+# the second writer then died with MySQL (1205, 'Lock wait timeout exceeded').
+# One group serialises the writers instead of letting them race.
 concurrency:
-  group: model-picks-emission
+  group: picks-now-live-pnl-writer
   cancel-in-progress: false
 
 jobs:

@@ -44,6 +44,17 @@ from tools.db_env import get_stocks_creds  # noqa: E402
 OUT_JSON = REPO / "audit_dashboard" / "data" / "picks_now_live_pnl.json"
 _KEEP = ("host", "user", "password", "database", "port", "connect_timeout")
 
+# Mark-to-market writes are shared with every other picks_now_tracker writer.
+# Until 2026-12-11 the whole run held ONE transaction open across ~188 network
+# quote fetches (~3 min) and committed once at the end; InnoDB's default 50 s
+# lock wait is shorter than that window, so a concurrent caller died with
+# (1205, 'Lock wait timeout exceeded') — Model Picks Emission run 48691022676.
+# Bound the wait, write in small batches after pricing is done, retry transient
+# lock errors.
+UPDATE_LOCK_WAIT_S = 60
+UPDATE_BATCH_SIZE = 25
+UPDATE_RETRIES = 4
+
 # A split is not a 75% loss. The 4:1 MTUM and QUAL splits on 2026-12-04 printed
 # -77.68% / -75.81% because only BOND moves >100% were guarded. A blanket 50%
 # guard would hide PANW +75.48%, a real five-month move, so first ask yfinance
@@ -136,7 +147,52 @@ def _should_quarantine(asset_class: str, pnl_pct: float,
 
 def _connect():
     creds = {k: v for k, v in get_stocks_creds().items() if k in _KEEP}
-    return pymysql.connect(**creds, cursorclass=pymysql.cursors.DictCursor)
+    conn = pymysql.connect(**creds, cursorclass=pymysql.cursors.DictCursor)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SET SESSION innodb_lock_wait_timeout=%s",
+                        (UPDATE_LOCK_WAIT_S,))
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001 — never fail the run over a session hint
+        log.warning("[live_pnl] could not set innodb_lock_wait_timeout: %s", exc)
+    return conn
+
+
+def _apply_updates(conn, updates: list[tuple]) -> int:
+    """Write (price, pnl, id) rows in short transactions, retrying lock waits.
+
+    Fetching a quote is a network call; doing it inside the write transaction
+    kept row locks (and the transaction) open for minutes. Prices are collected
+    first, then applied in UPDATE_BATCH_SIZE batches so each transaction lasts
+    milliseconds and a 1205/1213 from another writer is retried instead of
+    killing the run.
+    """
+    written = 0
+    for start in range(0, len(updates), UPDATE_BATCH_SIZE):
+        batch = updates[start:start + UPDATE_BATCH_SIZE]
+        for attempt in range(1, UPDATE_RETRIES + 1):
+            try:
+                with conn.cursor() as cur:
+                    for price, pnl, row_id in batch:
+                        cur.execute(
+                            "UPDATE picks_now_tracker SET current_price=%s, "
+                            "current_pnl_pct=%s WHERE id=%s",
+                            (price, pnl, row_id))
+                conn.commit()
+                written += len(batch)
+                break
+            except pymysql.err.OperationalError as exc:
+                conn.rollback()
+                code = exc.args[0] if exc.args else None
+                if code not in (1205, 1213) or attempt == UPDATE_RETRIES:
+                    raise
+                backoff = 5 * attempt
+                log.warning(
+                    "[live_pnl] update batch %d retry %d/%d after %s (sleep %ss)",
+                    start // UPDATE_BATCH_SIZE + 1, attempt, UPDATE_RETRIES,
+                    exc, backoff)
+                time.sleep(backoff)
+    return written
 
 
 def ensure_columns(conn):
@@ -354,6 +410,11 @@ def build(apply_db: bool = False) -> dict:
     n_rows_raw = len(picks)
     picks = dedupe_open_rows(picks)  # one row per (symbol, direction), newest kept
 
+    # End the read snapshot: the SELECT below starts a transaction, and the
+    # pricing loop that follows is mostly network I/O. Holding it open for
+    # minutes is what turned a slow write into a lock-wait timeout.
+    conn.commit()
+
     print(f"[live_pnl] {len(picks)} unresolved picks to mark "
           f"({n_rows_raw} raw rows, deduped by symbol+direction)")
     if not picks:
@@ -365,6 +426,7 @@ def build(apply_db: bool = False) -> dict:
 
     results = []
     priced = 0
+    updates: list[tuple] = []  # (price, pnl_pct, row_id), applied after pricing
     for i, p in enumerate(picks):
         if i > 0 and i % 20 == 0:
             time.sleep(0.3)  # rate-limit yfinance
@@ -459,14 +521,11 @@ def build(apply_db: bool = False) -> dict:
         })
 
         if apply_db:
-            cur.execute(
-                "UPDATE picks_now_tracker SET current_price=%s, current_pnl_pct=%s "
-                "WHERE id=%s",
-                (round(price, 4), pnl, p["id"]))
+            updates.append((round(price, 4), pnl, p["id"]))
 
     if apply_db:
-        conn.commit()
-        print(f"[live_pnl] wrote {priced} current_price/current_pnl_pct rows to DB")
+        written = _apply_updates(conn, updates)
+        print(f"[live_pnl] wrote {written} current_price/current_pnl_pct rows to DB")
 
     conn.close()
 
