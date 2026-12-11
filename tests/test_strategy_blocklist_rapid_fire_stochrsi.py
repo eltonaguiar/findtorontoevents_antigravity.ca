@@ -23,6 +23,14 @@ import alpha_engine.strategy_blocklist as blocklist
 @pytest.fixture(autouse=True)
 def _restore_module(monkeypatch):
     monkeypatch.delenv("RAPID_FIRE_STOCHRSI_KILL_DISABLED", raising=False)
+    # Hermetic on purpose: pick_block_reason() checks the COMMODITY rule BEFORE the
+    # retired-composite pair, so a rapid_fire pick can be reported as
+    # 'commodity-inverse-kill' unless that rule is off. Passing used to depend on
+    # another test module disabling it process-wide (CI shard 2 proved it: all five
+    # files failed with 'commodity-inverse-kill' == 'retired-composite' once that
+    # module ran on a different runner). The commodity rule has its own tests in
+    # tests/test_commodity_kill_switch.py; these files pin the rapid-fire families.
+    monkeypatch.setenv("COMMODITY_INVERSE_KILL_DISABLED", "1")
     importlib.reload(blocklist)
     yield
     monkeypatch.delenv("RAPID_FIRE_STOCHRSI_KILL_DISABLED", raising=False)

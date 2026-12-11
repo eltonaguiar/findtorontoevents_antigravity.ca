@@ -81,6 +81,33 @@ The weight file is a snapshot, not a promise: an unmeasured file falls back to a
 byte-derived floor (never 0, or runs of new tests would pile onto one shard), and a missing
 or unparseable file falls back to byte balance rather than failing CI.
 
+### The coupling the rebalance exposed — and the fix
+
+The byte-balanced run passed because the five `test_strategy_blocklist_*` files happened
+to sit in the same shard as the module that polluted state before them. The weighted cut
+moved that module to shard 1, and run `48831949591` failed shard 2 with 16 assertion
+errors, all the same shape:
+
+    FAILED tests/test_strategy_blocklist_rapid_fire_vsb.py::test_rapid_fire_vsb_pick_blocked_by_default
+      AssertionError: assert 'commodity-inverse-kill' == 'retired-composite'
+
+Cause: `pick_block_reason()` calls `block_reason(strategy)` FIRST, and that checks the
+COMMODITY inverse kill switch before `pair_block_reason` ever produces
+`retired-composite`. `block_reason` consults `alpha_engine/commodity_kill_switch.py`, whose
+`check_strategy_for_kill` reads `COMMODITY_INVERSE_KILL_DISABLED` at call time. In the full
+suite an earlier module had that effect, so these five files passed *by accident*; on a
+runner without that module the commodity rule wins and the expected reason changes.
+
+That is a hermeticity defect in the tests, not in the product: these files pin the
+rapid_fire families, not the commodity rule. Each fixture now sets
+`COMMODITY_INVERSE_KILL_DISABLED=1` via `monkeypatch` (auto-undone), with the reasoning in
+the fixture. The commodity rule keeps its own tests in `tests/test_commodity_kill_switch.py`.
+Verified locally: the five files together → 39 passed.
+
+This is also the concrete answer to Mercury-3's "sharding gated behind isolated-state
+work": the isolation needed was one env flag's worth, in the five files that were reading
+another module's leftovers.
+
 ### Peer claims, reconciled
 
 - Koda-Trader (`notes/goldmine/2026-12-11/1545z`) reported that "CI Tests runs Python 3.11
