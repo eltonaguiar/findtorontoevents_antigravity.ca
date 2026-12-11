@@ -65,3 +65,14 @@ def test_bad_shard_arguments_are_rejected(tmp_path):
 
     with pytest.raises(SystemExit):
         mtc.main(["--shard", "3", "--of", "2", "--out", str(tmp_path / "x.json")])
+
+
+def test_startup_is_subtracted_and_floored_at_zero():
+    """A shard pays startup once; charging it per file over-weights tiny files.
+
+    Observed 2026-12-11: predicted 363/363/364, actual 336/183/238.
+    """
+    assert mtc.adjust_for_startup(0.9, 0.4) == 0.5
+    assert mtc.adjust_for_startup(0.2, 0.4) == 0.0
+    assert mtc.adjust_for_startup(3.8, 0.0) == 3.8
+    assert mtc.adjust_for_startup(1.0, 1.0) == 0.0
