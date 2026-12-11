@@ -15,7 +15,10 @@ Two checks, both cheap:
    answered torontoevent.net with an HTML/empty body from the hosted runner while 12/12
    probes from outside returned JSON seconds later (runs 48692522596, 48714681485,
    48716639785). One non-JSON body is a nudge, not a verdict — but every attempt being
-   non-JSON still fails the run.
+   non-JSON still fails the run, and the failure then carries a short excerpt of the body
+   it got (see `body_excerpt`) so the next occurrence says *what* came back instead of
+   only that it was not JSON. Five reds on 2026-12-11 were unreadable for exactly that
+   reason.
 
 2. **Credential drift** — ask GitHub when the four TORONTOEVENT_DB_* secrets were last
    updated and compare against the committed baseline. If a secret changed AND the host is
@@ -78,7 +81,7 @@ def classify(status: int | None, body: str, error: str | None) -> tuple[str, str
     try:
         payload = json.loads(body)
     except ValueError:
-        return "fail", "200 but body is not JSON"
+        return "fail", f"200 but body is not JSON ({body_excerpt(body)}){challenge_note(body)}"
     if payload.get("ok") is False:
         code = payload.get("error_code")
         detail = payload.get("error") or ""
@@ -86,6 +89,44 @@ def classify(status: int | None, body: str, error: str | None) -> tuple[str, str
     if payload.get("ok") is None:
         return "warn", "200 but no 'ok' field"
     return "ok", "ok:true"
+
+
+# The shared host answers a throttled or screened client with an HTML holding page whose
+# <title> reads "One moment, please...". Seen on 2026-12-11 in run 48842561816, whose
+# status step printed exactly that page while the endpoint served JSON to everyone else.
+CHALLENGE_MARKERS = ("One moment, please",)
+
+
+def challenge_note(body: str) -> str:
+    """Name the host's holding page for what it is, without changing the verdict.
+
+    A 200 whose body is the host's bot/rate interstitial is a host-side condition: the
+    endpoint may be perfectly healthy, and the owner of the fix is the host, not this
+    repo's PHP. The failure stays a failure (we did not get the data), but the reason
+    now says which layer to look at.
+    """
+    if any(marker in body for marker in CHALLENGE_MARKERS):
+        return " - host bot/rate interstitial, not the endpoint"
+    return ""
+
+
+def body_excerpt(body: str, limit: int = 120) -> str:
+    """A one-line, bounded sample of a body that did not parse as JSON.
+
+    Diagnostic text, never a verdict: `classify()` still fails, and the reason keeps
+    its "not JSON" prefix. On 2026-12-11 five watchdog reds (48692522596,
+    48714681485, 48716639785, 48774165536, 48837464236) reported only "200 but body
+    is not JSON", so the single fact needed to tell an HTML error page from a
+    parked-domain page from a throttle page was thrown away every time.
+
+    Whitespace is collapsed and other control characters dropped, so the excerpt
+    stays on one line inside a job summary; an empty body is named rather than
+    shown as two empty quotes.
+    """
+    flat = "".join(ch for ch in " ".join(body.split()) if ch.isprintable())
+    if not flat:
+        return "empty body"
+    return repr(flat[:limit] + (u"\u2026" if len(flat) > limit else ""))
 
 
 def body_is_json(body: str) -> bool:

@@ -106,6 +106,37 @@ def test_non_json_on_every_attempt_still_fails(monkeypatch):
     assert verdict == "fail" and "not JSON" in reason
 
 
+def test_non_json_failure_names_the_body_it_got():
+    # 2026-12-11: five reds said only "200 but body is not JSON"; the body itself was
+    # the missing evidence, so the reason now carries a one-line excerpt of it.
+    verdict, reason = watchdog.classify(200, "<html>\n  <b>502 Bad Gateway</b>\n</html>", None)
+    assert verdict == "fail"
+    assert "not JSON" in reason
+    assert "502 Bad Gateway" in reason
+    assert "\n" not in reason
+
+
+def test_host_holding_page_is_named_as_such():
+    # run 48842561816 (2026-12-11 18:00Z) got this page while the endpoint served JSON
+    # to every other client: the reason must point at the host, not at the PHP endpoint.
+    verdict, reason = watchdog.classify(
+        200, "<html><head><title>One moment, please...</title></head></html>", None)
+    assert verdict == "fail"
+    assert "interstitial" in reason
+    assert watchdog.challenge_note('{"ok": true}') == ""
+
+
+def test_body_excerpt_is_bounded_and_names_an_empty_body():
+    assert watchdog.body_excerpt("   \n\t ") == "empty body"
+    long = watchdog.body_excerpt("x" * 500)
+    assert long.startswith("'x") and long.endswith("\u2026'")
+    assert len(long) <= 130
+
+
+def test_body_excerpt_drops_control_characters():
+    assert watchdog.body_excerpt("a\x00b") == "'ab'"
+
+
 def test_hint_requires_a_1045_or_503_failure():
     # The 2026-12-11 red printed "drift + 1045" while neither string was in the log.
     drift = {"TORONTOEVENT_DB_PASS": ("a", "b")}
