@@ -70,9 +70,12 @@ jobs:
 
       - name: Trigger MovieShows deploy
         if: steps.changes.outputs.changed == 'true'
-        continue-on-error: true
         run: |
-          gh workflow run deploy-movieshows-all.yml
+          if ! output=$(gh workflow run deploy-movieshows-all.yml 2>&1); then
+            echo "::error::dispatch of deploy-movieshows-all.yml failed (target workflow may be disabled): $output"
+            exit 1
+          fi
+          echo "$output"
         env:
           GH_TOKEN: ${{ github.token }}
 
