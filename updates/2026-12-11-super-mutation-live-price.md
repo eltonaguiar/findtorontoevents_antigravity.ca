@@ -81,14 +81,45 @@ SOLUSDT: last_close=57.51    signals=1   multi_system_conviction_filter entry=57
 Before the change the same call returned `regime_filtered_obv_divergence` on all three
 symbols with prices from months earlier.
 
+## Regenerating the ledger
+
+The committed file still held the four stale rows, so it was rebuilt by its own producer
+rather than hand-edited — editing a ledger to match its own guard is the failure mode this
+exercise exists to prevent.
+
+`mutation-lab.yml` was dispatched (run `48792908229`). Its mutate stages succeeded and its
+promote stage succeeded, but the **commit** step died on blobless-fetch timeouts
+(`blobless fetch of origin/main failed after 120s`, `rc=124`, no integrate strategy left) —
+the push race that afflicts every bot workflow on this repo, not a problem with the code.
+The artifacts were downloaded from that run and the same command was replayed locally:
+
+```
+python -m genome.mutation_lab.promoter \
+  --results-dir mutation_results --output genome/data/mutation_lab_picks.json
+
+WARNING [super_mutation] SOLUSDT regime_filtered_obv_divergence: dropped 1 stale signal(s)
+WARNING [super_mutation] SOLUSDT drawdown_keltner_recovery:   dropped 1 stale signal(s)
+PROMOTE: Total live picks: 9
+```
+
+The two drops are exactly the observed defect. The rebuilt ledger, swept by the guard:
+
+```
+mutation_lab_picks.json   4h   9 rows   100.0% within 1%   mad 0.02%   off 0   TOO_FEW_ROWS
+0 ledger(s) hold prices that are not the market price at their timestamp.
+0 NEW defective ledger(s)                                                    exit 0
+```
+
+13 picks became 9: the four stale ones are gone, not repriced, because a signal that fired
+weeks ago was never actionable. 9 rows is below the guard's 10-row judgment floor, so this
+ledger now reads `TOO_FEW_ROWS` instead of carrying a verdict. That is the honest state and
+the threshold was not lowered to dress it up.
+
 ## Not done
 
-- The committed `genome/data/mutation_lab_picks.json` still holds the four stale rows; it is
-  a generated artifact and has to be rewritten by `mutation-lab.yml`, which runs every 3
-  hours. It is not hand-edited — editing a ledger to match its own guard is the failure mode
-  this whole exercise exists to prevent. Until that run lands, the price-integrity guard
-  reports `mutation_lab_picks.json` as a new defective ledger, which is accurate about the
-  file and stale about the code.
+- The strategies still emit at most one signal per symbol per strategy per run, and only
+  when the live bar qualifies, so some runs will produce zero super mutation picks. That is
+  the intended behaviour, not a regression to fix.
 - The underlying loop shape is unchanged: the strategies still scan from bar 55 and stop at
   the first match. That is what a backtest wants. Emitting only when the match is the latest
   bar means these strategies will legitimately produce fewer live picks than before — the
