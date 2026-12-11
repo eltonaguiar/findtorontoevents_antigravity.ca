@@ -20,6 +20,12 @@ jobs:
   backfill-pnl:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    defaults:
+      run:
+        # 2026-12-11: without pipefail a step piped into tail/tee reports the status of
+        # the LAST command, which is always 0. Every || guard in this workflow was
+        # unreachable because of that, including the ::error HARD_STOP branch below.
+        shell: bash -euo pipefail {0}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -38,8 +44,11 @@ jobs:
         env:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
         run: |
-          python3 tools/backfill_null_pnl.py 2>&1 | tail -5 || echo "::warning title=auto-shutdown-monitor::tools/backfill_null_pnl.py failed - see traceback above"
-          python3 <<'PYEOF' 2>&1 || true
+          python3 tools/backfill_null_pnl.py 2>&1 | tail -5 || {
+            echo "::error title=auto-shutdown-monitor::tools/backfill_null_pnl.py failed - see traceback above"
+            exit 1
+          }
+          python3 <<'PYEOF' 2>&1
           import os
           import pymysql
           conn = pymysql.connect(
@@ -63,6 +72,12 @@ jobs:
   monitor:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    defaults:
+      run:
+        # 2026-12-11: without pipefail a step piped into tail/tee reports the status of
+        # the LAST command, which is always 0. Every || guard in this workflow was
+        # unreachable because of that, including the ::error HARD_STOP branch below.
+        shell: bash -euo pipefail {0}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
