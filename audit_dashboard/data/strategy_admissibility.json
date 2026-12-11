@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-10T07:03:19.523389+00:00",
+  "generated_at": "2026-12-11T07:03:05.327297+00:00",
   "methodology_doc": "docs/BACKTEST_ADMISSIBILITY_STANDARD.md",
   "quant_review": "reports/quant_strategy_root_cause_review_2026-06-02.md",
   "executive_answers": {
@@ -17,62 +17,72 @@
     "data_feeds": "Secondary; FRED carry fixed via curl cache; live pain is pick quality + methodology"
   },
   "live_money_ready": {
-    "generated_at": "2026-12-10T04:59:52.963190+00:00",
+    "generated_at": "2026-12-11T04:59:39.391545+00:00",
     "money_ready_classes": [],
     "n_classes": 10,
     "by_class": {
       "CRYPTO": {
-        "n": 3955,
-        "wr": 0.3989,
-        "pf": 0.2705,
+        "n": 3962,
+        "wr": 0.3961,
+        "pf": 0.2688,
         "mdd": 1.0009,
         "verdict": "NOT_READY",
         "top_source": "UNKNOWN",
-        "top_source_share": 0.9982,
+        "top_source_share": 0.9956,
         "root_cause": "Policy-clean PF 0.89 (n~377): bulk scanner loss-skew; lab VWAP/Bollinger WF PASS but opt-in only. Proven pick_funnel cell (RR1.0-1.5 LONG) is subset \u2014 aggregate loses."
       },
       "EQUITY": {
-        "n": 424,
-        "wr": 0.2876,
-        "pf": 0.6201,
+        "n": 427,
+        "wr": 0.2767,
+        "pf": 0.5941,
         "mdd": 1.0,
         "verdict": "NOT_READY",
         "top_source": "UNKNOWN",
-        "top_source_share": 0.9833,
+        "top_source_share": 0.9528,
         "root_cause": "PF 0.33: regime_terminal 40% concentration; no verified sleeve merged. Faber TAA lab OK \u2014 forward pilot accumulating."
       },
       "COMMODITY": {
-        "n": 254,
-        "wr": 0.2222,
-        "pf": 0.2641,
-        "mdd": 0.2144,
+        "n": 255,
+        "wr": 0.2069,
+        "pf": 0.2318,
+        "mdd": 0.3012,
         "verdict": "NOT_READY",
         "top_source": "UNKNOWN",
-        "top_source_share": 0.8824,
+        "top_source_share": 0.8276,
         "root_cause": "n=4 policy-clean; COT strategies dead post-leakage. Vol-scaled cross-mom lab Sharpe ~0.88."
       },
       "FOREX": {
-        "n": 703,
-        "wr": 0.3245,
-        "pf": 0.493,
-        "mdd": 0.854,
+        "n": 705,
+        "wr": 0.3205,
+        "pf": 0.135,
+        "mdd": 1.0,
         "verdict": "NOT_READY",
         "top_source": "UNKNOWN",
-        "top_source_share": 0.9806,
+        "top_source_share": 0.9142,
         "root_cause": "PF 0.48, small n: carry lab thin; 14d raw shows high WR / PF 0.10 (EXPIRED mislabel). Not a data-feed outage \u2014 resolver/label issue."
       },
       "ETF": {
         "n": 75,
-        "wr": 0.4359,
-        "pf": 1.5663,
+        "wr": 0.3958,
+        "pf": 1.3707,
         "mdd": 0.9896,
         "verdict": "INSUFFICIENT_DATA",
         "top_source": "UNKNOWN",
-        "top_source_share": 0.8462,
+        "top_source_share": 0.6471,
         "root_cause": "Best lab candidate: dual momentum Tier-2 (PF 1.60, n=104). Live policy-clean n=3 \u2014 need forward n>=100 before merge."
       },
+      "BOND": {
+        "n": 43,
+        "wr": 0.0,
+        "pf": 0.0,
+        "mdd": null,
+        "verdict": "INSUFFICIENT_DATA",
+        "top_source": "bond_scanner",
+        "top_source_share": 1.0,
+        "root_cause": "Zero policy-clean rows; HYG/LQD momentum lab promising \u2014 insufficient live sample."
+      },
       "FUTURES": {
-        "n": 100,
+        "n": 101,
         "wr": 0.3077,
         "pf": 1.0093,
         "mdd": 0.1378,
@@ -101,16 +111,6 @@
         "top_source_share": 0.0,
         "root_cause": ""
       },
-      "BOND": {
-        "n": 43,
-        "wr": 0.0,
-        "pf": 0.0,
-        "mdd": null,
-        "verdict": "INSUFFICIENT_DATA",
-        "top_source": "",
-        "top_source_share": 0.0,
-        "root_cause": "Zero policy-clean rows; HYG/LQD momentum lab promising \u2014 insufficient live sample."
-      },
       "MUTUAL_FUND": {
         "n": 0,
         "wr": 0.0,
@@ -131,48 +131,48 @@
       "summary": "0/9 classes money-ready on policy-clean net"
     },
     "ai_tournament": {
-      "generated_at": "2026-12-10T00:03:25.903583+00:00",
+      "generated_at": "2026-12-11T00:06:48.745004+00:00",
       "surface": "/audit/ai-tournament.html + pf.html",
       "trust_level": "paper_only \u2014 separate universe from Smart Picks",
       "top_by_pf_ci_lo": [
         {
           "model_id": "kimi_direct",
-          "pf_ci_lo": 1.226,
+          "pf_ci_lo": 1.24,
           "pf": 2.333,
           "wr": 0.629,
           "n": 62
         },
         {
           "model_id": "llm7_qwen",
-          "pf_ci_lo": 0.917,
+          "pf_ci_lo": 0.934,
           "pf": 2.13,
           "wr": 0.5208,
           "n": 48
         },
         {
           "model_id": "gpt4_1",
-          "pf_ci_lo": 0.805,
+          "pf_ci_lo": 0.819,
           "pf": 1.881,
           "wr": 0.5532,
           "n": 47
         },
         {
           "model_id": "grok3",
-          "pf_ci_lo": 0.779,
+          "pf_ci_lo": 0.775,
           "pf": 1.246,
           "wr": 0.541,
           "n": 122
         },
         {
           "model_id": "command_a",
-          "pf_ci_lo": 0.602,
+          "pf_ci_lo": 0.6,
           "pf": 1.357,
           "wr": 0.431,
           "n": 58
         },
         {
           "model_id": "claude_opus_4_7",
-          "pf_ci_lo": 0.577,
+          "pf_ci_lo": 0.571,
           "pf": 1.088,
           "wr": 0.3934,
           "n": 61
@@ -186,35 +186,35 @@
         },
         {
           "model_id": "gpt4o",
-          "pf_ci_lo": 0.468,
+          "pf_ci_lo": 0.473,
           "pf": 0.773,
           "wr": 0.4031,
           "n": 129
         },
         {
-          "model_id": "groq_llama_3_70b",
-          "pf_ci_lo": 0.438,
-          "pf": 1.096,
-          "wr": 0.4688,
-          "n": 32
-        },
-        {
           "model_id": "nous_hermes_4",
-          "pf_ci_lo": 0.43,
+          "pf_ci_lo": 0.439,
           "pf": 1.096,
           "wr": 0.4,
           "n": 35
         },
         {
+          "model_id": "groq_llama_3_70b",
+          "pf_ci_lo": 0.434,
+          "pf": 1.096,
+          "wr": 0.4688,
+          "n": 32
+        },
+        {
           "model_id": "pollinations_open",
-          "pf_ci_lo": 0.426,
+          "pf_ci_lo": 0.433,
           "pf": 0.874,
           "wr": 0.4043,
           "n": 47
         },
         {
           "model_id": "kimi_k2_6",
-          "pf_ci_lo": 0.421,
+          "pf_ci_lo": 0.425,
           "pf": 1.002,
           "wr": 0.5,
           "n": 60
@@ -223,7 +223,7 @@
       "credible_n30_pf_ci_1_2": [
         {
           "model_id": "kimi_direct",
-          "pf_ci_lo": 1.226,
+          "pf_ci_lo": 1.24,
           "n": 62
         }
       ],
@@ -232,7 +232,7 @@
     "pick_funnel": {
       "surface": "/audit/pick_funnel.html",
       "trust_level": "discovery \u2014 DISPUTED cells; do not size without policy-clean",
-      "nav_surfaces_all_no_edge": true,
+      "nav_surfaces_all_no_edge": false,
       "surface_verdicts": [
         {
           "id": "verified_alpha",
@@ -243,8 +243,10 @@
         {
           "id": "smart_picks",
           "label": "Smart Picks",
-          "verdict": "no-edge",
-          "edge_classes": []
+          "verdict": "edge",
+          "edge_classes": [
+            "CRYPTO"
+          ]
         },
         {
           "id": "money_ready",
@@ -285,16 +287,16 @@
       ],
       "smart_picks_crypto_cell": {
         "asset_class": "CRYPTO",
-        "n": 15,
-        "wr_pct": 53.3,
-        "wr_shrunk_pct": 51.4,
-        "pf": 1.108,
-        "train_pf": 0.948,
-        "holdout_pf": 2.76,
+        "n": 40,
+        "wr_pct": 77.5,
+        "wr_shrunk_pct": 68.3,
+        "pf": 4.714,
+        "train_pf": 4.263,
+        "holdout_pf": 8.475,
         "pass_holdout": true,
-        "pass_bonferroni": false,
-        "is_edge": false,
-        "why_no_edge": "small_n=n<15"
+        "pass_bonferroni": true,
+        "is_edge": true,
+        "why_no_edge": ""
       },
       "proven_cells_crypto": [
         {
@@ -304,18 +306,18 @@
             "conf",
             "score_dec"
           ],
-          "n": 174,
-          "wins": 125,
-          "wr_pct": 71.84,
-          "wr_shrunk_pct": 69.59,
-          "pf": 2.299,
-          "avg_pnl_pct": 0.9626,
-          "train_pf": 2.216,
-          "train_n": 122,
-          "holdout_pf": 2.477,
-          "holdout_n": 52,
+          "n": 173,
+          "wins": 124,
+          "wr_pct": 71.68,
+          "wr_shrunk_pct": 69.43,
+          "pf": 2.281,
+          "avg_pnl_pct": 0.9547,
+          "train_pf": 2.274,
+          "train_n": 125,
+          "holdout_pf": 2.297,
+          "holdout_n": 48,
           "holdout_pass": true,
-          "wr_z": 5.762,
+          "wr_z": 5.703,
           "bonferroni_pass": true
         },
         {
@@ -331,10 +333,10 @@
           "wr_shrunk_pct": 64.22,
           "pf": 1.796,
           "avg_pnl_pct": 0.5782,
-          "train_pf": 1.539,
-          "train_n": 148,
-          "holdout_pf": 5.074,
-          "holdout_n": 36,
+          "train_pf": 1.575,
+          "train_n": 152,
+          "holdout_pf": 4.952,
+          "holdout_n": 32,
           "holdout_pass": true,
           "wr_z": 4.276,
           "bonferroni_pass": true
@@ -342,37 +344,10 @@
       ],
       "recency_14d_by_class": {
         "CRYPTO": {
-          "wr_pct": 43.71,
-          "pf": 207.703,
+          "wr_pct": 40.96,
+          "pf": 167.972,
           "caveats": [
-            "dup_groups=167"
-          ]
-        },
-        "EQUITY": {
-          "wr_pct": 25.89,
-          "pf": 0.465,
-          "caveats": []
-        },
-        "ETF": {
-          "wr_pct": 26.15,
-          "pf": 0.62,
-          "caveats": [
-            "dup_groups=2"
-          ]
-        },
-        "FOREX": {
-          "wr_pct": 21.78,
-          "pf": 0.222,
-          "caveats": [
-            "dup_groups=19",
-            "single_source_concentration=62%_via_alpha_engine_db"
-          ]
-        },
-        "FUTURES": {
-          "wr_pct": 43.46,
-          "pf": 142.684,
-          "caveats": [
-            "dup_groups=15"
+            "dup_groups=189"
           ]
         },
         "MEMECOIN": {
@@ -384,9 +359,37 @@
             "INSUFF-N (n=8<10)"
           ]
         },
+        "EQUITY": {
+          "wr_pct": 24.68,
+          "pf": 0.454,
+          "caveats": [
+            "dup_groups=1"
+          ]
+        },
+        "ETF": {
+          "wr_pct": 23.49,
+          "pf": 0.516,
+          "caveats": [
+            "dup_groups=2"
+          ]
+        },
+        "FOREX": {
+          "wr_pct": 20.22,
+          "pf": 0.227,
+          "caveats": [
+            "dup_groups=26"
+          ]
+        },
+        "FUTURES": {
+          "wr_pct": 40.73,
+          "pf": 129.146,
+          "caveats": [
+            "dup_groups=16"
+          ]
+        },
         "COMMODITY": {
-          "wr_pct": 46.81,
-          "pf": 2238.43,
+          "wr_pct": 43.29,
+          "pf": 1913.348,
           "caveats": [
             "dup_groups=1"
           ]
@@ -407,7 +410,7 @@
           ]
         },
         "BOND": {
-          "wr_pct": 32.26,
+          "wr_pct": 31.25,
           "pf": 0.0,
           "caveats": []
         }
@@ -505,7 +508,7 @@
         }
       ],
       "dashboard": {
-        "timestamp": "2026-12-10T07:03:19.406672+00:00",
+        "timestamp": "2026-12-11T07:03:05.212677+00:00",
         "forward_n_target": 100,
         "any_promotion_ready": false,
         "sleeves": {
@@ -609,7 +612,7 @@
             }
           },
           "faber_taa": {
-            "timestamp": "2026-12-10T07:03:19.203632+00:00",
+            "timestamp": "2026-12-11T07:03:05.019908+00:00",
             "strategy": "faber_taa_paper_pilot",
             "n_closed": 4,
             "wr": 0.0,
@@ -639,7 +642,7 @@
               "n_closed": 2,
               "wr": 1.0,
               "pf": 999.0,
-              "mean_pnl_pct": 0.1217,
+              "mean_pnl_pct": 0.1376,
               "promotion_ready": false,
               "shadow_checkpoint_ready": false,
               "gates": [
@@ -656,7 +659,7 @@
               "n_closed": 2,
               "wr": 1.0,
               "pf": 999.0,
-              "mean_pnl_pct": 0.1217,
+              "mean_pnl_pct": 0.1376,
               "promotion_ready": false,
               "shadow_checkpoint_ready": false,
               "gates": [
@@ -723,7 +726,7 @@
           }
         },
         "bootstrap_forward": {
-          "timestamp": "2026-12-10T07:03:19.398315+00:00",
+          "timestamp": "2026-12-11T07:03:05.205594+00:00",
           "forward_n_target": 100,
           "any_promotion_ready": false,
           "sleeves": {
@@ -741,7 +744,7 @@
                 "n_closed": 2,
                 "wr": 1.0,
                 "pf": 999.0,
-                "mean_pnl_pct": 0.1217,
+                "mean_pnl_pct": 0.1376,
                 "promotion_ready": false,
                 "shadow_checkpoint_ready": false,
                 "gates": [
@@ -758,7 +761,7 @@
                 "n_closed": 2,
                 "wr": 1.0,
                 "pf": 999.0,
-                "mean_pnl_pct": 0.1217,
+                "mean_pnl_pct": 0.1376,
                 "promotion_ready": false,
                 "shadow_checkpoint_ready": false,
                 "gates": [
