@@ -294,3 +294,37 @@ Two honest caveats, both visible in the same run:
 
 `_meta` in the weights file keeps each measuring runner's `startup_s`, so the numbers
 can be re-derived without re-running anything.
+
+---
+
+## Follow-up 3: main-only coverage failure — the two interpreters collided
+
+Issue #2182 (gha-failure-digest) flagged `coverage ratchet (gating)` red on main
+@ `05f4626a4`, run 48847948127, with:
+
+```
+sqlite3.DatabaseError: database disk image is malformed
+coverage ratchet: cannot measure — coverage-combined.xml not found
+```
+
+Cause: every matrix leg wrote `.coverage.${{ matrix.shard }}`, so the 3.11 and 3.12
+artifacts contained the **same filename**; `merge-multiple: true` put both in one
+directory, one clobbered the other, and `coverage combine` read the result as a
+corrupt SQLite database.
+
+This is the asymmetry that made it invisible on pull requests: PRs run a single
+interpreter (`3.12`), so three files with distinct names combine fine. Only `main`,
+which runs six legs, can produce the collision.
+
+Fixed:
+
+* `COVERAGE_FILE: .coverage.<shard>.<python-version>` — distinct names per leg;
+* the ratchet downloads `coverage-data-py3.12-*` only: the gating interpreter is
+  3.12, and its three shards cover the suite exactly once. Combining coverage
+  databases written by different interpreters is the thing that broke;
+* **NEW `tests/test_ci_coverage_isolation.py`** (3 tests) pins both properties and
+  the six-leg matrix, so the guard lives somewhere a PR run can actually execute it.
+
+The fail-closed behaviour is what kept this honest: the ratchet refused to report a
+coverage number it could not measure, instead of reporting a partial one as if it
+were the whole suite.
