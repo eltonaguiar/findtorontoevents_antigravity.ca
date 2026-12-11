@@ -37,6 +37,13 @@ _mod = importlib.util.module_from_spec(_spec)
 sys.modules["genome.generate_picks"] = _mod
 _spec.loader.exec_module(_mod)
 
+# Drop the stub. Leaving it in sys.modules makes Python treat genome as an
+# empty package, so later tests fail with ModuleNotFoundError for real
+# submodules (CI #2153: genome.mega_mutation_live_tracker / genome.mutation_lab).
+if sys.modules.get("genome") is _genome_mock:
+    del sys.modules["genome"]
+sys.modules.pop("genome.generate_picks", None)
+
 should_emit_pick = _mod.should_emit_pick
 
 
