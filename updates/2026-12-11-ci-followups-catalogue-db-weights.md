@@ -328,3 +328,24 @@ Fixed:
 The fail-closed behaviour is what kept this honest: the ratchet refused to report a
 coverage number it could not measure, instead of reporting a partial one as if it
 were the whole suite.
+
+### Follow-up 3b: the upload step kept a hand-copied path
+
+Renaming `COVERAGE_FILE` to include the interpreter left the upload step's
+`path: .coverage.<shard>` behind. It matched nothing, uploaded **zero** files, and
+the step still reported success (`if-no-files-found: warn`). The ratchet then
+refused to measure (correctly) ten minutes later:
+
+```
+Found 4 artifact(s) ... Filtering artifacts by pattern 'coverage-data-py3.12-*'
+Total of 0 artifact(s) downloaded
+```
+
+Fixed: `path: ${{ env.COVERAGE_FILE }}` (one source of truth) and
+`if-no-files-found: error`, so an empty upload fails the shard that produced it
+instead of the merge job. Two more tests in `tests/test_ci_coverage_isolation.py`
+pin the path expression and the fail-closed setting.
+
+This is the third version of the same mistake in this area — a value copied in two
+places, silently diverging, with the failure appearing somewhere else. The tests
+now assert the two places are the same expression instead of the same string.

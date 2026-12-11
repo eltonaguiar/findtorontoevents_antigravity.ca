@@ -67,3 +67,28 @@ def test_the_matrix_still_runs_both_interpreters_on_main():
     assert "python-version" in matrix
     expression = str(matrix["python-version"])
     assert "3.11" in expression and "3.12" in expression
+
+
+def test_the_upload_reads_the_same_variable_it_writes():
+    """The path must come from env, not a hand-copied name.
+
+    When COVERAGE_FILE gained the interpreter suffix, the upload step still said
+    `.coverage.<shard>`, matched nothing, and reported success while uploading zero
+    files (run 48862804530: "Found 4 artifact(s) ... Total of 0 downloaded"). The
+    ratchet then refused to measure, 10 minutes later, as an unrelated-looking red.
+    """
+    step = next(s for s in _steps("test") if s.get("name", "").startswith("Upload coverage"))
+    path = str((step.get("with") or {}).get("path", ""))
+    assert path.strip() == "${{ env.COVERAGE_FILE }}", (
+        f"the upload path must be ${{{{ env.COVERAGE_FILE }}}}, got {path!r}"
+    )
+
+
+def test_an_empty_coverage_upload_fails_here_not_at_the_ratchet():
+    step = next(s for s in _steps("test") if s.get("name", "").startswith("Upload coverage"))
+    with_ = step.get("with") or {}
+    assert with_.get("include-hidden-files") is True, "a .coverage dotfile needs this"
+    assert with_.get("if-no-files-found") == "error", (
+        "`warn` lets an empty upload pass and pushes the failure to the ratchet job, "
+        "where it no longer looks like a coverage-upload problem"
+    )
