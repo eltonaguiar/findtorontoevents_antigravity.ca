@@ -6,7 +6,8 @@ Why: `live_spike_trading` burned 15 runner-minutes on 57x HTTP 451 with zero
 price lines (issue #1966 class 2/7). Binance geo-blocks US datacenter IPs;
 GitHub-hosted runners are US-based. These tests pin the fallback contract:
 
-  * the venue chain falls through in order (Bybit -> OKX -> Coinbase -> Kraken)
+  * the venue chain falls through in order (Coinbase -> OKX -> Bybit -> Kraken)
+    Coinbase leads because Bybit 403s and Binance 451s from US GitHub runners.
   * payloads stay Binance-shaped so callers do not change
   * binance_get / binance_futures_get reach the fallback only after every
     Binance endpoint has failed
@@ -68,12 +69,20 @@ def _router(table):
 
 # ── venue chain ────────────────────────────────────────────────────────────
 
-def test_ticker_prefers_bybit():
+def test_ticker_prefers_coinbase():
+    with patch.object(vf, "_get", _router({
+        "coinbase": COINBASE_STATS, "bybit": BYBIT_TICKER, "okx.com": OKX_TICKER,
+    })):
+        row = vf.spot_ticker("BTCUSDT")
+    assert row["_source_venue"] == "coinbase"
+    assert float(row["lastPrice"]) == pytest.approx(47123.45)
+
+
+def test_ticker_falls_through_to_okx_when_coinbase_dead():
     with patch.object(vf, "_get", _router({"bybit": BYBIT_TICKER, "okx.com": OKX_TICKER})):
         row = vf.spot_ticker("BTCUSDT")
-    assert row["_source_venue"] == "bybit"
-    assert float(row["lastPrice"]) == pytest.approx(48000.5)
-    assert float(row["priceChangePercent"]) == pytest.approx(-2.04, abs=0.01)
+    assert row["_source_venue"] == "okx"
+    assert float(row["lastPrice"]) == pytest.approx(47000.0)
 
 
 def test_ticker_falls_through_to_okx_when_bybit_dead():
