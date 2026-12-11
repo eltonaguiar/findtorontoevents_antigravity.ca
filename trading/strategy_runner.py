@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import time
 import urllib.request
 from datetime import datetime, timezone
@@ -49,19 +50,51 @@ SCAN_SYMBOLS = [
 SCAN_INTERVAL_SEC = 300  # 5 minutes
 
 
+# Binance klines hosts, tried in order. api.binance.com (and api1/api2/api3)
+# answers HTTP 451 "Unavailable For Legal Reasons" from GitHub-hosted runners
+# because they egress from US IPs -- Binance restricts those endpoints by
+# jurisdiction. data-api.binance.vision serves the identical public /api/v3
+# market-data endpoints, is not geo-restricted, and is already the source the
+# audit-drift-telemetry workflow pings successfully from the same runners.
+# Before this change every symbol failed and run_once still exited 0 after
+# printing "Found 0 signals", so the paper-trading job stayed green with a
+# frozen portfolio.
+KLINES_HOSTS = (
+    "https://data-api.binance.vision",
+    "https://api.binance.com",
+    "https://api1.binance.com",
+)
+
+# Set once a host answers so the remaining symbols skip the failing host.
+_KLINES_WORKING_HOST = None
+_FETCH_STATS = {"attempted": 0, "ok": 0}
+
+
 def _fetch_klines(symbol: str, interval: str = "15m", limit: int = 100) -> List:
-    """Fetch klines from Binance (free, no API key)."""
-    try:
+    """Fetch klines (free, no API key) from the first host that answers."""
+    global _KLINES_WORKING_HOST
+    hosts = list(KLINES_HOSTS)
+    if _KLINES_WORKING_HOST in hosts:
+        hosts.remove(_KLINES_WORKING_HOST)
+        hosts.insert(0, _KLINES_WORKING_HOST)
+    last_err = None
+    for host in hosts:
         url = (
-            f"https://api.binance.com/api/v3/klines"
+            f"{host}/api/v3/klines"
             f"?symbol={symbol}&interval={interval}&limit={limit}"
         )
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return json.loads(resp.read().decode())
-    except Exception as e:
-        print(f"  [ERROR] Klines fetch failed for {symbol}: {e}")
-        return []
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.loads(resp.read().decode())
+        except Exception as e:  # try the next host
+            last_err = e
+            continue
+        _KLINES_WORKING_HOST = host
+        _FETCH_STATS["ok"] += 1
+        return data
+    print(f"  [ERROR] Klines fetch failed for {symbol} on all hosts: {last_err}")
+    return []
 
 
 def _load_contrarian_signals() -> List[Dict]:
@@ -89,6 +122,7 @@ class StrategyRunner:
 
         # ── Proven strategies (from Battleground) ──
         for symbol in SCAN_SYMBOLS:
+            _FETCH_STATS["attempted"] += 1
             klines = _fetch_klines(symbol, "15m", 100)
             if not klines:
                 continue
@@ -228,6 +262,10 @@ class StrategyRunner:
             print(f"\nExecuted {len(executed)} orders")
 
         self.executor.pm.print_dashboard()
+        print(
+            f"[Klines] {_FETCH_STATS['ok']}/{_FETCH_STATS['attempted']} symbols fetched"
+            + (f" via {_KLINES_WORKING_HOST}" if _KLINES_WORKING_HOST else "")
+        )
         return signals
 
 
@@ -245,6 +283,15 @@ def main():
 
     if args.once:
         runner.run_once()
+        # A total market-data outage is a failure, not "0 signals". Exiting 0 here
+        # is what let the deployed job report success for weeks while every
+        # kline request returned HTTP 451.
+        if _FETCH_STATS["attempted"] and _FETCH_STATS["ok"] == 0:
+            print(
+                "  [FATAL] every kline fetch failed on every host -- no strategy "
+                "could be evaluated; failing the run instead of reporting '0 signals'"
+            )
+            sys.exit(2)
     else:
         runner.run_loop(interval=args.interval)
 
