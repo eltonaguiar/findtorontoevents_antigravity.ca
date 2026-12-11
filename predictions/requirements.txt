@@ -1,4 +1,8 @@
-scrapling>=0.2.0
+# [fetchers] is required: scrapling exposes Fetcher only through a lazy import
+# (scrapling/__init__.py _LAZY_IMPORTS -> scrapling.fetchers), which needs
+# curl_cffi + browserforge. Without the extra, `from scrapling import Fetcher`
+# raises ImportError and the Reddit last-resort path is dead code (#2118).
+scrapling[fetchers]>=0.2.0
 praw>=7.7.0
 pydantic>=2.5.0
 requests>=2.31.0

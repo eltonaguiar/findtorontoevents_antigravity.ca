@@ -399,8 +399,12 @@ def _fetch_scrapling(subreddit: str) -> list[dict]:
                 "created": datetime.now(timezone.utc).isoformat(),
             })
             
-    except ImportError:
-        print(f"  Scrapling not available for r/{subreddit}")
+    except ImportError as exc:
+        # "Scrapling not available" was a lie whenever the package was installed
+        # without its [fetchers] extra: Fetcher lives behind a lazy import, so this
+        # branch fired with an ImportError that named the real missing dependency and
+        # then hid it (#2118). Print the exception so the next break is visible.
+        print(f"  Scrapling import failed for r/{subreddit}: {exc}")
     except Exception as e:
         print(f"  Scrapling error for r/{subreddit}: {e}")
     
