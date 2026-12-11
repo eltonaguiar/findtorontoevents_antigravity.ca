@@ -93,8 +93,24 @@ jobs:
             --limit "${SCAN_LIMIT:-1000}" \
             --out reports/gha_raw_logs_latest
 
+      - name: Scan green latest runs for failure-level annotations
+        # #1843 digest-invisible class: a green run whose step emitted ##[error]
+        # never reaches a conclusion=failure digest. Reporter, never a gate.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/gha_green_error_scan.py \
+            --limit "${SCAN_LIMIT:-1000}" \
+            --out reports/gha_green_errors_latest \
+            || echo "::warning::green-run error scan failed (non-fatal)"
+
       - name: Publish digest to the job summary
-        run: cat reports/gha_raw_logs_latest.md >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          cat reports/gha_raw_logs_latest.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -s reports/gha_green_errors_latest.md ]; then
+            { echo; cat reports/gha_green_errors_latest.md; } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload digest artifact
         uses: actions/upload-artifact@v6
