@@ -770,7 +770,7 @@ jobs:
       - name: Deploy to GitHub Pages (attempt 1)
         id: deploy_attempt1
         if: steps.artifact.outcome == 'success'
-        continue-on-error: true
+        continue-on-error: true  # silent-ok: retried by attempt 2 below, which is fatal; a persistent failure still reddens the run
         uses: actions/deploy-pages@v5
 
       - name: Deploy to GitHub Pages (attempt 2 - retry after artifact-index lag)
