@@ -79,18 +79,18 @@ jobs:
             echo "::warning::workflow will run with reduced engine pool"
           fi
         env:
-          DEEPSEEK_API: ${{ secrets.DEEPSEEK_API }}
-          CEREBRAS_API: ${{ secrets.CEREBRAS_API }}
+          DEEPSEEK_API: ${{ secrets.DEEPSEEK_API_KEY }}
+          CEREBRAS_API: ${{ secrets.CEREBRAS_API_KEY || secrets.CEREBRAS_API_KEY_FREE }}
           X_AI_KEY: ${{ secrets.X_AI_KEY }}
           X_AI_SECONDOP: ${{ secrets.X_AI_SECONDOP }}
 
       - name: Run research orchestrator (full pipeline per class)
         env:
-          DEEPSEEK_API: ${{ secrets.DEEPSEEK_API }}
-          CEREBRAS_API: ${{ secrets.CEREBRAS_API }}
+          DEEPSEEK_API: ${{ secrets.DEEPSEEK_API_KEY }}
+          CEREBRAS_API: ${{ secrets.CEREBRAS_API_KEY || secrets.CEREBRAS_API_KEY_FREE }}
           X_AI_KEY: ${{ secrets.X_AI_KEY }}
           X_AI_SECONDOP: ${{ secrets.X_AI_SECONDOP }}
-          INCEPTION_AI_KEY: ${{ secrets.INCEPTION_AI_KEY }}
+          INCEPTION_AI_KEY: ${{ secrets.INCEPTION_API_KEY }}
         run: |
           set -e
           CLASS_INPUT="${{ inputs.asset_class || 'all' }}"

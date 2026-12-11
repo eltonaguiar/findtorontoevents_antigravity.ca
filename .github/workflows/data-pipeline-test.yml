@@ -42,7 +42,10 @@ jobs:
 
     - name: Test data fetcher
       env:
-        ALPHA_VANTAGE_KEY: ${{ secrets.ALPHA_VANTAGE_KEY }}
+        # secrets.ALPHA_VANTAGE_KEY does not exist; the real secret is
+        # ALPHA_VANTAGE_API_KEY. Empty here makes the healthcheck log
+        # "Alpha Vantage API key not provided" and forces daily forex fallback.
+        ALPHA_VANTAGE_KEY: ${{ secrets.ALPHA_VANTAGE_API_KEY }}
         PYTHONPATH: ${{ github.workspace }}
       run: python tools/data_pipeline_healthcheck.py
 
