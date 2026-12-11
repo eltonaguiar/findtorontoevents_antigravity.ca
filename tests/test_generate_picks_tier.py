@@ -8,14 +8,15 @@ import sys
 import types
 import importlib.util
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
-# Mock the heavy genome package before importing generate_picks.
-# MUST be a real module, not MagicMock: MagicMock.__getattr__ raises
-# AttributeError: __spec__ and pytest collection of any later
-# `from genome.X import ...` dies (CI 2026-12-11, test_mega_mutation_kline_order).
+# Mock the heavy genome package only while exec_module runs.
+# MUST be ModuleType, not MagicMock: MagicMock.__getattr__ raises AttributeError
+# on __spec__ and pytest collection of later `from genome.X import ...` dies.
+# Leaving a stub with __path__=[] in sys.modules makes genome a fake empty package
+# → ModuleNotFoundError for genome.mega_mutation_live_tracker (CI #2153).
 _genome_mock = types.ModuleType("genome")
 _genome_mock.DNAPermutationEngine = MagicMock
 _genome_mock.DNABacktester = MagicMock
@@ -24,25 +25,17 @@ _genome_mock.StrategyDNA = MagicMock
 _genome_mock.create_strategy_dna = MagicMock()
 _genome_mock.CombinationLogic = MagicMock()
 _genome_mock.MarketRegime = MagicMock()
-_genome_mock.__path__ = []
 
-sys.modules["genome"] = _genome_mock
-
-# Now load generate_picks without pandas chain
 _spec = importlib.util.spec_from_file_location(
     "genome.generate_picks",
     Path(__file__).resolve().parent.parent / "genome" / "generate_picks.py",
 )
 _mod = importlib.util.module_from_spec(_spec)
-sys.modules["genome.generate_picks"] = _mod
-_spec.loader.exec_module(_mod)
-
-# Drop the stub. Leaving it in sys.modules makes Python treat genome as an
-# empty package, so later tests fail with ModuleNotFoundError for real
-# submodules (CI #2153: genome.mega_mutation_live_tracker / genome.mutation_lab).
-if sys.modules.get("genome") is _genome_mock:
-    del sys.modules["genome"]
-sys.modules.pop("genome.generate_picks", None)
+with patch.dict(
+    sys.modules,
+    {"genome": _genome_mock, "genome.generate_picks": _mod},
+):
+    _spec.loader.exec_module(_mod)
 
 should_emit_pick = _mod.should_emit_pick
 

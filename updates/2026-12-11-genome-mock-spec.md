@@ -12,19 +12,27 @@ raises `AttributeError: __spec__`, collection aborts, CI Tests exits 2.
 Seen on PR #2149 job 150007786196 (pin-floor PR does not touch this file;
 the suite collects every test). OpenMausBot flagged the same annotation.
 
-Giving the mock `__path__ = []` was not enough — that only fixed
-"'genome' is not a package".
+Giving the mock `__path__ = []` fixed "'genome' is not a package" but PR #2153
+CI run 48794067676 then failed at runtime with:
+
+`ModuleNotFoundError: No module named 'genome.mega_mutation_live_tracker'`
+
+Cause: the `types.ModuleType('genome')` stub (with `__path__ = []`) stayed in
+`sys.modules` for the rest of the pytest process. Importlib treated `genome` as
+an empty namespace package and never searched the real `genome/` directory.
 
 ## What changed
 
-Use `types.ModuleType('genome')` instead of `MagicMock` for the package
-stub. ModuleType has a real `__spec__`. Names `generate_picks` needs are
-still MagicMocks on that module.
+1. Use `types.ModuleType('genome')` instead of `MagicMock` (real `__spec__`).
+2. Load `generate_picks` inside `unittest.mock.patch.dict(sys.modules, …)` so
+   the stub is restored when `exec_module` finishes — no manual `del` and no
+   leaked fake package.
 
 ## How it was verified
 
-Local: after the patch, `from genome.mega_mutation_live_tracker import _klines_from_raw`
-no longer raises AttributeError: __spec__. YAML/CI of #2149 unchanged.
+- `python3 -m pytest tests/test_generate_picks_tier.py tests/test_mega_mutation_kline_order.py tests/test_super_mutation_live_price.py -q`
+- `python3 -m pytest tests/ … --collect-only` (no `AttributeError: __spec__`).
+- CI Tests on merge of #2153 (run 48797606175) green.
 
 ## Impact / rollback
 
