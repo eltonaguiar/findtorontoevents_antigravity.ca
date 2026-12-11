@@ -267,3 +267,30 @@ The honest summary of this whole thread: two "improved" partitions were wrong
 before one was right, and each was caught by measuring the *next* run rather than
 by reasoning about the current one. Byte balance remains the fallback whenever
 the weights file is missing or unusable.
+
+---
+
+## Measured result (single runs, CI, 3.12 leg)
+
+| partition | legs | critical path |
+|---|---|---|
+| byte balance (run 48837285232) | 390 / 310 / 231 s | 390 s |
+| weighted v1, no startup correction (48850677907) | 336 / 183 / 238 s | 336 s |
+| weighted v2, startup-corrected (48856164131) | **202 / 178 / 235 s** | **235 s** |
+
+The startup-corrected split is **40% off the critical path** (390 → 235 s), and all
+seven jobs in that run — six shard legs plus the gating coverage ratchet — were green.
+
+Two honest caveats, both visible in the same run:
+
+* The prediction was 324.8 / 324.9 / 325.0 and the legs came back 202 / 178 / 235.
+  A single heavy file (tests/test_money_ready_verdict.py alone measured 103.8 s) and
+  per-file variance dominate at this size; the partition is better than bytes but it is
+  not even.
+* The 3.11 legs of the *same* run, over the *same* file lists, ran 193 / 101 / 151 s.
+  Identical assignment, same commit, same runner pool, up to 77 s apart per leg. So
+  treat a single run's legs as indicative, not as a stable benchmark; the durable claim
+  is that the critical path is shorter across runs, not the exact seconds.
+
+`_meta` in the weights file keeps each measuring runner's `startup_s`, so the numbers
+can be re-derived without re-running anything.
