@@ -32,8 +32,12 @@ jobs:
           python-version: '3.11'
 
       - name: Install deps
-        run: python3 -m pip install --quiet pytest
-        # tools/crypto_bars.py is stdlib-only (urllib), so pytest is the whole install.
+        run: python3 -m pip install --quiet pytest numpy
+        # tools/crypto_bars.py is stdlib-only (urllib). The single non-stdlib import in
+        # the chain is numpy: tests/test_mega_mutation_kline_order.py imports
+        # genome.mega_mutation_live_tracker, and genome/__init__.py pulls in dna_engine
+        # (import numpy as np) before the submodule loads. Without it collection dies
+        # with exit 2 on the first run of this workflow — 48790982600, 2026-12-11.
 
       - name: Offline guard tests
         run: |
