@@ -110,4 +110,31 @@ majority and a single stray row.
   stays as evidence of the bug, baselined, not laundered.
 - `genome/data/tournament_results.json` still carries `survives_dsr` booleans from the old
   formula until `monthly-tournament.yml` next runs.
-- Nothing pushed.
+
+## 6. Landing it (2026-12-11 13:19 UTC)
+
+The three commits (`b8e83d35bbd5f`, `9e00ac67ecf16`, `ce888c00a6f7a`) were rebased onto
+`origin/main` and pushed. Local `main` had been 135 commits **behind** the bot traffic that
+lands on this repo every few seconds, and the first push was rejected as non-fast-forward
+mid-flight; a fetch/rebase/push loop landed it on the second attempt. The diff against
+`origin/main` was exactly the 14 files of this work — no other author's changes rode along.
+
+### First live run failed, and why that was the useful part
+
+`48790982600` (workflow_dispatch, 2026-12-11 13:20 UTC) failed in 41s at **Offline guard
+tests**, exit 2:
+
+```
+E   ModuleNotFoundError: No module named 'numpy'
+guard: .github#34: Process completed with exit code 2.
+```
+
+Not a flaky test — a real gap that only a cold runner could expose. The test imports
+`genome.mega_mutation_live_tracker`, and Python executes the parent package first:
+`genome/__init__.py` → `from .dna_engine import ...` → `import numpy as np`. This machine has
+numpy installed, so 12/12 passed locally and told me nothing. The workflow installed only
+`pytest`, so pytest could not even collect the module.
+
+Fixed by adding `numpy` to the install step, with the reason written at the install site so
+the next person does not "tidy" it away. The sweep step itself never ran on that first
+attempt, so its live behaviour was still unproven at the time of writing.
