@@ -152,6 +152,25 @@ _ETHERSCAN_CACHE_TTL = 600  # 10 minutes
 # for more precise RV calculation and higher thresholds for conviction.
 # =====================================================================
 
+def _pick_frame(data: dict, *keys):
+    """First key whose value is a non-empty DataFrame (or any non-None value).
+
+    Using `data.get(a) or data.get(b)` looks equivalent but raises
+    "The truth value of a DataFrame is ambiguous" whenever the first key
+    IS present, because bool(DataFrame) is undefined. That took out
+    vrp_signal, stablecoin_flow_onchain and correlation_breakout in the
+    alpha-engine run of 2026-12-11.
+    """
+    for k in keys:
+        v = data.get(k)
+        if v is None:
+            continue
+        if hasattr(v, "empty") and v.empty:
+            continue
+        return v
+    return None
+
+
 def vrp_signal(data: dict[str, pd.DataFrame],
                context: Optional[dict] = None) -> list[dict]:
     """Variance Risk Premium: DVOL vs 30-day realized vol from hourly klines."""
@@ -159,7 +178,7 @@ def vrp_signal(data: dict[str, pd.DataFrame],
 
     try:
         # --- Step 1: Get BTC price from data dict ---
-        btc_df = data.get("BTC-USD") or data.get("BTCUSDT")
+        btc_df = _pick_frame(data, "BTC-USD", "BTCUSDT")
         if btc_df is None or len(btc_df) < 30:
             return signals
 
@@ -378,7 +397,7 @@ def stablecoin_flow_onchain(data: dict[str, pd.DataFrame],
             _etherscan_cache["ts"] = now
 
         # Get BTC price for signal generation
-        btc_df = data.get("BTC-USD") or data.get("BTCUSDT")
+        btc_df = _pick_frame(data, "BTC-USD", "BTCUSDT")
         if btc_df is None or len(btc_df) < 5:
             return signals
 
@@ -423,7 +442,7 @@ def stablecoin_flow_onchain(data: dict[str, pd.DataFrame],
 
             # Also signal ETH on large mints (>$100M)
             if net_flow > 100_000_000:
-                eth_df = data.get("ETH-USD") or data.get("ETHUSDT")
+                eth_df = _pick_frame(data, "ETH-USD", "ETHUSDT")
                 if eth_df is not None and len(eth_df) >= 5:
                     eth_price = float(eth_df["Close"].iloc[-1])
                     signals.append({
@@ -509,7 +528,7 @@ def correlation_breakout(data: dict[str, pd.DataFrame],
 
     try:
         # --- Step 1: Get BTC daily closes ---
-        btc_df = data.get("BTC-USD") or data.get("BTCUSDT")
+        btc_df = _pick_frame(data, "BTC-USD", "BTCUSDT")
         if btc_df is None or len(btc_df) < 35:
             return signals
 
