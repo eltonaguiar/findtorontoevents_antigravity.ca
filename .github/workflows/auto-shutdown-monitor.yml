@@ -31,7 +31,7 @@ jobs:
         env:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
         run: |
-          python3 tools/backfill_null_pnl.py 2>&1 | tail -5 || true
+          python3 tools/backfill_null_pnl.py 2>&1 | tail -5 || echo "::warning title=auto-shutdown-monitor::tools/backfill_null_pnl.py failed - see traceback above"
           python3 <<'PYEOF' 2>&1 || true
           import os
           import pymysql

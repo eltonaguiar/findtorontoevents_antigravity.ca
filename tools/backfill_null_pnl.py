@@ -26,11 +26,15 @@ CLOSED_STATUSES = ("LOST", "SL_HIT", "TIME_EXIT", "TP_HIT", "EXPIRED",
 
 def connect():
     from tools.db_env import get_stocks_creds
-    return pymysql.connect(
-        **get_stocks_creds(),
-        connect_timeout=15,
-        cursorclass=pymysql.cursors.DictCursor,
-    )
+
+    # get_stocks_creds() already returns connect_timeout/read_timeout, so they
+    # must be overridden in the dict rather than passed again as keywords:
+    # pymysql.connect(**creds, connect_timeout=15) raises
+    # "Connection() got multiple values for keyword argument 'connect_timeout'".
+    creds = get_stocks_creds()
+    creds["connect_timeout"] = 15
+    creds["cursorclass"] = pymysql.cursors.DictCursor
+    return pymysql.connect(**creds)
 
 
 def compute_pnl(row: dict) -> float | None:
