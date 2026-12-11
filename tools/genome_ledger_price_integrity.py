@@ -19,6 +19,10 @@ For every row it reports:
 
 Read-only. Run:
     python3 tools/genome_ledger_price_integrity.py [--dir genome/data]
+
+CI use: ``--fail-on-bad`` exits 2 when any ledger is PRICES_NOT_MARKET, so a
+new ledger written by a broken provider order fails the job instead of being
+read as evidence.
 """
 from __future__ import annotations
 
@@ -36,7 +40,17 @@ if str(REPO_ROOT) not in sys.path:
 
 from tools.crypto_bars import fetch_klines  # noqa: E402
 
-BAR_MS = 4 * 3600 * 1000
+# Bars are fetched at the ledger's own native interval. Comparing a 1h snapshot to
+# a 4h close makes ~1.3 % of normal intra-bar drift look like a fake price — the
+# false positive that made dna_winner_picks.json read PRICES_NOT_MARKET.
+INTERVAL_MS = {
+    "1h": 3600 * 1000,
+    "2h": 2 * 3600 * 1000,
+    "4h": 4 * 3600 * 1000,
+    "1d": 24 * 3600 * 1000,
+}
+DEFAULT_INTERVAL = "4h"
+BAR_MS = INTERVAL_MS[DEFAULT_INTERVAL]
 PRICE_KEYS = ("entry_price", "entry", "entry_px", "price")
 TIME_KEYS = ("timestamp", "opened_at", "created_at", "entry_time", "ts")
 LIST_KEYS = ("picks", "closed_picks", "open_picks", "trades", "results")
@@ -74,18 +88,27 @@ def to_dt(value) -> dt.datetime | None:
         return None
 
 
-def bars_for(symbol: str, start: dt.datetime, end: dt.datetime, cache: dict) -> list[dict]:
-    key = (symbol, start.date(), end.date())
+def ledger_interval(obj) -> str:
+    """The bar size the ledger recorded its prices at, from its own metadata."""
+    meta = obj.get("metadata") if isinstance(obj, dict) else None
+    iv = (meta or {}).get("interval") if isinstance(meta, dict) else None
+    return iv if iv in INTERVAL_MS else DEFAULT_INTERVAL
+
+
+def bars_for(symbol: str, start: dt.datetime, end: dt.datetime, cache: dict,
+             interval: str = DEFAULT_INTERVAL) -> list[dict]:
+    key = (symbol, interval, start.date(), end.date())
     if key in cache:
         return cache[key]
+    step = INTERVAL_MS[interval]
     out: list[dict] = []
     cur, guard = int(start.timestamp() * 1000), 0
     while cur < int(end.timestamp() * 1000) and guard < 25:
-        chunk = fetch_klines(symbol, "4h", cur, int(end.timestamp() * 1000), limit=1000)
+        chunk = fetch_klines(symbol, interval, cur, int(end.timestamp() * 1000), limit=1000)
         if not chunk:
             break
         out.extend(chunk)
-        nxt = chunk[-1]["timestamp"] + BAR_MS
+        nxt = chunk[-1]["timestamp"] + step
         if nxt <= cur:
             break
         cur, guard = nxt, guard + 1
@@ -100,9 +123,12 @@ def bars_for(symbol: str, start: dt.datetime, end: dt.datetime, cache: dict) -> 
 
 def analyse(path: Path, cache: dict) -> dict | None:
     try:
-        rows = rows_of(json.load(open(path)))
+        obj = json.load(open(path))
+        rows = rows_of(obj)
     except Exception as exc:  # noqa: BLE001 — a broken ledger is a finding, not a crash
         return {"file": path.name, "error": str(exc)}
+    interval = ledger_interval(obj)
+    step = INTERVAL_MS[interval]
     if not rows:
         return None
     pkey = pick_key(rows, PRICE_KEYS)
@@ -120,10 +146,10 @@ def analyse(path: Path, cache: dict) -> dict | None:
 
     within1, devs, offsets = [], [], []
     for r, t in fresh:
-        bars = bars_for(str(r["symbol"]).upper(), t0, t1, cache)
+        bars = bars_for(str(r["symbol"]).upper(), t0, t1, cache, interval)
         if not bars:
             continue
-        bt = (int(t.timestamp()) // 14400) * 14400 * 1000
+        bt = (int(t.timestamp()) * 1000 // step) * step
         i = next((j for j, b in enumerate(bars) if b["timestamp"] == bt), None)
         if i is None:
             continue
@@ -142,6 +168,7 @@ def analyse(path: Path, cache: dict) -> dict | None:
     return {
         "file": path.name,
         "n_rows": len(rows),
+        "interval": interval,
         "n_checked": len(devs),
         "within_1pct": round(100.0 * sum(within1) / len(within1), 1),
         "mean_abs_dev_pct": round(st.mean(abs(d) for d in devs), 2),
@@ -172,7 +199,19 @@ def _verdict(within1: list[bool], offsets: list[int]) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default=str(REPO_ROOT / "genome" / "data"))
+    ap.add_argument("--out", default=str(REPO_ROOT / "reports" / "genome_ledger_price_integrity.json"))
+    ap.add_argument("--fail-on-bad", action="store_true",
+                    help="exit 2 when any ledger prices are not the market price")
+    ap.add_argument("--baseline", default=str(REPO_ROOT / "tools" / "genome_price_integrity_baseline.json"),
+                    help="JSON of {ledger: reason} accepted as already-defective history")
     args = ap.parse_args()
+
+    baseline: dict = {}
+    if args.fail_on_bad:
+        try:
+            baseline = json.load(open(args.baseline))
+        except FileNotFoundError:
+            baseline = {}
 
     cache: dict = {}
     results = []
@@ -183,32 +222,51 @@ def main() -> int:
 
     if not results:
         print("no price-bearing ledgers found")
+        if args.fail_on_bad:
+            # A guard pointed at the wrong directory must not report green.
+            print("FAIL-CLOSED: no price-bearing ledger found to check")
+            return 3
         return 0
 
-    print(f"{'file':44s} {'rows':>5s} {'chk':>5s} {'<1%':>6s} {'mad%':>7s} {'off':>5s} {'@99':>6s}  verdict")
+    print(f"{'file':44s} {'bar':>3s} {'rows':>5s} {'chk':>5s} {'<1%':>6s} {'mad%':>7s} {'off':>5s} {'@99':>6s}  verdict")
     for r in results:
         if "error" in r:
             print(f"{r['file']:44s} ERROR {r['error'][:60]}")
             continue
         if not r.get("n_checked"):
-            print(f"{r['file']:44s} {r['n_rows']:5d} —     no usable rows")
+            print(f"{r['file']:44s} {r.get('interval', DEFAULT_INTERVAL):>3s} "
+                  f"{r['n_rows']:5d} —     no usable rows")
             continue
-        print(f"{r['file']:44s} {r['n_rows']:5d} {r['n_checked']:5d} "
+        print(f"{r['file']:44s} {r['interval']:>3s} {r['n_rows']:5d} {r['n_checked']:5d} "
               f"{r['within_1pct']:5.1f}% {r['mean_abs_dev_pct']:7.2f} "
               f"{r['median_best_offset_bars']:5.0f} {r['pct_at_offset_99']:5.1f}%  {r['verdict']}")
 
     bad = [r for r in results if r.get("verdict") in ("PRICES_NOT_MARKET", "STALE_99_BARS")]
     print(f"\n{len(bad)} ledger(s) hold prices that are not the market price at their timestamp.")
     for r in bad:
+        tag = "  (baselined)" if r['file'] in baseline else ""
         print(f"  - {r['file']}: {r['within_1pct']}% within 1%, median offset "
-              f"{r['median_best_offset_bars']:.0f} bars, mad {r['mean_abs_dev_pct']}%")
+              f"{r['median_best_offset_bars']:.0f} bars, mad {r['mean_abs_dev_pct']}%{tag}")
+    new_bad = [r for r in bad if r['file'] not in baseline]
+    if baseline:
+        print(f"  baseline accepts {len(baseline)} known-defective ledger(s); "
+              f"{len(new_bad)} NEW defective ledger(s)")
     small = [r['file'] for r in results if r.get('verdict') == 'TOO_FEW_ROWS']
     if small:
         print(f"  ({len(small)} ledger(s) below {MIN_ROWS_FOR_VERDICT} rows: not judged)")
-    out = REPO_ROOT / "reports" / "genome_ledger_price_integrity.json"
+    out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     json.dump(results, open(out, "w"), indent=1)
-    print(f"written {out.relative_to(REPO_ROOT)}")
+    print(f"written {out}")
+    if not args.fail_on_bad:
+        return 0
+    if new_bad:
+        return 2
+    if not any(r.get("n_checked") for r in results):
+        # Every ledger was unjudgeable — no bars fetched, or none usable. Exit 0
+        # here would report a green guard that never looked at a price.
+        print("FAIL-CLOSED: no ledger could be checked (bar fetch unavailable)")
+        return 3
     return 0
 
 
