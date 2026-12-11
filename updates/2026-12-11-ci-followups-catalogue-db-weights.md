@@ -328,3 +328,55 @@ Fixed:
 The fail-closed behaviour is what kept this honest: the ratchet refused to report a
 coverage number it could not measure, instead of reporting a partial one as if it
 were the whole suite.
+
+
+## Follow-up 5: the DB guard's false positive (2026-12-11, evening)
+
+### What broke
+
+The DB is now actually on main — commit `f61e9d37cfa`, `predictions/data/predictions.db`,
+61,440 bytes, from the 20:34Z scheduled scrape. First time in the repo's history.
+
+That exposed a defect in the guard I had written an hour earlier. `git add -f` on a file whose
+bytes already match `HEAD` stages nothing and exits 0. My check read "nothing staged" as
+"staging did not take" and failed the job:
+
+    run 48871455708 (workflow_dispatch, mode=validate)
+      Run price validation        Validated 10: 0 closed, 10 active     <- real work, 10 rows
+      Commit results              ::[error]git add returned 0 but the DB is NOT staged
+
+The validation was fine; the commit guard was wrong. A no-op is the *normal* outcome of a
+validate pass with no price movement — and the same false positive would fail the 4-hourly
+`15 */4` scrape on any run that changed no DB bytes, which used to be masked because the DB
+was never committed at all.
+
+### What changed
+
+Both staging blocks (scrape-analysts, validate-prices) now distinguish three cases:
+
+| state | branch | outcome |
+|---|---|---|
+| modified, staged | `git diff --cached` matches | logs bytes staged |
+| unchanged since HEAD | `git cat-file -e HEAD:predictions/data/predictions.db` | logs "unchanged since HEAD; nothing to persist", continues |
+| untracked and not staged | neither | `::error ... neither staged nor in HEAD`, exit 1 |
+
+The third row keeps the original defect caught: an ignored DB that git refused to stage still
+fails loudly, which is what `|| true` used to hide.
+
+`tests/test_analyst_tracker_db_persist.py` gained `test_an_unchanged_db_is_not_a_failure`
+(6 tests total, all pass locally): both jobs need the HEAD branch, the old message must be gone,
+and the "neither staged nor in HEAD" error must survive.
+
+### Verified
+
+- 6/6 in `tests/test_analyst_tracker_db_persist.py`.
+- `yaml.safe_load` parses the workflow; jobs are `scrape-analysts`, `validate-prices`.
+- A dispatched `mode=validate` run on this branch confirms the no-op path end to end.
+
+### Consequence for the retired hourly cron
+
+The original reason for retiring `28 * * * *` — "the DB is not on main, so validate checks 0
+rows" — is no longer true: this run validated 10 rows. The remaining blocker was this guard,
+not the cron's usefulness. Re-enabling `28 * * * *` is therefore a one-line change that is now
+safe *after* this fix lands, but it is not made here: a validate pass has run exactly once, and
+one supervised run is thin evidence for turning on 24 runs/day.
