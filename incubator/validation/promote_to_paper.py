@@ -14,9 +14,11 @@ INCUBATOR = Path(__file__).parent.parent
 AGENTS = INCUBATOR / "agents"
 
 # Quality thresholds for promotion
+# max_drawdown is stored as a POSITIVE fraction in every agent meta file
+# (e.g. 0.35 = 35% drawdown), so the cap must be positive too.
 MIN_SHARPE = 1.0
 MIN_WIN_RATE = 0.45
-MAX_DRAWDOWN = -0.20
+MAX_DRAWDOWN = 0.20
 
 
 def load_meta(meta_file: Path) -> dict:
@@ -47,14 +49,14 @@ def should_promote(meta: dict) -> tuple[bool, str]:
     metrics = meta.get("backtest_metrics", {})
     sharpe = metrics.get("sharpe", 0) or 0
     win_rate = metrics.get("win_rate", 0) or 0
-    max_dd = metrics.get("max_drawdown", 0) or 0
+    max_dd = abs(metrics.get("max_drawdown", 0) or 0)
     
     if sharpe < MIN_SHARPE:
         return False, f"Sharpe {sharpe:.2f} < {MIN_SHARPE}"
     if win_rate < MIN_WIN_RATE:
         return False, f"Win rate {win_rate:.1%} < {MIN_WIN_RATE:.0%}"
-    if max_dd < MAX_DRAWDOWN:
-        return False, f"Max DD {max_dd:.1%} < {MAX_DRAWDOWN:.0%}"
+    if max_dd > MAX_DRAWDOWN:
+        return False, f"Max DD {max_dd:.1%} > {MAX_DRAWDOWN:.0%}"
     
     return True, "Qualifies"
 
@@ -192,7 +194,7 @@ def main():
         print_results([result])
     else:
         print(f"Scanning for strategies to promote...")
-        print(f"Criteria: Sharpe >= {MIN_SHARPE}, Win Rate >= {MIN_WIN_RATE:.0%}, Max DD >= {MAX_DRAWDOWN:.0%}")
+        print(f"Criteria: Sharpe >= {MIN_SHARPE}, Win Rate >= {MIN_WIN_RATE:.0%}, Max DD <= {MAX_DRAWDOWN:.0%}")
         if args.dry_run:
             print("(DRY RUN - no changes will be made)")
         print()

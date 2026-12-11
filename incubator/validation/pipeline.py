@@ -117,8 +117,9 @@ class ValidationPipeline:
         if sharpe < self.thresholds.get("min_backtest_sharpe", 1.0):
             failures.append(f"Sharpe {sharpe:.2f} < {self.thresholds['min_backtest_sharpe']}")
         
-        # Check drawdown
-        drawdown = metrics.get("max_drawdown", 0)
+        # Check drawdown (normalize sign: metadata stores it as a positive
+        # fraction, but some producers report it as a negative return)
+        drawdown = abs(metrics.get("max_drawdown", 0) or 0)
         if drawdown > self.thresholds.get("max_backtest_drawdown", 0.20):
             failures.append(f"Drawdown {drawdown:.1%} > {self.thresholds['max_backtest_drawdown']}")
         

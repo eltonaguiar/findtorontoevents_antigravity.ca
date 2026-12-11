@@ -200,8 +200,16 @@ class StrategyFingerprinter:
         if not signals:
             return "empty"
         
-        # Convert to binary string (1=buy, -1=sell, 0=hold)
-        pattern = ''.join(str(s.get('direction', 0)) for s in signals[-100:])
+        # Convert to binary string (1=buy, -1=sell, 0=hold).
+        # Signals may be dicts ({'direction': n}) or bare numbers.
+        def _direction(s):
+            if isinstance(s, dict):
+                return s.get('direction', 0)
+            if isinstance(s, (int, float)):
+                return int(s)
+            return 0
+
+        pattern = ''.join(str(_direction(s)) for s in signals[-100:])
         return hashlib.sha256(pattern.encode()).hexdigest()[:16]
     
     def calculate_similarity(
