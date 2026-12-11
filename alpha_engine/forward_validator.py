@@ -55,6 +55,7 @@ import math
 import numpy as np
 
 from alpha_engine.strategy_suppression import is_row_killed, is_strategy_killed, load_kill_list
+from alpha_engine.phase_timing import timed_phase
 
 
 def _emitter_registry_blocks_signal(signal: dict) -> bool:
@@ -2095,7 +2096,8 @@ def run_generation():
     # Fetch data (match scanner.py: yfinance tickers + yf_to_key remap for crypto)
     all_syms = list(ALL_SYMBOLS.keys())
     yf_tickers, yf_to_key, binance_only = resolve_yf_symbols(all_syms)
-    raw_data = fetch_market_data(yf_tickers + binance_only)
+    with timed_phase("generation market data"):
+        raw_data = fetch_market_data(yf_tickers + binance_only)
     if not raw_data:
         print("  No market data. Aborting generation.")
         try:
@@ -2109,7 +2111,8 @@ def run_generation():
         _canonical = yf_to_key.get(_sym, _sym)
         data[_canonical] = _df
 
-    context = fetch_context_data()
+    with timed_phase("generation context data"):
+        context = fetch_context_data()
     # 2026-04-18: pass strategy_filter="all" so scanner.run_strategies loads
     # BOND_STRATEGIES, ETF_STRATEGIES, FUTURES_STRATEGIES, FOREX_STRATEGIES
     # alongside crypto. Previously default ("crypto") meant non-crypto strategy
@@ -2119,7 +2122,8 @@ def run_generation():
     # (winner_filter expanded 85c6a67a83, hc_filter 8e97a8500d, etc.) handle
     # quality. See updates/2026-04-18-non-crypto-synthesis-and-action-plan.md.
     _strategy_filter = os.environ.get("STRATEGY_FILTER", "all")
-    signals = run_strategies(data, context, strategy_filter=_strategy_filter)
+    with timed_phase("generation strategies"):
+        signals = run_strategies(data, context, strategy_filter=_strategy_filter)
     repaired_streams = _repair_standard_streams()
     if repaired_streams:
         print(f"  [STDIO] Repaired closed stream(s): {', '.join(repaired_streams)}")
@@ -2128,7 +2132,8 @@ def run_generation():
     # Rank with ML
     db = SQLiteStore()
     ranker = MLSignalRanker()
-    ranked = rank_and_filter_signals(signals, ranker, db, market_data=data)
+    with timed_phase("generation ranking"):
+        ranked = rank_and_filter_signals(signals, ranker, db, market_data=data)
     db.close()
     repaired_streams = _repair_standard_streams()
     if repaired_streams:

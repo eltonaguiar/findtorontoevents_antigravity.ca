@@ -224,6 +224,13 @@ jobs:
             pead-cache-${{ hashFiles('alpha_engine/data/tradingagents_watchlist.json') }}-
             pead-cache-
 
+      # Warm the cache before the scanner; a failure remains non-fatal.
+      - name: Warm CoinGecko ADV cache
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          python tools/coingecko_adv_fetcher.py --top 500 || echo "::warning title=ADV cache::refresh failed — shadow-tag fail-opens this cycle"
+
       #  Full cycle: validate open picks + generate new + auto-tweak
       - name: Full cycle (validate + generate + tweak)
         env:
@@ -286,12 +293,13 @@ jobs:
           echo "  Confluence + Tournament System ACTIVE"
           echo "  $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
           echo "============================================"
-          # 2026-06-11: warm the CoinGecko ADV cache so the is_liquid_crypto
-          # SHADOW-TAG (INCIDENT_CRYPTO #20 phase 1) can actually measure —
-          # the cache is gitignored, so without this fetch the gate fail-opens
-          # on every runner and the tag never fires. Non-fatal on API failure.
-          python tools/coingecko_adv_fetcher.py --top 500 || echo "ADV refresh failed — shadow-tag fail-opens this cycle"
-          python alpha_engine/production_scanner.py
+          if python alpha_engine/production_scanner.py; then
+            :
+          else
+            status=$?
+            echo "::error title=Production scanner::Scanner failed with exit code $status"
+            exit "$status"
+          fi
 
       #  Multi-Asset Scanner: forex, equity, commodity, futures strategies
       - name: Multi-Asset Scanner (forex/equity/commodity/futures)
