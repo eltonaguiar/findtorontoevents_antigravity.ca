@@ -103,24 +103,11 @@ jobs:
       - name: Install dependencies
         run: pip install -r predictions/requirements.txt
 
+      # price_validator.validate_all() already refreshes every JSON export, and it now skips
+      # exporting when predictions.db is empty (the .db is gitignored, so a scheduled run has
+      # none). Keeping a separate export step re-zeroed the committed files from that empty DB.
       - name: Run price validation
         run: cd predictions && python validation/price_validator.py
-
-      - name: Export analyst JSON
-        run: |
-          cd predictions && python -c "
-          from db import get_db, export_analyst_json, export_leaderboard_json
-          from pathlib import Path
-          conn = get_db()
-          n = conn.execute('SELECT COUNT(*) FROM predictions').fetchone()[0]
-          if n == 0:
-              print('::warning title=analyst-tracker::predictions table is empty - skipping export so committed exports are not overwritten')
-          else:
-              export_analyst_json(conn, Path('data/analyst_leaderboard.json'), Path('data/analyst_active_calls.json'))
-              export_leaderboard_json(conn, Path('data/leaderboard.json'))
-          conn.close()
-          print('JSON exports updated' if n else 'JSON exports skipped: empty predictions table')
-          "
 
       - name: Guard against empty/stub exports
         run: cd predictions && python check_export_stubs.py

@@ -54,11 +54,31 @@ def _export_prediction_jsons(conn, active_predictions: list[dict]) -> None:
     ACTIVE_JSON.write_text(json.dumps(active_predictions, indent=2, default=str))
 
 
+def _prediction_row_count(conn) -> int:
+    """Rows in the predictions table.
+
+    0 means this is a fresh runner: predictions/data/predictions.db matches the repo's
+    `*.db` gitignore, so the hourly validate job checks out no database at all.
+    """
+    try:
+        return int(conn.execute("SELECT COUNT(*) FROM predictions").fetchone()[0])
+    except Exception:
+        return 0
+
+
 def validate_all() -> dict:
     conn = get_db()
     active = get_active_predictions(conn)
     if not active:
-        print("No active predictions to validate.")
+        total = _prediction_row_count(conn)
+        print(f"No active predictions to validate (predictions table rows: {total}).")
+        if total == 0:
+            # Empty DB: exporting here would overwrite the committed exports with zeros and
+            # trip check_export_stubs.py on every hourly run (issue #2163). Leave the last
+            # good scrape output alone and let the 4-hourly scrape repopulate it.
+            print("Empty predictions DB — leaving committed exports untouched.")
+            conn.close()
+            return {"validated": 0, "closed": 0, "skipped": "empty_db"}
         recalc_all_win_rates(conn)
         _export_prediction_jsons(conn, [])
         conn.close()
