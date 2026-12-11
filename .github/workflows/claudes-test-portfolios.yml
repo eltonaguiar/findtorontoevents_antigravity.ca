@@ -20,7 +20,7 @@ permissions:
 jobs:
   manage-portfolios:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 5
+    timeout-minutes: 10  # 5 min could not fit safe_commit_push.sh's 360 s retry budget (#2120)
 
     steps:
       - name: Checkout
