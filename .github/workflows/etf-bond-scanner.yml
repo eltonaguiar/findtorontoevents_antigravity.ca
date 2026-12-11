@@ -71,8 +71,12 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
           TIINGO_API_KEY: ${{ secrets.TIINGO_API_KEY }}
-          MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
-          ALPHAVANTAGE_API_KEY: ${{ secrets.ALPHAVANTAGE_API_KEY }}
+          # MASSIVE_API_KEY is not a repository secret; ohlcv_failover._polygon_key()
+          # reads POLYGON_API_KEY as its alias, so map the real secret too.
+          MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY || secrets.POLYGON_API_KEY }}
+          # The store names this ALPHA_VANTAGE_API_KEY. The env-var NAME stays
+          # ALPHAVANTAGE_API_KEY because that is what ohlcv_failover reads.
+          ALPHAVANTAGE_API_KEY: ${{ secrets.ALPHA_VANTAGE_API_KEY }}
 
       - name: Commit merged ETF picks
         if: ${{ inputs.merge != 'false' }}
@@ -165,8 +169,12 @@ jobs:
           SKIP_FRED: ${{ vars.BOND_SKIP_FRED || '0' }}
           PYTHONPATH: ${{ github.workspace }}
           TIINGO_API_KEY: ${{ secrets.TIINGO_API_KEY }}
-          MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY }}
-          ALPHAVANTAGE_API_KEY: ${{ secrets.ALPHAVANTAGE_API_KEY }}
+          # MASSIVE_API_KEY is not a repository secret; ohlcv_failover._polygon_key()
+          # reads POLYGON_API_KEY as its alias, so map the real secret too.
+          MASSIVE_API_KEY: ${{ secrets.MASSIVE_API_KEY || secrets.POLYGON_API_KEY }}
+          # The store names this ALPHA_VANTAGE_API_KEY. The env-var NAME stays
+          # ALPHAVANTAGE_API_KEY because that is what ohlcv_failover reads.
+          ALPHAVANTAGE_API_KEY: ${{ secrets.ALPHA_VANTAGE_API_KEY }}
 
       - name: Commit merged Bond picks
         if: ${{ inputs.merge != 'false' }}
