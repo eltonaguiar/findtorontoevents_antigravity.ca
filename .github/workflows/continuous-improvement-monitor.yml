@@ -21,7 +21,12 @@ permissions:
 jobs:
   monitor:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 10
+    # 2026-12-11: was 10, and the monitor self-killed AT the cap on two consecutive
+    # schedule runs - 12:25Z and 14:20Z both went 10m05s and reported `cancelled`, which
+    # is neither green nor red, so the latest-run mix could never be all green and the
+    # failure-digest issue (#1843) could not close. The job's own work is unchanged;
+    # the cap now leaves the measured runtime ~2x headroom instead of none.
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository

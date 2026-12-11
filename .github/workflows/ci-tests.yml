@@ -158,7 +158,12 @@ jobs:
     # `test (3.11)` / `test (3.12)` to `test (3.12, -n auto --dist loadfile)` - which
     # silently breaks anything that keys on job name (leg comparison, dashboards,
     # check-run names). Name it from python-version only.
-    name: test (${{ matrix.python-version }})
+    # 2026-12-11: a shard suffix was ADDED to the name on purpose. Two shards under one
+    # python-version would otherwise both report as `test (3.12)` and the check-run list
+    # would show the same name twice with different verdicts. Nothing in this repo keys
+    # on the name programmatically (checked: only docs/reports mention `test (3.11)`), and
+    # the `protect main` ruleset has no required_status_checks, so a rename blocks nothing.
+    name: test (${{ matrix.python-version }}, shard ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -168,6 +173,14 @@ jobs:
       # (e.g. 3.12 fails -> 3.11 cancelled). Run both to completion for signal.
       fail-fast: false
       matrix:
+        # 2026-12-11: 2 shards per python leg, cut by tools/ci_test_shards.py.
+        # Sharding across RUNNERS is not the reverted xdist experiment: separate runners
+        # share no interpreter, so the module-state leak that failed 7 tests under
+        # `-n auto --dist loadfile` cannot occur. The residual risk xdist exposed - files
+        # whose on-disk state another file reads - is why the cut is CONTIGUOUS in sorted
+        # path order rather than round-robin: alphabetically adjacent files are usually one
+        # family (test_strategy_blocklist_*, test_money_ready_*), so they stay together.
+        shard: [1, 2]
         # 2026-12-09: parallelising this suite was TRIED AND REVERTED - do not re-attempt
         # without first isolating global state. With `-n auto --dist loadfile` on the 3.12
         # leg (2 workers, 10,423 items) the suite finished in 311 s vs 409 s serial, and
@@ -196,6 +209,10 @@ jobs:
         # that never reports `test (3.11)` cannot be blocked by its absence.
         python-version: ${{ github.event_name == 'pull_request' && fromJSON('["3.12"]') || fromJSON('["3.11", "3.12"]') }}
 
+    env:
+      # Coverage is written per shard and merged by the `coverage-ratchet` job, so the
+      # ratchet still measures the WHOLE suite rather than one shard's half.
+      COVERAGE_FILE: .coverage.${{ matrix.shard }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -374,6 +391,15 @@ jobs:
           EOF
           echo "Quarantined $(wc -l < /tmp/known_drift_tests.txt) known-drift tests"
 
+      - name: Select this shard's test files
+        # Exit 3 on an empty shard: a shard that tests nothing must never report green.
+        # --verify runs first so a partition that drops or duplicates a file fails here,
+        # not as a silently missing test in the results.
+        run: |
+          python3 tools/ci_test_shards.py --of 2 --verify
+          python3 tools/ci_test_shards.py --shard ${{ matrix.shard }} --of 2 --print > /tmp/shard_files.txt
+          echo "shard ${{ matrix.shard }}/2 -> $(wc -w < /tmp/shard_files.txt) test file(s)"
+
       - name: Run all tests (gating — known-drift quarantined)
         # --timeout guards against future genuinely-hanging tests (none seen
         # in the 2026-06 diagnosis, but it converts any hang into a named
@@ -402,38 +428,31 @@ jobs:
           DESELECTS=$(grep -vE '^[[:space:]]*(#|$)' /tmp/known_drift_tests.txt | sed 's/^[[:space:]]*/--deselect=/' | tr '\n' ' ')
           # --cov-fail-under is 0 on purpose: 10% was unreachable from the measured
           # 8.22% on a 446,638-line base (main run 48098715352), so this job was red on
-          # every run. The "Coverage ratchet" step below enforces "must not go
-          # backwards" against ci/coverage_baseline.json instead. Do not put a comment
+          # every run. The `coverage-ratchet` job (after the shards) enforces "must not
+          # go backwards" against ci/coverage_baseline.json instead. Do not put a comment
           # inside this backslash-continued command - it swallows the rest of the args.
-          python -m pytest tests/ paper_trading/tests/ alpha_engine/tests/ tools/tests/ \
-              -v \
+          # This leg runs ONLY its shard's files. -q replaces -v: per-test verbosity on
+          # ~5k items doubled the log for no diagnostic gain (test-results.xml carries
+          # per-test detail), and the report formatter is skipped here because the merged
+          # coverage is reported by the ratchet job.
+          python -m pytest $(cat /tmp/shard_files.txt) \
+              -q \
             --tb=short \
             --durations=10 \
             --timeout=120 --timeout-method=thread \
             --junitxml=test-results.xml \
             --cov=alpha_engine --cov=audit_trail --cov=tools \
-            --cov-report=xml:coverage.xml \
-            --cov-report=term-missing:skip-covered \
+            --cov-report= \
             --cov-fail-under=0 \
             --no-cov-on-fail \
             -m "not integration and not network" \
             $DESELECTS
 
-      - name: Coverage ratchet (gating)
-        # Fails on a DROP against ci/coverage_baseline.json instead of on a constant
-        # nobody can reach. Measured 2026-12-08 from main run 48098715352's artifact:
-        # 8.22% (36,704 of 446,638 lines) against a --cov-fail-under=10 floor, i.e.
-        # ~7,950 covered lines short — 15 of the last 16 completed runs were red, which
-        # is how a gate stops being read. Raise the baseline only via --update.
-        run: |
-          python3 tools/coverage_ratchet.py --xml coverage.xml \
-            --baseline ci/coverage_baseline.json
-
       - name: Known-drift tests (non-blocking visibility run)
         # Runs ONLY the quarantined tests so their status stays on the radar
         # without blocking merge protection. When a test here goes green,
         # move it back to the gating run (delete its line from the list).
-        if: always()
+        if: always() && matrix.shard == 1
         continue-on-error: true
         run: |
           # This step is if:always(), so it can run after a failure that left no list.
@@ -472,16 +491,16 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: test-results-py${{ matrix.python-version }}
+          name: test-results-py${{ matrix.python-version }}-shard${{ matrix.shard }}
           path: test-results.xml
           if-no-files-found: warn
 
-      - name: Upload coverage report
+      - name: Upload coverage data (merged by the ratchet job)
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: coverage-py${{ matrix.python-version }}
-          path: coverage.xml
+          name: coverage-data-py${{ matrix.python-version }}-shard${{ matrix.shard }}
+          path: .coverage.${{ matrix.shard }}
           if-no-files-found: warn
 
       - name: Coverage summary
@@ -495,3 +514,56 @@ jobs:
           echo "::group::Test run complete"
           echo "paper_trading + alpha_engine CI suite finished."
           echo "::endgroup::"
+
+  coverage-ratchet:
+    # 2026-12-11: the ratchet moved out of the test job because each shard now writes only
+    # its own half of the coverage data. Without this job the gate would read one shard's
+    # xml and silently compare half a suite against a whole-suite baseline - a green that
+    # means less than it claims. `coverage combine` reconstructs the full picture from
+    # `.coverage.<n>` files a shard has no way to overwrite for another shard.
+    #
+    # Fails closed: if a shard did not pass there is no coverage verdict to give, and a
+    # merge job that shrugged would turn a red suite into a green gate.
+    name: coverage ratchet (gating)
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install coverage
+        run: python -m pip install --quiet coverage
+
+      - name: Download shard coverage data
+        if: needs.test.result == 'success'
+        uses: actions/download-artifact@v6
+        with:
+          pattern: coverage-data-*
+          merge-multiple: true
+          path: covdata
+
+      - name: Combine and ratchet
+        # Fails on a DROP against ci/coverage_baseline.json instead of on a constant
+        # nobody can reach. Measured 2026-12-08 from main run 48098715352's artifact:
+        # 8.22% (36,704 of 446,638 lines) against a --cov-fail-under=10 floor, i.e.
+        # ~7,950 covered lines short - 15 of the last 16 completed runs were red, which
+        # is how a gate stops being read. Raise the baseline only via --update.
+        run: |
+          if [ "${{ needs.test.result }}" != "success" ]; then
+            echo "::error title=coverage-ratchet::a test shard did not pass (${{ needs.test.result }}); no coverage verdict is possible"
+            exit 1
+          fi
+          ls -la covdata
+          cd covdata && coverage combine && coverage xml -o ../coverage-combined.xml
+          cd ..
+          python3 tools/coverage_ratchet.py --xml coverage-combined.xml \
+            --baseline ci/coverage_baseline.json

@@ -2,10 +2,17 @@ name: Analyst Tracker  Top 20 Crypto Analysts
 
 on:
   schedule:
-    # Scrape every 4 hours
+    # Scrape every 4 hours. This job runs the scraper WITH --validate, so price
+    # validation happens on every scrape.
     - cron: '15 */4 * * *'
-    # Validate prices hourly to keep the leaderboard fresh without overloading Action minutes
-    - cron: '28 * * * *'
+    # 2026-12-11: RETIRED the hourly `28 * * * *` validate-only cron.
+    # It could never do any work: `predictions/data/predictions.db` matches the repo
+    # `*.db` gitignore and is NOT on main (git ls-tree origin/main: empty), so every
+    # scheduled validate run checked out no database, validated 0 rows and exported 0
+    # rows. Measured cost of the no-op: run 48814870580 spent 15:52:40->15:53:55 doing
+    # nothing but installing requirements, and before the freshness guard landed the
+    # same path re-zeroed the committed exports (issue #2118/#2163). 24 dead runs/day.
+    # Manual validation is still available: workflow_dispatch mode=validate.
   workflow_dispatch:
     inputs:
       mode:
@@ -79,14 +86,15 @@ jobs:
           git diff --staged --quiet || git commit -m "Analyst tracker update $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
           bash .github/scripts/safe_push.sh
 
-  #  Validate job: runs hourly (cron '28 * * * *') or on manual 'validate'/'both' mode.
-  #  2026-12-02: cron moved off minute-0 to '28 * * * *'; the guard must match it.
-  #  The old '*/15 * * * *' guard was already dead (no such cron) and is removed.
+  #  Validate job: manual 'validate'/'both' only since 2026-12-11 (the hourly cron is
+  #  retired above; the scrape job validates inline every 4 hours).
+  #  The guard is dispatch-only on purpose: comparing github.event.schedule to a cron
+  #  this workflow no longer declares is the dead-guard defect scripts/schedule_guard_lint.py
+  #  exists to catch, and it would silently skip every future schedule run.
   validate-prices:
     if: >-
-      github.event.schedule == '28 * * * *' ||
-      (github.event_name == 'workflow_dispatch' && 
-       (github.event.inputs.mode == 'validate' || github.event.inputs.mode == 'both'))
+      github.event_name == 'workflow_dispatch' &&
+      (github.event.inputs.mode == 'validate' || github.event.inputs.mode == 'both')
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
