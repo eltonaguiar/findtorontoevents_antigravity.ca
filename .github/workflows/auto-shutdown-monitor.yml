@@ -9,10 +9,17 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+# 2026-12-11: the pnl backfill was split out of the monitor job. Once
+# tools/backfill_null_pnl.py could actually connect (PR #2122) it spent 8m19s
+# of the monitor job's 10-minute budget — run 48780684928 printed
+# "Found 10000 rows ... Fixed: 9991 rows" against a 10,000-row LIMIT at 08:19
+# into the job — and the monitor step, the whole point of the workflow, was
+# cancelled at the job timeout. Two jobs: a slow backfill can no longer starve
+# the monitor.
 jobs:
-  monitor:
+  backfill-pnl:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -52,6 +59,24 @@ jobs:
           conn.commit()
           conn.close()
           PYEOF
+
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
+      - name: Install deps
+        run: pip install pymysql --quiet
       - name: Run auto-shutdown monitor
         env:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
