@@ -1375,6 +1375,64 @@ FAPI_BASES = [BINANCE_FUTURES_BASE] + BINANCE_FUTURES_FALLBACK_URLS
 _CIRCUIT_BREAKER: dict = {}  # {endpoint_prefix: consecutive_failures}
 _CIRCUIT_BREAKER_THRESHOLD = 2  # After 2 consecutive failures, skip remaining calls (was 3 — too slow with 185 symbols)
 
+def _spot_fallback(path: str, *, timeout: int = 10):
+    """Non-Binance fallback for spot endpoints, used when Binance refuses this egress.
+
+    Covers the two spot calls this repo actually makes:
+      /api/v3/klines?symbol=BTCUSDT&interval=1d&limit=60
+      /api/v3/ticker/price?symbol=BTCUSDT
+
+    Coinbase Exchange is the fallback because it serves US egress and needs no API key.
+    Binance answers HTTP 451 from GitHub runners and from any US host, which left
+    /api/v3/klines returning None and every strategy that needs a spot frame raising.
+    Kline rows come back in Binance's 12-field shape so callers do not change.
+    """
+    from urllib.parse import urlparse, parse_qs
+    import urllib.request
+
+    q = parse_qs(urlparse(path).query)
+    sym = (q.get("symbol") or [""])[0].upper()
+    if not sym:
+        return None
+    base = sym[:-4] if sym.endswith("USDT") else sym
+    pair = f"{base}-USD"
+
+    try:
+        if path.startswith("/api/v3/ticker/price"):
+            url = f"https://api.exchange.coinbase.com/products/{pair}/ticker"
+            with urllib.request.urlopen(urllib.request.Request(
+                    url, headers={"User-Agent": "AlphaEngine/1.0"}), timeout=timeout) as r:
+                d = json.loads(r.read())
+            px = d.get("price")
+            return {"symbol": sym, "price": str(px)} if px is not None else None
+
+        if not path.startswith("/api/v3/klines"):
+            return None
+
+        gran = {"1m": 60, "5m": 300, "15m": 900, "30m": 1800,
+                "1h": 3600, "6h": 21600, "1d": 86400}.get((q.get("interval") or ["1d"])[0])
+        if not gran:
+            return None
+        try:
+            limit = min(int((q.get("limit") or ["300"])[0]), 300)
+        except ValueError:
+            limit = 300
+
+        url = f"https://api.exchange.coinbase.com/products/{pair}/candles?granularity={gran}"
+        with urllib.request.urlopen(urllib.request.Request(
+                url, headers={"User-Agent": "AlphaEngine/1.0"}), timeout=timeout) as r:
+            rows = json.loads(r.read())
+        if not rows:
+            return None
+        rows = sorted(rows, key=lambda x: x[0])[-limit:]
+        return [[int(t) * 1000, str(op), str(high), str(low), str(cl), str(vol),
+                 int(t) * 1000 + gran * 1000 - 1, str(float(vol) * float(cl)),
+                 0, "0", "0", "0"]
+                for t, low, high, op, cl, vol in rows]
+    except Exception:
+        return None
+
+
 def fetch_binance_json(path: str, *, futures: bool = False, timeout: int = 10) -> dict | list | None:
     """Fetch JSON from Binance with automatic failover across all mirrors.
 
@@ -1424,6 +1482,14 @@ def fetch_binance_json(path: str, *, futures: bool = False, timeout: int = 10) -
     # All Binance bases failed -- try non-Binance fallbacks for futures data
     if futures:
         result = _futures_fallback(path, timeout=timeout)
+        if result is not None:
+            _CIRCUIT_BREAKER[_ep] = 0  # Reset on fallback success
+            return result
+
+    # Spot fallback: Binance answers 451 from US egress (GitHub runners included),
+    # so every /api/v3/klines call returned None and its callers raised.
+    if not futures:
+        result = _spot_fallback(path, timeout=timeout)
         if result is not None:
             _CIRCUIT_BREAKER[_ep] = 0  # Reset on fallback success
             return result
