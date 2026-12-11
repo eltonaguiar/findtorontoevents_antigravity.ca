@@ -1421,11 +1421,16 @@ def fetch_binance_json(path: str, *, futures: bool = False, timeout: int = 10) -
             last_err = e
             continue
 
-    # All Binance bases failed -- try non-Binance fallbacks for futures data
+    # All Binance bases failed -- non-Binance fallbacks (futures + spot klines)
     if futures:
         result = _futures_fallback(path, timeout=timeout)
         if result is not None:
             _CIRCUIT_BREAKER[_ep] = 0  # Reset on fallback success
+            return result
+    else:
+        result = _spot_klines_fallback(path)
+        if result is not None:
+            _CIRCUIT_BREAKER[_ep] = 0
             return result
 
     # Track consecutive failure for circuit breaker
@@ -1440,6 +1445,55 @@ def fetch_binance_json(path: str, *, futures: bool = False, timeout: int = 10) -
         logging.getLogger("alpha_engine.config").warning(
             "All Binance endpoints failed for %s: %s", path, last_err
         )
+    return None
+
+
+
+def _spot_klines_fallback(path: str):
+    """Spot klines/ticker via shared.venue_fallback (Coinbase -> OKX -> Bybit).
+
+    fetch_binance_json previously only fell back for futures=True, so
+    /api/v3/klines died on GHA 451 and 27 strategies had empty frames.
+    """
+    import logging
+    from urllib.parse import parse_qs, urlparse
+    _log = logging.getLogger("alpha_engine.config")
+    ep = path.split("?")[0]
+    qs = parse_qs(urlparse("http://x" + path).query)
+    symbol = (qs.get("symbol") or [None])[0]
+    if not symbol:
+        return None
+    try:
+        from shared import venue_fallback as vf
+    except Exception:
+        try:
+            import sys
+            from pathlib import Path
+            root = Path(__file__).resolve().parent.parent
+            if str(root) not in sys.path:
+                sys.path.insert(0, str(root))
+            from shared import venue_fallback as vf
+        except Exception as e:
+            _log.debug("venue_fallback import failed: %s", e)
+            return None
+    if ep.endswith("/klines") or "/klines" in ep:
+        interval = (qs.get("interval") or ["1d"])[0]
+        try:
+            limit = int((qs.get("limit") or ["100"])[0])
+        except ValueError:
+            limit = 100
+        rows = vf.spot_klines(symbol, interval, limit)
+        if rows:
+            _log.warning("spot klines %s served from %s", symbol, getattr(vf, "LAST_VENUE", "?"))
+        return rows
+    if ep.endswith("/ticker/price") or "/ticker/price" in ep:
+        row = vf.spot_ticker(symbol)
+        if not row:
+            return None
+        _log.warning("spot ticker %s served from %s", symbol, row.get("_source_venue"))
+        return {"symbol": symbol, "price": row.get("lastPrice")}
+    if ep.endswith("/ticker/24hr") or "/ticker/24hr" in ep:
+        return vf.spot_ticker(symbol)
     return None
 
 

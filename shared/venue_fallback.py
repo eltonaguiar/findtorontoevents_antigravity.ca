@@ -15,7 +15,7 @@ returns **Binance-shaped** payloads, so callers do not change:
     futures premium   -> {"symbol","markPrice","indexPrice","lastFundingRate"}
     futures funding   -> [{"symbol","fundingTime","fundingRate","markPrice"}, ...]
 
-Venue order: Bybit -> OKX -> Coinbase -> Kraken (spot only).
+Venue order: Coinbase -> OKX -> Bybit -> Kraken (spot). Coinbase first: Bybit 403 + Binance 451 on US GHA runners.
 Every function returns None when all venues fail; nothing raises.
 """
 
@@ -155,7 +155,7 @@ def spot_ticker(symbol: str) -> Optional[dict]:
     """24h ticker for e.g. BTCUSDT from the first venue that answers."""
     global LAST_VENUE
     base, quote = _split(symbol)
-    for fn in (_bybit_ticker, _okx_ticker, _coinbase_ticker, _kraken_ticker):
+    for fn in (_coinbase_ticker, _okx_ticker, _bybit_ticker, _kraken_ticker):
         row = fn(base, quote)
         if row:
             LAST_VENUE = row.get("_source_venue")
@@ -204,8 +204,17 @@ def _coinbase_klines(base: str, quote: str, interval: str, limit: int) -> Option
     gran = _COINBASE_GRAN.get(interval)
     if not gran:
         return None
-    j = _get(f"https://api.exchange.coinbase.com/products/{base}-{quote}/candles",
-             {"granularity": gran})
+    quotes = [quote]
+    if quote == "USDT":
+        quotes.append("USD")
+    j = None
+    for q in quotes:
+        j = _get(f"https://api.exchange.coinbase.com/products/{base}-{q}/candles",
+                 {"granularity": gran})
+        if isinstance(j, list) and j:
+            break
+    else:
+        return None
     if not isinstance(j, list) or not j:
         return None
     out = []
@@ -220,7 +229,7 @@ def spot_klines(symbol: str, interval: str = "1m", limit: int = 100) -> Optional
     """OHLCV candles in Binance klines shape."""
     global LAST_VENUE
     base, quote = _split(symbol)
-    for name, fn in (("bybit", _bybit_klines), ("okx", _okx_klines), ("coinbase", _coinbase_klines)):
+    for name, fn in (("coinbase", _coinbase_klines), ("okx", _okx_klines), ("bybit", _bybit_klines)):
         rows = fn(base, quote, interval, limit)
         if rows:
             LAST_VENUE = name
