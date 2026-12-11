@@ -73,7 +73,9 @@ jobs:
             git add -- "${files[@]}"
             echo "staged ${#files[@]} artefact(s): ${files[*]}"
           fi
-          git reset predictions/data/*.db predictions/data/*.db-journal 2>/dev/null || true
+          # Persist the sqlite DB across runs: without committing it, state is reset
+          # every run and the leaderboard publishes empty stubs (issue #2118).
+          git add -f predictions/data/predictions.db predictions/data/predictions.db-journal 2>/dev/null || true
           git diff --staged --quiet || git commit -m "Analyst tracker update $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
           bash .github/scripts/safe_push.sh
 
@@ -116,6 +118,9 @@ jobs:
           print('JSON exports updated')
           "
 
+      - name: Guard against empty/stub exports
+        run: cd predictions && python check_export_stubs.py
+
       - name: Commit results
         run: |
           git config user.name "github-actions[bot]"
@@ -131,7 +136,9 @@ jobs:
             git add -- "${files[@]}"
             echo "staged ${#files[@]} artefact(s): ${files[*]}"
           fi
-          git reset predictions/data/*.db predictions/data/*.db-journal 2>/dev/null || true
+          # Persist the sqlite DB across runs: without committing it, state is reset
+          # every run and the leaderboard publishes empty stubs (issue #2118).
+          git add -f predictions/data/predictions.db predictions/data/predictions.db-journal 2>/dev/null || true
           git diff --staged --quiet || git commit -m "Analyst validation $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
           bash .github/scripts/safe_push.sh
 
