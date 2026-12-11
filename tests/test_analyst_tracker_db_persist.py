@@ -82,6 +82,28 @@ def test_a_missing_db_is_loud_in_the_job_that_created_it():
     assert "::error title=analyst-db::the scraper exported JSON" in text
 
 
+def test_an_unchanged_db_is_not_a_failure():
+    """A no-op must not fail the job; only an unstaged-and-untracked DB must.
+
+    Now that the DB is actually committed (f61e9d37cfa, 61,440 bytes, 2026-12-11),
+    `git add -f` on an unchanged file stages nothing and exits 0. The first version
+    of the guard read that as "staging did not take" and failed the job: run
+    48871455708 validated 10 rows, changed none, and then errored out. The same
+    false positive would fail the 4-hourly scrape whenever a scrape produced no
+    DB change, so the guard must tell "unchanged" apart from "never staged".
+    """
+    text = _executable()
+    assert text.count("git cat-file -e HEAD:predictions/data/predictions.db") == 2, (
+        "both staging jobs need the unchanged-since-HEAD branch"
+    )
+    assert "neither staged nor in HEAD" in text, (
+        "the original defect (untracked DB, add staged nothing) must still fail loudly"
+    )
+    assert "git add returned 0 but the DB is NOT staged" not in text, (
+        "that message fired on a legitimate no-op"
+    )
+
+
 def test_no_silent_swallow_on_the_db_add():
     text = _executable()
     for fragment in ("predictions.db-journal 2>/dev/null", "predictions.db 2>/dev/null || true"):

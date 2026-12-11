@@ -67,3 +67,24 @@ def test_the_matrix_still_runs_both_interpreters_on_main():
     assert "python-version" in matrix
     expression = str(matrix["python-version"])
     assert "3.11" in expression and "3.12" in expression
+
+
+def test_the_upload_step_uses_the_env_var_the_job_writes():
+    """The writer and the uploader must not drift apart again.
+
+    COVERAGE_FILE is the job's single source of truth for the file name. The upload
+    step used to repeat that name as a literal; when the env var gained the
+    interpreter suffix the literal did not, the upload matched nothing, and it
+    still reported success because `if-no-files-found` was `warn`. Main went red
+    ten minutes later in the ratchet instead (runs 48862804530, 48864154233).
+    """
+    step = next(s for s in _steps("test") if str(s.get("name", "")).startswith("Upload coverage data"))
+    with_ = step.get("with") or {}
+    assert str(with_.get("path", "")).strip() == "${{ env.COVERAGE_FILE }}", (
+        "the upload must read the env var the job writes, not a copy of its current value: "
+        f"got {with_.get('path')!r}"
+    )
+    assert with_.get("include-hidden-files") is True, ".coverage is a dotfile; hidden files must be included"
+    assert with_.get("if-no-files-found") == "error", (
+        "an empty coverage upload must fail the shard that produced it, not warn and fail the ratchet later"
+    )

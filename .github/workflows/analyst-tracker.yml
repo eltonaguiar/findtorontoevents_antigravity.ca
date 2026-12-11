@@ -102,8 +102,14 @@ jobs:
             git add -f -- predictions/data/predictions.db
             if git diff --cached --name-only | grep -qx predictions/data/predictions.db; then
               echo "staged predictions/data/predictions.db ($(stat -c%s predictions/data/predictions.db) bytes)"
+            elif git cat-file -e HEAD:predictions/data/predictions.db 2>/dev/null; then
+              # Nothing staged because the bytes match HEAD. That is a clean no-op, not a
+              # failure - a validate run with no price movement (run 48871455708, 10 rows
+              # checked, 0 changed) failed here, and the same false positive would fail the
+              # 4-hourly scrape whenever a scrape produced no DB change.
+              echo "predictions/data/predictions.db unchanged since HEAD ($(stat -c%s predictions/data/predictions.db) bytes); nothing to persist"
             else
-              echo "::error title=analyst-db::git add returned 0 but the DB is NOT staged"
+              echo "::error title=analyst-db::git add -f returned 0 but the DB is neither staged nor in HEAD"
               exit 1
             fi
           else
@@ -213,8 +219,14 @@ jobs:
             git add -f -- predictions/data/predictions.db
             if git diff --cached --name-only | grep -qx predictions/data/predictions.db; then
               echo "staged predictions/data/predictions.db ($(stat -c%s predictions/data/predictions.db) bytes)"
+            elif git cat-file -e HEAD:predictions/data/predictions.db 2>/dev/null; then
+              # Nothing staged because the bytes match HEAD. That is a clean no-op, not a
+              # failure - a validate run with no price movement (run 48871455708, 10 rows
+              # checked, 0 changed) failed here, and the same false positive would fail the
+              # 4-hourly scrape whenever a scrape produced no DB change.
+              echo "predictions/data/predictions.db unchanged since HEAD ($(stat -c%s predictions/data/predictions.db) bytes); nothing to persist"
             else
-              echo "::error title=analyst-db::git add returned 0 but the DB is NOT staged"
+              echo "::error title=analyst-db::git add -f returned 0 but the DB is neither staged nor in HEAD"
               exit 1
             fi
           else
