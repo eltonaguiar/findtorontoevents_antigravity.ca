@@ -45,8 +45,8 @@ jobs:
         env:
           DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
-          DB_HOST_STOCKS: ${{ secrets.DB_HOST_STOCKS || 'mysql.50webs.com' }}
-          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || 'ejaguiar1_stocks' }}
+          DB_HOST_STOCKS: ${{ vars.DB_HOST_STOCKS || 'mysql.50webs.com' }}
+          DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || 'ejaguiar1_stocks' }}
         run: |
           set -euo pipefail
           echo "=== Backfilling 5 missing audit trail sources ==="
