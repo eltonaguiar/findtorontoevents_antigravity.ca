@@ -62,8 +62,14 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add predictions/data/*.json predictions/data/*.csv 2>/dev/null || true
-          git reset predictions/data/*.db predictions/data/*.db-journal 2>/dev/null || true
+          # Only stage files that actually exist; avoids fatal: pathspec errors when *.csv is absent
+          for f in predictions/data/*.json predictions/data/*.csv; do
+            [ -f "$f" ] && git add "$f"
+          done
+          # Ensure SQLite database files are never tracked/committed; do not fail if none exist
+          for f in predictions/data/*.db predictions/data/*.db-journal; do
+            [ -e "$f" ] && git reset -q "$f" 2>/dev/null || true
+          done
           git diff --staged --quiet || git commit -m "Analyst tracker update $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
           bash .github/scripts/safe_push.sh
 
@@ -110,8 +116,14 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add predictions/data/*.json predictions/data/*.csv 2>/dev/null || true
-          git reset predictions/data/*.db predictions/data/*.db-journal 2>/dev/null || true
+          # Only stage files that actually exist; avoids fatal: pathspec errors when *.csv is absent
+          for f in predictions/data/*.json predictions/data/*.csv; do
+            [ -f "$f" ] && git add "$f"
+          done
+          # Ensure SQLite database files are never tracked/committed; do not fail if none exist
+          for f in predictions/data/*.db predictions/data/*.db-journal; do
+            [ -e "$f" ] && git reset -q "$f" 2>/dev/null || true
+          done
           git diff --staged --quiet || git commit -m "Analyst validation $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
           bash .github/scripts/safe_push.sh
 
