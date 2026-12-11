@@ -523,12 +523,20 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: coverage-data-py${{ matrix.python-version }}-shard${{ matrix.shard }}
-          path: .coverage.${{ matrix.shard }}
+          # The SAME expression the job's env writes, never a hand-copied name: when
+          # COVERAGE_FILE gained the interpreter suffix this literal still said
+          # `.coverage.<shard>`, matched nothing, and the step reported success while
+          # uploading zero files. The ratchet then refused to measure and main went red
+          # (runs 48862804530 / 48864154233: "Total of 0 artifact(s) downloaded").
+          path: ${{ env.COVERAGE_FILE }}
           # `.coverage.<n>` is a DOTFILE and upload-artifact excludes hidden files by
           # default: without this the step reports success, uploads nothing, and the
           # merge job finds 0 artifacts ("Total of 0 artifact(s) downloaded").
           include-hidden-files: true
-          if-no-files-found: warn
+          # `error`, not `warn`: an empty upload is exactly the failure this step has
+          # already produced twice, and it surfaced 10 minutes later as an unrelated
+          # red in the ratchet instead of failing here.
+          if-no-files-found: error
 
       - name: Coverage summary
         if: always()
