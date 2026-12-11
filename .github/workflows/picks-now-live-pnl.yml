@@ -15,9 +15,15 @@ on:
 permissions:
   contents: write
 
+# Shared with `model-picks-emission.yml` (daily 01:26Z), which also runs
+# tools/live_pnl_tracker.py --apply on the same rows. Distinct groups let the
+# two overlap whenever this hourly run is queued late, and the second writer
+# died with MySQL (1205, 'Lock wait timeout exceeded'). One group serialises them.
 concurrency:
-  group: picks-now-live-pnl
+  group: picks-now-live-pnl-writer
   cancel-in-progress: false
+  # queue: max keeps a pending writer instead of replacing it (see tests/test_concurrency_queue_policy.py)
+  queue: max
 
 jobs:
   refresh:
