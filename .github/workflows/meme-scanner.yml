@@ -23,10 +23,17 @@ on:
 permissions:
   contents: write
 
+env:
+  # 2026-12-10: the URLs below used to carry the admin key as a literal query parameter, in a public
+  # repository. Workflow-level env is inherited by every step, so one definition replaces them all.
+  # The value is still in git history - rotating SM_ADMIN_KEY server-side is what actually remediates it.
+  SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
+  MEME_SCAN_KEY: ${{ secrets.MEME_SCAN_KEY || secrets.LIVE_MONITOR_KEY }}
+
 jobs:
   meme-scan:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 5
+    timeout-minutes: 10  # 5 min could not fit safe_commit_push.sh's 360 s retry budget (#2120)
 
     steps:
     # Step 1: Scan meme coins
@@ -34,7 +41,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Scanning meme coins (Tier 1 + Tier 2 discovery) ==="
-        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=scan&key=memescan2026") || true
+        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=scan&key=$MEME_SCAN_KEY") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         d = json.load(sys.stdin)
@@ -57,7 +64,7 @@ jobs:
       if: github.event.schedule == '34 */3 * * *' || github.event_name == 'workflow_dispatch'
       run: |
         echo "=== Resolving meme signals (2h window) ==="
-        RESULT=$(curl -s --max-time 45 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=resolve&key=memescan2026") || true
+        RESULT=$(curl -s --max-time 45 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=resolve&key=$MEME_SCAN_KEY") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         d = json.load(sys.stdin)
@@ -74,7 +81,7 @@ jobs:
     - name: Record daily snapshot
       continue-on-error: true
       run: |
-        curl -s --max-time 10 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=snapshot&key=memescan2026" > /dev/null 2>&1 || true
+        curl -s --max-time 10 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=snapshot&key=$MEME_SCAN_KEY" > /dev/null 2>&1 || true
 
     # Step 4: Print stats
     - name: Print stats
@@ -110,7 +117,7 @@ jobs:
         # Fetch scan results from PHP API
         picks = []
         try:
-            url = 'https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=scan&key=memescan2026'
+            url = 'https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=scan&key=' + (__import__('os').environ.get('MEME_SCAN_KEY') or __import__('os').environ['SM_ADMIN_KEY'])
             req = urllib.request.Request(url, headers={'User-Agent': 'AuditBot/1.0'})
             with urllib.request.urlopen(req, timeout=30) as resp:
                 data = json.loads(resp.read().decode())

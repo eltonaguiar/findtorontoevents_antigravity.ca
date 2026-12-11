@@ -14,7 +14,7 @@ Logic:
   - TP: 2%, SL: 1.5%
 
 Data source: Binance Futures public API (premiumIndex endpoint, no auth needed)
-Failover chain: fapi.binance.com -> fapi1.binance.com -> fapi2.binance.com
+Failover chain: fapi.binance.com -> Bybit linear tickers (attributed cross-exchange fallback)
 
 Run: python funding_rate_arb.py
 """
@@ -32,13 +32,23 @@ if sys.platform == "win32":
 
 import requests
 
+
+try:
+    import scan_health as _scan_health
+except ImportError:  # imported as alpha_engine.<module> (repo root on sys.path)
+    from alpha_engine import scan_health as _scan_health
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
+# Only the documented USD-M futures base. fapi1/fapi2 were carried as extra
+# failovers but are not documented hosts: measured 2026-12-11 they answer
+#     HTTP 202, content-type: text/html, empty body
+# for /fapi/v1/premiumIndex, i.e. a catch-all, not an API. Keeping them in the
+# chain bought a wasted round trip on every scan and made "all Binance sources
+# failed" harder to interpret. Bybit stays as an explicit, attributed fallback.
 FAPI_BASES = [
     "https://fapi.binance.com",
-    "https://fapi1.binance.com",
-    "https://fapi2.binance.com",
 ]
 
 BYBIT_BASES = ["https://api.bybit.com", "https://api.bytick.com"]
@@ -72,27 +82,57 @@ REQUEST_TIMEOUT = 15
 # API helpers
 # ---------------------------------------------------------------------------
 def _fetch_premium_index(session: requests.Session) -> list[dict]:
-    """Fetch premiumIndex for all symbols with failover."""
+    """Fetch premiumIndex for all symbols with failover.
+    
+    Binance USD(S)-M Futures is primary. Undocumented fapi1/fapi2 endpoints
+    are retired. Bybit linear tickers serve as an explicit cross-exchange fallback
+    with provider attribution preserved.
+    """
     for base in FAPI_BASES:
         try:
             url = f"{base}/fapi/v1/premiumIndex"
-            resp = session.get(url, timeout=REQUEST_TIMEOUT)
+            # allow_redirects=False: reject 301/302 redirects to web HTML portals
+            resp = session.get(url, timeout=REQUEST_TIMEOUT, allow_redirects=False)
+            ct = resp.headers.get("Content-Type", "")
+            if resp.status_code in (301, 302):
+                print(f"  [WARN] {base} returned redirect HTTP {resp.status_code} -> {resp.headers.get('Location')}; rejecting redirect")
+                continue
             if resp.status_code in (451, 403):
+                print(f"  [WARN] {base} geo-restricted HTTP {resp.status_code}")
+                continue
+            if resp.status_code == 429:
+                print(f"  [WARN] {base} rate-limited HTTP 429")
                 continue
             resp.raise_for_status()
-            return resp.json()
+            if "json" not in ct.lower():
+                print(f"  [WARN] {base} non-JSON Content-Type: {ct}")
+                continue
+            data = resp.json()
+            if isinstance(data, list):
+                for row in data:
+                    row["_provider"] = "binance_futures"
+                return data
+            print(f"  [WARN] {base} returned unexpected data type: {type(data).__name__}")
         except Exception as exc:
             print(f"  [WARN] premiumIndex from {base} failed: {exc}")
             continue
+
     # Binance fapi returns 451/403 to US-hosted GitHub runners; fall back to
     # Bybit linear tickers, normalised to the premiumIndex row shape.
+    # Provider attribution and funding interval are retained.
     for base in BYBIT_BASES:
         try:
             resp = session.get(f"{base}/v5/market/tickers",
-                               params={"category": "linear"}, timeout=REQUEST_TIMEOUT)
-            if resp.status_code in (451, 403):
+                               params={"category": "linear"}, timeout=REQUEST_TIMEOUT,
+                               allow_redirects=False)
+            ct = resp.headers.get("Content-Type", "")
+            if resp.status_code in (301, 302, 451, 403, 429):
+                print(f"  [WARN] Bybit {base} returned HTTP {resp.status_code}")
                 continue
             resp.raise_for_status()
+            if "json" not in ct.lower():
+                print(f"  [WARN] Bybit {base} non-JSON Content-Type: {ct}")
+                continue
             rows = []
             for t in (resp.json().get("result") or {}).get("list") or []:
                 if t.get("fundingRate") in (None, ""):
@@ -103,15 +143,18 @@ def _fetch_premium_index(session: requests.Session) -> list[dict]:
                     "markPrice": t.get("markPrice"),
                     "indexPrice": t.get("indexPrice"),
                     "nextFundingTime": t.get("nextFundingTime"),
+                    "fundingIntervalHour": t.get("fundingIntervalHour", 8),
+                    "_provider": "bybit_linear",
                 })
             if rows:
-                print(f"  [INFO] premiumIndex fallback: Bybit {base} ({len(rows)} rows)")
+                print(f"  [INFO] premiumIndex fallback: Bybit {base} ({len(rows)} rows, attributed as bybit_linear)")
                 return rows
         except Exception as exc:
             print(f"  [WARN] Bybit tickers from {base} failed: {exc}")
     print("::error::All premiumIndex endpoints failed (Binance fapi + Bybit)")
     global FETCH_FAILED
     FETCH_FAILED = True
+    _scan_health.record_data_outage("premiumIndex (Binance fapi + Bybit)")
     return []
 
 
@@ -352,7 +395,14 @@ def scan_funding_rate_arb(verbose: bool = True) -> list[dict]:
         # Polite rate limiting
         time.sleep(0.1)
 
-    # 4. Save picks
+    # 4. Save picks (preserve valid existing snapshot if fetch failed completely)
+    if FETCH_FAILED:
+        if os.path.exists(OUTPUT_FILE):
+            print(f"  [WARN] All endpoints failed; preserving existing snapshot {OUTPUT_FILE} (not overwriting with empty data)")
+        else:
+            print("  [WARN] All endpoints failed and no prior snapshot exists.")
+        return []
+
     payload = {
         "scanned_at": now_str,
         "strategy": "funding_rate_arb",

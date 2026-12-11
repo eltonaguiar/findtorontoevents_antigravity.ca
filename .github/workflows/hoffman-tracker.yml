@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   track:
@@ -37,7 +37,7 @@ jobs:
           MYSQL_USER: ejaguiar1_stocks
           MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           MYSQL_DB: ejaguiar1_stocks
-          DISCORD_WEBHOOK_PAPER_TRADE: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_PAPER_TRADE || '' }}
-          DISCORD_HEALTH_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_HEALTH_WEBHOOK || '' }}
+          DISCORD_WEBHOOK_PAPER_TRADE: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_HEALTH_WEBHOOK: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: python -m strategy_health.hoffman_tracker
 

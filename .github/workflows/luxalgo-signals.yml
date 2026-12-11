@@ -76,6 +76,7 @@ jobs:
           # issue #141: block conflict-marker commits after stash-pop recovery
           bash .github/scripts/assert_no_conflict_markers.sh || exit 1
           git commit -m "LuxAlgo signals: $(date -u +%Y-%m-%dT%H:%M) [skip ci]"
+          pushed=0
           for i in 1 2 3 4 5; do
             # Guarded for the same reason as above: an unguarded
             # `git rebase --abort` kills the step with exit 128.
@@ -86,8 +87,9 @@ jobs:
               # so it must never stage that directory in a retry fallback.
               timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --no-rebase -X theirs origin main 2>/dev/null || true
             fi
-            bash .github/scripts/safe_push.sh && break
+            if bash .github/scripts/safe_push.sh; then pushed=1; break; fi
             echo "Retry $i..."
             sleep $((i * 3))
           done
+          if [ "$pushed" != "1" ]; then echo "::error::push failed after 5 attempts"; exit 1; fi
 

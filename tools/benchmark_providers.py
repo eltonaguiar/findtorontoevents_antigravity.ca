@@ -194,10 +194,10 @@ def build_tests(keys):
         add("gemini flash (alt)", lambda: t_gemini(keys["GEMINI_API_KEY_ALT"]))
     if keys.get("GITHUB_MODELS_KEY"):
         add("github_models gpt-4o-mini",
-            lambda: t_openai_chat("https://models.inference.ai.azure.com/chat/completions", keys["GITHUB_MODELS_KEY"], "gpt-4o-mini"))
+            lambda: t_openai_chat("https://models.github.ai/inference/chat/completions", keys["GITHUB_MODELS_KEY"], "gpt-4o-mini"))
     if keys.get("GITHUB_MODELS_KEY2"):
         add("github_models (alt)",
-            lambda: t_openai_chat("https://models.inference.ai.azure.com/chat/completions", keys["GITHUB_MODELS_KEY2"], "gpt-4o-mini"))
+            lambda: t_openai_chat("https://models.github.ai/inference/chat/completions", keys["GITHUB_MODELS_KEY2"], "gpt-4o-mini"))
     if keys.get("NOUS_API_KEY"):
         add("nous deepseek-v4-flash:free",
             lambda: t_openai_chat("https://inference-api.nousresearch.com/v1/chat/completions", keys["NOUS_API_KEY"], "deepseek/deepseek-v4-flash:free"))

@@ -20,7 +20,7 @@ permissions:
 jobs:
   manage-portfolios:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 5
+    timeout-minutes: 10  # 5 min could not fit safe_commit_push.sh's 360 s retry budget (#2120)
 
     steps:
       - name: Checkout
@@ -107,13 +107,14 @@ jobs:
           done
 
       - name: Deploy to findtorontoevents.ca via FTP
-        continue-on-error: true
         env:
           FTP_HOST: ${{ secrets.FTP_HOST }}
           FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
           FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
         run: |
-          python3 - <<'PYEOF'
+          ok=0
+          for i in 1 2 3; do
+            if python3 - <<'PYEOF'
           import ftplib, os, sys
           from pathlib import Path
 
@@ -121,18 +122,33 @@ jobs:
           user = os.environ.get("FTP_USER", "")
           pwd  = os.environ.get("FTP_PASS", "")
           if not all([host, user, pwd]):
-              print("FTP credentials not set, skipping")
-              sys.exit(0)
+              print("::error::FTP credentials not set - this workflow only runs on main, where they must exist")
+              sys.exit(1)
 
           src = Path("audit_dashboard/claudes_test.html")
           if not src.exists():
-              print("claudes_test.html not found")
+              print("::warning::claudes_test.html not found - nothing to publish")
               sys.exit(0)
 
           SITE_ROOT = "findtorontoevents.ca"
           try:
-              ftp = ftplib.FTP(host, timeout=30)
-              ftp.login(user, pwd)
+              import time
+              # 2026-12-10: a stalled shared host used to fail the whole deploy on the first attempt.
+              # torontoevent.net connected fine from the same runners minutes apart - the difference
+              # between the workflows that survive and the ones that fail is retry.
+              ftp = None
+              for _attempt in range(1, 4):
+                  try:
+                      ftp = ftplib.FTP(host, timeout=30)
+                      ftp.login(user, pwd)
+                      break
+                  except Exception as _e:
+                      print(f"connect attempt {_attempt}/3 failed: {_e}")
+                      ftp = None
+                      if _attempt == 3:
+                          raise
+                      time.sleep(10)
+
               ftp.cwd(SITE_ROOT)
               try:
                   ftp.mkd("audit")
@@ -181,4 +197,9 @@ jobs:
               print(f"FTP failed: {e}")
               sys.exit(1)
           PYEOF
+            then ok=1; break; fi
+            echo "FTP deploy attempt $i failed; retrying in 10s"
+            if [ "$i" -lt 3 ]; then sleep 10; fi
+          done
+          [ "$ok" = "1" ] || exit 1
 

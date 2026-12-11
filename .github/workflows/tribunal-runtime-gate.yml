@@ -13,7 +13,19 @@ name: Tribunal Runtime Gate
 # updates/2026-11-20-tribunal-runtime-pr-gate.md.
 
 'on':
+  # 2026-12-10: this ran on EVERY pull request and pays a 26-34 MB payload download each time
+  # (28 runs / 25 min in the 107 minutes measured from 08:13Z). Its verdict is a function of
+  # tools/assert_tribunal_runs.py plus the module it runs for real -- alpha_engine.audit3_tribunal
+  # -- and that module's import closure under alpha_engine/ and audit_trail/. A PR that changes
+  # none of those cannot change the result, so it does not need to download the payload to say so.
+  # Safe to skip: the active "protect main" ruleset requires no status checks (deletion +
+  # non_fast_forward only), the same reasoning the other flattened gates use.
   pull_request:
+    paths:
+      - 'tools/assert_tribunal_runs.py'
+      - 'alpha_engine/**/*.py'
+      - 'audit_trail/**/*.py'
+      - '.github/workflows/tribunal-runtime-gate.yml'
   workflow_dispatch:
 
 permissions:

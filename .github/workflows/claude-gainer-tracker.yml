@@ -20,12 +20,19 @@ env:
   AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
   ASTERDEX_API_KEY: ${{ secrets.ASTERDEX_API_KEY }}
   ASTERDEX_API_SECRET: ${{ secrets.ASTERDEX_API_SECRET }}
-  DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
-  DISCORD_ML_CHANNEL_ID: '1469431505439948920'
+  DISCORD_WEBHOOK_URL: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+  DISCORD_ML_CHANNEL_ID: ""  # Discord delivery disabled 2026-12-10 (owner directive)
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
+
+permissions:
+  contents: read
+
+# Least privilege (2026-12-10): this workflow inherited the repository write-all default. Both working jobs
+# already declare contents: write; the reusable-call job needs only read. The Q3 write-all-default rule flagged
+# the inherited default as P1.
 
 jobs:
   # Parsed-field resolver. The guard below used to compare the raw cron string and
@@ -37,7 +44,7 @@ jobs:
 
   predict-and-track:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: write
 
@@ -57,6 +64,24 @@ jobs:
 
       - name: Install dependencies
         run: pip install -r claude_gainer_ml/requirements.txt
+
+      # Models/data/history are gitignored (*.joblib, tracker/*, data/) and the
+      # commit steps now force-add them, but a fresh checkout still has none
+      # until the first successful commit lands. Bootstrap from Binance klines
+      # (train_model.py saves unconditionally, unlike the AUC-gated weekly
+      # trigger) so the scanner is not a permanent NO-OP (run 48300841128:
+      # no_models -> no history -> retrain impossible -> Step 9 hard fail).
+      - name: "Step 0b: Bootstrap model if none present"
+        if: ${{ github.event.inputs.mode != 'dashboard-only' }}
+        timeout-minutes: 20
+        run: |
+          cd claude_gainer_ml
+          if ls models/*.joblib >/dev/null 2>&1; then
+            echo "Models present - skipping bootstrap"
+          else
+            echo "::warning::No .joblib models present - bootstrapping via train_model.py (Binance klines)"
+            python train_model.py
+          fi
 
       - name: "Step 0: Write dashboard status (scanning)"
         run: |
@@ -80,7 +105,13 @@ jobs:
           echo "CLAUDE CODE - REVERSE ENGINEERED DAILY TOP GAINERS STRAT"
           echo ""
           cd claude_gainer_ml
-          python tp_sl_tracker.py || echo "No active picks to track"
+          # tp_sl_tracker.py exits 0 and prints "[INFO] No active picks to track" itself when the
+          # book is empty (see claude_gainer_ml/tp_sl_tracker.py:526-530). So a non-zero exit here
+          # is a real failure - an import error, a dead price API - not an empty book. The old
+          # `|| echo "No active picks to track"` turned every crash into that reassuring message
+          # and exited 0, so a tracker that had stopped resolving picks looked identical to one
+          # with nothing to do. Let it fail.
+          python tp_sl_tracker.py
 
       - name: "Step 2: Run live predictions (threshold=adaptive)"
         id: scanner
@@ -113,7 +144,15 @@ jobs:
           fi
           echo "scanner_ran=true" >> "$GITHUB_OUTPUT"
           echo "reason=" >> "$GITHUB_OUTPUT"
+          # data/ is gitignored, so a fresh checkout lacks it and the predictions
+          # bridge silently failed to write (run 48395352665: [BRIDGE] Failed to
+          # write predictions: [Errno 2] No such file or directory).
+          mkdir -p data
           python live_scanner.py
+          if [ ! -s data/gainer_predictions.json ]; then
+            echo "::error::live_scanner ran but data/gainer_predictions.json is missing/empty (predictions bridge failed to write)"
+            exit 1
+          fi
 
       - name: "Step 3: Self-improvement + ML feedback loop"
         id: selfimprove
@@ -258,7 +297,7 @@ jobs:
       - name: "Step 8: Send FreshPicks for new active picks"
         if: ${{ github.event.inputs.mode != 'dashboard-only' }}
         env:
-          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
+          DISCORD_WEBHOOK_FRESHPICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           if [ -n "$DISCORD_WEBHOOK_FRESHPICKS" ]; then
             python3 -c "
@@ -412,7 +451,11 @@ jobs:
         run: |
           git config user.name "Claude Code Bot"
           git config user.email "claude-code@findtorontoevents.ca"
-          git add claude_gainer_ml/models/ claude_gainer_ml/data/online_training_data.csv claude_gainer_ml/data/augmented_real_data.csv claude_gainer_ml/tracker/claude_pick_history.json || true
+          # -f required: models/*.joblib, data/*.csv and tracker history are
+          # gitignored, so the previous plain `git add ... || true` committed
+          # nothing and weekly retrains evaporated (197 days untrained).
+          git add -f claude_gainer_ml/models/ 2>/dev/null || true
+          git add -f claude_gainer_ml/data/online_training_data.csv claude_gainer_ml/data/augmented_real_data.csv claude_gainer_ml/tracker/claude_pick_history.json 2>/dev/null || true
           git diff --staged --quiet || git commit -m "Claude Code ML: Weekly retrain via trigger_retraining.py [skip ci]"
           bash .github/scripts/safe_push.sh
 

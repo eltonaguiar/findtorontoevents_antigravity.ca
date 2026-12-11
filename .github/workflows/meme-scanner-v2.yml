@@ -6,8 +6,12 @@ concurrency:
 
 on:
   schedule:
-    # Scan every 10 minutes to maintain data freshness (Resolved 4-day staleness)
-    - cron: '6-59/10 * * * *'
+    # 2026-12-10: hourly, was 6-59/10 (144 runs/day). The finer cadence bought no freshness -
+    # the stats endpoint reports data_freshness CRITICAL with last_scan stuck at 2026-12-09T21:39
+    # while 28 of 150 runs in 24h failed on "not fresh" - and the DEPLOY cron below is hourly
+    # (:29), so a sub-hourly scan produces data the site only serves once an hour. 153 signals
+    # over 130 scans at a 4.6% win rate is no evidence the extra probes catch anything.
+    - cron: '7 * * * *'
     # Resolve past signals every 3 hours (staggered off :26 to avoid 3-way collision with 6-59/10)
     - cron: '28 */3 * * *'
     # Health check every hour (staggered off :26 to avoid collision with 6-59/10)
@@ -27,6 +31,13 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # 2026-12-10: the URLs below used to carry the admin key as a literal query parameter, in a public
+  # repository. Workflow-level env is inherited by every step, so one definition replaces them all.
+  # The value is still in git history - rotating SM_ADMIN_KEY server-side is what actually remediates it.
+  SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
+  MEME_SCAN_KEY: ${{ secrets.MEME_SCAN_KEY || secrets.LIVE_MONITOR_KEY }}
 
 jobs:
   meme-scan:
@@ -60,7 +71,7 @@ jobs:
         fi
         sudo apt-get update -qq && sudo apt-get install -y -qq lftp > /dev/null 2>&1
         lftp -u "$FTP_USER,$FTP_PASS" "$FTP_SERVER" << FTPEOF
-        set ssl:verify-certificate no
+        set ssl:verify-certificate yes
         cd /findtorontoevents.ca/findcryptopairs/api/
         put findcryptopairs/api/meme_scanner_fixed.php
         quit
@@ -70,34 +81,67 @@ jobs:
     # Step 1: Health Check (runs on hourly schedule)
     - name: Health Check
       if: github.event.schedule == '29 * * * *' || inputs.action == 'health_check' || inputs.action == 'full'
-      continue-on-error: true
+      # (mask removed 2026-12-10 - the step now separates a crash from a verdict)
       env:
         DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
         DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
       run: |
         echo "=== Running Health Check ==="
         pip install requests -q
-        python scripts/meme_scanner_monitor.py || true
+        rc=0
+        python scripts/meme_scanner_monitor.py > /tmp/monitor.log 2>&1 || rc=$?
+        cat /tmp/monitor.log
+        # 2026-12-10: continue-on-error plus a trailing always-succeed fallback meant a crashed monitor and one that reported
+        # ISSUES DETECTED looked identical. The script prints 'OVERALL STATUS:' before exiting 1 on an unhealthy
+        # verdict, so that line distinguishes a verdict from a crash. Measured 2026-12-10: the scanner's data has
+        # not advanced since 21:39, so this warning fires until the scanner is repaired - which is the point.
+        if ! grep -q "OVERALL STATUS" /tmp/monitor.log; then
+          echo "::error title=meme scanner monitor crashed::no OVERALL STATUS line - the monitor did not reach a verdict (rc=$rc)"
+          exit 1
+        fi
+        if [ "$rc" != "0" ]; then
+          echo "::warning title=meme scanner unhealthy::monitor reported ISSUES DETECTED - the scanner has not produced fresh data"
+        fi
     
     # Step 2: Scan meme coins
+    - name: Capture ledger counters (pre-scan)
+      # 2026-12-10: 'Scan meme coins' can report success without the ledger advancing - the 07:21 scheduled run
+      # scanned while last_scan stayed at 06:52:40. Capturing both counters inside one run makes the question
+      # self-evidencing instead of a comparison across runs hours apart. Telemetry only: an unreachable stats
+      # endpoint yields an empty value reported as 'unknown' and never fails the job.
+      if: github.event.schedule == '7 * * * *' || inputs.action == 'scan' || inputs.action == 'full'
+      run: |
+        n=$( { curl -sS --max-time 25 -A 'Mozilla/5.0' "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=stats&_=$(date +%s)" || printf ''; } | python3 -c "import sys,json;raw=sys.stdin.read().strip();d=json.loads(raw) if raw.startswith('{') else {};print(d.get('stats',{}).get('total_scans',''))" || printf '')
+        echo "PRE_SCANS=${n}" >> $GITHUB_ENV
+        echo "pre-scan total_scans=${n:-unknown}"
     - name: Scan meme coins
-      if: github.event.schedule == '6-59/10 * * * *' || inputs.action == 'scan' || inputs.action == 'full'
-      continue-on-error: true
+      id: scan
+      if: github.event.schedule == '7 * * * *' || inputs.action == 'scan' || inputs.action == 'full'
       run: |
         echo "=== Meme Coin Scanner v2 (Fixed) ==="
         echo "Timestamp: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
         echo ""
         
-        # Try the fixed endpoint first, fall back to original
+        # Use the endpoint that actually persists. 2026-12-10: the fixed endpoint
+        # connects to ejaguiar1_stocks but its tables (meme_signals / meme_scanner_log)
+        # were never provisioned there -- action=stats answers
+        # "Unknown column 'status'" and its scan reports db_recorded:false, i.e. it
+        # writes nothing. meme_scanner.php works (113 USDT pairs, 12 deep-analysed)
+        # and writes the mc_* tables that the stats step already reads.
         ENDPOINTS=(
-          "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner_fixed.php"
           "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php"
+          "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner_fixed.php"
         )
-        
+
+        # `curl -s` exits 0 even on an error body, so the old `&& break` never fell
+        # back. Only accept a response that actually says ok:true.
         for ENDPOINT in "${ENDPOINTS[@]}"; do
           echo "Trying: $ENDPOINT"
-          RESULT=$(curl -s --max-time 60 "${ENDPOINT}?action=scan&key=memescan2026" 2>&1) && break
-          echo "Failed, trying fallback..."
+          RESULT=$(curl -s --max-time 60 "${ENDPOINT}?action=scan&key=$MEME_SCAN_KEY" 2>&1)
+          case "$RESULT" in
+            *'"ok":true'*) break ;;
+          esac
+          echo "Endpoint did not return ok:true, trying fallback..."
         done
         
         echo "$RESULT" | python3 -c "
@@ -133,16 +177,15 @@ jobs:
             print(f\" Parse error: {e}\")
             print(f\"Raw: {sys.stdin.read()[:200]}\")
             sys.exit(1)
-        " || echo "Scan output: $RESULT"
+        "
     
     # Step 3: Resolve past signals (runs on the 3-hourly schedule)
     - name: Resolve past signals
       if: github.event.schedule == '28 */3 * * *' || inputs.action == 'resolve' || inputs.action == 'full'
-      continue-on-error: true
       run: |
         echo "=== Resolving meme signals (2h window) ==="
         
-        RESULT=$(curl -s --max-time 45 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=resolve&key=memescan2026" 2>&1)
+        RESULT=$(curl -s --max-time 45 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=resolve&key=$MEME_SCAN_KEY" 2>&1)
         
         echo "$RESULT" | python3 -c "
         import sys, json
@@ -174,21 +217,30 @@ jobs:
                 print(f\"  {d.get('error','no signals to resolve')}\")
         except Exception as e:
             print(f\"Parse error: {e}\")
-        " || echo "Resolve output: $RESULT"
+        "
     
     # Step 4: Record daily snapshot
     - name: Record daily snapshot
       if: github.event.schedule == '28 */3 * * *' || inputs.action == 'resolve'
       continue-on-error: true
       run: |
-        curl -s --max-time 10 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=snapshot&key=memescan2026" > /dev/null 2>&1 || true
+        curl -s --max-time 10 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=snapshot&key=$MEME_SCAN_KEY" > /dev/null 2>&1 || true
     
     # Step 5: Print stats with enhanced formatting
     - name: Print stats
-      continue-on-error: true
+      # 2026-12-10: this step runs on EVERY trigger (`if: always()`), but it hard-failed whenever
+      # data_freshness != 'fresh'. With freshness stuck at CRITICAL that made all 176 runs/day red -
+      # including the 24 deploy/health runs (`29 * * * *`) and the 8 resolve/snapshot runs
+      # (`28 */3 * * *`), neither of which scans and neither of which can affect freshness. The
+      # verdict is now scoped to the trigger that actually scans and can be blamed for staleness.
+      if: always()
+      env:
+        TRIGGER: ${{ github.event.schedule }}
+        SCAN_OUTCOME: ${{ steps.scan.outcome }}
       run: |
         echo ""
         echo "=== Meme Scanner Statistics ==="
+
         
         RESULT=$(curl -s --max-time 15 "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=stats" 2>&1)
         
@@ -205,27 +257,123 @@ jobs:
                 print(f\" Win Rate: {s.get('overall_win_rate','--')}%\")
                 print(f\" Avg P&L: {s.get('avg_pnl','--')}%\")
                 print(f\" Unique Pairs: {s.get('unique_pairs',0)}\")
-                print(f\" Total Scans: {s.get('total_scans',0)}\")
+                # 2026-12-10: the API's total_scans is COUNT(DISTINCT scan_id) FROM mc_winners, and mc_winners only receives
+                # rows when a pair scores >= 70. It therefore counts scans that PRODUCED A WINNER, not scans performed -
+                # it froze at 133 while action=scan_log recorded 07:22:09 and 07:38:10 with winners: 0. Label it for what it is.
+                print(f\" Scans with >=1 winner (API total_scans): {s.get('total_scans',0)}\")
                 print(f\" Version: {s.get('scanner_version','unknown')}\")
                 
-                # Data freshness indicator
-                freshness = s.get('data_freshness','unknown')
+                # Data freshness indicator - rewritten 2026-12-10.
+                # The DEPLOYED meme_scanner.php emits neither data_freshness nor scanner_version (verified against the live
+                # endpoint: both keys are absent, so .get() returned None and this check could never pass). Derive freshness
+                # from last_scan, which the API does emit.
+                freshness = s.get('data_freshness')
+                if not freshness and s.get('last_scan'):
+                    try:
+                        _ls = datetime.strptime(str(s['last_scan']), '%Y-%m-%d %H:%M:%S')
+                        _mins = (datetime.utcnow() - _ls).total_seconds() / 60.0
+                        freshness = 'fresh' if _mins <= 90 else ('stale' if _mins <= 180 else 'critical')
+                        print(' Data Age: %.0f min since last_scan (API emits no data_freshness; derived)' % _mins)
+                    except Exception as _e:
+                        print(' Could not parse last_scan: %s' % _e)
                 if freshness == 'fresh':
                     print(' Data Freshness: FRESH')
                 elif freshness == 'stale':
                     print('  Data Freshness: STALE')
                 else:
-                    print(' Data Freshness: CRITICAL')
-                
+                    print(' Data Freshness: CRITICAL/UNKNOWN')
+                if freshness != 'fresh':
+                    import os as _os
+                    # The scan step's own outcome says whether THIS run scanned - not the cron string. The previous version
+                    # tested the trigger against '6-59/10'; when the cron changed to '7 * * * *' that test silently stopped
+                    # matching and the assertion went quiet.
+                    _scan = _os.environ.get('SCAN_OUTCOME', '') or ''
+                    if _scan == 'success':
+                        print('::error title=scan succeeded but the ledger did not advance::'
+                              'Scan meme coins completed but last_scan/total_signals did not move - '
+                              'the scan is writing nothing the stats endpoint can see')
+                        sys.exit(1)
+                    print('::warning title=meme scanner data stale::data_freshness=' + str(freshness) + '; '
+                          'not failing this run (scan step ' + (_scan or 'did not run') + ')')
+
+                # 2026-12-10 (#1951 fixed the PHP): the API now returns a TWO-SIDED binomial test. Until that fix the
+                # endpoint mirrored the p-value for negative z and required z > 0, so a win rate far below chance was
+                # reported as is_significant=false / p=0.9995 and this step had nothing truthful to say about it.
+                _sig = s.get('significance') or {}
+                if _sig.get('is_significant') and _sig.get('direction') == 'below_chance':
+                    _ci = _sig.get('confidence_interval') or {}
+                    print('::warning title=meme scanner is significantly BELOW chance::'
+                          'WR %s%% over n=%s resolved signals, z=%s p=%s, 95%% CI %s-%s. '
+                          'The scanner buys already-pumped pairs long-only with a 2h horizon; this is a finding about '
+                          'the strategy, not a failure of this run.'
+                          % (_sig.get('observed_win_rate'), _sig.get('sample_size'), _sig.get('z_score'),
+                             _sig.get('p_value'), _ci.get('low'), _ci.get('high')))
+                elif _sig.get('is_significant') and _sig.get('direction') == 'above_chance':
+                    print('::notice title=meme scanner beats chance::'
+                          'WR %s%% over n=%s resolved signals, z=%s p=%s'
+                          % (_sig.get('observed_win_rate'), _sig.get('sample_size'),
+                             _sig.get('z_score'), _sig.get('p_value')))
+                elif _sig.get('sample_size'):
+                    print(' Significance: not distinguishable from chance yet (n=%s, z=%s)'
+                          % (_sig.get('sample_size'), _sig.get('z_score')))
                 if s.get('last_scan'):
-                    print(f\" Last Scan: {s.get('last_scan')}\")
+                    print(f\" Last winner recorded (API last_scan): {s.get('last_scan')}\")
             else:
                 print(f\"Error: {d.get('error','unknown')}\")
         except Exception as e:
             print(f\"Parse error: {e}\")
-        " || echo "Stats output: $RESULT"
+        "
     
     # Step 6: Alert on critical issues
+    - name: Report true scan activity
+      # 2026-12-10: 'Print stats' reports total_scans, which the API computes as COUNT(DISTINCT scan_id) FROM mc_winners -
+      # and mc_winners only gets rows when a pair scores >= 70. action=scan_log records EVERY analysed scan, so it is the
+      # only honest source for "did the scanner run". Live 2026-12-10: scan_log held 07:22:09 and 07:38:10 (12 pairs each,
+      # winners 0) while total_scans sat frozen at 133.
+      if: always()
+      run: |
+        body=$( { curl -sS --max-time 25 -A 'Mozilla/5.0' "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=scan_log&_=$(date +%s)" || printf ''; } || printf '')
+        out="${RUNNER_TEMP:-/tmp}/scanlog.json"
+        printf '%s' "$body" > "$out"
+        if [ ! -s "$out" ]; then
+          echo "::warning title=scan_log unreachable::action=scan_log returned nothing - the scanner's own history could not be read"
+          exit 0
+        fi
+        SCANLOG="$out" python3 - <<'PY'
+        import json, os
+        try:
+            d = json.load(open(os.environ['SCANLOG'], encoding='utf-8'))
+        except Exception as exc:
+            print('::warning title=scan_log unreadable::could not parse action=scan_log: %s' % exc)
+            raise SystemExit(0)
+        recent = d.get('recent_scans') or []
+        log = d.get('log') or []
+        if not recent:
+            print('::warning title=scan_log empty::the endpoint returned no recent scans')
+            raise SystemExit(0)
+        with_winners = sum(1 for r in recent if int(r.get('winners') or 0) > 0)
+        print(' Scans recorded (last %d): %d  | with >=1 winner: %d' % (len(recent), len(recent), with_winners))
+        first = recent[0]
+        print(' Latest scan: %s  (%s pairs, winners %s)' % (first.get('created_at'), first.get('analyzed'), first.get('winners')))
+        scores = [int(x.get('score') or 0) for x in log]
+        if scores:
+            top = max(scores)
+            print(' Best score in the latest scan: %d (signal threshold 70)' % top)
+            if top < 70:
+                print('::warning title=scanner produced no signal::best score this scan is %d, below the 70 threshold - '
+                      'mc_winners receives nothing, so total_scans and last_scan freeze even though the scan ran' % top)
+        PY
+    - name: Verify the scan advanced the ledger
+      if: always()
+      env:
+        SCAN_OUTCOME: ${{ steps.scan.outcome }}
+      run: |
+        n=$( { curl -sS --max-time 25 -A 'Mozilla/5.0' "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php?action=stats&_=$(date +%s)" || printf ''; } | python3 -c "import sys,json;raw=sys.stdin.read().strip();d=json.loads(raw) if raw.startswith('{') else {};print(d.get('stats',{}).get('total_scans',''))" || printf '')
+        pre="${PRE_SCANS:-}"
+        echo "total_scans: before=${pre:-unknown} after=${n:-unknown} (scan step: ${SCAN_OUTCOME:-did not run})"
+        if [ "$SCAN_OUTCOME" = "success" ] && [ -n "$pre" ] && [ -n "$n" ] && [ "$pre" = "$n" ]; then
+          echo "::warning title=scan reported success but total_scans did not advance::before=$pre after=$n - the scan step accepted the reply, but the ledger counter is unchanged, so nothing was persisted for this run"
+        fi
     - name: Alert on issues
       if: failure()
       continue-on-error: true

@@ -53,6 +53,7 @@ jobs:
         with:
           update-environment: true
           python-version: '3.11'
+          cache: 'pip'
       
       - name: Install dependencies
         # `requests` is imported by signal_aggregator/picks_router.py, which the
@@ -134,9 +135,9 @@ jobs:
           asyncio.run(main())
           PYEOF
         env:
-          DISCORD_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_FRESHPICKS || '' }}
-          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
-          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
+          DISCORD_FRESHPICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_MASTER_PICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_WEBHOOK_URL: ""  # Discord delivery disabled 2026-12-10 (owner directive)
       
       - name: Apply signal quality filtering
         run: |
@@ -231,6 +232,7 @@ jobs:
         with:
           update-environment: true
           python-version: '3.11'
+          cache: 'pip'
       
       - name: Install dependencies
         run: |
@@ -266,6 +268,7 @@ jobs:
         with:
           update-environment: true
           python-version: '3.11'
+          cache: 'pip'
       
       - name: Install dependencies
         run: |
@@ -391,6 +394,7 @@ jobs:
         with:
           update-environment: true
           python-version: '3.11'
+          cache: 'pip'
       
       - name: Install dependencies
         run: |

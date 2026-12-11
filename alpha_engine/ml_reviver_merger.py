@@ -3,16 +3,28 @@
 Merge ML Reviver picks into alpha_engine/data/active_picks.json.
 
 Standalone script that can be called from the workflow or CLI.
-Reads ml_reviver_picks.json, merges into active_picks.json with dedup.
+Reads ml_reviver_picks.json and merges into active_picks.json through the
+single-owner store (alpha_engine.active_picks_store). The store holds a file
+lock and replaces only this producer's slice, preserving rows written by the
+other workflows that share active_picks.json. The previous direct whole-file
+write dropped every foreign pick merged in the same hour.
 """
 import json
 import sys
 from pathlib import Path
-from datetime import datetime, timezone
+
+# Running as `python alpha_engine/ml_reviver_merger.py` puts alpha_engine/ on
+# sys.path, not the repo root, so make the package importable either way.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from alpha_engine.active_picks_store import merge_write  # noqa: E402
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 REVIVER_PATH = DATA_DIR / "ml_reviver_picks.json"
-ACTIVE_PATH = DATA_DIR / "active_picks.json"
+
+OWNER = "ml_strategy_reviver"
 
 
 def merge_reviver_picks() -> int:
@@ -27,38 +39,17 @@ def merge_reviver_picks() -> int:
         print("Reviver returned empty picks.")
         return 0
 
-    # Load existing active picks
-    existing = []
-    if ACTIVE_PATH.exists():
-        with open(ACTIVE_PATH) as f:
-            existing = json.load(f)
-
-    # Build keys for dedup
-    existing_keys = set()
-    for p in existing:
-        k = (p.get("strategy", ""), p.get("symbol", ""))
-        existing_keys.add(k)
-
-    added = 0
     for p in reviver_picks:
         p["category"] = "CRYPTO"
         p["asset_class"] = "CRYPTO"
-        k = (p.get("strategy", ""), p.get("symbol", ""))
-        if k not in existing_keys:
-            existing.append(p)
-            existing_keys.add(k)
-            added += 1
-            print(f"  MERGED: {p.get('strategy', '?')} {p.get('symbol', '?')} "
-                  f"{p.get('direction', '?')} conf={p.get('confidence', 0):.2f}")
 
-    if added:
-        with open(ACTIVE_PATH, "w") as f:
-            json.dump(existing, f, indent=2, default=str)
-        print(f"Merged {added} reviver picks into active_picks.json (total: {len(existing)})")
-    else:
-        print("All reviver picks already in active_picks.json")
-
-    return added
+    stats = merge_write(owner=OWNER, incoming=reviver_picks)
+    print(
+        f"Merged {stats['rows_owned']} reviver picks into active_picks.json "
+        f"(owner={OWNER}, duplicates={stats['duplicates_collapsed']}, "
+        f"foreign preserved={stats['foreign_preserved']}, total={stats['total_rows']})"
+    )
+    return stats["rows_owned"]
 
 
 if __name__ == "__main__":

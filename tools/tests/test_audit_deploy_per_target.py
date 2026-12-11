@@ -12,8 +12,8 @@ matters (dashboard_data.json, ~28 MB) was caught per-file and printed as a
 succeeded" was printed while a surface kept serving the previous payload.
 
 What this pins (source-level, no network, no FTP):
-  * the deploy step fails when a target fails (no continue-on-error) and still
-    runs when the build/commit above it failed (if: always());
+  * the deploy step fails when a target fails (no continue-on-error), requires
+    successful final content checks, and survives a Git-only push failure;
   * the failure names the target (`::error title=audit-deploy-target-failed::`);
   * targets are deployed sequentially — parallel FTP to three hosts makes
     partial success the norm when one host is slow;
@@ -62,9 +62,15 @@ def deploy_code(deploy_step):
     """The embedded python3 heredoc, exactly as GitHub will run it."""
     body = deploy_step["run"]
     lines = body.splitlines()
-    assert lines[0].strip() == "python3 - <<'PYEOF'", lines[0]
+    # Locate the heredoc opener instead of assuming line 0. A wall-clock budget
+    # comment was added above it on 2026-12-09 and all eight tests in this module
+    # then failed at setup -- the fixture was asserting on a comment, not on the
+    # thing it means to assert (that the step body is a python3 heredoc).
+    openers = [i for i, line in enumerate(lines) if line.strip() == "python3 - <<'PYEOF'"]
+    assert len(openers) == 1, f"expected one heredoc opener, found {len(openers)}"
+    start = openers[0]
     end = max(i for i, line in enumerate(lines) if line == "PYEOF")
-    return "\n".join(lines[1:end])
+    return "\n".join(lines[start + 1:end])
 
 
 def test_deploy_step_fails_when_a_target_fails(deploy_step):
@@ -75,35 +81,46 @@ def test_deploy_step_fails_when_a_target_fails(deploy_step):
 
 
 def test_deploy_step_still_runs_after_an_upstream_failure(deploy_step):
-    """The publish must survive a lost commit/push race, but not a failed stamp gate.
-
-    2026-12-08 (PR #1633, kanban t_808df6f2): the condition gained one clause so a
-    run whose recording-stamp gate FAILED cannot publish a page that pins its vintage
-    ahead of now. That is a deliberate safety gate, not the starve-on-a-race bug this
-    test exists to catch - so pin both halves: `always()` first, and only the stamp
-    outcome may narrow it.
-    """
+    """A lost Git race must not block a bundle whose final content checks passed."""
     cond = deploy_step.get("if") or ""
     assert cond.startswith("always()"), (
         "FTP publish must not be skipped because the commit/push above it lost the race")
     extras = [c.strip() for c in cond[len("always()"):].split("&&") if c.strip()]
-    assert extras == ["steps.recording_stamps.outcome != 'failure'"], (
-        "only the recording-stamp gate may narrow the deploy condition, got %r" % extras)
+    assert extras == [
+        "steps.strict_audit_json.outcome == 'success'",
+        "steps.recording_stamps.outcome == 'success'",
+        "steps.publication_labels.outcome == 'success'",
+    ], ("only final content-check success may narrow the deploy condition, got %r" % extras)
 
 
 def test_deploy_step_is_blocked_when_the_recording_stamp_gate_failed(deploy_step):
     """The stamp gate exists to stop a page pinning a future vintage - it must block."""
     cond = deploy_step.get("if") or ""
-    assert "steps.recording_stamps.outcome != 'failure'" in cond, (
-        "a failed recording-stamp gate must not still publish the dashboard")
+    assert "steps.recording_stamps.outcome == 'success'" in cond, (
+        "a failed or skipped recording-stamp gate must not publish the dashboard")
 
 
-def test_deploy_step_runs_sequentially(deploy_code):
-    assert "ThreadPoolExecutor" not in deploy_code and "as_completed" not in deploy_code, (
-        "parallel FTP to three hosts makes partial success the norm when one host is slow")
-    assert deploy_code.count("for spec in TARGET_SPECS:") == 2, (
-        "one sequential pass for the payload, one for the bulk files")
-    assert deploy_code.count("deploy_fn(target)") == 1
+def test_every_target_attributes_its_own_failure(deploy_code):
+    """The guarantee that survived the 2026-12-09 parallelisation.
+
+    The 2026-12-08 objection was never "concurrency is bad" -- it was that a
+    target which missed a cycle was only visible a step later, as a red freshness
+    gate naming the stale surface but not the target. On 2026-12-09 the three
+    priority publishes were made concurrent (ThreadPoolExecutor max_workers=3,
+    each thread owning one site's TargetStatus, shared upload counter
+    lock-guarded). So the property to pin is attribution, not serialisation:
+    a failed target must name itself.
+
+    This test previously asserted `"ThreadPoolExecutor" not in deploy_code` plus
+    two string counts from an implementation that no longer exists (TARGET_SPECS
+    loop, deploy_fn(target)). All three had been dead since the rewrite: every
+    test in this module errored at fixture setup, so nothing noticed.
+    """
+    assert "audit-deploy-target-failed" in deploy_code, (
+        "a failed target must emit its own ::error, not surface as a stale page later")
+    if "ThreadPoolExecutor" in deploy_code:
+        assert "Lock" in deploy_code, (
+            "concurrency is allowed, but a shared upload counter must be lock-guarded")
 
 
 def test_critical_payload_is_published_before_the_bulk_deploy(deploy_code):

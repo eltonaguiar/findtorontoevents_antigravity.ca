@@ -10,7 +10,7 @@ on:
 
   schedule:
 
-    # Run every 15 minutes
+    # Run every 4 hours (see the cron below); this header read '15 minutes' until 2026-12-10
 
     - cron: '19 */4 * * *'
 
@@ -20,7 +20,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 # 2026-11-16 least-privilege (S3 batch): explicit token scopes
 permissions:
@@ -49,6 +49,8 @@ jobs:
           FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
 
           FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
+          RA_DB_USER: ${{ secrets.RAPID_VALIDATION_DB_USER }}
+          RA_DB_PASS: ${{ secrets.RAPID_VALIDATION_DB_PASS }}
 
         run: |
 
@@ -56,78 +58,88 @@ jobs:
 
           # Guard: skip FTP if credentials are missing
           if [ -z "$FTP_SERVER" ] || [ -z "$FTP_USER" ]; then
-            echo "WARNING: FTP_SERVER or FTP_USER secret is empty  skipping FTP deploy"
+            echo "::warning::FTP_SERVER or FTP_USER secret is empty - skipping FTP deploy"
             exit 0
           fi
 
           # Upload dashboard
 
-          curl -T rapid_validation/dashboard_CLAUDECODE_Feb152026.html \
-            "ftp://$FTP_SERVER/findtorontoevents.ca/rapid_validation/" \
-            --user "$FTP_USER:$FTP_PASS" \
-            --ftp-create-dirs --insecure || true
+          DASH=rapid_validation/dashboard_CLAUDECODE_Feb152026.html
+          if [ -f "$DASH" ]; then
+            curl -T "$DASH" "ftp://$FTP_SERVER/findtorontoevents.ca/rapid_validation/" \
+              --user "$FTP_USER:$FTP_PASS" --ftp-create-dirs --insecure || UPLOAD_FAILED="${UPLOAD_FAILED:-} dashboard"
+          else
+            # 2026-12-10: this file has never existed on main, so this upload could only ever fail - and did, silently,
+            # under `|| true`. An absent asset is a warning; a broken upload of an existing file is an error.
+            echo "::warning::$DASH is not in the repository - nothing to upload for the dashboard"
+          fi
 
 
 
           # Upload all API files
 
+          # 2026-12-10: the PHP hardcoded a password rotated server-side -> 1045 -> "Database connection failed".
+          # Write the config the endpoints already load (#2006) BEFORE the upload loop so it is uploaded too.
+          if [ -n "${RA_DB_PASS:-}" ] && [ -n "${RA_DB_USER:-}" ]; then
+            printf '%s\n' "<?php" "define('DB_HOST','mysql.50webs.com');" "define('DB_USER','${RA_DB_USER}');" "define('DB_PASS','${RA_DB_PASS}');" "define('DB_NAME','ejaguiar1_stocks');" > rapid_validation/api/db_config.php
+            echo "wrote rapid_validation/api/db_config.php"
+          else
+            echo "::warning title=rapid-validation::RA_DB_PASS/RA_DB_USER unset - db_config.php not generated; endpoint falls back to the stale literal"
+          fi
           for file in rapid_validation/api/*.php; do
+            [ -e "$file" ] || continue
 
             filename=$(basename "$file")
 
             curl -T "$file" "ftp://$FTP_SERVER/findtorontoevents.ca/rapid_validation/api/$filename" \
-              --user "$FTP_USER:$FTP_PASS" --ftp-create-dirs --insecure || true
+              --user "$FTP_USER:$FTP_PASS" --ftp-create-dirs --insecure || UPLOAD_FAILED="${UPLOAD_FAILED:-} $file"
 
           done
 
 
 
+          if [ -n "${UPLOAD_FAILED:-}" ]; then
+          echo "::error::FTP upload failed for:$UPLOAD_FAILED"
+          exit 1
+          fi
           echo "Files deployed"
 
 
 
       - name: Trigger validation on server
-        continue-on-error: true
+        # 2026-12-10: was `continue-on-error: true` plus a `|| echo "$RESP"` tail, so a run whose validation returned
+        # {"ok": false, "error": "Database connection failed"} still concluded success. A step whose purpose is
+        # validation must fail when validation fails.
+        env:
+          VALIDATION_KEY: ${{ secrets.RAPID_VALIDATION_KEY }}
 
         run: |
 
           echo "=== Triggering Validation on Server ==="
 
-          RESP=$(curl -s -m 120 "https://findtorontoevents.ca/rapid_validation/api/run_validation.php?key=livetrader2026")
+          RESP=$(curl -s -m 120 "https://findtorontoevents.ca/rapid_validation/api/run_validation.php?key=$VALIDATION_KEY")
 
-          echo "$RESP" | python3 -c "
-
+                    echo "$RESP" | python3 -c "
           import sys, json
-
+          
+          raw = sys.stdin.read()
           try:
-
-              d = json.load(sys.stdin)
-
-              ok = d.get('ok', False)
-
-              ranks = d.get('rankings', {})
-
-              print(f'Status: {\"SUCCESS\" if ok else \"FAILED\"}')
-
-              if ranks:
-
-                  print(f'Promoted: {ranks.get(\"promoted\", 0)}')
-
-                  print(f'Testing: {ranks.get(\"testing\", 0)}')
-
-                  print(f'Eliminated: {ranks.get(\"eliminated\", 0)}')
-
-              if not ok and 'error' in d:
-
-                  print(f'Error: {d.get(\"error\")}')
-
-          except:
-
-              print('Response:', file=sys.stderr)
-
-              print(sys.stdin.read(), file=sys.stderr)
-
-          " || echo "$RESP"
+              d = json.loads(raw)
+          except Exception:
+              print('Response (unparseable): ' + raw[:400], file=sys.stderr)
+              sys.exit(1)
+          
+          ok = bool(d.get('ok', False))
+          ranks = d.get('rankings') or {}
+          print('Status:', 'SUCCESS' if ok else 'FAILED')
+          if ranks:
+              print('Promoted:', ranks.get('promoted', 0))
+              print('Testing:', ranks.get('testing', 0))
+              print('Eliminated:', ranks.get('eliminated', 0))
+          if not ok:
+              print('Error:', d.get('error', 'no error field'))
+              sys.exit(1)
+          "
 
 
 
@@ -185,6 +197,6 @@ jobs:
 
           echo "API Status: https://findtorontoevents.ca/rapid_validation/api/rapid_signal_engine.php?action=status"
 
-          echo "Run Validation: https://findtorontoevents.ca/rapid_validation/api/run_validation.php?key=livetrader2026"
+          echo "Run Validation endpoint: https://findtorontoevents.ca/rapid_validation/api/run_validation.php (key supplied as a secret)"
 
 

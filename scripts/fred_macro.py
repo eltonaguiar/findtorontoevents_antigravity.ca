@@ -85,7 +85,21 @@ def fetch_fred_series(series_id, lookback_days=90):
         resp.raise_for_status()
         data = resp.json()
     except Exception as e:
-        logger.error("FRED fetch failed for %s: %s", series_id, e)
+        # FRED answers HTTP 400 for BOTH a missing api_key and an unregistered one:
+        #   {"error_code":400,"error_message":"... Variable api_key is not set. ..."}
+        #   {"error_code":400,"error_message":"... The value for variable api_key is not registered. ..."}
+        # requests' str(e) only says "400 Client Error: Bad Request", which is why this
+        # showed up as five indistinguishable failures in worldclass-pipeline. Surface the
+        # body so the next run names the actual cause.
+        _detail = ""
+        _resp = getattr(e, "response", None)
+        if _resp is not None:
+            try:
+                _body = _resp.json()
+                _detail = " — %s" % _body.get("error_message", "")
+            except Exception:
+                _detail = " — %s" % (_resp.text or "")[:200]
+        logger.error("FRED fetch failed for %s: %s%s", series_id, e, _detail)
         return []
 
     observations = data.get('observations', [])

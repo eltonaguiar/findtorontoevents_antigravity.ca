@@ -30,6 +30,13 @@ jobs:
         update-environment: true
         python-version: '3.11'
         
+    - name: Cache pip wheels
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/pip
+        key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+        restore-keys: |
+          pip-${{ runner.os }}-
     - name: Install dependencies
       run: |
         pip install pandas numpy requests yfinance
@@ -97,7 +104,7 @@ jobs:
         
     - name: Check signal resolutions
       env:
-        DISCORD_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_SIGNAL_ALERTS || '' }}
+        DISCORD_WEBHOOK: ""  # Discord delivery disabled 2026-12-10 (owner directive)
       run: |
         python forward_trade_executor_v2.py \
           --discord-webhook "$DISCORD_WEBHOOK" \

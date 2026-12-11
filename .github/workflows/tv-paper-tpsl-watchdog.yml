@@ -20,9 +20,16 @@ name: TV Paper TP/SL Watchdog
 # the estate after meme-scanner-v2's 144/day scan.
 
 on:
+#  _____________________________________________________________________________________________
+# 2026-12-09 CADENCE (corrected): the cron was '11,41 * * * *' - twice an hour, 48 expected runs/day - while
+# the inline label below said 'Every 15 min', which was simply wrong. Measured over 24h: 75 schedule runs +
+# 2 push runs = 77, at 39 s each (~50 min/day), every one a standby no-op. Reduced to hourly (24/day) and
+# the label fixed. Hourly still catches a snapshot within an hour if a producer is ever added; restore
+# '11,41 * * * *' if that changes. An earlier draft of this comment said the cron was every 15 minutes and
+# that it had been cut from 96/day - both wrong; the replacement had not matched, so nothing had changed.
   schedule:
-    # Every 15 min
-    - cron: '11,41 * * * *'
+    # Hourly - was '11,41 * * * *' (twice hourly); see the note above.
+    - cron: '11 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -30,7 +37,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-10: was true — scheduled runs must queue, not cancel their predecessor.
 
 jobs:
   audit:

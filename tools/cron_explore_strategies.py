@@ -55,6 +55,16 @@ def log(msg: str):
         fh.write(msg + "\n")
 
 
+#: Diagnostics printed by a pipeline step MID-RUN must survive the tail window.
+#: Measured 2026-12-09: the price-derivation diagnostics added for the CH-A2
+#: investigation were printed about 1,200 lines before strategy_hub.py's summary
+#: and dropped by this module's tail=20, so two review cycles read the run as
+#: "the derivation never ran" when the log could not say either way. Keep the
+#: tail AND forward these prefixes, so a step that tries and fails is visible.
+DIAG_PREFIXES = ("price-derive:", "SKIP:", "WARN:", "price-derive ")
+DIAG_MAX_LINES = 200
+
+
 def run(cmd: list[str], desc: str, timeout: int = 600, tail: int = 20) -> bool:
     """Run one pipeline step and log it. `tail=0` logs every line.
 
@@ -70,7 +80,19 @@ def run(cmd: list[str], desc: str, timeout: int = 600, tail: int = 20) -> bool:
         r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
         if r.stdout:
             lines = r.stdout.strip().split("\n")
-            for line in (lines if tail <= 0 else lines[-tail:]):
+            keep = lines if tail <= 0 else lines[-tail:]
+            if tail > 0:
+                # Forward diagnostic lines the tail window would drop. Order is
+                # preserved (diagnostics first, then the tail) and the count is
+                # bounded so one noisy step cannot swamp the run log.
+                fired = [ln for ln in lines if ln.strip().startswith(DIAG_PREFIXES)]
+                extra = [ln for ln in fired if ln not in keep]
+                if len(extra) > DIAG_MAX_LINES:
+                    extra = extra[:DIAG_MAX_LINES] + [
+                        "... (%d further diagnostic line(s) trimmed)"
+                        % (len(fired) - DIAG_MAX_LINES)]
+                keep = extra + keep
+            for line in keep:
                 log(line)
         if r.stderr:
             for line in r.stderr.strip().split("\n")[-10:]:

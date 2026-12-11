@@ -15,14 +15,25 @@ on:
 permissions:
   contents: write
 
+# Shared with `model-picks-emission.yml` (daily 01:26Z), which also runs
+# tools/live_pnl_tracker.py --apply on the same rows. Distinct groups let the
+# two overlap whenever this hourly run is queued late, and the second writer
+# died with MySQL (1205, 'Lock wait timeout exceeded'). One group serialises them.
 concurrency:
-  group: picks-now-live-pnl
+  group: picks-now-live-pnl-writer
   cancel-in-progress: false
+  # queue: max keeps a pending writer instead of replacing it (see tests/test_concurrency_queue_policy.py)
+  queue: max
 
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 15 min was too tight: run 48699175598 (02:34Z) was cancelled at 15m03s with
+    # the FTP deploy unfinished (step 5 = 10m25s of quote fetches, step 6 = 3m32s),
+    # and the first success on the batched writer (48713749058) finished in 14m23s —
+    # 37 s of headroom. 25 min matches model-picks-emission's 20 with room for a
+    # slower pricing loop; the job still ends as soon as its steps do.
+    timeout-minutes: 25
 
     steps:
       - uses: actions/checkout@v7
@@ -33,6 +44,7 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.11"
+          cache: 'pip'
 
       - name: Install dependencies
         run: |

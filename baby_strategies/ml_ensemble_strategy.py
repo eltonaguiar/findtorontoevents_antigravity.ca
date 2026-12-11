@@ -27,6 +27,13 @@ try:
     TORCH_AVAILABLE = True
 except ImportError:
     TORCH_AVAILABLE = False
+    # Stub so the module still imports without PyTorch (the torch-backed model
+    # classes are defined at import time). Same pattern as
+    # ml_battleground/system_c_deeplearn/model_arch.py.
+    class _StubModule:
+        pass
+    class nn:  # type: ignore[no-redef]
+        Module = _StubModule
     logging.warning("PyTorch not available. LSTM/Transformer features disabled.")
 
 
@@ -89,7 +96,8 @@ class FeatureEngineer:
     
     def __init__(self, lookback: int = 20):
         self.lookback = lookback
-        self.scaler = StandardScaler()
+        # Only used by train/predict, both of which require ML_AVAILABLE.
+        self.scaler = StandardScaler() if ML_AVAILABLE else None
         
     def technical_features(self, df: pd.DataFrame) -> pd.DataFrame:
         """Calculate technical indicators"""

@@ -1,0 +1,83 @@
+name: GHA log archive (quota-friendly)
+
+# Why this exists: every `gh run view --log-failed` is a REST call against one shared PAT
+# budget. The whole fleet was competing for it. This job pulls the recent runs ONCE, using
+# the runner's own GITHUB_TOKEN (a separate budget), and commits the parsed logs into
+# gha_logs/ so agents read a file instead of spending quota. Zero-job runs return HTTP 404
+# from the logs endpoint - that is recorded as {no_logs: true} because it is evidence, not
+# an error.
+#
+# Minute 17/47, never :00 - the repo's stagger rule (a :00 cron is the busiest slot).
+
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 'How many days back to scan'
+        required: false
+        default: '3'
+      max_downloads:
+        description: 'Max run logs to download this pass'
+        required: false
+        default: '60'
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: gha-log-archive
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: [self-hosted, gx10]
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Archive recent run logs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHA_REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          python3 tools/gha_log_archive.py \
+            --days "${{ github.event.inputs.days || '3' }}" \
+            --max-downloads "${{ github.event.inputs.max_downloads || '60' }}" \
+            --outdir gha_logs
+
+      - name: Commit archive
+        # Use the repo's hardened helper: it bounds each network op (GIT_PULL_TIMEOUT /
+        # GIT_NET_TIMEOUT), bounds local git work (GIT_LOCAL_TIMEOUT), and backoffs with
+        # jitter. A hand-rolled `git pull` here would fail tests/test_workflow_git_pull_timeout.py
+        # and, worse, could sit inside the step until the job timeout and lose the archive.
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain gha_logs)" ]; then
+            echo "::notice title=gha-log-archive::nothing new to commit"
+            exit 0
+          fi
+          bash .github/scripts/safe_commit_push.sh \
+            "chore(gha_logs): archive run logs [skip ci]" gha_logs
+
+      - name: Summarise
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, os
+          p = "gha_logs/index.json"
+          if not os.path.exists(p):
+              print("::warning title=gha-log-archive::no index.json produced")
+              raise SystemExit(0)
+          d = json.load(open(p))
+          nolog = [e for e in d if e.get("no_logs")]
+          print(f"::notice title=gha-log-archive::index has {len(d)} runs, {len(nolog)} of them zero-job (no logs exist)")
+          for e in d[:5]:
+              print(f"- {e['id']} {e.get('workflow','')[:40]} {e.get('conclusion')} {e.get('bytes')}B")
+          PY

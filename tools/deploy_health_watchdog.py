@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Watch the live-monitor endpoints and the credentials that feed them.
+
+Why this exists: on 2026-12-10 the same production outage happened three times — a
+different actor re-set TORONTOEVENT_DB_PASS to a 13-character value, the GoDaddy host
+answered `error_code 1045`, and nothing noticed until someone ran a deploy. The deploy
+probe is *after* the damage; this runs independently of any deploy.
+
+Two checks, both cheap:
+
+1. **Liveness** — GET the critical endpoints on both hosts. A 200 with `"ok": true` passes.
+   A 5xx, or a 200 whose body carries `error_code`, fails. Transient network errors are
+   retried, then reported as a warning rather than a failure, so a blip is not a red run.
+   A 200 whose body is not JSON is retried too: on 2026-12-11 the shared host intermittently
+   answered torontoevent.net with an HTML/empty body from the hosted runner while 12/12
+   probes from outside returned JSON seconds later (runs 48692522596, 48714681485,
+   48716639785). One non-JSON body is a nudge, not a verdict — but every attempt being
+   non-JSON still fails the run.
+
+2. **Credential drift** — ask GitHub when the four TORONTOEVENT_DB_* secrets were last
+   updated and compare against the committed baseline. If a secret changed AND the host is
+   answering 1045, the two facts together name the cause instead of the symptom. Drift on
+   its own is a warning (a legitimate rotation looks identical), never a failure.
+
+Exit codes: 0 all good, 1 a real failure, 2 the check itself could not run.
+
+Usage:
+    python3 tools/deploy_health_watchdog.py                      # human output
+    python3 tools/deploy_health_watchdog.py --json               # machine output
+    python3 tools/deploy_health_watchdog.py --update-baseline    # after a deliberate rotation
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from typing import Any
+
+BASELINE_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "config", "endpoint_watchdog_baseline.json")
+
+# (label, url, expect_ok_json)
+ENDPOINTS: list[tuple[str, str, bool]] = [
+    ("net_pair_fingerprint",
+     "https://torontoevent.net/live-monitor/api/pair_fingerprint.php?action=status", True),
+    ("net_goldmine_maintenance",
+     "https://torontoevent.net/live-monitor/api/goldmine_maintenance.php?action=status", True),
+    ("ca_pair_fingerprint",
+     "https://findtorontoevents.ca/live-monitor/api/pair_fingerprint.php?action=status", True),
+    ("ca_spike_scanner",
+     "https://findtorontoevents.ca/live-monitor/api/spike_scanner.php?action=status", True),
+]
+
+SECRETS = ["TORONTOEVENT_DB_USER", "TORONTOEVENT_DB_PASS",
+           "TORONTOEVENT_DB_HOST", "TORONTOEVENT_DB_NAME"]
+REPO = os.environ.get("GITHUB_REPOSITORY", "eltonaguiar/findtorontoevents_antigravity.ca")
+
+
+def classify(status: int | None, body: str, error: str | None) -> tuple[str, str]:
+    """Return (verdict, reason) where verdict is 'ok' | 'fail' | 'warn'.
+
+    Pure function so the decision table is testable without a network.
+    """
+    if error:
+        return "warn", f"transport error: {error}"
+    if status is None:
+        return "warn", "no response"
+    if status == 503 and "1045" in body:
+        return "fail", "503 + error_code 1045 — database credentials rejected (see secret drift check)"
+    if status >= 500:
+        return "fail", f"HTTP {status}"
+    if status != 200:
+        return "fail", f"HTTP {status}"
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return "fail", "200 but body is not JSON"
+    if payload.get("ok") is False:
+        code = payload.get("error_code")
+        detail = payload.get("error") or ""
+        return "fail", f"ok:false {detail} error_code={code}".strip()
+    if payload.get("ok") is None:
+        return "warn", "200 but no 'ok' field"
+    return "ok", "ok:true"
+
+
+def body_is_json(body: str) -> bool:
+    """Whether `body` parses as JSON. Pure, so the retry rule is testable."""
+    try:
+        json.loads(body)
+    except ValueError:
+        return False
+    return True
+
+
+def probe(url: str, attempts: int = 3, timeout: int = 20) -> tuple[int | None, str, str | None]:
+    """GET `url`, retrying transport errors *and* non-JSON 200 bodies.
+
+    Retrying inside probe keeps `classify` a pure single-sample decision: the
+    "200 but body is not JSON" failure still fires, but only after every attempt
+    returned a non-JSON body. An HTTP error status is deterministic and is
+    returned immediately, as before.
+    """
+    last: tuple[int | None, str, str | None] = (None, "", None)
+    for i in range(attempts):
+        req = urllib.request.Request(url, headers={"User-Agent": "deploy-health-watchdog/1.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                body = resp.read().decode("utf-8", "replace")
+                last = (resp.status, body, None)
+                if resp.status != 200 or body_is_json(body):
+                    return last
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", "replace")
+            return exc.code, body, None
+        except Exception as exc:  # noqa: BLE001 - transport layer, reported not raised
+            last = (None, "", str(exc))
+        if i + 1 < attempts:
+            time.sleep(2 * (i + 1))
+    return last
+
+
+def secret_timestamps(token: str | None) -> dict[str, str]:
+    """updated_at per secret, read through the REST API. Never returns values."""
+    if not token:
+        return {}
+    out: dict[str, str] = {}
+    for name in SECRETS:
+        url = f"https://api.github.com/repos/{REPO}/actions/secrets/{name}"
+        req = urllib.request.Request(url, headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "deploy-health-watchdog/1.0",
+        })
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                out[name] = json.load(resp).get("updated_at", "")
+        except Exception as exc:  # noqa: BLE001
+            out[name] = f"unavailable: {exc}"
+    return out
+
+
+def compute_drift(current: dict[str, str], baseline: dict[str, str]) -> dict[str, tuple[str, str]]:
+    """Secrets whose recorded update time moved since the baseline was taken."""
+    drift: dict[str, tuple[str, str]] = {}
+    for name, ts in current.items():
+        if name in baseline and baseline[name] != ts and not ts.startswith("unavailable"):
+            drift[name] = (baseline[name], ts)
+    return drift
+
+
+def failure_hint(drift: dict[str, tuple[str, str]], failures: list[dict[str, Any]]) -> str:
+    """The "restore the value that last worked" hint — only for a real 1045/503.
+
+    Before 2026-12-11 this fired on any drift + failure pair, so a transient
+    non-JSON body printed "drift + 1045" (neither string appeared in the log) and,
+    in a repo sitting at the 100-secret cap, invited overwriting a working
+    credential. Gate it on an actual 1045/503 in a failure reason.
+    """
+    if not drift or not failures:
+        return ""
+    if not any("1045" in r["reason"] or "503" in r["reason"] for r in failures):
+        return ""
+    return ("  -> drift + 1045 in the same check: one of these secrets was changed and the host "
+            "now rejects it. Restore the value that last worked (docs: updates/2026-12-10-torontoevent-"
+            "live-monitor-500-instrumentation.md) and re-run the deploy.")
+
+
+def load_baseline() -> dict[str, Any]:
+    try:
+        with open(BASELINE_PATH, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--update-baseline", action="store_true")
+    args = ap.parse_args(argv)
+
+    results = []
+    for label, url, _ in ENDPOINTS:
+        status, body, err = probe(url)
+        verdict, reason = classify(status, body, err)
+        results.append({"check": label, "url": url, "status": status,
+                        "verdict": verdict, "reason": reason})
+
+    current = secret_timestamps(os.environ.get("GH_PAT") or os.environ.get("GITHUB_TOKEN_WITH_SECRETS"))
+    baseline = load_baseline()
+    drift = compute_drift(current, baseline.get("secrets", {}))
+
+    if args.update_baseline:
+        with open(BASELINE_PATH, "w", encoding="utf-8") as fh:
+            json.dump({"secrets": current, "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+                      fh, indent=2, sort_keys=True)
+            fh.write("\n")
+
+    failures = [r for r in results if r["verdict"] == "fail"]
+    warnings = [r for r in results if r["verdict"] == "warn"]
+
+    if args.json:
+        print(json.dumps({"results": results, "drift": drift, "failures": len(failures)}, indent=2))
+    else:
+        for r in results:
+            mark = {"ok": "PASS", "warn": "WARN", "fail": "FAIL"}[r["verdict"]]
+            print(f"{mark} {r['check']:28s} {r['reason']}")
+        if drift:
+            print("\ncredential drift since baseline:")
+            for name, (was, now) in sorted(drift.items()):
+                print(f"  {name}: {was} -> {now}")
+
+    hint = failure_hint(drift, failures)
+
+    for r in failures:
+        print(f"::error title={r['check']}:: {r['reason']}{hint}")
+    for name, (was, now) in drift.items():
+        print(f"::warning title=secret rotated:: {name} changed at {now} (baseline {was}) — "
+              f"expected if this was a planned rotation; run --update-baseline if so.")
+    for r in warnings:
+        print(f"::warning title={r['check']}:: {r['reason']}")
+
+    if failures:
+        return 1
+    if len(warnings) == len(results):
+        return 2  # nothing reached the network; the check itself is blind
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

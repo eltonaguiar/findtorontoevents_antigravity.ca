@@ -73,6 +73,16 @@ jobs:
         env:
           GITHUB_ACTIONS: "true"
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
+      - name: Install fetcher deps
+        run: pip install requests
+
       - name: Refresh CoinGecko ADV cache
         if: steps.mode.outputs.run_scan == 'true'
         env:

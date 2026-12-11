@@ -8,6 +8,32 @@
  * PHP 5.2 Compatible Version
  */
 
+// --- Fail parseably, never fatally (2026-12-10) ---------------------------------
+// Both hosts run PHP 8.3 but without the mysqli extension in at least one case, and
+// with http_response_code unavailable on another. An uncaught fatal with
+// display_errors=off produced an EMPTY body and HTTP 500, so the GitHub workflow saw
+// "Status response (unparseable):" and exited 1 with no diagnosis.
+function rv_emit($payload, $code) {
+    if (!headers_sent()) {
+        header('Content-Type: application/json');
+        if (function_exists('http_response_code')) {
+            @http_response_code($code);
+        } else {
+            @header('HTTP/1.1 ' . $code . ' Error');
+        }
+    }
+    echo json_encode($payload);
+}
+function rv_shutdown() {
+    $e = error_get_last();
+    if ($e && in_array($e['type'], array(E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR), true)) {
+        rv_emit(array('ok' => false, 'error' => 'fatal: ' . $e['message'],
+                      'at' => basename($e['file']) . ':' . $e['line']), 500);
+    }
+}
+register_shutdown_function('rv_shutdown');
+// -------------------------------------------------------------------------------
+
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: *');
 
@@ -15,18 +41,28 @@ $key = isset($_GET['key']) ? $_GET['key'] : '';
 
 // Simple authentication
 if ($key !== 'livetrader2026') {
-    http_response_code(401);
-    echo json_encode(array('ok' => false, 'error' => 'Unauthorized'));
+    rv_emit(array('ok' => false, 'error' => 'Unauthorized'), 401);
     exit;
 }
 
 // Database credentials
-$DB_HOST = 'mysql.50webs.com';
-$DB_USER = 'ejaguiar1_stocks';
-$DB_PASS = 'stocks';
-$DB_NAME = 'ejaguiar1_stocks';
+// Prefer a deployment-supplied db_config.php (the .net workflow writes one with the
+// GoDaddy localhost credentials). Until 2026-12-10 neither endpoint included it, so that
+// step was a silent no-op and the hardcoded shared-host values were always used.
+if (file_exists(dirname(__FILE__) . '/db_config.php')) {
+    require_once dirname(__FILE__) . '/db_config.php';
+}
+$DB_HOST = defined('DB_HOST') ? DB_HOST : 'mysql.50webs.com';
+$DB_USER = defined('DB_USER') ? DB_USER : 'ejaguiar1_stocks';
+$DB_PASS = defined('DB_PASS') ? DB_PASS : 'stocks';
+$DB_NAME = defined('DB_NAME') ? DB_NAME : 'ejaguiar1_stocks';
 
 // Connect to database
+if (!function_exists('mysqli_connect')) {
+    rv_emit(array('ok' => false, 'error' => 'mysqli extension unavailable on this host',
+                  'db' => 'unavailable'), 503);
+    exit;
+}
 $conn = @mysqli_connect($DB_HOST, $DB_USER, $DB_PASS, $DB_NAME);
 
 if (!$conn) {
@@ -72,9 +108,9 @@ $create_stats = "CREATE TABLE IF NOT EXISTS rapid_strategy_stats (
     win_rate DECIMAL(5,2) DEFAULT 0,
     avg_pnl DECIMAL(10,2) DEFAULT 0,
     total_pnl DECIMAL(10,2) DEFAULT 0,
-    rank VARCHAR(20) DEFAULT 'testing',
+    `rank` VARCHAR(20) DEFAULT 'testing',
     last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX idx_rank (rank)
+    INDEX idx_rank (`rank`)
 )";
 mysqli_query($conn, $create_stats);
 
@@ -103,24 +139,24 @@ mysqli_query($conn, $update_stats);
 $updated_stats = mysqli_affected_rows($conn);
 
 // 3. Reset all ranks to testing
-mysqli_query($conn, "UPDATE rapid_strategy_stats SET rank = 'testing'");
+mysqli_query($conn, "UPDATE rapid_strategy_stats SET `rank` = 'testing'");
 
 // 4. Promote strategies with enough trades and good win rate
 $promote_sql = "UPDATE rapid_strategy_stats 
-    SET rank = 'promoted' 
+    SET `rank` = 'promoted' 
     WHERE total_trades >= $MIN_TRADES AND win_rate >= $MIN_WIN_RATE";
 mysqli_query($conn, $promote_sql);
 $promoted = mysqli_affected_rows($conn);
 
 // 5. Eliminate strategies with enough trades but poor win rate
 $eliminate_sql = "UPDATE rapid_strategy_stats 
-    SET rank = 'eliminated' 
+    SET `rank` = 'eliminated' 
     WHERE total_trades >= $MIN_TRADES AND win_rate < $MIN_WIN_RATE";
 mysqli_query($conn, $eliminate_sql);
 $eliminated = mysqli_affected_rows($conn);
 
 // 6. Get final rankings
-$result = mysqli_query($conn, "SELECT rank, COUNT(*) as count FROM rapid_strategy_stats GROUP BY rank");
+$result = mysqli_query($conn, "SELECT `rank`, COUNT(*) as count FROM rapid_strategy_stats GROUP BY `rank`");
 $rankings = array('promoted' => 0, 'testing' => 0, 'eliminated' => 0);
 if ($result) {
     while ($row = mysqli_fetch_assoc($result)) {

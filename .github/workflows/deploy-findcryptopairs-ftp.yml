@@ -29,7 +29,7 @@ concurrency:
 jobs:
   deploy:
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: [self-hosted, gx10]
     timeout-minutes: 5
 
     steps:
@@ -171,12 +171,21 @@ jobs:
 
       - name: Verify URLs
         if: always()
-        continue-on-error: true
         run: |
           sleep 8
           echo "=== Checking live URLs ==="
+          ok=0
           for page in pump-watch.html algo-competition-enhanced.html audit-trail.html; do
             s=$(curl -o /dev/null -s -w "%{http_code}" --max-time 30 "https://findtorontoevents.ca/findcryptopairs/$page" || echo "timeout")
             echo "findtorontoevents.ca/findcryptopairs/$page: $s"
+            [ "$s" = "200" ] && ok=$((ok+1))
           done
+          if [ "${ok:-0}" -eq 0 ]; then
+            echo "::error title=findcryptopairs not deployed::0 of 3 pages returned 200 - the upload did not land"
+            exit 1
+          fi
+          if [ "${ok:-0}" -lt 3 ]; then
+            echo "::warning title=findcryptopairs partially live::only $ok of 3 pages returned 200"
+          fi
+          echo "live on $ok/3 pages"
 

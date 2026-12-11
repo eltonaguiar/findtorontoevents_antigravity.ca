@@ -2,8 +2,13 @@ name: ALPHA ENGINE - Quant Stack (KAMA + ATR + Regime)
 
 on:
   schedule:
-    # Every 30 minutes
-    - cron: '5,35 * * * *'
+    # Was '5,35 * * * *' (48 runs/day). Scan mode never touched data: it imported the
+    # strategy registry, printed it and exited, committing nothing -- 60/60 runs green,
+    # median 64 s, ~51 runner-minutes/day for zero output. The strategies are actually
+    # executed by alpha_engine/scanner.py inside dynamic-alpha-engine.yml (production
+    # scanner, every 4 h), so the one thing this workflow can uniquely prove is that the
+    # wiring still exists. One run a day is enough to catch that regressing.
+    - cron: '17 6 * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -41,6 +46,13 @@ jobs:
           # Self-hosted runners keep a warm pip cache on disk anyway.
           cache: ''
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install dependencies
         run: python -m pip install yfinance pandas numpy scikit-learn joblib requests
 
@@ -67,29 +79,39 @@ jobs:
           python alpha_engine/quant_stack_strategy.py --backtest --days 90
 
       #  Scan mode (default): run via production scanner 
-      - name: Run quant stack scan
+      - name: Verify quant stack is wired into the full-cycle scanner
         if: steps.mode.outputs.mode == 'scan'
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: |
           echo "============================================"
-          echo "  QUANT STACK SCAN - KAMA+ATR+Regime Switch"
-          echo "  Mercury 2 Blueprint - 3 strategies"
+          echo "  QUANT STACK WIRING GATE - KAMA+ATR+Regime"
           echo "  $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
           echo "============================================"
-          python -c "
-          import json, sys
-          from pathlib import Path
-          from alpha_engine.quant_stack_strategy import QUANT_STACK_STRATEGIES, run_backtest
+          python - <<'PY'
+          import sys, pathlib
+          from alpha_engine.quant_stack_strategy import QUANT_STACK_STRATEGIES
 
-          # Quick connectivity check via backtest on reduced data
-          print('[QUANT STACK] Running signal scan via main scanner integration...')
-          print(f'[QUANT STACK] {len(QUANT_STACK_STRATEGIES)} strategies registered:')
-          for name in QUANT_STACK_STRATEGIES:
-              print(f'  - {name}')
-          print('[QUANT STACK] Strategies are wired into scanner.py and run as part of full-cycle.')
-          print('[QUANT STACK] Done.')
-          "
+          expected = {"kama_atr_trend", "kama_regime_adaptive", "kama_mean_reversion"}
+          registered = set(QUANT_STACK_STRATEGIES)
+          print(f"[quant-stack-gate] {len(registered)} strategies registered: {sorted(registered)}")
+          missing = expected - registered
+          if missing:
+              sys.exit(f"[quant-stack-gate] FAIL: strategies missing from the registry: {sorted(missing)}")
+          not_callable = sorted(n for n, f in QUANT_STACK_STRATEGIES.items() if not callable(f))
+          if not_callable:
+              sys.exit(f"[quant-stack-gate] FAIL: registry entries are not callable: {not_callable}")
+
+          src = pathlib.Path("alpha_engine/scanner.py").read_text(encoding="utf-8")
+          required = [
+              "from quant_stack_strategy import QUANT_STACK_STRATEGIES",
+              "strategies.update(QUANT_STACK_STRATEGIES)",
+          ]
+          absent = [s for s in required if s not in src]
+          if absent:
+              sys.exit(f"[quant-stack-gate] FAIL: scanner.py no longer wires the stack into the full cycle: {absent}")
+          print(f"[quant-stack-gate] OK: scanner.py merges all {len(registered)} quant-stack strategies into the full-cycle strategy set")
+          PY
 
       - name: Commit and push data changes
         env:

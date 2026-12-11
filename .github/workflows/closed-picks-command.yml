@@ -34,6 +34,13 @@ jobs:
           update-environment: true
           python-version: '3.11'
       
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install dependencies
         run: |
           # closed_picks_command imports numpy (via the aggregator) but this step only
@@ -42,7 +49,7 @@ jobs:
       
       - name: Send Closed Picks Summary
         env:
-          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
+          DISCORD_MASTER_PICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           # Run as a module: the script imports its own package, and executing it as a
           # file puts only signal_aggregator/ on sys.path -> "No module named 'signal_aggregator'".

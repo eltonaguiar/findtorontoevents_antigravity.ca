@@ -55,34 +55,57 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install dependencies
         run: pip install pymysql yfinance numpy
 
+      - name: Fetch dashboard_data.json from production
+        # tools/verify_system_pf.py reads audit_dashboard/data/dashboard_data.json, which is
+        # gitignored (.gitignore:222) and produced hourly by audit-dashboard.yml. Without this
+        # fetch the step printed "ERROR: .../dashboard_data.json missing" and exited 0 on every
+        # run (run 48277590561, 2026-12-09): the dashboard-vs-DB PF/WR/n verification never ran.
+        # Same fetch pattern as pick-funnel-nightly.yml / hc-parity.yml / monthly-calibrator-refit.yml.
+        run: |
+          curl -fsS --max-time 180 "https://findtorontoevents.ca/audit/data/dashboard_data.json" \
+            -o audit_dashboard/data/dashboard_data.json \
+            || echo "::warning::dashboard_data.json fetch failed — verify_system_pf will skip this run"
+
       - name: Run Zero-PnL Detector
+        id: zero_pnl
         env:
           DB_STOCKS_HOST: ${{ secrets.DB_STOCKS_HOST || 'mysql.50webs.com' }}
           DB_STOCKS_USER: ${{ secrets.DB_STOCKS_USER || 'ejaguiar1_stocks' }}
           DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
-          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
+          DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
           PYTHONUTF8: '1'
         run: python audit_trail/zero_pnl_detector.py --limit 500 || echo "zero_pnl_detector non-fatal"
         continue-on-error: true
 
       - name: Run A/B Analysis
+        id: ab
         run: python -m ml_gatekeeper.ab_analysis || echo "ab_analysis non-fatal"
         continue-on-error: true
 
       - name: Run correlation-regime-shift sidecar
+        id: corr
         run: python tools/correlation_regime_sidecar.py || echo "correlation_regime non-fatal"
         continue-on-error: true
 
       - name: Run commodity carry-momentum factor sidecar
+        id: carry
         run: python -m tools.research.commodity_carry_momo || echo "commodity_carry_momo non-fatal"
         continue-on-error: true
 
       - name: Fetch CFTC COT positioning (free Socrata feed)
+        id: cot
         # NS-B partial — ships free-tier feed (no paid keys needed).
         # 11 symbols: CT GC SI CL NG ZW ZC ZS HG PL PA. Emits per-symbol
         # COT signal (STRONG_BULL_COT etc) + z-scored net positioning.
@@ -95,24 +118,26 @@ jobs:
         continue-on-error: true
 
       - name: Verify all Tier-2 winners DB vs dashboard PF/WR/n
+        id: verify
         env:
           DB_STOCKS_HOST: ${{ secrets.DB_STOCKS_HOST || 'mysql.50webs.com' }}
           DB_STOCKS_USER: ${{ secrets.DB_STOCKS_USER || 'ejaguiar1_stocks' }}
           DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
-          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
+          DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
           PYTHONUTF8: '1'
         run: python tools/verify_system_pf.py --all-winners --pf-min 1.5 --wr-min 50 --mdd-max 20 --n-min 100 || echo "verify_system_pf non-fatal"
         continue-on-error: true
 
       - name: Run CT=F friction-adjusted ROR MC + DSR gate
+        id: dsr
         env:
           DB_STOCKS_HOST: ${{ secrets.DB_STOCKS_HOST || 'mysql.50webs.com' }}
           DB_STOCKS_USER: ${{ secrets.DB_STOCKS_USER || 'ejaguiar1_stocks' }}
           DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
-          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
+          DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
           PYTHONUTF8: '1'
         run: python tools/cot_step7_friction_adjusted_mc.py --sims 10000 --n-trials 500 || echo "cot_step7_friction non-fatal"
@@ -132,5 +157,71 @@ jobs:
             # 2026-11-16: routed through safe_push — bare push dropped data on non-FF
             bash .github/scripts/safe_push.sh
           fi
+
+      # 2026-12-10: the seven steps above all carry continue-on-error + "|| echo", so a crash in any of
+      # them reported success. Measured on run 48319803457: step 11 printed "DB_MISSING db_pf=None
+      # dash_pf=3.39" - the dashboard publishes a profit factor the database cannot corroborate - and
+      # step 12 printed "GATE: FAIL (need DSR>=0.85)" with DSR=0.0, both while the run was green.
+      #
+      # They cannot simply be un-masked: a failed producer would skip "Commit results" and stop the
+      # daily data refresh, which is worse than a stale-but-known state. So the masks stay and this
+      # aggregator restores the failure semantics AFTER the commit, by reading each step's `outcome`
+      # (pre-mask) exactly as multi-asset-scanner.yml does. A crash now reds the run; a measured
+      # negative verdict is surfaced loudly without pretending the build is broken.
+      - name: "Gate: step outcomes and gate verdicts"
+        if: always()
+        env:
+          O_ZERO_PNL: ${{ steps.zero_pnl.outcome }}
+          O_AB: ${{ steps.ab.outcome }}
+          O_CORR: ${{ steps.corr.outcome }}
+          O_CARRY: ${{ steps.carry.outcome }}
+          O_COT: ${{ steps.cot.outcome }}
+          O_VERIFY: ${{ steps.verify.outcome }}
+          O_DSR: ${{ steps.dsr.outcome }}
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          from pathlib import Path
+
+          steps = [
+              ("Zero-PnL Detector", os.environ.get("O_ZERO_PNL", "")),
+              ("A/B Analysis", os.environ.get("O_AB", "")),
+              ("correlation-regime sidecar", os.environ.get("O_CORR", "")),
+              ("commodity carry-momo", os.environ.get("O_CARRY", "")),
+              ("CFTC COT fetch", os.environ.get("O_COT", "")),
+              ("verify Tier-2 winners", os.environ.get("O_VERIFY", "")),
+              ("CT=F DSR gate", os.environ.get("O_DSR", "")),
+          ]
+          crashed = [(n, o) for n, o in steps if o != "success"]
+          rows = "\n".join(f"| {n} | {o or 'unknown'} |" for n, o in steps)
+          summary = ["## A/B analysis step outcomes", "", "| step | outcome |", "|---|---|", rows, ""]
+
+          for name, path, bad_marker, title in (
+              ("PF verification", "audit_dashboard/data/system_pf_verification.json",
+               "DB_MISSING", "PF verification: DB row missing"),
+              ("CT=F DSR gate", "audit_dashboard/data/cot_step7_friction_adjusted_mc.json",
+               '"FAIL"', "CT=F DSR gate: verdict FAIL (no edge)"),
+          ):
+              f = Path(path)
+              if not f.exists():
+                  print(f"::warning title={title}::{path} was not produced this run")
+                  summary.append(f"- **{name}**: no output file ({path})")
+                  continue
+              text = f.read_text(encoding="utf-8", errors="replace")
+              verdict = "ATTENTION" if bad_marker in text else "clean"
+              summary.append(f"- **{name}**: {verdict} (`{path}`)")
+              if bad_marker in text:
+                  print(f"::warning title={title}::see {path} in the job summary")
+                  summary += ["", f"<details><summary>{path}</summary>", "", "```json", text[:4000], "```", "</details>", ""]
+
+          print("\n".join(summary))
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text("\n".join(summary) + "\n", encoding="utf-8")
+
+          if crashed:
+              for n, o in crashed:
+                  print(f"::error title=producer step failed::{n} concluded {o!r} - its output for today is missing")
+              sys.exit(1)
+          print(f"# all {len(steps)} steps succeeded")
+          PY
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)

@@ -17,7 +17,7 @@ env:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 # 2026-11-16 least-privilege (S3 batch): explicit token scopes
 permissions:
@@ -48,7 +48,7 @@ jobs:
       
       - name: Send Health Score to Discord
         env:
-          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
+          DISCORD_MASTER_PICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           python signal_aggregator/send_health_score.py
       

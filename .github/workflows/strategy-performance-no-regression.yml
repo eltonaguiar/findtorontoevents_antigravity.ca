@@ -80,6 +80,19 @@ jobs:
           try:
               with open(path, "r", encoding="utf-8") as f:
                   cur = len(json.load(f))
+          except FileNotFoundError:
+              # 2026-12-10: alpha_engine/data/strategy_performance.json is NOT tracked on main any
+              # more (0 matches in the whole tree) - it is generated/gitignored, like the dashboard
+              # payload. open() therefore raised every run and sys.exit(1) reddened the gate for a
+              # path that no longer exists, unrelated to any PR. An absent file is not a regression:
+              # the base-side read above already tolerates absence (count_at returns None). Skip only
+              # THIS case - a corrupt file still fails below.
+              print(
+                  f"::notice::{path} is absent from this checkout - the file is no longer tracked on "
+                  f"main (generated/gitignored), so there is nothing to compare and no regression to "
+                  f"report. The guard still enforces the floor whenever the file exists."
+              )
+              sys.exit(0)
           except Exception as e:
               print(f"ERROR reading PR-head file: {e!r}")
               sys.exit(1)

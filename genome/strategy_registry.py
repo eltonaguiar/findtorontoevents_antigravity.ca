@@ -370,7 +370,8 @@ class StrategyRegistry:
             ''', ('strategies', data['id'], action, json.dumps(data)))
             
             conn.commit()
-            logger.info(f"Strategy {strategy.strategy_id} {action.lower()}d")
+            # 2026-12-10: one line per strategy write; 300,146 per daily run. See genome-dna log-volume note.
+            logger.debug(f"Strategy {strategy.strategy_id} {action.lower()}d")
             return True
     
     def get_strategy(self, strategy_id: str) -> Optional[StrategyDNA]:
@@ -558,7 +559,8 @@ class StrategyRegistry:
                 ))
             
             conn.commit()
-            logger.info(f"Permutation {strategy.strategy_id} registered")
+            # 2026-12-10: one line per permutation; 300,146 per daily run. See genome-dna log-volume note.
+            logger.debug(f"Permutation {strategy.strategy_id} registered")
             return True
     
     def get_top_permutations(

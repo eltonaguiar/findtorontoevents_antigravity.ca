@@ -15,6 +15,15 @@ loop does that on a schedule, and it is deliberately hostile to its own results:
   * the pass bar is corrected for how many specs have been tested so far - a
     Bonferroni gate over the running count. Without it, testing 400 specs at
     t>=2 guarantees ~20 "discoveries" made of noise;
+  * the t-stat is clustered by ENTRY MONTH, not counted per trade. A family that
+    holds across overlapping entries (xs_momentum enters monthly and holds 21-63
+    bars, so 2-3 positions are open at once) is not n independent observations;
+    dividing by sqrt(n) over those trades inflates t by roughly sqrt(overlap).
+    Any family added to FAMILIES inherits this automatically through evaluate():
+    BOTH the raw OOS t and the entry-month clustered OOS t (>= 6 clusters) must
+    clear the same Bonferroni bar, and the bootstrap CI resamples whole entry
+    months rather than trades. Do not add a family that bypasses evaluate() -
+    that is the only path where the clustered rule is not enforced;
   * a survivor is a SEARCH_SURVIVOR, never an edge. It has to be forward-tested
     under the formal hypothesis protocol (M-107) before it can be claimed.
 
@@ -548,6 +557,29 @@ def current_wave():
     return 0
 
 
+def _registered_specs():
+    """Map surviving spec id -> hypothesis id from the M-107 registry.
+
+    A survivor is a search artefact until it is pre-registered, and the digest is
+    where a reader looks to see which ones still are not. Missing/unreadable
+    registry returns {} so the digest says "none registered" rather than guessing.
+    """
+    path = os.path.join(ROOT, "reports", "hypothesis_registry.json")
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path) as fh:
+            doc = json.load(fh)
+    except Exception:
+        return {}
+    out = {}
+    for e in doc.get("hypotheses") or []:
+        sid = e.get("surviving_spec_id")
+        if sid:
+            out[sid] = e.get("id")
+    return out
+
+
 def _verdict(row):
     """Never print a failure as a pass. A row with no OOS evidence is 'n/a'."""
     if row.get("passed"):
@@ -642,6 +674,21 @@ def write_digest(rows):
                          % (s["id"], s["spec"]["family"], s.get("n"),
                             (s.get("oos") or {}).get("mean_net_pct"),
                             (s.get("oos") or {}).get("t"), s.get("oos_t_clustered")))
+        # Registration status: a survivor that is not in the M-107 registry cannot
+        # start a forward clock and must not be treated as a candidate.
+        reg = _registered_specs()
+        filed = [s for s in live if s["id"] in reg]
+        unfiled = [s for s in live if s["id"] not in reg]
+        lines += ["", "## Registration (M-107)", "",
+                  "%d of %d live survivors are pre-registered for a forward test%s"
+                  % (len(filed), len(live),
+                     (": " + ", ".join(sorted(reg[s["id"]] for s in filed))) if filed else ""),
+                  ""]
+        if unfiled:
+            lines.append("%d still unfiled (search artefacts only): %s"
+                         % (len(unfiled), ", ".join("`%s`" % s["id"] for s in unfiled[:10])))
+            if len(unfiled) > 10:
+                lines.append("_showing 10 of %d._" % len(unfiled))
     with open(DIGEST, "w") as fh:
         fh.write("\n".join(lines) + "\n")
     if sur:

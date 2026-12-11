@@ -13,6 +13,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  # 2026-12-10: the URLs below used to carry the admin key as a literal query parameter, in a public
+  # repository. Workflow-level env is inherited by every step, so one definition replaces them all.
+  # The value is still in git history - rotating SM_ADMIN_KEY server-side is what actually remediates it.
+  SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
+
 jobs:
   penny-picks:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
@@ -29,6 +35,7 @@ jobs:
         with:
           update-environment: true
           python-version: '3.11'
+          cache: 'pip'
 
       - name: Install dependencies
         run: |
@@ -37,7 +44,7 @@ jobs:
       - name: Run penny stock picks engine
         env:
           PENNY_API_BASE: https://findtorontoevents.ca/findstocks/portfolio2/api
-          PENNY_ADMIN_KEY: livetrader2026
+          PENNY_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           cd scripts
           python penny_stock_picks.py
@@ -71,6 +78,7 @@ jobs:
         with:
           update-environment: true
           python-version: '3.11'
+          cache: 'pip'
 
       - name: Install dependencies
         run: pip install yfinance requests
@@ -78,18 +86,38 @@ jobs:
       - name: Track active picks
         env:
           PENNY_API_BASE: https://findtorontoevents.ca/findstocks/portfolio2/api
-          PENNY_ADMIN_KEY: livetrader2026
+          PENNY_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
-          python -c "
-          import requests, yfinance as yf, json, time
+          # Issue #2141: this was `python -c "..."` in bash double quotes while the Python
+          # body contained double quotes of its own (`f"...{os.environ[...]}"`). The inner
+          # `f"` closed the bash string, so bash parsed the rest as shell and stopped at the
+          # first `(`: "line 50: syntax error near unexpected token '('" — exit 2 before a
+          # single line of Python ran. A quoted heredoc passes the script through untouched,
+          # so there are no shell quoting rules left to get wrong.
+          python - <<'PY'
+          import os
+          import sys
+          import time
 
-          API_BASE = 'https://findtorontoevents.ca/findstocks/portfolio2/api'
+          import requests
+          import yfinance as yf
+
+          API_BASE = os.environ.get(
+              'PENNY_API_BASE',
+              'https://findtorontoevents.ca/findstocks/portfolio2/api',
+          )
+          # Accept the step-level name and the workflow-level one: SM_ADMIN_KEY is defined
+          # at workflow scope and inherited by every step, PENNY_ADMIN_KEY is set by this
+          # step's own env. Either is a working key; an empty one is reported below rather
+          # than silently sent as key=.
+          ADMIN_KEY = (os.environ.get('PENNY_ADMIN_KEY')
+                       or os.environ.get('SM_ADMIN_KEY', ''))
           HEADERS = {'User-Agent': 'PennyStockIntelligence/1.0'}
 
           def safe_json(resp, ctx):
-              # API may return an empty body or an HTML error page on a transient
-              # outage; tracking is best-effort, so degrade gracefully instead of
-              # crashing the workflow with a JSONDecodeError.
+              # API may return an empty body or an HTML error page on a transient outage;
+              # tracking is best-effort, so degrade gracefully instead of crashing the
+              # workflow with a JSONDecodeError.
               if resp.status_code != 200:
                   print(f'{ctx}: HTTP {resp.status_code} - skipping (transient API issue)')
                   return None
@@ -105,10 +133,10 @@ jobs:
               data = safe_json(r, 'picks')
           except Exception as e:
               print(f'picks: connection error ({e}) - skipping track')
-              exit(0)
+              sys.exit(0)
           if not data or not data.get('ok') or not data.get('picks'):
               print('No active picks to track')
-              exit(0)
+              sys.exit(0)
 
           updates = []
           for p in data['picks']:
@@ -121,26 +149,28 @@ jobs:
                   price = info.get('currentPrice', info.get('regularMarketPrice', 0))
                   if price and price > 0:
                       updates.append({'symbol': sym, 'current_price': price})
-                      print(f'{sym}: \${price}')
+                      print(f'{sym}: ${price}')
                   time.sleep(0.5)
               except Exception as e:
                   print(f'{sym}: ERROR - {e}')
 
-          if updates:
+          if updates and not ADMIN_KEY:
+              print('track: PENNY_ADMIN_KEY/SM_ADMIN_KEY is empty - skipping update')
+          elif updates:
               try:
                   r = requests.post(
-                      f'{API_BASE}/penny_stock_picks.php?action=track&key=livetrader2026',
+                      f'{API_BASE}/penny_stock_picks.php?action=track&key={ADMIN_KEY}',
                       json={'updates': updates},
                       headers=HEADERS,
-                      timeout=30
+                      timeout=30,
                   )
                   result = safe_json(r, 'track') or {}
-                  print(f'Tracked {result.get(\"updated\", 0)} picks')
+                  print(f"Tracked {result.get('updated', 0)} picks")
               except Exception as e:
                   print(f'track: connection error ({e}) - skipping update')
           else:
               print('No price updates available')
-          "
+          PY
 
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)

@@ -50,6 +50,33 @@ _CIRCUIT_BREAKER_THRESHOLD = 3
 _IN_GITHUB_ACTIONS = bool(os.environ.get("GITHUB_ACTIONS"))
 _CI_BLOCKED_SOURCES = {"binance", "bybit"}  # geo-blocked from US runners
 
+# --- Symbol hygiene ---------------------------------------------------------
+# One shared answer to "what Yahoo ticker does this symbol mean, and can it
+# exist at all". Delisted/unsupported symbols come back as None, so no HTTP
+# request is made for them (that request is a guaranteed 404 — the whole
+# `Quote not found for symbol` finding class).
+try:
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+except ImportError:  # GitHub Actions runs with working-directory: KIMI_RISEOFTHECLAW
+    import pathlib as _pathlib
+    import sys as _sys
+
+    _ROOT = str(_pathlib.Path(__file__).resolve().parents[1])
+    if _ROOT not in _sys.path:
+        _sys.path.insert(0, _ROOT)
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+
+_hygiene_skipped: set[str] = set()
+
+
+def _hygiene(symbol: str):
+    """Return the Yahoo ticker for `symbol`, or None when it must not be fetched."""
+    ticker = _normalize_symbol(symbol)
+    if ticker is None and symbol not in _hygiene_skipped:
+        _hygiene_skipped.add(symbol)
+        print(f"  [symbol-hygiene] {symbol} is delisted/unsupported — skipping fetch")
+    return ticker
+
 
 def reset_circuit_breakers():
     """Call at the start of each scan cycle to reset failure counts."""
@@ -601,18 +628,10 @@ def _is_forex(symbol: str) -> bool:
     return symbol.endswith("=X")
 
 
-# Renamed tickers: old symbol -> successor that still trades on Yahoo.
-_YF_TICKER_ALIAS = {
-    "SQ": "XYZ",  # Block Inc. renamed SQ -> XYZ in 2025
-}
-
-# Tickers Yahoo has delisted with no successor. Requesting them only produces
-# "HTTP Error 404: Quote not found" log noise; callers already handle None.
-# Keep in sync with STOCKS/scanners/delisted_symbols.py.
-_DEAD_YF_TICKERS = {
-    "NKLA", "SURF", "FFIE", "MMAT", "NAKD", "AGTC", "BBIG", "RDBX", "SPRT",
-    "IRNT", "ESSC", "PRTY", "GNUS", "WKHS", "EXPR", "CIDM", "ABIO", "AGBA",
-}
+# Renamed tickers and delisted tickers used to be listed here. They now live in
+# shared/symbol_hygiene.py (shared/symbol_aliases.json + shared/delisted_symbols.json)
+# and are applied by _hygiene() above, so there is one verified table for the
+# whole repo instead of a copy per module.
 
 
 def fetch_symbol_data_multi(symbol: str, period: str = "1y") -> Optional[pd.DataFrame]:
@@ -626,12 +645,11 @@ def fetch_symbol_data_multi(symbol: str, period: str = "1y") -> Optional[pd.Data
 
     Returns DataFrame with columns: Open, High, Low, Close, Volume
     """
-    import yfinance as yf
-
-    symbol = _YF_TICKER_ALIAS.get(symbol, symbol)
-    if symbol in _DEAD_YF_TICKERS:
+    symbol = _hygiene(symbol)
+    if symbol is None:
         return None
 
+    import yfinance as yf
     days = {"1y": 365, "6mo": 180, "3mo": 90, "1mo": 30}.get(period, 365)
 
     # --- CRYPTO: 7-exchange failover chain ---
@@ -793,6 +811,10 @@ def fetch_latest_price_multi(symbol: str) -> Optional[float]:
     Crypto: KuCoin → Kraken → OKX → CoinCap → Binance → Bybit → yfinance
     Others: yfinance
     """
+    symbol = _hygiene(symbol)
+    if symbol is None:
+        return None
+
     import yfinance as yf
 
     if _is_crypto(symbol):

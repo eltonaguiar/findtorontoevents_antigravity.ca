@@ -74,6 +74,18 @@ fi
 
 GIT_PULL_TIMEOUT=${GIT_PULL_TIMEOUT:-75} # slightly above the old 60s; hard total cap below
 MAX_RETRIES=${SAFE_COMMIT_MAX_RETRIES:-8}
+
+# Resolve a working python for the hub vintage guard. On some hosts `python3` is an
+# app-execution alias the shell cannot spawn; probe before trusting it.
+_hub_guard_python() {
+    local cand
+    for cand in "${PYTHON_BIN:-}" python3 python; do
+        [ -n "$cand" ] || continue
+        if "$cand" -c "import sys" >/dev/null 2>&1; then printf '%s' "$cand"; return 0; fi
+    done
+    return 1
+}
+
 START_EPOCH=$(date +%s)
 # 2026-12-04 (theorylab / #1389): default 300→360 — room for jittered retries
 # without overrunning common 5–10m jobs. Heavy writers already override higher
@@ -90,6 +102,15 @@ GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT:-120}  # per-op cap. The low-speed guard no lo
 # ~50 MB hub plus ~84 MB of ledger exports is the other way this step can overrun
 # its budget, and MAX_TOTAL_SECONDS is only checked BETWEEN attempts.
 GIT_LOCAL_TIMEOUT=${GIT_LOCAL_TIMEOUT:-300}
+# Index-only mode asks for the TIP only. A plain `git fetch origin main` on this
+# repo walks 371k commits and exceeded the 300s per-op cap twice in a row on
+# run 48325909864 (2026-12-09): blobless fetch timed out, the full fallback timed
+# out, the 900s budget died after 2 attempts, and the board stayed frozen at the
+# 14:16 hub even though the regen and every gate had passed. Measured on the same
+# repo from a client: `git clone --depth=1 --filter=blob:none --no-checkout` = 0.8s,
+# and an index-only commit built on that shallow tip pushed in 30s. The shallow
+# boundary is harmless here because the mode only needs the tip's TREE and parent.
+SAFE_COMMIT_FETCH_DEPTH=${SAFE_COMMIT_FETCH_DEPTH:-1}
 
 # Seed bash RANDOM from the run id so concurrent runners do not share the
 # same jitter sequence when they finish a cron minute together.
@@ -168,6 +189,19 @@ _sanitize() {
 # for `timeout`, which exits as soon as the git it started is dead.
 _run_capped() {
     local _secs=$1; shift
+    # Never let one operation outlive the step's wall budget. The retry loops used
+    # to check MAX_TOTAL_SECONDS only BETWEEN attempts, so a stalled fetch could
+    # overshoot it by a whole attempt: run 48325909864 spent 600 s on attempt 1 and
+    # 600 s on attempt 2, then aborted at 1203 s against a 900 s budget. Clamp to
+    # what is actually left (and refuse to start an op with nothing left).
+    local _remaining=$(( MAX_TOTAL_SECONDS - ( $(date +%s) - START_EPOCH ) ))
+    if [ "$_remaining" -le 0 ]; then
+        echo "::warning::commit/push budget ${MAX_TOTAL_SECONDS}s is spent - not starting '$1'"
+        return 124
+    fi
+    if [ "$_secs" -gt "$_remaining" ]; then
+        _secs=$_remaining
+    fi
     local _out
     _out=$(mktemp 2>/dev/null || echo "/tmp/run_capped_$$.log")
     timeout -k 10 "$_secs" "$@" >"$_out" 2>&1
@@ -179,43 +213,84 @@ _run_capped() {
 
 # --- Integrate the remote tip into the current branch ----------------------
 # Three strategies, each capped, each reporting rc + elapsed so a timeout is
-# never mistaken for a lost race. The last one is the one that actually works on
-# a long-running job: `git pull` performs a FULL fetch, and on this repo the gap
-# a 20-40 min job accumulates (main takes a commit every ~10 s) exceeds any
-# sane per-op cap. Measured 2026-12-09 on strategy-exploration run 48286478196:
+# never mistaken for a lost race. 2026-12-09: the blobless fetch + local rebase
+# now runs FIRST - it is the one that actually works on a long-running job,
+# because `git pull` performs a FULL fetch and on this repo the gap a 20-40 min
+# job accumulates (main takes a commit every ~10 s) exceeds any sane per-op cap.
+# The two pull strategies remain as fallbacks for servers that refuse the filter. Measured 2026-12-09 on strategy-exploration run 48286478196:
 # 4/4 pulls -- and the pre-push rebase -- died at exactly 75 s, so HEAD was
 # never integrated, every push was rejected "fetch first", and the hub did not
 # publish for the whole 480 s budget. A blobless fetch of the same gap is ~1.8 MB
 # and returns in about a second (see the index-only notes above); the rebase it
 # feeds is LOCAL work bounded by GIT_LOCAL_TIMEOUT.
+# --- A target ref that cannot exist ----------------------------------------
+# A workflow_dispatch run pushes to the branch it was started from. When that
+# branch is deleted while the job runs - a PR branch merged and cleaned up - every
+# retry gets the same unanswerable answer:
+#   fatal: couldn't find remote ref fix/gha-strategy-push-retries   (rc 128)
+# On strategy-exploration run 48309938625 (2026-12-09) that burned all 8 index-only
+# attempts and 186 s of a 900 s budget re-asking it. `ls-remote --exit-code`
+# separates the two cases: rc 2 = no such ref (permanent), rc 128 = transport or
+# auth problem (worth retrying). One round trip, so it is cheap to re-check.
+_target_branch_missing() {
+    local _rc=0
+    timeout -k 10 "${GIT_NET_TIMEOUT}" git ls-remote --exit-code --heads origin \
+        "refs/heads/${TARGET_BRANCH}" >/dev/null 2>&1 || _rc=$?
+    [ "$_rc" -eq 2 ]
+}
+
+# Same fact, read off a git command's own output (fetch/push already told us).
+_is_missing_ref_error() {
+    printf '%s' "${1:-}" | grep -qiE "couldn't find remote ref|remote ref does not exist|Repository not found|not our ref|no such remote branch"
+}
+
 _integrate_remote() {
+    # Deleted mid-run: nothing below can succeed, so stop instead of paying for
+    # three capped network strategies on every remaining attempt.
+    if _target_branch_missing; then
+        echo "::error::origin has no branch '${TARGET_BRANCH}' - the ref this run pushes to was deleted; aborting without retrying (non-retryable)"
+        exit 1
+    fi
     local _t0 _rc
+
+    # Strategy 1 (cheapest first): blobless fetch + LOCAL rebase.
+    # 2026-12-09: this used to be strategy 3, reached only after TWO full `git pull`
+    # attempts that each burn GIT_PULL_TIMEOUT. Runs 48412095589 / 48412215685 spent
+    # their whole budget there (rebase pull rc=124 at 150s, merge pull rc=124 at 150s,
+    # then "! [rejected] ... (fetch first)") and never reached this path at all.
+    # The blobless fetch moves ~1.8 MB for the whole gap and returns in seconds, and the
+    # rebase it feeds is local work bounded by GIT_LOCAL_TIMEOUT, so trying it first
+    # removes up to 2 x GIT_PULL_TIMEOUT of guaranteed-dead time per attempt.
+    # Same semantics as the rebase pull below (rebase onto the remote tip, autostash),
+    # so ordering changes only which transport is tried first.
+    _t0=$(date +%s)
+    if _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --filter=blob:none --no-tags --no-recurse-submodules origin "$TARGET_BRANCH"; then
+        echo "blobless fetch of origin/${TARGET_BRANCH} took $(( $(date +%s) - _t0 ))s"
+        _t0=$(date +%s)
+        if timeout -k 10 "${GIT_LOCAL_TIMEOUT}" git rebase --autostash FETCH_HEAD; then
+            echo "local rebase onto FETCH_HEAD took $(( $(date +%s) - _t0 ))s"
+            return 0
+        fi
+        echo "::warning::local rebase onto FETCH_HEAD failed after $(( $(date +%s) - _t0 ))s (cap ${GIT_LOCAL_TIMEOUT}s): trying rebase pull"
+        git rebase --abort 2>/dev/null || true
+    else
+        echo "::warning::blobless fetch of origin/${TARGET_BRANCH} failed after $(( $(date +%s) - _t0 ))s (cap ${GIT_NET_TIMEOUT}s): trying rebase pull"
+    fi
+
+    # Strategy 2: `git pull --rebase` performs a FULL fetch of the gap. Kept as the
+    # fallback for repos/servers that refuse the blob filter.
     _t0=$(date +%s)
     _run_capped "${GIT_PULL_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules origin "$TARGET_BRANCH" && return 0
     _rc=$?
     echo "::warning::rebase pull failed rc=${_rc} after $(( $(date +%s) - _t0 ))s (cap ${GIT_PULL_TIMEOUT}s): trying merge strategy"
     git rebase --abort 2>/dev/null || true
 
+    # Strategy 3: merge with caller-wins conflict resolution.
     _t0=$(date +%s)
     _run_capped "${GIT_PULL_TIMEOUT}" git pull --no-rebase --no-recurse-submodules -X ours origin "$TARGET_BRANCH" && return 0
     _rc=$?
-    echo "::warning::merge pull failed rc=${_rc} after $(( $(date +%s) - _t0 ))s (cap ${GIT_PULL_TIMEOUT}s): trying blobless fetch + local rebase"
+    echo "::warning::merge pull failed rc=${_rc} after $(( $(date +%s) - _t0 ))s (cap ${GIT_PULL_TIMEOUT}s): no integrate strategy left"
     git merge --abort 2>/dev/null || true
-
-    _t0=$(date +%s)
-    if ! _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --filter=blob:none --no-tags --no-recurse-submodules origin "$TARGET_BRANCH"; then
-        echo "::warning::blobless fetch of origin/${TARGET_BRANCH} failed after $(( $(date +%s) - _t0 ))s (cap ${GIT_NET_TIMEOUT}s)"
-        return 1
-    fi
-    echo "blobless fetch of origin/${TARGET_BRANCH} took $(( $(date +%s) - _t0 ))s"
-
-    _t0=$(date +%s)
-    if timeout -k 10 "${GIT_LOCAL_TIMEOUT}" git rebase --autostash FETCH_HEAD; then
-        echo "local rebase onto FETCH_HEAD took $(( $(date +%s) - _t0 ))s"
-        return 0
-    fi
-    echo "::warning::local rebase onto FETCH_HEAD failed after $(( $(date +%s) - _t0 ))s (cap ${GIT_LOCAL_TIMEOUT}s)"
-    git rebase --abort 2>/dev/null || true
     return 1
 }
 
@@ -253,6 +328,15 @@ _remote_has_head() {
 # Semantics match the -X ours merge it replaces: caller-owned paths win, every
 # other path keeps origin's content. A file deleted from disk is left at
 # origin's version, so this mode is for producers that only add or modify.
+# Fail fast when the target branch never existed on this remote (SAFE_PUSH_BRANCH
+# typo, or a dispatch from a branch that was already deleted). main is the default
+# and not worth the round trip; _integrate_remote also re-checks per attempt for the
+# branch-deleted-mid-run case.
+if [ "$TARGET_BRANCH" != "main" ] && _target_branch_missing; then
+    echo "::error::origin has no branch '${TARGET_BRANCH}' - cannot push to a ref that does not exist; aborting without retrying (non-retryable)"
+    exit 1
+fi
+
 if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
     _idx_file=$(mktemp "${TMPDIR:-/tmp}/safe-commit-index.XXXXXX") || {
         echo "::error::could not create a temporary index file"; exit 1;
@@ -293,14 +377,23 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
             # Same `set -e` trap as the push sites below: `var=$(cmd); rc=$?` kills the
             # script when the fetch fails, so the blobless->full fallback and the retry
             # would be dead code. Fetch failures are expected on a lost race.
-            _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --filter=blob:none --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ) && _fetch_rc=0 || _fetch_rc=$?
+            _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --depth="${SAFE_COMMIT_FETCH_DEPTH}" --filter=blob:none --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ) && _fetch_rc=0 || _fetch_rc=$?
             if [ "$_fetch_rc" -eq 0 ]; then
                 _fetch_mode="blobless"
             fi
         fi
-        if [ "$_fetch_rc" -ne 0 ]; then
+        if [ "$_fetch_rc" -eq 124 ]; then
+            # A timeout is congestion, not the server refusing the blob filter.
+            # Retrying a stalled connection with a FULL fetch moves strictly more
+            # data and burns a second whole cap: run 48325909864 spent 300 s
+            # blobless + 300 s full on attempt 1, 600 s more on attempt 2, then
+            # aborted 303 s past MAX_TOTAL_SECONDS=900 without reaching the cheap
+            # retry that recovered copy-trader-intelligence minutes later
+            # (48330152609: blobless fetch 421 s, then 0 s and a clean push).
+            _fetch_mode="blobless (timed out)"
+        elif [ "$_fetch_rc" -ne 0 ]; then
             _fetch_rc=0
-            _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ) && _fetch_rc=0 || _fetch_rc=$?
+            _fetch_out=$( _run_capped "${GIT_NET_TIMEOUT}" git fetch --quiet --depth="${SAFE_COMMIT_FETCH_DEPTH}" --no-tags --no-recurse-submodules origin "$TARGET_BRANCH" ) && _fetch_rc=0 || _fetch_rc=$?
             _fetch_mode="full (blobless refused)"
         fi
         _fetch_took=$(( $(date +%s) - _fetch_start ))
@@ -308,11 +401,17 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
             printf '%s\n' "$_fetch_out" | _sanitize
         fi
         if [ "$_fetch_rc" -ne 0 ]; then
-            echo "::warning::fetch of origin/${TARGET_BRANCH} failed rc=${_fetch_rc} after ${_fetch_took}s (${_fetch_mode}, GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT}s) on index-only attempt $_attempt"
+            # A missing ref is final: attempt 2 asks the same question and gets the
+            # same rc 128. Only transport/auth failures deserve the backoff.
+            if _is_missing_ref_error "$_fetch_out"; then
+                echo "::error::origin/${TARGET_BRANCH} does not exist (${_fetch_mode}, rc=${_fetch_rc}) - aborting without retrying (non-retryable)"
+                exit 1
+            fi
+            echo "::warning::fetch of origin/${TARGET_BRANCH} failed rc=${_fetch_rc} after ${_fetch_took}s (${_fetch_mode}, depth=${SAFE_COMMIT_FETCH_DEPTH}, GIT_NET_TIMEOUT=${GIT_NET_TIMEOUT}s) on index-only attempt $_attempt"
             _backoff_sleep "$_backoff" $((RANDOM % 4)); _backoff=$((_backoff * 2))
             continue
         fi
-        echo "fetched origin/${TARGET_BRANCH} in ${_fetch_took}s (${_fetch_mode})"
+        echo "fetched origin/${TARGET_BRANCH} in ${_fetch_took}s (${_fetch_mode}, depth=${SAFE_COMMIT_FETCH_DEPTH})"
         _base=$(git rev-parse --verify -q FETCH_HEAD || true)
         if [ -z "$_base" ]; then
             echo "::warning::no FETCH_HEAD after fetch on index-only attempt $_attempt"
@@ -325,9 +424,31 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
             echo "::error::could not read the tree of $_base into a temporary index"
             exit 1
         fi
+        # Hub vintage guard (index-only): the working copy of a generated board can be
+        # older than the tip this tree is built on. Keep origin's copy for those paths
+        # instead of overlaying a stale hub - the same reversion that moved main's hub
+        # backwards on 2026-12-09 (commit e61c7985).
+        _stale_hub_paths=""
+        if [ -f tools/hub_vintage_guard.py ]; then
+            _hg_py=$( _hub_guard_python || true )
+            if [ -n "$_hg_py" ]; then
+                _stale_hub_paths=$( "$_hg_py" tools/hub_vintage_guard.py --stale-paths --ref "$_base" 2>/dev/null || true )
+                if [ -n "$_stale_hub_paths" ]; then
+                    echo "hub vintage guard: working copy is older than $_base; keeping origin's copy of:"
+                    printf '%s\n' "$_stale_hub_paths" | sed 's/^/  /'
+                fi
+            fi
+        fi
+        # Source paths need no guard here: this tree is built from origin's own tree, so a
+        # protected source file keeps origin's copy unless the caller names it in
+        # files_to_add - and naming it IS the intent the reversion guard would look for.
         for f in "${files_to_add[@]}"; do
             if [ ! -e "$f" ]; then
                 echo "::warning::path missing from the working tree, leaving origin's version: $f"
+                continue
+            fi
+            if [ -n "$_stale_hub_paths" ] && printf '%s\n' "$_stale_hub_paths" | grep -qxF -- "$f"; then
+                echo "  keeping origin's copy of $f (hub vintage guard)"
                 continue
             fi
             timeout -k 10 "$GIT_LOCAL_TIMEOUT" env GIT_INDEX_FILE="$_idx_file" git add -f -- "$f" 2>/dev/null || \
@@ -520,6 +641,48 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     # Only commit if HEAD doesn't already have our message (avoid duplicate commits)
     git diff --cached --quiet || timeout -k 10 "$GIT_LOCAL_TIMEOUT" git commit -m "$commit_msg" 2>/dev/null || true
 
+    # Hub vintage guard: never publish an older generated board than origin's tip.
+    # Measured 2026-12-09 (commit e61c7985): a stale checkout's merge took the older
+    # hub, moving main from 16:30:58Z / 106,791 fills back to 14:16:30Z / 106,790 and
+    # dropping instrument_coverage. Restore the remote family and amend.
+    if [ -f tools/hub_vintage_guard.py ]; then
+        _hg_py=$( _hub_guard_python || true )
+        if [ -n "$_hg_py" ]; then
+            if ! "$_hg_py" tools/hub_vintage_guard.py --ref "origin/${TARGET_BRANCH}"; then
+                echo "::error::hub vintage guard failed (unreadable hub); refusing to publish a stale or corrupt board"
+                exit 1
+            fi
+        else
+            echo "::warning::hub vintage guard skipped: no working python interpreter on PATH"
+        fi
+    fi
+
+    # --- Source reversion guard: never publish an OLDER source file than origin's ---
+    # Companion to the hub vintage guard above: the same stale-branch merge that reverts a
+    # generated board also reverts the code that generates it (measured 2026-12-09 at
+    # e61c7985: tools/strategy_hub.py came back without the instrument-coverage split).
+    # Only paths this commit never touched since the merge base are restored, so a genuine
+    # edit survives; a path both sides edited fails the step closed (exit 3). Paths this
+    # run authored are passed as --intent for the no-merge-base (shallow) case.
+    if [ -f tools/source_reversion_guard.py ]; then
+        _sr_py=$( _hub_guard_python || true )
+        if [ -n "$_sr_py" ]; then
+            _sr_intent=()
+            for _f in "${files_to_add[@]}"; do _sr_intent+=(--intent "$_f"); done
+            _sr_rc=0
+            "$_sr_py" tools/source_reversion_guard.py --ref "origin/${TARGET_BRANCH}" "${_sr_intent[@]}" || _sr_rc=$?
+            if [ "$_sr_rc" -eq 3 ]; then
+                echo "::error::source reversion guard: a protected source path was edited on both sides; refusing to choose (rebase and resolve by hand)"
+                exit 1
+            elif [ "$_sr_rc" -ne 0 ]; then
+                echo "::error::source reversion guard failed (unreadable ref, rc=$_sr_rc); refusing to publish a possibly reverted source file"
+                exit 1
+            fi
+        else
+            echo "::warning::source reversion guard skipped: no working python interpreter on PATH"
+        fi
+    fi
+
     # Push — capture exit code for retry logic (bounded so hangs don't burn job time)
     # Same `set -e` trap as the index-only path: a rejected push must reach the
     # classification below instead of killing the script with an invisible exit 1.
@@ -532,6 +695,13 @@ for attempt in $(seq 1 $MAX_RETRIES); do
             exit 0
         fi
         echo "::warning::Push returned success but origin/${TARGET_BRANCH} does not contain local HEAD — retrying"
+    fi
+
+    # A deleted target ref is not a race: the next attempt cannot succeed, so do
+    # not spend the remaining budget on it.
+    if _is_missing_ref_error "$push_output"; then
+        echo "ERROR: origin/${TARGET_BRANCH} does not exist - aborting (no retry)"
+        exit 1
     fi
 
     # Ref-lock/non-fast-forward races are retryable, even when a SHA contains

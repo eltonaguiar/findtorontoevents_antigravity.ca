@@ -48,8 +48,20 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install dependencies
-        run: python -m pip install --quiet "pandas==2.2.0" "numpy==1.26.4" "yfinance==0.2.30"
+      # yfinance==0.2.30 (2023) can no longer talk to Yahoo: the API returns an empty
+      # body, surfacing as "Expecting value: line 1 column 1" and "No timezone found,
+      # symbol may be delisted". Both trackers died on 2026-12-10 with exactly that.
+      # Other workflows here (etf-trend-forward-month-end, regime-detector) already run
+      # yfinance>=0.2.30 (1.8.0 at install time) successfully in this same CI.
+        run: python -m pip install --quiet "pandas==2.2.0" "numpy==1.26.4" "yfinance>=0.2.54"
 
       - name: Replay rules, fill panel, emit forward observations
         env:

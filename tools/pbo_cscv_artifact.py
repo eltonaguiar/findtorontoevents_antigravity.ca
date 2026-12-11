@@ -58,6 +58,18 @@ THRESHOLD = 0.05
 DATE_KEYS = ("entry_ts", "entry_date", "entry_utc")
 
 
+def matrix_sha256(path):
+    """sha256 of the matrix's CONTENT, newline-normalised.
+
+    ``core.autocrlf=true`` rewrites the retained CSV on checkout (CRLF) while the
+    artifact records the hash of the LF blob that was written, so hashing raw
+    working bytes reports a mismatch on Windows for a matrix nobody changed.
+    The writer and the gate both read through this one definition.
+    """
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def _repo_root():
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -234,7 +246,7 @@ def write_artifact(rows, art_path=None, matrix_path=None, **kw):
                                                 kw.get("min_trades", MIN_TRADES))
     write_matrix_csv(matrix_path, months, configs)
     art = build_artifact(rows, **kw)
-    art["matrix"]["sha256"] = hashlib.sha256(open(matrix_path, "rb").read()).hexdigest()
+    art["matrix"]["sha256"] = matrix_sha256(matrix_path)
     with open(art_path, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(art, fh, indent=1, sort_keys=True)
         fh.write("\n")

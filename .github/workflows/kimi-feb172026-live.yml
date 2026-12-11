@@ -2,10 +2,22 @@ name: KIMI_FEB172026 - Live Trading System
 
 on:
   # Reduced to every 2 hours (was */30) to ease queue pressure
+  #
+  # 2026-12-09: the three crons all fired on minute :32, and '32 */4' / '32 0'
+  # are strict subsets of '32 */2', so GitHub started MULTIPLE runs of this
+  # contents:write workflow at the same instant:
+  #   00:32 -> 3 runs (scan + validate + optimize)
+  #   04:32, 08:32, 12:32, 16:32, 20:32 -> 2 runs (scan + validate)
+  # Same number of runs, but they no longer land together. Each mode keeps its
+  # own minute, so the hour field still identifies the mode exactly as the
+  # routing below expects ('0' / '*/4' / '*/2') and no code changes are needed:
+  #   :32 every 2h -> scan      :47 every 4h -> validate      :12 at 00 -> optimize
+  # Verified with the repo's cron evaluator over a 120-day window: 0 shared
+  # instants (was 720 for */2 x */4 and 120 for */2 x 0 per week).
   schedule:
     - cron: '32 */2 * * *'
-    - cron: '32 */4 * * *'
-    - cron: '32 0 * * *'
+    - cron: '47 */4 * * *'
+    - cron: '12 0 * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -165,7 +177,7 @@ jobs:
       - name: Send FreshPicks for new KIMI picks
         if: steps.mode.outputs.mode == 'scan' || steps.mode.outputs.mode == 'full-cycle'
         env:
-          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
+          DISCORD_WEBHOOK_FRESHPICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           if [ -n "$DISCORD_WEBHOOK_FRESHPICKS" ]; then
             python3 -c "
@@ -409,11 +421,19 @@ jobs:
               git commit -m "KIMI_FEB172026 [$TIMESTAMP] - $MODE cycle [skip ci]"
             fi
 
+            pushed=0
             for i in 1 2 3; do
-              bash .github/scripts/safe_push.sh && break
+              if bash .github/scripts/safe_push.sh; then pushed=1; break; fi
               echo "Push attempt $i failed, retrying..."
               sleep 5
             done
+            # 2026-12-10: the loop above retried three times and then fell through with exit 0, so three
+            # consecutive push failures dropped this run's whole output while the job reported success.
+            if [ "${pushed:-0}" -ne 1 ]; then
+              echo "::error::push failed after 3 attempts - this run's output was produced and then dropped"
+              exit 1
+            fi
+
           fi
 
       # Summary 

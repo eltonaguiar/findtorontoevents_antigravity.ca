@@ -25,10 +25,40 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+def _resolve_sports_db_password() -> str:
+    """SPORTS_DB_PASSWORD, else DB_PASSWORDS_JSON["sportsbet"], else the legacy default.
+
+    2026-12-10 (issue #1917): this module only ever read SPORTS_DB_PASSWORD, which no
+    workflow exports, so it fell through to the legacy hardcoded password and every scan
+    logged
+
+        1045 Access denied for user 'ejaguiar1_sportsbet'@'<runner-ip>'
+
+    while the job stayed green - the finder was cross-referencing an empty odds table.
+    A live probe from the self-hosted runner proved the failure is credential-only: the
+    same host logs in fine as ejaguiar1_stocks (grant is @'%'), and a wrong password for
+    ejaguiar1_sportsbet returns 1045 naming the client's own IP. The sibling module
+    sports_arbitrage_scanner.py already resolves this by preferring the consolidated
+    DB_PASSWORDS_JSON secret; mirror that here instead of inventing a second scheme.
+    """
+    pw = os.environ.get("SPORTS_DB_PASSWORD")
+    if pw:
+        return pw
+    try:
+        pw = (
+            json.loads(os.environ.get("DB_PASSWORDS_JSON") or "{}").get("sportsbet") or ""
+        )
+        if pw:
+            return pw
+    except Exception:  # malformed/absent JSON -> legacy default below
+        pass
+    return "eltonsportsbets"
+
+
 DB_DEFAULTS = {
     "host": os.environ.get("SPORTS_DB_HOST", "mysql.50webs.com"),
     "user": os.environ.get("SPORTS_DB_USER", "ejaguiar1_sportsbet"),
-    "password": os.environ.get("SPORTS_DB_PASSWORD", "eltonsportsbets"),
+    "password": _resolve_sports_db_password(),
     "database": os.environ.get("SPORTS_DB_NAME", "ejaguiar1_sportsbet"),
     "port": int(os.environ.get("SPORTS_DB_PORT", "3306")),
 }
@@ -59,7 +89,12 @@ class SportsEdgeFinder:
         return (true_prob * (offered_odds_decimal - 1.0)) - (1.0 - true_prob)
 
     def _db_conn(self) -> Optional[Any]:
+        # 2026-12-10: a login failure and an empty table both produced "No odds rows from DB; edges empty."
+        # The probe ops-db-egress-probe.yml shows the real cause on this host: 1045 Access denied for
+        # 'ejaguiar1_sportsbet'@'142.181.219.3'. Record why the connection failed so callers can say so.
+        self.db_error: Optional[str] = None
         if not _HAS_PYMYSQL:
+            self.db_error = "pymysql not installed"
             return None
         try:
             return pymysql.connect(
@@ -74,6 +109,7 @@ class SportsEdgeFinder:
             )
         except Exception as e:
             logger.error(f"DB connect failed: {e}")
+            self.db_error = str(e)
             return None
 
     def _fetch_odds_from_db(self, sport_like: str = "basketball_nba", hours: int = 48) -> List[Dict[str, Any]]:
@@ -93,6 +129,25 @@ class SportsEdgeFinder:
                     (f"%{sport_like}%", hours),
                 )
                 return list(cur.fetchall())
+        finally:
+            conn.close()
+
+    def _odds_table_freshness(self) -> Optional[Dict[str, Any]]:
+        """Row count, newest commence_time and its age, so an empty 48h window can be told
+        apart from a table that stopped updating (issue #1972: no new row since 2026-09-07)."""
+        conn = self._db_conn()
+        if not conn:
+            return None
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT COUNT(*) AS n, MAX(commence_time) AS max_ct, "
+                    "DATEDIFF(NOW(), MAX(commence_time)) AS age_days FROM lm_sports_odds"
+                )
+                return cur.fetchone()
+        except Exception as e:
+            logger.warning("lm_sports_odds freshness check failed: %s", e)
+            return None
         finally:
             conn.close()
 
@@ -138,7 +193,16 @@ class SportsEdgeFinder:
 
         rows = self._fetch_odds_from_db(sport, hours=48)
         if not rows:
-            logger.warning("No odds rows from DB; edges empty.")
+            fresh = self._odds_table_freshness()
+            if fresh and fresh.get("max_ct") is not None:
+                logger.warning(
+                    "No odds rows from DB for %s in the next 48h; lm_sports_odds has %s rows, "
+                    "newest commence_time %s (%s days old) - a stale table looks exactly like "
+                    "a quiet slate, so check the odds refresh writer (sports-betting-refresh.yml).",
+                    sport, fresh.get("n"), fresh.get("max_ct"), fresh.get("age_days"),
+                )
+            else:
+                logger.warning("No odds rows from DB; edges empty.")
             return edges
 
         # Group by event+market+outcome, keep best price per book

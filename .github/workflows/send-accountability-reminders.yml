@@ -18,7 +18,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -36,7 +36,7 @@ jobs:
         FTP_HOST: ${{ secrets.FTP_HOST }}
         FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
         FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
-        DISCORD_BOT_TOKEN: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_BOT_TOKEN || '' }}
+        DISCORD_BOT_TOKEN: ""  # Discord delivery disabled 2026-12-10 (owner directive)
       run: |
         # IMPORTANT: Read existing .env first, then merge our keys in.
         # Previous bug: this step OVERWROTE the entire .env, wiping DB credentials
@@ -62,8 +62,23 @@ jobs:
         if bot_token:
             new_keys["DISCORD_BOT_TOKEN"] = bot_token
 
-        ftp = ftplib.FTP(host)
-        ftp.login(user, pw)
+        import time
+        # 2026-12-10: a stalled shared host used to fail the whole deploy on the first attempt.
+        # torontoevent.net connected fine from the same runners minutes apart - the difference
+        # between the workflows that survive and the ones that fail is retry.
+        ftp = None
+        for _attempt in range(1, 4):
+            try:
+                ftp = ftplib.FTP(host, timeout=30)
+                ftp.login(user, pw)
+                break
+            except Exception as _e:
+                print(f"connect attempt {_attempt}/3 failed: {_e}")
+                ftp = None
+                if _attempt == 3:
+                    raise
+                time.sleep(10)
+
 
         for path in ["findtorontoevents.ca/fc/api", "findtorontoevents.ca/favcreators/api"]:
             ftp.cwd("/")

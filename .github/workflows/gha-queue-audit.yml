@@ -43,7 +43,7 @@ concurrency:
   # starvation here delays a report; a 30-minute starvation of a writer group
   # blocks commits.
   group: "gha-queue-reaper"
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-10: was true — scheduled runs must queue, not cancel their predecessor.
 
 jobs:
   audit:
@@ -127,9 +127,17 @@ jobs:
             echo "No queue-audit changes to commit"
           else
             git commit -m "chore(gha): queue & duration audit [skip ci]"
+            pushed=0
             for i in 1 2 3; do
-              bash .github/scripts/safe_push.sh && break
+              if bash .github/scripts/safe_push.sh; then pushed=1; break; fi
               echo "Push attempt $i failed, retrying..."
               sleep 5
             done
+            # 2026-12-10: the loop above retried three times and then fell through with exit 0, so three
+            # consecutive push failures dropped this run's whole output while the job reported success.
+            if [ "${pushed:-0}" -ne 1 ]; then
+              echo "::error::push failed after 3 attempts - this run's output was produced and then dropped"
+              exit 1
+            fi
+
           fi

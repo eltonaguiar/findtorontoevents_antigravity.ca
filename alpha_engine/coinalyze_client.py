@@ -264,7 +264,8 @@ def _bybit_long_short_ratio(symbol: str) -> dict | None:
 # host is skipped for the rest of the process instead of once per symbol.
 OKX_HOSTS = [
     "https://www.okx.com",
-    "https://aws.okx.com",
+    # 2026-12-10: aws.okx.com dropped - it returns NXDOMAIN from public resolvers,
+    # so it could never serve a failover. www.okx.com answers (172.64.144.82).
 ]
 _OKX_UNAVAILABLE = False
 

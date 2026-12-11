@@ -29,6 +29,20 @@ jobs:
         with:
           python-version: "3.11"
 
+      # FIX (2026-12-10): tools/blacklist_reconciler.py reads
+      # audit_dashboard/data/dashboard_data.json, which is NOT committed to this repo
+      # (the generated payload only exists on the site). load_systems() therefore
+      # returned {} on every run and every row came out NO_LIVE_DATA - 27/27 on
+      # 2026-12-10, after a week of "green" runs that were reconciling against
+      # nothing. Fetch the served snapshot first; measured, 22 of the 27 blacklist
+      # names exist in that payload.
+      - name: Fetch systems snapshot (dashboard_data.json is not in the repo)
+        run: |
+          curl -sS --compressed --max-time 180 \
+            -o audit_dashboard/data/dashboard_data.json \
+            https://findtorontoevents.ca/audit/data/dashboard_data.json
+          python -c "import json;d=json.load(open('audit_dashboard/data/dashboard_data.json'));s=d.get('systems',[]);print(f'systems in snapshot: {len(s)}');assert s, 'snapshot has no systems block'"
+
       - name: Reconcile blacklist vs live systems
         run: python tools/blacklist_reconciler.py
 
@@ -51,6 +65,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add audit_dashboard/data/blacklist_reconciliation.json
+          # the fetched snapshot must never be committed (28.8 MB generated payload)
+          git checkout -- audit_dashboard/data/dashboard_data.json 2>/dev/null || true
+          rm -f audit_dashboard/data/dashboard_data.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(blacklist): nightly reconciler snapshot [skip ci]"
             TOKEN_FOR_PUSH="${{ secrets.GH_PAT || github.token }}" bash .github/scripts/safe_push.sh

@@ -25,7 +25,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-10: was true — scheduled runs must queue, not cancel their predecessor.
 
 jobs:
   deploy:
@@ -133,29 +133,50 @@ jobs:
           FTP_PASS: ${{ secrets.FTPGODADDYPASS }}
         run: |
           python - <<'PYEOF'
-          import ftplib, os, sys, time
+          import ftplib, os, random, sys, time
           from pathlib import Path
+
+          sys.path.insert(0, os.environ.get("GITHUB_WORKSPACE", "."))
+          from tools.ftp_deploy_guard import describe, format_failure  # noqa: E402
+
+          phase = "connect"
 
           host = os.environ.get("FTP_HOST", "").strip()
           user = os.environ.get("FTP_USER", "")
           pwd = os.environ.get("FTP_PASS", "")
 
           if not all([host, user, pwd]):
-              print("::warning::GoDaddy FTP credentials not set (FTPGODADDYHOST_TE_DOTNET / FTPGODADDYUSER / FTPGODADDYPASS) — skipping torontoevent.net deploy")
-              sys.exit(0)
+              # 2026-12-11: a deploy workflow that cannot deploy must not report
+              # success. This used to warn and sys.exit(0), so the job stayed green
+              # while torontoevent.net kept serving the previous build. A secret that
+              # does not exist resolves to "", so empty counts as missing. Values are
+              # never printed - only the variable names.
+              print("::error title=torontoevent.net FTP::missing credentials "
+                    "FTPGODADDYHOST_TE_DOTNET / FTPGODADDYUSER / FTPGODADDYPASS")
+              sys.exit(1)
 
           src = Path("deploy_riseoftheclaw")
 
-          MAX_RETRIES = 3
-          BACKOFF = 10
+          # 2026-12-09 (run 48413935763): this step took 381s and failed. 381 = 3 x the
+          # 120s socket timeout + 2 x 10s backoff, so every attempt TIMED OUT rather than
+          # being rejected - an auth or host rejection returns in under a second. A shorter
+          # per-attempt cap plus one more attempt keeps the worst case near 230s instead of
+          # 380s, and each attempt logs its own elapsed time so the next failure is
+          # diagnosable from the log alone.
+          FTP_TIMEOUT = 45
+          MAX_RETRIES = 4
+          BACKOFF = 8
 
           for attempt in range(1, MAX_RETRIES + 1):
               try:
-                  print(f" Connecting to {host} (torontoevent.net) attempt {attempt}/{MAX_RETRIES} via TLS...")
-                  ftp = ftplib.FTP_TLS(host, timeout=120)
+                  t0 = time.time()
+                  print(f" Connecting to {host} (torontoevent.net) attempt {attempt}/{MAX_RETRIES} via TLS (socket timeout {FTP_TIMEOUT}s)...")
+                  ftp = ftplib.FTP_TLS(host, timeout=FTP_TIMEOUT)
+                  phase = "login"
                   ftp.login(user, pwd)
                   ftp.prot_p()
-                  print(" Connected (TLS)")
+                  print(f" Connected (TLS) in {time.time()-t0:.1f}s")
+                  phase = "transfer"
 
                   def ensure_dir(ftp, remote_dir):
                       ftp.cwd("/")
@@ -176,7 +197,10 @@ jobs:
                       parts = remote_path.split("/")
                       d = "/".join(parts[:-1])
                       if d:
-                          ensure_dir(ftp, d)
+                          # ensure_dir returns False when mkd fails; a STOR into the wrong
+                          # directory would then 'succeed' and publish nothing.
+                          if not ensure_dir(ftp, d):
+                              raise RuntimeError(f"could not create remote directory {d}")
                       else:
                           ftp.cwd("/")
                       with open(local_path, "rb") as f:
@@ -224,20 +248,55 @@ jobs:
                       upload(ftp, dl, "KIMI_RISEOFTHECLAW/dashboard_live.html")
                       uploaded += 1
 
-                  ftp.quit()
-                  print(f"\n Deployed {uploaded} files to torontoevent.net")
+                  # Verify before declaring success: a truncated STOR still returns 226.
+                  _local = (src / "riseoftheclaw.html").stat().st_size
+                  try:
+                      _remote = ftp.size("riseoftheclaw.html")
+                  except Exception as _e:
+                      _remote = None
+                      print(f" SIZE check unavailable: {_e}")
+                  if _remote is not None and _remote != _local:
+                      raise RuntimeError(f"size mismatch after upload: local={_local} remote={_remote}")
+                  # QUIT is best-effort: a server that drops the control channel after the
+                  # last STOR must not turn a completed deploy into a failed step.
+                  try:
+                      ftp.quit()
+                  except Exception as _e:
+                      print(f" QUIT failed ({_e}) - uploads already complete")
+                      try:
+                          ftp.close()
+                      except Exception:
+                          pass
+                  print(f"\n Deployed {uploaded} files to torontoevent.net in {time.time()-t0:.1f}s")
                   sys.exit(0)
               except Exception as e:
-                  print(f" torontoevent.net FTP attempt {attempt} failed: {e}")
+                  print(f" torontoevent.net FTP attempt {attempt}/{MAX_RETRIES} failed after {time.time()-t0:.1f}s: "
+                        f"{format_failure(e, phase, attempt, MAX_RETRIES)}")
+                  _info = describe(e, phase)
+                  if not _info["retryable"]:
+                      # A rejected login, a bad certificate or a missing write
+                      # permission fails identically four times; fail fast and say why.
+                      print(f"::error title=torontoevent.net FTP::non-retryable "
+                            f"{_info['category']} at phase={_info['phase']}: {_info['hint']}")
+                      sys.exit(1)
+                  try:
+                      ftp.close()
+                  except Exception:
+                      pass
                   if attempt < MAX_RETRIES:
-                      print(f"  Retrying in {BACKOFF}s...")
-                      time.sleep(BACKOFF)
+                      _wait = BACKOFF * attempt + random.randint(0, 5)
+                      print(f"  Retrying in {_wait}s...")
+                      time.sleep(_wait)
                   else:
                       print(f" torontoevent.net FTP failed after {MAX_RETRIES} attempts")
                       sys.exit(1)
           PYEOF
 
       - name: Deploy to findtorontoevents.ca (50webs) via FTP
+        # One host's flake must not suppress the other publish: run 48413935763 failed
+        # step 9 after three FTP timeouts and skipped this step, the verify and the
+        # summary along with it.
+        if: always()
         id: deploy_50webs
         env:
           FTP_HOST: ${{ secrets.FTP_HOST }}
@@ -248,21 +307,31 @@ jobs:
           import ftplib, os, sys, time
           from pathlib import Path
 
+          sys.path.insert(0, os.environ.get("GITHUB_WORKSPACE", "."))
+          from tools.ftp_deploy_guard import describe, format_failure  # noqa: E402
+
+          phase = "connect"
+
           host = os.environ.get("FTP_HOST", "")
           user = os.environ.get("FTP_USER", "")
           pwd = os.environ.get("FTP_PASS", "")
 
           if not all([host, user, pwd]):
-              print(" FTP credentials not set for findtorontoevents.ca, skipping")
-              exit(0)
+              # 2026-12-11: was a silent skip with exit 0.
+              print("::error title=findtorontoevents.ca FTP::missing credentials "
+                    "FTP_HOST / FTP_USERNAME_50WEBS / FTP_PASSWORD_50WEBS")
+              sys.exit(1)
 
           src = Path("deploy_riseoftheclaw")
 
           print(f" Connecting to {host} (findtorontoevents.ca / 50webs) via TLS...")
+          phase = "connect"
           ftp = ftplib.FTP_TLS(host, timeout=120)
+          phase = "login"
           ftp.login(user, pwd)
           ftp.prot_p()
           print(" Connected (TLS)")
+          phase = "transfer"
 
           # 50webs path is /findtorontoevents.ca/ for site root
           SITE_ROOT = "findtorontoevents.ca"
@@ -343,7 +412,13 @@ jobs:
                   print(f"\n Deployed {uploaded} files to findtorontoevents.ca (50webs)")
                   sys.exit(0)
               except Exception as e:
-                  print(f" findtorontoevents.ca FTP attempt {attempt} failed: {e}")
+                  print(f" findtorontoevents.ca FTP attempt {attempt}/{MAX_RETRIES} failed: "
+                        f"{format_failure(e, phase, attempt, MAX_RETRIES)}")
+                  _info = describe(e, phase)
+                  if not _info["retryable"]:
+                      print(f"::error title=findtorontoevents.ca FTP::non-retryable "
+                            f"{_info['category']} at phase={_info['phase']}: {_info['hint']}")
+                      sys.exit(1)
                   if attempt < MAX_RETRIES:
                       print(f"  Retrying in {BACKOFF}s...")
                       time.sleep(BACKOFF)
@@ -353,7 +428,9 @@ jobs:
           PYEOF
 
       - name: Verify deployment
-        continue-on-error: true  # informational health check — a curl timeout must not fail the deploy
+        if: always()
+        # informational health check — a curl timeout must not fail the deploy
+        # (mask removed 2026-12-10: it is now an error when nothing is live)
         run: |
           echo " Checking deployments..."
           sleep 10
@@ -377,9 +454,11 @@ jobs:
 
           echo ""
           echo " Wired dashboards (torontoevent.net):"
+          ok=0
           for page in pair-fingerprints.html unified-dashboard.html goldmine-alerts.html forex-portfolio.html riseoftheclaw/scanner-log.html; do
             pg_status=$(curl -o /dev/null -s -w "%{http_code}" --max-time 10 "https://torontoevent.net/${page}?_=${GITHUB_RUN_NUMBER}" || echo "000")
             echo " ${page}: $pg_status"
+            [ "$pg_status" = "200" ] && ok=$((ok+1))
           done
 
           echo ""
@@ -387,9 +466,19 @@ jobs:
           for page in pair-fingerprints.html unified-dashboard.html goldmine-alerts.html forex-portfolio.html; do
             pg_status=$(curl -o /dev/null -s -w "%{http_code}" --max-time 10 "https://findtorontoevents.ca/${page}?_=${GITHUB_RUN_NUMBER}" || echo "000")
             echo " ${page}: $pg_status"
+            [ "$pg_status" = "200" ] && ok=$((ok+1))
           done
+          if [ "${ok:-0}" -eq 0 ]; then
+            echo "::error title=rise of the claw not deployed::0 of the wired dashboards returned 200 on either host"
+            exit 1
+          fi
+          if [ "${ok:-0}" -lt 9 ]; then
+            echo "::warning title=rise of the claw partially live::only $ok of 9 dashboards returned 200"
+          fi
+          echo "live: $ok/9 dashboards"
 
       - name: Summary
+        if: always()
         run: |
           echo "## Rise of the Claw Deployed" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY

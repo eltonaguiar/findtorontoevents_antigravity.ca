@@ -58,15 +58,13 @@ jobs:
           python genome/mega_mutation_live_tracker.py "$MODE"
 
       - name: Bridge genome OPEN picks → at_raw_picks
-        continue-on-error: true
         env:
           DB_PASS_STOCKS: ${{ secrets.MYSQL_PASSWORD }}
         run: |
-          pip install pymysql 2>/dev/null || true
-          python3 tools/genome_to_raw_picks_sync.py || echo "[genome_sync] skipped"
+          pip install pymysql
+          python3 tools/genome_to_raw_picks_sync.py
 
       - name: Sync to MySQL (audit page)
-        continue-on-error: true
         env:
           AUDIT_DB_HOST: mysql.50webs.com
           AUDIT_DB_USER: ejaguiar1_stocks
@@ -75,7 +73,7 @@ jobs:
           AUDIT_DB_PASS: ${{ secrets.MYSQL_PASSWORD }}
           AUDIT_DB_NAME: ejaguiar1_stocks
         run: |
-          pip install pymysql 2>/dev/null || true
+          pip install pymysql
           python -c "
           import sys, json, os
           sys.path.insert(0, '.')
@@ -88,7 +86,8 @@ jobs:
               syncer._finish_run()
               print(f'MySQL sync complete: {syncer.stats}')
           except Exception as e:
-              print(f'MySQL sync skipped: {e}')
+              print(f'MySQL sync FAILED: {e}', file=sys.stderr)
+              sys.exit(1)
           "
 
       - name: Build summary

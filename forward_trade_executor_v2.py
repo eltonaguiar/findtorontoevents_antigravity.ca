@@ -26,6 +26,16 @@ import os
 
 # Add project root to path for multi_source_fetcher import
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'KIMI_RISEOFTHECLAW'))
+
+# Symbol hygiene: the single source of truth for "what Yahoo ticker is this".
+try:
+    from shared.symbol_hygiene import asset_class as _asset_class
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+except ImportError:  # pragma: no cover - repo root is the script dir in GHA
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from shared.symbol_hygiene import asset_class as _asset_class
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+
 from multi_source_fetcher import (
     fetch_latest_price_multi,
     fetch_symbol_data_multi,
@@ -147,24 +157,35 @@ class ForwardTradeExecutor:
         
     @staticmethod
     def _symbol_to_yf(symbol: str) -> str:
-        """Convert BTCUSDT/BTC/USDT format to yfinance BTC-USD format."""
-        s = (symbol or '').strip().upper()
-        # Already a Yahoo futures/FX ticker (ZW=F, EURUSD=X, ^GSPC) or an
-        # explicit pair: return verbatim. Blindly appending "-USD" turned
-        # "ZW=F" into "ZW=F-USD", which yfinance 404s on every run.
-        if '=' in s or s.startswith('^') or s.endswith('-USD'):
-            return s
-        s = s.replace('/', '').replace('-', '')
-        # Strip trailing USDT/USD
-        for suffix in ('USDT', 'USD'):
-            if s.endswith(suffix):
-                base = s[:-len(suffix)]
-                return f"{base}-USD"
-        return f"{s}-USD"
+        """Convert an internal symbol to the Yahoo ticker that actually carries it.
+
+        Delegates to shared.symbol_hygiene so every price path agrees:
+          * complete tickers (`ZW=F`, `EURUSD=X`, `^GDAXI`) are returned as-is —
+            the old code appended `-USD` to them, which is what produced
+            `Quote not found for symbol: ZW=F-USD`;
+          * equity tickers quoted as pairs (`SNDL-USD`) route back to the equity
+            (`SNDL`) instead of being priced as a crypto pair;
+          * returns "" for a delisted/unsupported symbol so callers skip the
+            fetch entirely.
+        """
+        ticker = _normalize_symbol(symbol)
+        if ticker is None:
+            logger.warning(
+                f"[symbol-hygiene] {symbol} is delisted/unsupported — no price source exists"
+            )
+            return ""
+        if _asset_class(symbol) != "crypto":
+            logger.info(
+                f"[symbol-hygiene] {symbol} is {_asset_class(symbol)}, not crypto — "
+                f"quoting {ticker} instead of a pair"
+            )
+        return ticker
 
     def fetch_current_price(self, symbol: str) -> Optional[float]:
         """Fetch current price using 7-exchange failover (no ccxt, no geo-block)."""
         yf_sym = self._symbol_to_yf(symbol)
+        if not yf_sym:
+            return None
         price = fetch_latest_price_multi(yf_sym)
         if price and price > 0:
             logger.info(f"Price for {symbol}: {price:.2f}")
@@ -175,6 +196,8 @@ class ForwardTradeExecutor:
     def calculate_atr(self, symbol: str, timeframe: str = '1h', periods: int = 14) -> Optional[float]:
         """Calculate ATR using 7-exchange failover OHLCV data."""
         yf_sym = self._symbol_to_yf(symbol)
+        if not yf_sym:
+            return None
         try:
             df = fetch_symbol_data_multi(yf_sym, period="1mo")
             if df is None or len(df) < periods:

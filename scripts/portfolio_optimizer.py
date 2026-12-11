@@ -34,7 +34,7 @@ warnings.filterwarnings('ignore')
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from utils import post_to_api, call_api
+from utils import call_api
 from config import API_BASE, ADMIN_KEY, TRACKED_TICKERS
 
 logger = logging.getLogger('portfolio_optimizer')
@@ -70,11 +70,18 @@ def fetch_historical_returns(tickers, period='1y'):
         if data.empty:
             return None
 
-        # Handle multi-ticker vs single-ticker
+        # Handle multi-ticker vs single-ticker. yfinance >= 0.2.51 defaults to
+        # auto_adjust=True, so the frame carries 'Close' and NO 'Adj Close' key:
+        # the unconditional data['Adj Close'] raised KeyError, the except below
+        # logged a warning, fetch_historical_returns returned None and the whole
+        # optimiser silently produced {} (visible in worldclass-intelligence runs
+        # as "Failed to fetch returns: 'Adj Close'" + "Cannot fetch historical returns").
+        fields = data.columns.get_level_values(0) if isinstance(data.columns, pd.MultiIndex) else data.columns
+        price_field = 'Adj Close' if 'Adj Close' in fields else 'Close'
         if isinstance(data.columns, pd.MultiIndex):
-            prices = data['Adj Close']
+            prices = data[price_field]
         else:
-            prices = data[['Adj Close']]
+            prices = data[[price_field]]
             prices.columns = tickers[:1]
 
         # Drop tickers with too much missing data
@@ -415,11 +422,18 @@ def run_portfolio_optimization():
         'computed_at': datetime.utcnow().isoformat(),
     }
 
-    api_result = post_to_api('update_position_sizing', payload)
-    if api_result.get('ok'):
-        logger.info("Portfolio optimization posted to API")
-    else:
-        logger.warning("API post error: %s", api_result.get('error', 'unknown'))
+    # 2026-12-10: this used to POST the weights payload to update_position_sizing,
+    # which requires a `sizing` ARRAY of per-algorithm rows. Weights are per-TICKER, so
+    # the body could never satisfy it:
+    #     HTTP 400 {"ok": false, "error": "Missing sizing data"}
+    # on every run, reported as an error inside a green job. There is no endpoint in this
+    # API for portfolio weights, and inventing sizing rows from ticker weights would write
+    # numbers the sizer would then treat as per-algorithm sizing. Keep the result local and
+    # say so, instead of failing a call that cannot succeed.
+    logger.info(
+        "Portfolio weights computed locally (not persisted): update_position_sizing "
+        "accepts per-algorithm `sizing` rows, and this payload is per-ticker weights"
+    )
 
     # Summary
     logger.info("")

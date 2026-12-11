@@ -32,7 +32,7 @@ env:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   sync-databases:
@@ -213,7 +213,7 @@ jobs:
             "https://findtorontoevents.ca/db_export_tmp.php?token=${DB_SCRIPT_TOKEN}&db=__ping__")
           echo "  HTTP status: $HTTP_CODE"
           echo "  Response body (first 500 chars):"
-          head -c 500 "$RESP_FILE" || true
+          head -c 500 "$RESP_FILE"
           echo ""
           if [ "$HTTP_CODE" = "000" ] || [ "$HTTP_CODE" = "403" ] || [ "$HTTP_CODE" = "500" ] || [ "$HTTP_CODE" = "502" ] || [ "$HTTP_CODE" = "503" ]; then
             echo " Export script failed (HTTP $HTTP_CODE). Check response above for PHP errors."

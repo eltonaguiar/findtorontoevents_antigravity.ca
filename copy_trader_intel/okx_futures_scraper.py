@@ -27,7 +27,8 @@ Strategy:
   3. Fetch taker buy/sell volume (buy > sell = bullish momentum)
   4. Combine signals: when 2+ indicators agree on direction, generate pick
 
-API Failover: 3 mirrors (okx.com, aws.okx.com, okx.com fallback).
+API Failover: 2 mirrors (okx.com primary, okx.com fallback). aws.okx.com was
+dropped 2026-12-10: NXDOMAIN, so it never could have served as a failover.
 Rate limit: 200ms between calls.
 """
 
@@ -48,8 +49,9 @@ if sys.platform == "win32":
 # -- API Mirrors (failover chain per project rules) --
 OKX_API_MIRRORS = [
     "https://www.okx.com",
-    "https://aws.okx.com",
     "https://okx.com",
+    # 2026-12-10: aws.okx.com dropped - NXDOMAIN from public resolvers, so it could never
+    # serve a failover. www.okx.com answers (172.64.144.82).
 ]
 
 # Endpoints

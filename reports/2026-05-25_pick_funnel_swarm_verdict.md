@@ -1,8 +1,8 @@
-# Pick Funnel Swarm Verdict — 2026-12-09 04:45 UTC
+# Pick Funnel Swarm Verdict — 2026-12-11 04:45 UTC
 
 Source: `tools/audit_pick_funnel/run_swarm_verdict.py` (deepseek + xai + cerebras + gemini consult on top_edges_per_class.json).
 
-Swarm run dir: `swarm_runs/pick_funnel_20261209T044551Z`
+Swarm run dir: `swarm_runs/pick_funnel_20261211T044532Z`
 
 ## Per-engine raw responses
 

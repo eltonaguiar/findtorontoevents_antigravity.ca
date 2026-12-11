@@ -38,7 +38,7 @@ permissions:
 jobs:
   deploy:
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: [self-hosted, gx10]
     timeout-minutes: 10
 
     steps:
@@ -152,8 +152,23 @@ jobs:
                       ftp.cwd(part)
 
           print(f"Connecting to {host}...")
-          ftp = ftplib.FTP(host)
-          ftp.login(user, pw)
+          import time
+          # 2026-12-10: a stalled shared host used to fail the whole deploy on the first attempt.
+          # torontoevent.net connected fine from the same runners minutes apart - the difference
+          # between the workflows that survive and the ones that fail is retry.
+          ftp = None
+          for _attempt in range(1, 4):
+              try:
+                  ftp = ftplib.FTP(host, timeout=30)
+                  ftp.login(user, pw)
+                  break
+              except Exception as _e:
+                  print(f"connect attempt {_attempt}/3 failed: {_e}")
+                  ftp = None
+                  if _attempt == 3:
+                      raise
+                  time.sleep(10)
+
 
           for local_path, remote_path, backup in uploads:
               if not local_path.is_file():

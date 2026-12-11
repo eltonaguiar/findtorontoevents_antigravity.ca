@@ -67,6 +67,60 @@ if _IN_GITHUB_ACTIONS:
         "https://fapi.binance.com",
     ]
 
+# ---------------------------------------------------------------------------
+# Cross-venue fallback (2026-12-10)
+# ---------------------------------------------------------------------------
+# Binance geo-blocks US datacenter IPs with HTTP 451 and rate-limits with 429;
+# GitHub-hosted runners are US-based, so every mirror can fail in the same run
+# (`live_spike_trading` hit 57x 451 with zero prices). When all Binance
+# endpoints are exhausted we now answer the same questions from Bybit / OKX /
+# Coinbase / Kraken and return Binance-shaped payloads, so callers are unchanged.
+# Disable with VENUE_FALLBACK=0 (e.g. when a caller needs real Binance data).
+try:  # package import in CI (`shared.` on PYTHONPATH)
+    from . import venue_fallback as _vf
+except Exception:  # direct script import
+    try:
+        import venue_fallback as _vf  # type: ignore
+    except Exception:
+        _vf = None
+
+VENUE_FALLBACK_ENABLED = os.environ.get("VENUE_FALLBACK", "1") not in ("0", "false", "False")
+
+
+def _venue_of(payload) -> str:
+    """Best-effort venue label for a fallback payload (dict / list of dicts / list of lists)."""
+    if isinstance(payload, dict):
+        return str(payload.get("_source_venue", "?"))
+    last = getattr(_vf, "LAST_VENUE", None) if _vf is not None else None
+    if last:
+        return str(last)  # klines/funding rows carry no venue field of their own
+    if isinstance(payload, list) and payload and isinstance(payload[0], dict):
+        return str(payload[0].get("_source_venue", "?"))
+    return "non-binance-venue"
+
+
+def _venue_fallback(path: str, params: Optional[dict]):
+    """Try the non-Binance venues for a known Binance path. Returns payload or None."""
+    if _vf is None or not VENUE_FALLBACK_ENABLED:
+        return None
+    params = params or {}
+    symbol = str(params.get("symbol") or "").upper()
+
+    if path == "/api/v3/ticker/24hr":
+        return _vf.spot_ticker(symbol) if symbol else None
+    if path == "/api/v3/ticker/price":
+        row = _vf.spot_ticker(symbol) if symbol else None
+        return {"symbol": symbol, "price": row["lastPrice"]} if row else None
+    if path == "/api/v3/klines":
+        return _vf.spot_klines(symbol, params.get("interval", "1m"),
+                               int(params.get("limit", 100))) if symbol else None
+    if path == "/fapi/v1/premiumIndex":
+        return _vf.futures_premium(symbol) if symbol else None
+    if path == "/fapi/v1/fundingRate":
+        return _vf.futures_funding(symbol, int(params.get("limit", 30))) if symbol else None
+    return None
+
+
 # Track which endpoints are known-bad (circuit breaker)
 _blocked_endpoints: dict[str, float] = {}
 _BLOCK_DURATION = 300  # 5 minutes
@@ -149,7 +203,11 @@ def binance_get(
         if result is not None:
             return result
 
-    return None
+    # Last resort: non-Binance venues (Bybit -> OKX -> Coinbase -> Kraken)
+    fallback = _venue_fallback(path, params)
+    if fallback is not None:
+        logger.warning("Binance unavailable for %s; served from %s", path, _venue_of(fallback))
+    return fallback
 
 
 def binance_futures_get(
@@ -184,7 +242,11 @@ def binance_futures_get(
         if result is not None:
             return result
 
-    return None
+    # Last resort: non-Binance venues (Bybit -> OKX)
+    fallback = _venue_fallback(path, params)
+    if fallback is not None:
+        logger.warning("Binance futures unavailable for %s; served from %s", path, _venue_of(fallback))
+    return fallback
 
 
 def get_binance_price(symbol: str) -> Optional[float]:

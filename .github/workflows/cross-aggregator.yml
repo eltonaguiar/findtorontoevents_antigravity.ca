@@ -54,10 +54,14 @@ jobs:
           python -m strategy_registry || echo "Registry: no envelopes to process"
 
       - name: Smart Money equity scan
+        # Non-fatal by design (writer of smart_money/data/active_picks.json): a
+        # failed scan leaves the previous picks file in place and the next run
+        # re-scans, so it must not block the aggregator, outcome tracker or the
+        # commit step below. continue-on-error hid the failure entirely; the
+        # explicit ::warning keeps the step non-fatal but visible as an annotation.
         run: |
           echo "Running Smart Money equity scanner..."
-          python smart_money/scanner.py || echo "Smart Money scan failed (non-fatal)"
-        continue-on-error: true
+          python smart_money/scanner.py || echo "::warning title=Smart Money scan failed::smart_money/scanner.py exited non-zero - smart_money/data/active_picks.json was not refreshed this run"
 
       - name: Run cross-system aggregator
         run: |
@@ -72,10 +76,10 @@ jobs:
       - name: Send Discord consensus alert
         if: ${{ vars.DISCORD_ENABLED == 'true' }}
         env:
-          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
-          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
-          DISCORD_WEBHOOK_DNA_MASTER: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_DNA_MASTER || '' }}
-          DISCORD_ML_CHANNEL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_ML_CHANNEL || '' }}
+          DISCORD_WEBHOOK_URL: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_WEBHOOK_SANDBOX: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_WEBHOOK_DNA_MASTER: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_ML_CHANNEL: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           if [ -n "$DISCORD_WEBHOOK_URL" ]; then
             echo "Sending Discord consensus alert (with classification routing)..."
@@ -86,8 +90,8 @@ jobs:
 
       - name: Send FreshPicks for consensus picks
         env:
-          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
-          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
+          DISCORD_WEBHOOK_FRESHPICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_WEBHOOK_SANDBOX: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           if [ -n "$DISCORD_WEBHOOK_FRESHPICKS" ]; then
             echo "Sending consensus picks to #fresh-picks..."
@@ -202,8 +206,12 @@ jobs:
           fi
 
       - name: Push signal aggregator picks to audit trail
-        run: python signal_aggregator/audit_push.py
-        continue-on-error: true
+        # Non-fatal by design (dual-writer to data/audit_trail.db): audit_push
+        # re-reads the committed pick files, so a missed push is retried on a
+        # later run, and a hard failure here would block the outcome tracker and
+        # the commit step below. The explicit ::warning replaces continue-on-error
+        # so the missed write is visible instead of silently green.
+        run: python signal_aggregator/audit_push.py || echo "::warning title=audit push failed::signal_aggregator/audit_push.py exited non-zero - audit trail did not receive this run's picks"
 
       - name: Track consensus pick outcomes (TP/SL)
         env:
@@ -216,13 +224,18 @@ jobs:
       - name: Forward-test top picks
         run: |
           echo "Tracking top-scoring picks for forward testing..."
-          python -m cross_aggregation.forward_test_tracker || echo "Forward test tracking failed (non-fatal)"
-        continue-on-error: true
+          python -m cross_aggregation.forward_test_tracker || {
+            echo "::error title=forward-test tracker failed::cross_aggregation.forward_test_tracker exited non-zero - the forward-test ledger did not advance"
+            exit 1
+          }
+        # 2026-12-10: this flag plus `|| echo` made a crashed tracker identical to one that recorded 'no exits
+        # triggered'. Live run 48480950921: 309 tracked, 59 won / 146 lost / 95 expired, WR 28.8%. A silent failure
+        # here is a silent gap in the only honest score the system has.
 
       - name: DNA Master Picks check exits
         env:
-          DISCORD_WEBHOOK_DNA_MASTER: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_DNA_MASTER || '' }}
-          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
+          DISCORD_WEBHOOK_DNA_MASTER: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_WEBHOOK_SANDBOX: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           echo "Checking DNA Master Picks TP/SL exits..."
           python -m cross_aggregation.dna_master_tracker || echo "DNA Master tracker failed (non-fatal)"
@@ -268,7 +281,7 @@ jobs:
       - name: Notify sandbox on failure
         if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
         env:
-          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
+          DISCORD_WEBHOOK_SANDBOX: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           if [ -n "$DISCORD_WEBHOOK_SANDBOX" ]; then
             curl -s -H "Content-Type: application/json" -d "{

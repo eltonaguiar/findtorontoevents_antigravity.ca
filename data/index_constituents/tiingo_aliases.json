@@ -1,0 +1,47 @@
+{
+  "generated": "2026-12-08",
+  "why": "Tiingo's daily endpoint resolves a bare ticker in a GLOBAL symbol namespace and does not disambiguate by exchange, so a US ticker that was later reassigned abroad silently resolves to the foreign listing and returns an empty CSV. That empty answer was being written to the manifest as FAILED, i.e. read back as a delisting. These entries name the vendor's own symbol for the same company; they are not renames (tax_id unchanged, no cutoff date), so the series is still clipped to the old symbol's index-membership window.",
+  "detected_by": "Comparing /tiingo/daily/<ticker> metadata (name + exchangeCode) against the S&P 500 member the ticker is supposed to denote; a non-US exchangeCode with no rows in the membership window is the collision signature.",
+  "aliases": [
+    {
+      "symbol": "BK",
+      "tiingo": "BNY",
+      "tiingo_name": "Bank Of New York Mellon Corp",
+      "exchange": "NYSE",
+      "tiingo_start": "1973-05-03",
+      "collision": "bare BK resolves to Canadian Banc Corp - Class A (TSX), whose first bar is 2026-06-04, so every request in the membership window returns a header with no rows",
+      "verified": "2026-12-08",
+      "verified_by": "1996-01-02..1996-02-02 returned 24 rows, and 2020-01-02 returned 50.92/50.46 OHLC matching the US line"
+    },
+    {
+      "symbol": "MMC",
+      "tiingo": "MRSH",
+      "tiingo_name": "Marsh & McLennan Cos. Inc",
+      "exchange": "NYSE",
+      "tiingo_start": "1973-05-03",
+      "collision": "bare MMC resolves to MITRE MINING CORPORATION LTD (ASX) with no bars at all; 360 unpriced member-months sat behind it",
+      "verified": "2026-12-08",
+      "verified_by": "1996-01-02..1996-02-02 returned 24 rows"
+    },
+    {
+      "symbol": "GPS",
+      "tiingo": "GAP",
+      "tiingo_name": "Gap Inc",
+      "exchange": "NYSE",
+      "tiingo_start": "1987-07-23",
+      "collision": "Gap Inc retickered GPS -> GAP; bare GPS now resolves to GPS ALLIANCE HOLDINGS LTD (ASX) with no bars. Deliberately an ALIAS, not a rename-row: the membership table keeps the entity labelled GPS through 2022-02-02, so a rename cutoff dated 2016 would discard six eligible years that the vendor's GAP series does cover",
+      "verified": "2026-12-08",
+      "verified_by": "GAP returned 24 rows for 1996-01-02..1996-02-02, 22 for 2019-01, and rows through the GPS membership end 2022-02-02"
+    },
+    {
+      "symbol": "TMK",
+      "tiingo": "GL",
+      "tiingo_name": "Globe Life Inc",
+      "exchange": "NYSE",
+      "tiingo_start": "1987-12-30",
+      "collision": "Torchmark retickered TMK -> GL (2019); bare TMK now resolves to TAMASKA OIL AND GAS LTD (ASX) with no bars. Same listed line throughout, so no cutoff",
+      "verified": "2026-12-08",
+      "verified_by": "GL metadata is NYSE, Globe Life Inc, 1987-12-30 through 2026-12-07"
+    }
+  ]
+}

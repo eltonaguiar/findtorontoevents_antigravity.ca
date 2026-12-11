@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: [self-hosted, gx10]
     timeout-minutes: 5
 
     steps:
@@ -31,7 +31,7 @@ jobs:
           FTP_PASS: ${{ secrets.FTPGODADDYPASS }}
         run: |
           python3 - <<'PYEOF'
-          import ftplib, os
+          import ftplib, os, time
           from pathlib import Path
 
           host = os.environ.get("FTP_HOST", "")
@@ -45,8 +45,23 @@ jobs:
           src = Path("favcreators/docs")
 
           print(f"Connecting to {host} (torontoevent.net)...")
-          ftp = ftplib.FTP(host)
-          ftp.login(user, pwd)
+          import time
+          # 2026-12-10: a stalled shared host used to fail the whole deploy on the first attempt.
+          # torontoevent.net connected fine from the same runners minutes apart - the difference
+          # between the workflows that survive and the ones that fail is retry.
+          ftp = None
+          for _attempt in range(1, 4):
+              try:
+                  ftp = ftplib.FTP(host, timeout=30)
+                  ftp.login(user, pwd)
+                  break
+              except Exception as _e:
+                  print(f"connect attempt {_attempt}/3 failed: {_e}")
+                  ftp = None
+                  if _attempt == 3:
+                      raise
+                  time.sleep(10)
+
           print("Connected")
 
           def ensure_dir(ftp, remote_dir):
@@ -95,7 +110,7 @@ jobs:
           FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
         run: |
           python3 - <<'PYEOF'
-          import ftplib, os
+          import ftplib, os, time
           from pathlib import Path
 
           host = os.environ.get("FTP_HOST", "")
@@ -110,8 +125,23 @@ jobs:
           SITE_ROOT = "findtorontoevents.ca"
 
           print(f"Connecting to {host} (50webs)...")
-          ftp = ftplib.FTP(host)
-          ftp.login(user, pwd)
+          import time
+          # 2026-12-10: a stalled shared host used to fail the whole deploy on the first attempt.
+          # torontoevent.net connected fine from the same runners minutes apart - the difference
+          # between the workflows that survive and the ones that fail is retry.
+          ftp = None
+          for _attempt in range(1, 4):
+              try:
+                  ftp = ftplib.FTP(host, timeout=30)
+                  ftp.login(user, pwd)
+                  break
+              except Exception as _e:
+                  print(f"connect attempt {_attempt}/3 failed: {_e}")
+                  ftp = None
+                  if _attempt == 3:
+                      raise
+                  time.sleep(10)
+
           print("Connected")
 
           def ensure_dir(ftp, remote_dir):

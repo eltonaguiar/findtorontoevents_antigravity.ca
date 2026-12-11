@@ -64,6 +64,12 @@ logger = logging.getLogger(__name__)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # repo root for shared/
 from shared import calculate_win_rate
 
+
+try:
+    import scan_health as _scan_health
+except ImportError:  # imported as alpha_engine.<module> (repo root on sys.path)
+    from alpha_engine import scan_health as _scan_health
+
 import numpy as np
 
 try:
@@ -2316,6 +2322,7 @@ def run_strategies(data: dict[str, pd.DataFrame], context: dict,
         if _is_strategy_disabled is not None and _is_strategy_disabled(name):
             continue
 
+        _scan_health.record_strategy_attempt(name)
         _strat_t0 = time.perf_counter()
         try:
             # Some strategies accept context (fear_greed, funding rates, etc.)
@@ -2401,9 +2408,14 @@ def run_strategies(data: dict[str, pd.DataFrame], context: dict,
                 all_signals.extend(signals)
                 print(f"  [{name}] -> {len(signals)} signal(s)")
         except Exception as e:
+            _scan_health.record_strategy_failure(name, e)
             print(f"  [{name}] ERROR: {e}")
         finally:
             _strategy_timings[name] = (time.perf_counter() - _strat_t0) * 1000
+
+    _failure_annotation = _scan_health.failure_annotation()
+    if _failure_annotation:
+        print(_failure_annotation)
 
     # -- Scan timing instrumentation -------------------------------------
     _strategies_elapsed_ms = (time.perf_counter() - _strategies_t0) * 1000

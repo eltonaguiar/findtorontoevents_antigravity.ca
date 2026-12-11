@@ -11,10 +11,16 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-10: was true — scheduled runs must queue, not cancel their predecessor.
 
 permissions:
   contents: read
+
+env:
+  # 2026-12-10: the URLs below used to carry the admin key as a literal query parameter, in a public
+  # repository. Workflow-level env is inherited by every step, so one definition replaces them all.
+  # The value is still in git history - rotating SM_ADMIN_KEY server-side is what actually remediates it.
+  SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
 
 jobs:
   live-refresh:
@@ -30,11 +36,12 @@ jobs:
     #  outage is worse than no monitor. The remaining steps stay tolerant on purpose:
     #  they act on the book this step proves is reachable.
     - name: Fetch live prices
+      id: fetch_prices
       run: |
         set -euo pipefail
         echo "=== Fetching live prices (crypto + forex + stocks) ==="
         BODY=$(curl -sS --max-time 45 --fail-with-body \
-          "https://findtorontoevents.ca/live-monitor/api/live_prices.php?action=fetch&key=livetrader2026") || {
+          "https://findtorontoevents.ca/live-monitor/api/live_prices.php?action=fetch&key=$SM_ADMIN_KEY") || {
             echo "::error title=live-monitor-unreachable::live_prices.php did not answer - the monitor cannot price the book"
             exit 1
           }
@@ -59,10 +66,11 @@ jobs:
 
     #  Step 2: Track open positions (check SL/TP/max-hold auto-close) 
     - name: Track positions
+      id: track
       continue-on-error: true
       run: |
         echo "=== Tracking open positions ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/live_trade.php?action=track&key=livetrader2026") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/live_trade.php?action=track&key=$SM_ADMIN_KEY") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         d = json.load(sys.stdin)
@@ -77,10 +85,11 @@ jobs:
 
     #  Step 3: Scan for new signals 
     - name: Scan signals
+      id: scan
       continue-on-error: true
       run: |
         echo "=== Scanning for trading signals ==="
-        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/live_signals.php?action=scan&key=livetrader2026") || true
+        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/live_signals.php?action=scan&key=$SM_ADMIN_KEY") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         d = json.load(sys.stdin)
@@ -95,10 +104,11 @@ jobs:
 
     #  Step 4: Auto-execute high-strength signals into paper trades 
     - name: Auto-execute signals
+      id: execute
       continue-on-error: true
       run: |
         echo "=== Auto-executing strong signals (strength >= 70) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/live_trade.php?action=auto_execute&key=livetrader2026&min_strength=70&max_entries=3") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/live_trade.php?action=auto_execute&key=$SM_ADMIN_KEY&min_strength=70&max_entries=3") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         d = json.load(sys.stdin)
@@ -116,37 +126,51 @@ jobs:
 
     #  Step 5: Expire old signals 
     - name: Expire old signals
+      id: expire
       continue-on-error: true
       run: |
         curl -s --max-time 10 "https://findtorontoevents.ca/live-monitor/api/live_signals.php?action=expire" > /dev/null 2>&1 || true
 
     #  Step 6: Recalculate Kelly fractions 
     - name: Recalculate Kelly fractions
+      id: kelly
       continue-on-error: true
       run: |
-        curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/live_trade.php?action=recalculate_kelly&key=livetrader2026" > /dev/null 2>&1 || true
+        curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/live_trade.php?action=recalculate_kelly&key=$SM_ADMIN_KEY" > /dev/null 2>&1 || true
 
     #  Step 7: Check circuit breakers (was Step 6) 
     - name: Check circuit breakers
-      continue-on-error: true
+      id: breakers
+      # 2026-12-10: this check carried all three masks - continue-on-error, `|| true` on the curl and
+      # `|| echo` on the pipeline - and had no else branch, so ok:false printed nothing and exited 0.
+      # A breaker check that cannot report a broken breaker is worse than none: the execute step below
+      # runs either way and nothing says the safety state was unverified. It now fails on ok:false and
+      # on a non-JSON body (verified live: the endpoint answers ok=true, active_breakers=null), and
+      # surfaces active breakers as a warning rather than inventing a build failure - the server owns
+      # enforcement.
       run: |
         echo "=== Checking circuit breakers ==="
-        RESULT=$(curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/breaker_live.php?action=check&key=livetrader2026") || true
+        RESULT=$(curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/breaker_live.php?action=check&key=$SM_ADMIN_KEY")
         echo "$RESULT" | python3 -c "
         import sys, json
         d = json.load(sys.stdin)
         if d.get('ok'):
-            active = d.get('active_breakers', [])
+            active = d.get('active_breakers') or []
             if active:
+                print(f'::warning title=circuit breakers::{len(active)} breaker(s) active - the server may be blocking execution')
                 print(f'ACTIVE BREAKERS: {len(active)}')
                 for b in active:
                     print(f'  {b.get(\"rule\",\"?\")}: {b.get(\"reason\",\"?\")} (cooldown: {b.get(\"remaining_minutes\",0)}m)')
             else:
                 print('No active circuit breakers - trading allowed')
-        " || echo "Breakers: $RESULT"
+        else:
+            print(f'::error::breaker endpoint reported ok=false: {d.get(\"error\",\"unknown\")}')
+            sys.exit(1)
+        " || { echo "::error::breaker check did not return JSON - the circuit-breaker state could not be verified before the execute step"; exit 1; }
 
     #  Step 7: Print portfolio summary 
     - name: Portfolio summary
+      id: portfolio
       continue-on-error: true
       run: |
         echo "=== Live Monitor Portfolio Summary ==="
@@ -168,6 +192,50 @@ jobs:
         " || echo "Dashboard: $RESULT"
 
   #  Weekly job: Hour Learning Analysis 
+    # 2026-12-10: the remaining seven steps keep continue-on-error so one API blip cannot stop the
+    # hourly refresh mid-pipeline, but their failures were invisible. This reads each step's pre-mask
+    # `outcome` (the multi-asset-scanner pattern) and fails the job AFTER everything has run, so a
+    # crash is loud without aborting the cycle.
+    - name: "Gate: step outcomes"
+      if: always()
+      env:
+        O_FETCH: ${{ steps.fetch_prices.outcome }}
+        O_TRACK: ${{ steps.track.outcome }}
+        O_SCAN: ${{ steps.scan.outcome }}
+        O_EXECUTE: ${{ steps.execute.outcome }}
+        O_EXPIRE: ${{ steps.expire.outcome }}
+        O_KELLY: ${{ steps.kelly.outcome }}
+        O_PORTFOLIO: ${{ steps.portfolio.outcome }}
+      run: |
+        python3 - <<'PY'
+        import os
+        import sys
+
+        steps = [
+            ("Fetch live prices", os.environ.get("O_FETCH", "")),
+            ("Track positions", os.environ.get("O_TRACK", "")),
+            ("Scan signals", os.environ.get("O_SCAN", "")),
+            ("Auto-execute signals", os.environ.get("O_EXECUTE", "")),
+            ("Expire old signals", os.environ.get("O_EXPIRE", "")),
+            ("Recalculate Kelly fractions", os.environ.get("O_KELLY", "")),
+            ("Portfolio summary", os.environ.get("O_PORTFOLIO", "")),
+        ]
+        rows = "\n".join(f"| {n} | {o or 'unknown'} |" for n, o in steps)
+        print("| step | outcome |")
+        print("|---|---|")
+        print(rows)
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            with open(summary, "a", encoding="utf-8") as fh:
+                fh.write("## live-monitor step outcomes\n\n| step | outcome |\n|---|---|\n" + rows + "\n")
+        bad = [(n, o) for n, o in steps if o != "success"]
+        for n, o in bad:
+            print(f"::error title=live-monitor step failed::{n} concluded {o!r} - its output for this hour is missing")
+        if bad:
+            sys.exit(1)
+        print(f"# all {len(steps)} masked steps succeeded")
+        PY
+
   hour-learning:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 5
@@ -179,7 +247,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Hour-Learning: Analyzing optimal TP/SL/Hold parameters ==="
-        RESULT=$(curl -s --max-time 120 "https://findtorontoevents.ca/live-monitor/api/hour_learning.php?action=analyze&key=livetrader2026") || true
+        RESULT=$(curl -s --max-time 120 "https://findtorontoevents.ca/live-monitor/api/hour_learning.php?action=analyze&key=$SM_ADMIN_KEY") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         d = json.load(sys.stdin)
@@ -195,7 +263,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Applying learned parameters to signal defaults ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/hour_learning.php?action=apply&key=livetrader2026") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/hour_learning.php?action=apply&key=$SM_ADMIN_KEY") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         d = json.load(sys.stdin)

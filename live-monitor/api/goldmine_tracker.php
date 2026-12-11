@@ -722,7 +722,11 @@ function _gm_archive_meme($conn) {
     $inserted = 0;
 
     // Cross-DB connection to meme coin database
-    $mc = @new mysqli('mysql.50webs.com', 'ejaguiar1_memecoin', getenv('MEMECOIN_DB_PASS') ?: '', 'ejaguiar1_memecoin');
+    // PHP 5.2 host: the short ternary (? :) is PHP 5.3+, so it is a PARSE ERROR here - and one parse error
+    // kills the entire file, which is why every action of this endpoint returned an HTML error page.
+    $__mc_pass = getenv('MEMECOIN_DB_PASS');
+    if ($__mc_pass === false || $__mc_pass === null) { $__mc_pass = ''; }
+    $mc = @new mysqli('mysql.50webs.com', 'ejaguiar1_memecoin', $__mc_pass, 'ejaguiar1_memecoin');
     if ($mc->connect_error) return array('inserted' => 0, 'error' => 'meme DB connect failed');
 
     $r = $mc->query("SELECT * FROM mc_winners ORDER BY created_at DESC LIMIT 100");

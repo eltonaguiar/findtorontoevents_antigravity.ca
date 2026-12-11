@@ -13,7 +13,13 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-10: was true — scheduled runs must queue, not cancel their predecessor.
+
+env:
+  # 2026-12-10: the URLs below used to carry the admin key as a literal query parameter, in a public
+  # repository. Workflow-level env is inherited by every step, so one definition replaces them all.
+  # The value is still in git history - rotating SM_ADMIN_KEY server-side is what actually remediates it.
+  SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
 
 jobs:
   sec-fetch:
@@ -31,7 +37,7 @@ jobs:
     - name: Fetch Form 4 insider trades  Batch 1
       run: |
         echo "=== SEC EDGAR Form 4  Batch 1 (tickers 1-5) ==="
-        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=fetch_form4&key=livetrader2026&batch=0") || true
+        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=fetch_form4&key=$SM_ADMIN_KEY&batch=0") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         d = json.load(sys.stdin)
@@ -46,7 +52,7 @@ jobs:
     - name: Fetch Form 4 insider trades  Batch 2
       run: |
         echo "=== SEC EDGAR Form 4  Batch 2 (tickers 6-10) ==="
-        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=fetch_form4&key=livetrader2026&batch=1") || true
+        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=fetch_form4&key=$SM_ADMIN_KEY&batch=1") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         d = json.load(sys.stdin)
@@ -59,7 +65,7 @@ jobs:
     - name: Fetch Form 4 insider trades  Batch 3
       run: |
         echo "=== SEC EDGAR Form 4  Batch 3 (tickers 11-15) ==="
-        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=fetch_form4&key=livetrader2026&batch=2") || true
+        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=fetch_form4&key=$SM_ADMIN_KEY&batch=2") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         d = json.load(sys.stdin)
@@ -91,7 +97,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== SEC EDGAR 13F Filings ==="
-        RESULT=$(curl -s --max-time 120 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=fetch_13f&key=livetrader2026") || true
+        RESULT=$(curl -s --max-time 120 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=fetch_13f&key=$SM_ADMIN_KEY") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         d = json.load(sys.stdin)
@@ -104,19 +110,25 @@ jobs:
 
     #  Step 5: Conviction picks check 
     - name: Check conviction picks (multi-fund overlap)
-      continue-on-error: true
       run: |
         echo "=== Conviction Picks ==="
-        RESULT=$(curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=conviction_picks") || true
+        RESULT=$(curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=conviction_picks")
         echo "$RESULT" | python3 -c "
         import sys, json
         d = json.load(sys.stdin)
         if d.get('ok'):
-            picks = d.get('picks', [])
-            print(f'  Multi-fund overlap stocks: {len(picks)}')
+            # 2026-12-10: this read d.get('picks') while the endpoint returns 'conviction_picks' (+ 'count'),
+            # so it printed 0 regardless of the data. Measured live 2026-12-10: ok=true, filing_quarter=Q3-2026, count=0.
+            picks = d.get('conviction_picks') or d.get('picks') or []
+            print(f'  Quarter: {d.get(\"filing_quarter\",\"?\")}  Multi-fund overlap stocks: {len(picks)}')
+            if not picks:
+                print('::warning title=conviction picks empty::the endpoint returned ok=true with 0 multi-fund picks for the quarter - the 13F overlap produced nothing')
             for p in picks[:5]:
-                print(f'    {p[\"ticker\"]}: {p[\"fund_count\"]} funds, sentiment={p.get(\"sentiment\",\"?\")}')
-        " || echo "Conviction: $RESULT"
+                print(f'    {p.get(\"ticker\",\"?\")}: {p.get(\"fund_count\",\"?\")} funds, sentiment={p.get(\"sentiment\",\"?\")}')
+        else:
+            print(f'::error::conviction_picks reported ok=false: {d.get(\"error\",\"unknown\")}')
+            sys.exit(1)
+        " || { echo "::error::conviction_picks did not return JSON - the check could not run"; exit 1; }
 
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)

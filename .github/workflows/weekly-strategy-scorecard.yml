@@ -8,6 +8,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+permissions:
+  contents: write
+
+# Least privilege (2026-12-10): this workflow inherited the repository write-all default. It commits
+# results and needs nothing else; the Q3 write-all-default rule flagged it as P1.
+# jobs already declare contents: write; only the reusable-call job inherits, and it needs read.
+
 jobs:
   scorecard:
     runs-on: ubuntu-latest
@@ -21,6 +28,7 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.11'
+          cache: 'pip'
 
       - name: Install dependencies
         run: |

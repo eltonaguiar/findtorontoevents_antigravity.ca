@@ -296,8 +296,8 @@ jobs:
 
   deploy-to-ftp:
     needs: quality-scoring
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 45
+    runs-on: [self-hosted, gx10]
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -313,14 +313,25 @@ jobs:
           server-dir: /findtorontoevents.ca/genome/
           protocol: ftps
 
+      # 2026-12-10: this replaces a three-attempt ladder against FTP_*_TDOTEVENT that was 530 on every attempt
+      # while the FTP_*_50WEBS step directly above succeeded in the SAME job, on the SAME host, with the same
+      # protocol and the same remote directory (/findtorontoevents.ca/genome/).
+      #
+      # Evidence that the account was never the only problem: ops-ftp-matrix run 48518033662 logged in
+      # successfully with all four credential sets - MAIN, 50WEBS, TDOTEVENT and GODADDY - with MAIN/50WEBS/
+      # TDOTEVENT all on 162.210.101.60. So the ladder was not recovering from a flaky login; it was re-running
+      # a deploy that had already uploaded the same bytes to the same directory, and turning the job red.
+      #
+      # It also cost 600s of sleeps per failing run and never published to tdotevent.ca's own docroot (the
+      # server-dir pointed at /findtorontoevents.ca/genome/). This step publishes the mirror where it belongs,
+      # with the account that works - the same pattern audit-dashboard uses to write /tdotevent.ca.
       - name: Deploy to tdotevent.ca
-        continue-on-error: true
         uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287  # v4.4.0
         with:
-          server: ${{ secrets.FTP_SERVER_TDOTEVENT }}
-          username: ${{ secrets.FTP_USERNAME_TDOTEVENT }}
-          password: ${{ secrets.FTP_PASSWORD_TDOTEVENT }}
+          server: ${{ secrets.FTP_SERVER_50WEBS }}
+          username: ${{ secrets.FTP_USERNAME_50WEBS }}
+          password: ${{ secrets.FTP_PASSWORD_50WEBS }}
           local-dir: ./genome/
-          server-dir: /findtorontoevents.ca/genome/
+          server-dir: /tdotevent.ca/genome/
           protocol: ftps
 

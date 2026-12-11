@@ -7,21 +7,31 @@ name: Conflict Marker Check
 
 'on':
   push:
-    branches: [main, 'copilot/**', 'codebuff/**']
+    # 2026-12-09: was [main, 'copilot/**', 'codebuff/**']. Everything else was unscanned, and a
+    # conflicted merge on fix/forward-trackers-20261209 left 20 workflow files with unresolved
+    # markers: every push to that branch fired those workflows, each died at YAML parse time with
+    # zero jobs, and nothing flagged the cause because this gate never ran there. There are 115
+    # fix/* branches and 96 claude/* branches today, so an allow-list of prefixes cannot cover it.
+    branches: ['**']
     paths:
-      - '*.py'
-      - '*.php'
-      - '*.js'
+      # 2026-12-09 (incident): every pattern below was a ROOT-ONLY glob. In GitHub Actions a bare `*.json` does
+      # not cross `/`, so `eltonaguiar/.../CLAIMS/blacklist-reconciler.json` never triggered this gate - and that is
+      # where four files were committed to main with literal <<<<<<< HEAD markers (83d53c91, 22:40Z), leaving invalid
+      # JSON at the root of the corpus and validate_corpus red for everyone for an hour. Each extension is now
+      # recursive (`**/`), which is what the comment below always assumed it was doing.
+      - '**/*.py'
+      - '**/*.php'
+      - '**/*.js'
       # '*.json' STAYS (reverted 2026-12-09). It was briefly removed to cut frequency and
       # put back the same hour: the header above records that this workflow exists because a
       # 442-file unresolved merge put markers into JSON, json.load swallowed the ValueError
       # and the dashboard silently showed 13/1357 active picks. JSON is the founding case.
       # It would not have helped either - of the last 100 runs, 99 were pull_request and 1
       # push (data commits carry [skip ci]), so the push trigger is not where the volume is.
-      - '*.json'
-      - '*.yaml'
-      - '*.yml'
-      - '*.md'
+      - '**/*.json'
+      - '**/*.yaml'
+      - '**/*.yml'
+      - '**/*.md'
       - '!docs/**'
   # 2026-12-09: the same measurement the '*.json' note above records - 99 of the last 100
   # runs were pull_request and 1 push - because the PR side, where the volume is, had no
@@ -29,13 +39,13 @@ name: Conflict Marker Check
   # of them cannot produce a different verdict. 733 runs / 753 min in the usage window.
   pull_request:
     paths:
-      - '*.py'
-      - '*.php'
-      - '*.js'
-      - '*.json'
-      - '*.yaml'
-      - '*.yml'
-      - '*.md'
+      - '**/*.py'
+      - '**/*.php'
+      - '**/*.js'
+      - '**/*.json'
+      - '**/*.yaml'
+      - '**/*.yml'
+      - '**/*.md'
       - '!docs/**'
   workflow_dispatch:
 

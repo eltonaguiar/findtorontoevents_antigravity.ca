@@ -148,6 +148,69 @@ def test_peer_log_paths_are_not_imported(env):
         cx.close()
 
 
+def test_local_log_path_survives_a_merge_of_the_same_job(env):
+    """The merge must not blank a pointer to a log file that is on this disk.
+
+    INSERT OR REPLACE deletes the local row before inserting the peer's copy,
+    which carries log_path NULL. Measured on gx10-c9b9: 0 of 4203 job rows
+    pointed at 3317 .log.gz files that existed, so the health review called
+    captured workflows NO-LOG. Only a merge of an *existing* local job can
+    catch that - test_peer_log_paths_are_not_imported only covers a new row.
+    """
+    cx = sqlite3.connect(env["db"])
+    cx.execute("INSERT INTO run_jobs (job_id, run_id, name, status, conclusion,"
+               " steps_failed, masked_step_failures, log_path, log_bytes,"
+               " log_truncated, steps, findings, attempt)"
+               " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+               (9001, 2, "build", "completed", "failure", 0, 0,
+                "reports/gha_tracker/logs/2/9001.log.gz", 2048, 0, "[]", "{}", 1))
+    cx.commit()
+    cx.close()
+
+    peer(env, jobs=[(9001, 2, "build", "completed", "failure", 1, 0,
+                     None, 4096, 1, "[]", "{}", 1)])
+    run(env)
+
+    cx = sqlite3.connect(env["db"])
+    try:
+        # The local pointer and the local facts about that file are untouched.
+        assert cx.execute("SELECT log_path, log_bytes, log_truncated"
+                          " FROM run_jobs WHERE job_id=9001").fetchone() == (
+            "reports/gha_tracker/logs/2/9001.log.gz", 2048, 0)
+        # The peer-owned columns did refresh.
+        assert cx.execute("SELECT steps_failed FROM run_jobs"
+                          " WHERE job_id=9001").fetchone()[0] == 1
+    finally:
+        cx.close()
+
+
+def test_merge_does_not_blank_every_pointer_at_once(env):
+    """Regression shape: N logged jobs, all shared with a peer, all stay logged."""
+    cx = sqlite3.connect(env["db"])
+    cx.executemany("INSERT INTO run_jobs (job_id, run_id, name, status, conclusion,"
+                   " steps_failed, masked_step_failures, log_path, log_bytes,"
+                   " log_truncated, steps, findings, attempt)"
+                   " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                   [(9000 + i, 2, f"job{i}", "completed", "failure", 0, 0,
+                     f"reports/gha_tracker/logs/2/{9000 + i}.log.gz", 1000, 0,
+                     "[]", "{}", 1) for i in range(5)])
+    cx.commit()
+    cx.close()
+
+    peer(env, jobs=[(9000 + i, 2, f"job{i}", "completed", "failure", 0, 0,
+                     None, 1000, 0, "[]", "{}", 1) for i in range(5)])
+    run(env)
+
+    cx = sqlite3.connect(env["db"])
+    try:
+        with_logs = cx.execute(
+            "SELECT COUNT(*) FROM run_jobs WHERE log_path IS NOT NULL"
+            " AND job_id >= 9000").fetchone()[0]
+    finally:
+        cx.close()
+    assert with_logs == 5
+
+
 def test_once_flag_is_accepted(env):
     """`--once` is documented in the module header; argparse must accept it."""
     peer(env)

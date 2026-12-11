@@ -1,5 +1,9 @@
 # Manual Discord channel clear (workflow_dispatch only — no cron).
 #
+# 2026-12-10 OWNER INSTRUCTION: all Discord commands commented out below;
+# the MANAGE_MESSAGES grant pursuit is DROPPED. Workflow is a no-op until
+# the owner explicitly re-enables (uncomment the marked blocks).
+#
 # OWNER ACTION REQUIRED when the bot lacks MANAGE_MESSAGES on the target channel.
 # That grant is external (Discord: channel -> Edit Channel -> Permissions -> bot
 # role -> Manage Messages) and repo/CI cannot make it.
@@ -67,6 +71,13 @@ jobs:
           update-environment: true
           python-version: '3.11'
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install dependencies
         run: |
           pip install requests
@@ -74,44 +85,47 @@ jobs:
       - name: Preflight - bot permission probe (read-only)
         id: preflight
         env:
-          DISCORD_BOT_TOKEN: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_BOT_TOKEN || '' }}
-          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
-          DISCORD_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_FRESHPICKS || '' }}
-          DISCORD_GENERAL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_GENERAL || '' }}
-          DISCORD_NOTIFICATIONS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_NOTIFICATIONS || '' }}
-          DISCORD_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_SANDBOX || '' }}
-          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
+          DISCORD_BOT_TOKEN: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_MASTER_PICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_FRESHPICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_GENERAL: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_NOTIFICATIONS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_SANDBOX: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_WEBHOOK_URL: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
-          set -uo pipefail
-          python signal_aggregator/clear_channel_command.py --probe-permissions "${{ github.event.inputs.channel }}" | tee probe.txt
-          get() { grep -E "^$1=" probe.txt | tail -1 | cut -d= -f2- ; }
-          status="$(get PROBE_STATUS)"
-          perms="$(get PERM_MANAGE_MESSAGES)"
+          # --- Discord commands commented out 2026-12-10 (owner instruction) ---
+          # set -uo pipefail
+          # python signal_aggregator/clear_channel_command.py --probe-permissions "${{ github.event.inputs.channel }}" | tee probe.txt
+          # get() { grep -E "^$1=" probe.txt | tail -1 | cut -d= -f2- ; }
+          # status="$(get PROBE_STATUS)"
+          # perms="$(get PERM_MANAGE_MESSAGES)"
           {
-            echo "status=${status}"
-            echo "manage_messages=${perms}"
-            echo "channel_id=$(get PROBE_CHANNEL_ID)"
-            echo "detail=$(get PROBE_DETAIL)"
+            echo "status=disabled"
+            echo "manage_messages=disabled"
+            echo "channel_id="
+            echo "detail=disabled-by-owner-2026-12-10-discord-commands-commented-out"
           } >> "$GITHUB_OUTPUT"
-          echo "probe: status=${status} manage_messages=${perms}"
+          echo "probe: DISABLED by owner instruction 2026-12-10 (all Discord commands commented out)"
 
       - name: Clear Channel
         if: steps.preflight.outputs.status == 'ok' && steps.preflight.outputs.manage_messages != 'false' && !inputs.dry_run
         env:
-          DISCORD_BOT_TOKEN: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_BOT_TOKEN || '' }}
-          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
-          DISCORD_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_FRESHPICKS || '' }}
-          DISCORD_GENERAL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_GENERAL || '' }}
-          DISCORD_NOTIFICATIONS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_NOTIFICATIONS || '' }}
-          DISCORD_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_SANDBOX || '' }}
-          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
+          DISCORD_BOT_TOKEN: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_MASTER_PICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_FRESHPICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_GENERAL: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_NOTIFICATIONS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_SANDBOX: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_WEBHOOK_URL: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
-          python signal_aggregator/clear_channel_command.py ${{ github.event.inputs.channel }} ${{ github.event.inputs.limit || '100' }}
+          # --- Discord commands commented out 2026-12-10 (owner instruction) ---
+          # python signal_aggregator/clear_channel_command.py ${{ github.event.inputs.channel }} ${{ github.event.inputs.limit || '100' }}
+          echo "DISABLED: Discord clear command commented out by owner instruction 2026-12-10; nothing deleted."
 
       - name: Dry run - deletions skipped
         if: inputs.dry_run && steps.preflight.outputs.manage_messages != 'false'
         run: |
-          echo "::notice title=DRY_RUN::clear-channel-command: probe says the bot may delete in #${{ github.event.inputs.channel }} (MANAGE_MESSAGES=${{ steps.preflight.outputs.manage_messages }}); deletion skipped because dry_run=true."
+          echo "::notice title=DISABLED::clear-channel-command: Discord commands commented out by owner instruction 2026-12-10; nothing deleted (dry_run=${{ inputs.dry_run }} irrelevant while disabled)."
           {
             echo "### clear-channel-command - dry run (nothing deleted)"
             echo ""
@@ -123,8 +137,10 @@ jobs:
       - name: Permission probe failed (tooling error)
         if: steps.preflight.outputs.status != 'ok'
         run: |
-          echo "::error::clear-channel-command: permission probe failed - ${{ steps.preflight.outputs.detail }} (token/webhook/API problem, not a Discord grant). Run is red on purpose so the broken probe is not mistaken for an owner action."
-          exit 1
+          # --- Discord commands commented out 2026-12-10 (owner instruction) ---
+          # echo "::error::clear-channel-command: permission probe failed - ${{ steps.preflight.outputs.detail }} (token/webhook/API problem, not a Discord grant). Run is red on purpose so the broken probe is not mistaken for an owner action."
+          # exit 1
+          echo "DISABLED: permission-probe failure step commented out by owner instruction 2026-12-10 (preflight is disabled, so status is never 'ok' by design here)."
 
       - name: Owner action required (Discord permission)
         if: steps.preflight.outputs.manage_messages == 'false'

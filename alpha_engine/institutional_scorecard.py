@@ -358,7 +358,7 @@ def score_risk_management(closed_picks: list, strategy_perf: dict) -> dict:
     # --- Recovery time (10 pts) ---
     # Count max consecutive losses across all picks (sorted by date)
     rec_pts = 0
-    sorted_picks = sorted(closed_picks, key=lambda p: p.get("exit_date", ""))
+    sorted_picks = sorted(closed_picks, key=lambda p: str(p.get("exit_date") or ""))
     max_consec_loss = 0
     current_streak = 0
     for p in sorted_picks:
@@ -403,7 +403,7 @@ def score_risk_management(closed_picks: list, strategy_perf: dict) -> dict:
     # Compare WR during high-vol regimes vs overall
     stress_pts = 0
     high_vol_picks = [p for p in closed_picks
-                      if p.get("regime_at_entry", "").lower() in
+                      if str(p.get("regime_at_entry") or "").lower() in
                       ("bear", "volatile", "crash", "high_vol", "risk_off")]
     if len(high_vol_picks) >= 5:
         hv_wins = sum(1 for p in high_vol_picks if p.get("status") == "WON")
@@ -470,7 +470,7 @@ def score_market_resilience(closed_picks: list, strategy_perf: dict) -> dict:
     loss_dates: dict[str, int] = {}
     for p in closed_picks:
         if p.get("status") != "WON":
-            d = p.get("exit_date", "")[:10]
+            d = str(p.get("exit_date") or "")[:10]
             if d:
                 loss_dates[d] = loss_dates.get(d, 0) + 1
     if loss_dates:
@@ -552,7 +552,7 @@ def score_validation(closed_picks: list) -> dict:
     # Compare WR of recent picks vs older picks (proxy for decay)
     decay_pts = 0
     if closed_picks and len(closed_picks) >= 20:
-        sorted_by_date = sorted(closed_picks, key=lambda p: p.get("entry_date", ""))
+        sorted_by_date = sorted(closed_picks, key=lambda p: str(p.get("entry_date") or ""))
         mid = len(sorted_by_date) // 2
         first_half = sorted_by_date[:mid]
         second_half = sorted_by_date[mid:]

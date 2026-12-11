@@ -50,6 +50,14 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-meta-strategy-v1-${{ hashFiles('**/requirements*.txt') }}
+          restore-keys: |
+            pip-${{ runner.os }}-meta-strategy-v1-
+            pip-${{ runner.os }}-
       - name: Install dependencies
         run: |
           pip install requests numpy pandas scikit-learn xgboost joblib
@@ -60,15 +68,21 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "mode=${{ github.event.inputs.mode }}" >> $GITHUB_OUTPUT
           else
-            # Check if this was triggered by the 6-hourly cron (0 5,11,17,23 * * *)
-            # GitHub Actions can delay jobs 20-40+ min, so we can't rely on wall-clock time.
-            # Instead: use the GITHUB_EVENT cron expression to distinguish the two schedules.
+            # GitHub Actions can delay jobs 20-40+ min, so we can't rely on wall-clock time;
+            # the schedule expression is the only reliable discriminator.
+            #
+            # 2026-12-10: this compared against the literal "0 5,11,17,23 * * *" while the schedule
+            # entry is "56 5,11,17,23 * * *" - the staggering minute was changed and the comparison was
+            # not, so the test never matched, mode was ALWAYS validate, and the entire full pipeline
+            # (permutation engine, ML meta-learner, meta-label filter, elimination, forward matches,
+            # genome optimisation, swarm consensus, stress tests) silently never ran. Match the hour
+            # field rather than the whole string so a future minute stagger cannot disconnect it again.
+            # Q12 (schedule-string-drift) checks the literal in this file.
             CRON="${{ github.event.schedule }}"
-            if [ "$CRON" = "0 5,11,17,23 * * *" ]; then
-              echo "mode=full" >> $GITHUB_OUTPUT
-            else
-              echo "mode=validate" >> $GITHUB_OUTPUT
-            fi
+            case "$CRON" in
+              *"5,11,17,23"*) echo "mode=full" >> $GITHUB_OUTPUT ;;
+              *) echo "mode=validate" >> $GITHUB_OUTPUT ;;
+            esac
           fi
 
       - name: Run signal validator (always)
@@ -110,7 +124,10 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           PYTHONIOENCODING: utf-8
         run: |
-          python -m meta_strategy.autopoietic_monitor || true
+          if ! python -m meta_strategy.autopoietic_monitor; then
+            echo "::error title=meta-strategy health::autopoietic_monitor exited non-zero - the hourly health check did not complete"
+            exit 1
+          fi
 
       - name: Run elimination cycle
         if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'elimination'
@@ -131,7 +148,10 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: |
           echo "Validating incubator strategies against real price data..."
-          python -m incubator.validation.update_forward_matches || true
+          if ! python -m incubator.validation.update_forward_matches; then
+            echo "::error title=forward test matches::update_forward_matches exited non-zero - forward validation did not update"
+            exit 1
+          fi
 
       - name: Run unified performance loader (feed all sources to genome)
         if: steps.mode.outputs.mode == 'full'
@@ -187,7 +207,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           # Stage ALL output files (including model artifacts)
-          git add -f meta_strategy/data/ battleground/data/combo_metrics.json genome/data/unified_strategy_catalog.json || true
+          # battleground/data/combo_metrics.json is NOT committed: 65,796 B rewritten on every run
+          # (~1.8 MB/day of history) and read by nothing - 0 references across 3,204 py/js/sh files,
+          # audit_dashboard/{index,template}.html, hc_filter.js and dashboard_generator.py.
+          git add -f meta_strategy/data/ genome/data/unified_strategy_catalog.json || true
           TIMESTAMP=$(date -u '+%Y-%m-%d %H:%M UTC')
           MODE="${{ steps.mode.outputs.mode }}"
           git diff --staged --quiet && { echo "No changes to commit"; exit 0; }

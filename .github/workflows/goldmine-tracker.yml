@@ -15,6 +15,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  # 2026-12-10: the URLs below used to carry the admin key as a literal query parameter, in a public
+  # repository. Workflow-level env is inherited by every step, so one definition replaces them all.
+  # The value is still in git history - rotating SM_ADMIN_KEY server-side is what actually remediates it.
+  SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
+
 jobs:
   track-and-maintain:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
@@ -33,7 +39,7 @@ jobs:
 
           # Step 1b: Run health check to refresh/auto-resolve alerts
           HEALTH=$(curl -sf --max-time 25 \
-            "https://findtorontoevents.ca/live-monitor/api/goldmine_tracker.php?action=check_health&key=livetrader2026" \
+            "https://findtorontoevents.ca/live-monitor/api/goldmine_tracker.php?action=check_health&key=$SM_ADMIN_KEY" \
             2>&1 || echo '{"ok":false,"error":"timeout or blocked"}')
           echo "Health check response: $HEALTH"
           

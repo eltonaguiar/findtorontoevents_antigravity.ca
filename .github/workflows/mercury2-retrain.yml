@@ -28,6 +28,14 @@ jobs:
           update-environment: true
           python-version: "3.11"
 
+      - name: Restore pip wheel cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-mercury2-py311-v1
+          restore-keys: |
+            ${{ runner.os }}-pip-mercury2-py311-
+
       - name: Install dependencies
         run: pip install numpy pandas xgboost lightgbm scikit-learn joblib requests scipy catboost
 

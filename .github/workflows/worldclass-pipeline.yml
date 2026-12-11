@@ -28,7 +28,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-10: was true — scheduled runs must queue, not cancel their predecessor.
 
 jobs:
   # Parsed-field resolver. The guard below used to compare the raw cron string and
@@ -63,7 +63,7 @@ jobs:
       - name: Run Regime Detector
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-          SM_ADMIN_KEY: livetrader2026
+          SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           echo "=== REGIME DETECTION  $(date -u) ==="
           cd scripts && python regime_detector.py
@@ -71,7 +71,7 @@ jobs:
       - name: Run Position Sizer
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-          SM_ADMIN_KEY: livetrader2026
+          SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           echo "=== POSITION SIZING  $(date -u) ==="
           cd scripts && python position_sizer.py
@@ -110,7 +110,7 @@ jobs:
       - name: Run WorldQuant Alphas + Cross-Asset
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-          SM_ADMIN_KEY: livetrader2026
+          SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           echo "=== WORLDQUANT ALPHAS  $(date -u) ==="
           cd scripts && python worldquant_alphas.py
@@ -140,7 +140,7 @@ jobs:
       - name: Run Bundle Consolidation
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-          SM_ADMIN_KEY: livetrader2026
+          SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           echo "=== SIGNAL BUNDLES  $(date -u) ==="
           cd scripts && python signal_bundles.py
@@ -170,7 +170,7 @@ jobs:
         # report success while the log showed the failure.
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-          SM_ADMIN_KEY: livetrader2026
+          SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           set -uo pipefail
           echo "=== FINBERT SENTIMENT  $(date -u) ==="
@@ -185,7 +185,7 @@ jobs:
         # report success while the log showed the failure.
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-          SM_ADMIN_KEY: livetrader2026
+          SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           set -uo pipefail
           echo "=== CUSUM DETECTION  $(date -u) ==="
@@ -200,7 +200,7 @@ jobs:
         # report success while the log showed the failure.
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-          SM_ADMIN_KEY: livetrader2026
+          SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           set -uo pipefail
           echo "=== CONGRESSIONAL TRACKER  $(date -u) ==="
@@ -215,7 +215,7 @@ jobs:
         # report success while the log showed the failure.
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-          SM_ADMIN_KEY: livetrader2026
+          SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           set -uo pipefail
           echo "=== OPTIONS FLOW / GEX  $(date -u) ==="
@@ -230,7 +230,7 @@ jobs:
         # with exit code 1.`) was recorded by GitHub as a successful step.
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-          SM_ADMIN_KEY: livetrader2026
+          SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           set -uo pipefail
           echo "=== ON-CHAIN ANALYTICS  $(date -u) ==="
@@ -250,7 +250,7 @@ jobs:
         # report success while the log showed the failure.
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-          SM_ADMIN_KEY: livetrader2026
+          SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           set -uo pipefail
           echo "=== PORTFOLIO OPTIMIZER  $(date -u) ==="
@@ -265,7 +265,7 @@ jobs:
         # report success while the log showed the failure.
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-          SM_ADMIN_KEY: livetrader2026
+          SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           set -uo pipefail
           echo "=== TRANSFER ENTROPY  $(date -u) ==="
@@ -280,7 +280,7 @@ jobs:
         # report success while the log showed the failure.
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-          SM_ADMIN_KEY: livetrader2026
+          SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: |
           set -uo pipefail
@@ -322,7 +322,7 @@ jobs:
       - name: Run Walk-Forward Validation
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-          SM_ADMIN_KEY: livetrader2026
+          SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           echo "=== VALIDATION  $(date -u) ==="
           cd scripts && python walk_forward_validator.py
@@ -330,7 +330,7 @@ jobs:
       - name: Train Meta-Labeler
         env:
           SM_API_BASE: https://findtorontoevents.ca/live-monitor/api
-          SM_ADMIN_KEY: livetrader2026
+          SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           echo "=== META-LABELER TRAINING  $(date -u) ==="
           cd scripts && python meta_labeler.py

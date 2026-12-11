@@ -31,8 +31,23 @@ jobs:
           if not all([host, user, pw]):
               print('Missing FTP credentials'); sys.exit(1)
           print(f'Downloading index.html from {host}...')
-          ftp = ftplib.FTP(host)
-          ftp.login(user, pw)
+          import time
+          # 2026-12-10: a stalled shared host used to fail the whole deploy on the first attempt.
+          # torontoevent.net connected fine from the same runners minutes apart - the difference
+          # between the workflows that survive and the ones that fail is retry.
+          ftp = None
+          for _attempt in range(1, 4):
+              try:
+                  ftp = ftplib.FTP(host, timeout=30)
+                  ftp.login(user, pw)
+                  break
+              except Exception as _e:
+                  print(f"connect attempt {_attempt}/3 failed: {_e}")
+                  ftp = None
+                  if _attempt == 3:
+                      raise
+                  time.sleep(10)
+
           ftp.cwd('/findtorontoevents.ca')
           with open('/tmp/fte_index.html', 'wb') as f:
               ftp.retrbinary('RETR index.html', f.write)
@@ -56,8 +71,23 @@ jobs:
               print('Missing mirror FTP credentials, will skip'); sys.exit(0)
           print(f'Downloading index.html from {host}...')
           try:
-              ftp = ftplib.FTP(host)
-              ftp.login(user, pw)
+              import time
+              # 2026-12-10: a stalled shared host used to fail the whole deploy on the first attempt.
+              # torontoevent.net connected fine from the same runners minutes apart - the difference
+              # between the workflows that survive and the ones that fail is retry.
+              ftp = None
+              for _attempt in range(1, 4):
+                  try:
+                      ftp = ftplib.FTP(host, timeout=30)
+                      ftp.login(user, pw)
+                      break
+                  except Exception as _e:
+                      print(f"connect attempt {_attempt}/3 failed: {_e}")
+                      ftp = None
+                      if _attempt == 3:
+                          raise
+                      time.sleep(10)
+
               ftp.cwd('/')
               with open('/tmp/tnet_index.html', 'wb') as f:
                   ftp.retrbinary('RETR index.html', f.write)
@@ -83,8 +113,23 @@ jobs:
               print('Missing FTP credentials'); sys.exit(1)
           print(f'Downloading index.html from {host} (tdotevent.ca)...')
           try:
-              ftp = ftplib.FTP(host)
-              ftp.login(user, pw)
+              import time
+              # 2026-12-10: a stalled shared host used to fail the whole deploy on the first attempt.
+              # torontoevent.net connected fine from the same runners minutes apart - the difference
+              # between the workflows that survive and the ones that fail is retry.
+              ftp = None
+              for _attempt in range(1, 4):
+                  try:
+                      ftp = ftplib.FTP(host, timeout=30)
+                      ftp.login(user, pw)
+                      break
+                  except Exception as _e:
+                      print(f"connect attempt {_attempt}/3 failed: {_e}")
+                      ftp = None
+                      if _attempt == 3:
+                          raise
+                      time.sleep(10)
+
               ftp.cwd('/tdotevent.ca')
               with open('/tmp/tdot_index.html', 'wb') as f:
                   ftp.retrbinary('RETR index.html', f.write)
@@ -115,8 +160,23 @@ jobs:
           if not os.path.exists(filepath):
               print('No patched file for findtorontoevents.ca'); sys.exit(0)
           print(f'Uploading patched index.html to {host}...')
-          ftp = ftplib.FTP(host)
-          ftp.login(user, pw)
+          import time
+          # 2026-12-10: a stalled shared host used to fail the whole deploy on the first attempt.
+          # torontoevent.net connected fine from the same runners minutes apart - the difference
+          # between the workflows that survive and the ones that fail is retry.
+          ftp = None
+          for _attempt in range(1, 4):
+              try:
+                  ftp = ftplib.FTP(host, timeout=30)
+                  ftp.login(user, pw)
+                  break
+              except Exception as _e:
+                  print(f"connect attempt {_attempt}/3 failed: {_e}")
+                  ftp = None
+                  if _attempt == 3:
+                      raise
+                  time.sleep(10)
+
           ftp.cwd('/findtorontoevents.ca')
           try:
               with open('/tmp/fte_backup.html', 'wb') as f:
@@ -150,8 +210,23 @@ jobs:
               print('No patched file for torontoevent.net'); sys.exit(0)
           print(f'Uploading patched index.html to {host}...')
           try:
-              ftp = ftplib.FTP(host)
-              ftp.login(user, pw)
+              import time
+              # 2026-12-10: a stalled shared host used to fail the whole deploy on the first attempt.
+              # torontoevent.net connected fine from the same runners minutes apart - the difference
+              # between the workflows that survive and the ones that fail is retry.
+              ftp = None
+              for _attempt in range(1, 4):
+                  try:
+                      ftp = ftplib.FTP(host, timeout=30)
+                      ftp.login(user, pw)
+                      break
+                  except Exception as _e:
+                      print(f"connect attempt {_attempt}/3 failed: {_e}")
+                      ftp = None
+                      if _attempt == 3:
+                          raise
+                      time.sleep(10)
+
               ftp.cwd('/')
               try:
                   with open('/tmp/tnet_backup.html', 'wb') as f:
@@ -187,8 +262,23 @@ jobs:
               print('No patched file for tdotevent.ca, skipping'); sys.exit(0)
           print(f'Uploading patched index.html to {host} (tdotevent.ca)...')
           try:
-              ftp = ftplib.FTP(host)
-              ftp.login(user, pw)
+              import time
+              # 2026-12-10: a stalled shared host used to fail the whole deploy on the first attempt.
+              # torontoevent.net connected fine from the same runners minutes apart - the difference
+              # between the workflows that survive and the ones that fail is retry.
+              ftp = None
+              for _attempt in range(1, 4):
+                  try:
+                      ftp = ftplib.FTP(host, timeout=30)
+                      ftp.login(user, pw)
+                      break
+                  except Exception as _e:
+                      print(f"connect attempt {_attempt}/3 failed: {_e}")
+                      ftp = None
+                      if _attempt == 3:
+                          raise
+                      time.sleep(10)
+
               ftp.cwd('/tdotevent.ca')
               try:
                   with open('/tmp/tdot_backup.html', 'wb') as f:

@@ -29,7 +29,7 @@ permissions:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, gx10]
     timeout-minutes: 30
     if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     steps:
@@ -45,7 +45,81 @@ jobs:
           # lftp put further below never aborts on a missing file.
           python3 tools/bootstrap_claudes_test_state.py
 
+      - name: Skip when the upstream run changed nothing (workflow_run only)
+        id: diffgate
+        # 2026-12-09: this workflow fires on workflow_run completion of eight upstream workflows and is
+        # invoked ~86 times a day. Most of those upstream runs do not change anything deployed here, yet
+        # every invocation re-uploaded ~30 unchanged files over FTP (~1 min each). For workflow_run events
+        # we now compare the local artefacts with the live copies and skip when they match.
+        #
+        # push / workflow_dispatch ALWAYS deploy: those are an explicit content change or an explicit
+        # request, and this guard must never be the reason a real change fails to publish.
+        # Comparison is by content, not timestamp - generated_at is stripped before hashing, otherwise
+        # every run would look different. Any fetch or parse failure means "deploy" (fail open).
+        if: github.event_name == 'workflow_run'
+        env:
+          SITE: https://findtorontoevents.ca
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import hashlib, json, os, sys, urllib.request
+
+          SITE = os.environ.get("SITE", "https://findtorontoevents.ca").rstrip("/")
+          VOLATILE = ("generated_at", "updated_at", "timestamp", "as_of")
+
+          # JSON: artefacts the upstream workflows regenerate. raw: pages those runs republish.
+          SENTINELS = [
+              ("STOCKS/competition/competition-slim.json", "/STOCKS/competition/competition-slim.json", "json"),
+              ("STOCKS/competition/forward_picks.json", "/STOCKS/competition/forward_picks.json", "json"),
+              ("audit_dashboard/data/claudes_test_dashboard.json", "/audit_dashboard/data/claudes_test_dashboard.json", "json"),
+              ("cross_aggregation/data/super_signals.json", "/cross_aggregation/data/super_signals.json", "json"),
+              ("cross_aggregation/data/contested_picks_tracker.json", "/cross_aggregation/data/contested_picks_tracker.json", "json"),
+              ("STOCKS/competition/index.html", "/STOCKS/competition/index.html", "raw"),
+              ("STOCKS/algorithm-competition.html", "/STOCKS/algorithm-competition.html", "raw"),
+              ("audit_dashboard/index.html", "/audit/index.html", "raw"),
+              ("updates/index.html", "/updates/index.html", "raw"),
+              ("cross_aggregation/consensus_dashboard.html", "/cross_aggregation/consensus_dashboard.html", "raw"),
+          ]
+
+          def h_json(b):
+              d = json.loads(b)
+              if isinstance(d, dict):
+                  for k in VOLATILE:
+                      d.pop(k, None)
+              return hashlib.sha256(json.dumps(d, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+          def h_raw(b):
+              return hashlib.sha256(b).hexdigest()
+
+          def unchanged():
+              for local, url, kind in SENTINELS:
+                  if not os.path.exists(local):
+                      print("deploy: local file missing - " + local, file=sys.stderr)
+                      return False
+                  try:
+                      req = urllib.request.Request(SITE + url, headers={"User-Agent": "gha-deploy-diffgate/1.0"})
+                      with urllib.request.urlopen(req, timeout=30) as r:
+                          remote = r.read()
+                  except Exception as e:
+                      print("deploy: cannot fetch " + url + " (" + e.__class__.__name__ + ")", file=sys.stderr)
+                      return False
+                  try:
+                      local_bytes = open(local, "rb").read()
+                      a = h_json(local_bytes) if kind == "json" else h_raw(local_bytes)
+                      b = h_json(remote) if kind == "json" else h_raw(remote)
+                  except Exception as e:
+                      print("deploy: cannot compare " + local + " (" + e.__class__.__name__ + ")", file=sys.stderr)
+                      return False
+                  if a != b:
+                      print("deploy: " + local + " differs from the live copy", file=sys.stderr)
+                      return False
+              print("skip: every sentinel artefact already matches the live copy", file=sys.stderr)
+              return True
+
+          print("unchanged=" + ("1" if unchanged() else "0"))
+          PY
+
       - name: Deploy competition files to live site via FTP
+        if: steps.diffgate.outputs.unchanged != '1'
         env:
           # 2026-12-02: 55 failures in 21 days, all "cd: Login failed: 530 Login
           # authentication failed" on the very first lftp command. The 50webs
@@ -172,6 +246,7 @@ jobs:
           fi
 
       - name: Mirror to tdotevent.ca via FTP
+        if: steps.diffgate.outputs.unchanged != '1'
         env:
           FTP_SERVER: ${{ secrets.FTP_HOST || secrets.FTP_SERVER }}
           FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}

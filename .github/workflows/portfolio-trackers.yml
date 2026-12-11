@@ -33,13 +33,14 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
           PYTHONIOENCODING: utf-8
-        run: python -m alpha_engine.real_money_tracker || echo "::warning::Real money tracker failed"
+        run: python -m alpha_engine.real_money_tracker
 
       - name: Run Theory Portfolios
+        if: ${{ !cancelled() }}
         env:
           PYTHONPATH: ${{ github.workspace }}
           PYTHONIOENCODING: utf-8
-        run: python -m alpha_engine.portfolio_theories || echo "::warning::Theory portfolios failed"
+        run: python -m alpha_engine.portfolio_theories
 
       - name: Build theory tracker sidecar
         env:
@@ -52,6 +53,12 @@ jobs:
       - name: Commit and push results
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          # 2026-12-09: run 48275147897 failed with "Commit/push budget 360s
+          # exhausted" during a push storm (rebase and merge both timed out).
+          # 360s is the script default; the data is regenerated hourly so a
+          # longer retry window costs less than a red run.
+          MAX_TOTAL_SECONDS: "600"
+          # from main (#1786): index-only publish, cheap retries on a busy tree
           SAFE_COMMIT_INDEX_ONLY: "1"
         run: |
           bash .github/scripts/safe_commit_push.sh \

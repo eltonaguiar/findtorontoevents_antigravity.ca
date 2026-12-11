@@ -34,15 +34,42 @@ fi
 # main. The sidecar step far above verified the labels *before* this commit and
 # pull, so nothing caught it and the hybrid was pushed. Verify again here, then
 # commit the repair as part of this same push.
-if [ -f audit_dashboard/data/anti_overfit_audit.json ]; then
+LABELS_FILE=audit_dashboard/data/anti_overfit_audit.json
+if [ -f "$LABELS_FILE" ]; then
   # Exit code 3 is the tool's own "REFUSING: two contradictory rows" verdict, not a
   # generic failure. Let it through so the caller can tell a payload refusal from a
   # transport problem (2026-12-09: collapsing it to 1 made the workflow deploy a
   # payload its own gate had just rejected, for 47 minutes).
-  python3 tools/apply_dsr_probation_labels.py --apply || exit $?
+  _label_rc=0
+  python3 tools/apply_dsr_probation_labels.py --apply || _label_rc=$?
+  if [ "$_label_rc" -eq 3 ] && [ -n "${PUSH_PRE_MERGE_HEAD:-}" ]; then
+    # Hybrid repair (2026-12-09). `git pull -X ours` merges hunk by hunk, so when
+    # this run's freshly generated payload and main's copy both carry a row for the
+    # same strategy at non-overlapping positions, BOTH rows survive with different
+    # metrics and the tool rightly refuses. Observed as claude_ml_moderate_mut
+    # (2026-12-09T08:18Z) and ensemble (11:39Z) -- a different key each run, the
+    # signature of a merge artefact rather than a generator bug.
+    # audit-dashboard is this file's ONLY producer (tools/anti_overfit_audit_sidecar.py
+    # runs in the same job), so the pre-merge copy is authoritative: restore it and
+    # re-stamp instead of failing the run and leaving the dashboard stale for a
+    # whole cron interval.
+    echo "merge hybridised ${LABELS_FILE} (differing duplicate rows); restoring the pre-merge payload ${PUSH_PRE_MERGE_HEAD}"
+    if git checkout "$PUSH_PRE_MERGE_HEAD" -- "$LABELS_FILE" \
+       && python3 tools/apply_dsr_probation_labels.py --apply; then
+      echo "restored the pre-merge payload and re-stamped its labels"
+      _label_rc=0
+    else
+      echo "::error::the pre-merge payload also fails the label gate; refusing to push a payload this run cannot verify"
+      exit 3
+    fi
+  fi
+  [ "$_label_rc" -eq 0 ] || exit "$_label_rc"
   python3 tools/apply_dsr_probation_labels.py --check || exit 1
-  if ! git diff --quiet -- audit_dashboard/data/anti_overfit_audit.json; then
-    git add audit_dashboard/data/anti_overfit_audit.json
+  # `git checkout <commit> -- <path>` stages the restored copy, so a worktree-only
+  # diff misses it; check the index too or the repair never becomes a commit.
+  if ! git diff --quiet -- "$LABELS_FILE" \
+     || ! git diff --cached --quiet -- "$LABELS_FILE"; then
+    git add "$LABELS_FILE"
     git commit -m "chore(audit-dashboard): re-stamp publication labels after merge [skip ci]" || true
   fi
 fi

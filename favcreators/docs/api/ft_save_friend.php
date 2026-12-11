@@ -133,6 +133,9 @@ if (!$result || $result->num_rows === 0) {
 }
 
 $row = $result->fetch_assoc();
+// PHP 5.2: no short ternary (?:) - hoist and normalise explicitly
+$tags = json_decode($row['tags'], true);
+if (!$tags) { $tags = array(); }
 $friend = array(
     'id' => $row['id'],
     'name' => $row['name'],
@@ -148,7 +151,7 @@ $friend = array(
     'snapchat' => $row['snapchat'],
     'linkedin' => $row['linkedin'],
     'otherSocial' => $row['other_social'],
-    'tags' => json_decode($row['tags'], true) ?: array(),
+    'tags' => $tags,
     'cadenceDays' => $row['cadence_days'] ? (int)$row['cadence_days'] : null,
     'createdAt' => $row['created_at'],
     'updatedAt' => $row['updated_at'],

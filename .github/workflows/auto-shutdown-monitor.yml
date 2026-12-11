@@ -7,25 +7,48 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
+# 2026-12-11: the pnl backfill was split out of the monitor job. Once
+# tools/backfill_null_pnl.py could actually connect (PR #2122) it spent 8m19s
+# of the monitor job's 10-minute budget — run 48780684928 printed
+# "Found 10000 rows ... Fixed: 9991 rows" against a 10,000-row LIMIT at 08:19
+# into the job — and the monitor step, the whole point of the workflow, was
+# cancelled at the job timeout. Two jobs: a slow backfill can no longer starve
+# the monitor.
 jobs:
-  monitor:
+  backfill-pnl:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    defaults:
+      run:
+        # 2026-12-11: without pipefail a step piped into tail/tee reports the status of
+        # the LAST command, which is always 0. Every || guard in this workflow was
+        # unreachable because of that, including the ::error HARD_STOP branch below.
+        shell: bash -euo pipefail {0}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install deps
         run: pip install pymysql --quiet
       - name: Backfill NULL pnl_pct + closed_at
         env:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
         run: |
-          python3 tools/backfill_null_pnl.py 2>&1 | tail -5 || true
-          python3 <<'PYEOF' 2>&1 || true
+          python3 tools/backfill_null_pnl.py 2>&1 | tail -5 || {
+            echo "::error title=auto-shutdown-monitor::tools/backfill_null_pnl.py failed - see traceback above"
+            exit 1
+          }
+          python3 <<'PYEOF' 2>&1
           import os
           import pymysql
           conn = pymysql.connect(
@@ -45,12 +68,39 @@ jobs:
           conn.commit()
           conn.close()
           PYEOF
+
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        # 2026-12-11: without pipefail a step piped into tail/tee reports the status of
+        # the LAST command, which is always 0. Every || guard in this workflow was
+        # unreachable because of that, including the ::error HARD_STOP branch below.
+        shell: bash -euo pipefail {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
+      - name: Install deps
+        run: pip install pymysql --quiet
       - name: Run auto-shutdown monitor
         env:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
         run: |
           python3 tools/auto_shutdown_monitor.py 2>&1 | tee /tmp/monitor_report.txt
           # Fail CI if any HARD_STOP sources detected (alert operator)
+          # The comment above promised a failing CI check, but this branch only ever emitted a
+          # warning, so a HARD_STOP has never turned this job red. Make the code match the comment.
           if grep -q "HARD_STOP" /tmp/monitor_report.txt; then
-            echo "::warning::HARD_STOP sources detected — review monitor output above"
+            echo "::error title=HARD_STOP::HARD_STOP sources detected - review the monitor output above"
+            exit 1
           fi

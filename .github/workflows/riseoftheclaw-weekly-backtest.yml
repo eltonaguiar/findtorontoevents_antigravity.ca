@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-10: was true — scheduled runs must queue, not cancel their predecessor.
 
 jobs:
   backtest:
@@ -89,7 +89,7 @@ jobs:
           src = Path("deploy_backtest")
 
           print(f"Connecting to {host} (findtorontoevents.ca)...")
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=45)
           ftp.login(user, pwd)
 
           def ensure_dir(ftp, remote_dir):
@@ -111,7 +111,8 @@ jobs:
               parts = remote.split("/")
               d = "/".join(parts[:-1])
               if d:
-                  ensure_dir(ftp, d)
+                  if not ensure_dir(ftp, d):
+                      raise RuntimeError(f"could not create remote directory {d}")
               else:
                   ftp.cwd("/")
               with open(local, "rb") as f:
@@ -124,7 +125,14 @@ jobs:
               upload(ftp, f, f"{SITE_ROOT}/riseoftheclaw/data/{f.name}")
               uploaded += 1
 
-          ftp.quit()
+          try:
+              ftp.quit()
+          except Exception as _e:
+              print(f" QUIT failed ({_e}) - uploads already complete")
+              try:
+                  ftp.close()
+              except Exception:
+                  pass
           print(f"Deployed {uploaded} files to findtorontoevents.ca")
           PYEOF
 
@@ -149,7 +157,7 @@ jobs:
           src = Path("deploy_backtest")
 
           print(f"Connecting to {host} (torontoevent.net)...")
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=45)
           ftp.login(user, pwd)
 
           def ensure_dir(ftp, remote_dir):
@@ -171,7 +179,8 @@ jobs:
               parts = remote.split("/")
               d = "/".join(parts[:-1])
               if d:
-                  ensure_dir(ftp, d)
+                  if not ensure_dir(ftp, d):
+                      raise RuntimeError(f"could not create remote directory {d}")
               else:
                   ftp.cwd("/")
               with open(local, "rb") as f:
@@ -184,7 +193,14 @@ jobs:
               upload(ftp, f, f"riseoftheclaw/data/{f.name}")
               uploaded += 1
 
-          ftp.quit()
+          try:
+              ftp.quit()
+          except Exception as _e:
+              print(f" QUIT failed ({_e}) - uploads already complete")
+              try:
+                  ftp.close()
+              except Exception:
+                  pass
           print(f"Deployed {uploaded} files to torontoevent.net")
           PYEOF
 

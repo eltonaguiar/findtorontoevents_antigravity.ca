@@ -58,6 +58,14 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# One shared answer for "what Yahoo ticker is this symbol, and can it exist".
+try:
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+except ImportError:  # pragma: no cover - script run from a subdirectory
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+
 # Per-class WIN threshold (must mirror outcome_resolver.py:115-126).
 PNL_WIN_THRESHOLD_BY_CLASS = {
     "CRYPTO": 0.001,    # 0.1bp
@@ -237,6 +245,14 @@ def compute_verdict(pick: dict, live_price: float | None, max_hold_hours: int,
         "sl_hit": sl_hit,
         "time_exit": time_exit,
         "closed_at_proposed": datetime.now(timezone.utc).isoformat(),
+        # 2026-12-10: provenance was dropped here and again in the closed-row writer, which is why
+        # pick_data_quality_gate reported 89.62% missing provenance against a 30% cap and could not be
+        # enforced. The SELECT above already reads at_raw_picks.source_system (31/31 of the OPEN rows
+        # carry it) so this is a field-handoff bug, not missing data. Same class as the trust_score /
+        # elite_score / confidence loss noted below.
+        "source_system": pick.get("source_system"),
+        "source_id": pick.get("source_id"),
+        "source": pick.get("source"),
     }
 
 
@@ -325,19 +341,29 @@ def fetch_live_prices(symbols: list[str], asset_class: str) -> dict[str, float]:
             print("# yfinance not installed; cannot fetch prices for "
                   f"{asset_class}", file=sys.stderr)
             return prices
-        # Map spot-metal codes (which Yahoo Finance returns 404 for) to live
-        # Yahoo futures tickers while preserving the original DB symbol keys.
-        _YF_SPOT_METAL_ALIAS = {
-            "XAUUSD": "GC=F",
-            "XAGUSD": "SI=F",
-            "XPTUSD": "PL=F",
-            "XPDUSD": "PA=F",
-        }
-        yf_map = {sym: _YF_SPOT_METAL_ALIAS.get(sym.upper(), sym) for sym in symbols}
-        yf_tickers = list(dict.fromkeys(yf_map.values()))
+
+        # SYMBOL HYGIENE (2026-12-08): translate every symbol to the Yahoo
+        # ticker that actually carries it (XAUUSD -> GC=F, SQ -> XYZ,
+        # SNDL-USD -> SNDL) and refuse delisted/unsupported symbols outright.
+        # Before this, the raw write-time symbol went straight to yfinance, so
+        # a metal or a dead ticker logged "Quote not found" and contributed no
+        # price at all (outcome-resolver: 20 findings / 48h from XAUUSD alone).
+        ticker_map: dict[str, str] = {}
+        for sym in symbols:
+            ticker = _normalize_symbol(sym)
+            if ticker:
+                ticker_map[sym] = ticker
+        dead = [s for s in symbols if s not in ticker_map]
+        if dead:
+            print(f"# symbol-hygiene: {len(dead)} unresolvable {asset_class} "
+                  f"symbol(s) skipped before fetch: {dead[:10]}", file=sys.stderr)
+        yf_symbols = list(dict.fromkeys(ticker_map.values()))
+        if not yf_symbols:
+            return prices
+
         try:
             data = yf.download(
-                tickers=" ".join(yf_tickers),
+                tickers=" ".join(yf_symbols),
                 period="1d",
                 interval="1m",
                 group_by="ticker",
@@ -348,15 +374,14 @@ def fetch_live_prices(symbols: list[str], asset_class: str) -> dict[str, float]:
             )
             if data is None or getattr(data, "empty", True):
                 raise ValueError("yf.download returned empty data")
-            for sym in symbols:
-                yf_sym = yf_map[sym]
+            for sym, ticker in ticker_map.items():
                 try:
-                    if len(yf_tickers) == 1:
+                    if len(yf_symbols) == 1:
                         # single-symbol download -> flat-column frame
                         closes = data["Close"].dropna()
                     else:
-                        # multi-symbol -> per-ticker MultiIndex (yf_sym, field)
-                        closes = data[yf_sym]["Close"].dropna()
+                        # multi-symbol -> per-ticker MultiIndex (sym, field)
+                        closes = data[ticker]["Close"].dropna()
                     if len(closes):
                         prices[sym] = float(closes.iloc[-1])
                 except Exception:
@@ -375,7 +400,7 @@ def fetch_live_prices(symbols: list[str], asset_class: str) -> dict[str, float]:
         # /stable/profile returns accurate quotes (validated AAPL/SPY/NVDA 2026-06-18).
         # The fail-closed guard is PRESERVED: if BOTH yfinance and FMP yield nothing,
         # `prices` stays empty and the no-mass-skip refusal still fires.
-        missing = [s for s in symbols if s not in prices]
+        missing = [s for s in ticker_map if s not in prices]
         if missing:
             try:
                 from audit_trail.fetch_stock_prices import fetch_prices as _fsp
@@ -512,6 +537,13 @@ def append_to_closed_picks_json(transitions: list[dict]) -> dict:
             "trust_score": t.get("trust_score"),
             "elite_score": t.get("elite_score"),
             "confidence": t.get("confidence"),
+            # 2026-12-10: forward provenance too. Without these three keys every row this writer closes
+            # lands in closed_picks.json with no source, so the daily pick-data-quality gate sees the
+            # ledger as ~90% provenance-less and stays report-only. None passes through when the upstream
+            # row genuinely lacks it - the gate must keep counting those.
+            "source_system": t.get("source_system"),
+            "source_id": t.get("source_id"),
+            "source": t.get("source"),
             "_writer": "active_picks_sync_live",
         }
         existing.append(entry)

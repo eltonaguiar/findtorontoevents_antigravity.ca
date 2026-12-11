@@ -44,6 +44,14 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-outcome-resolver-v1-${{ hashFiles('**/requirements*.txt') }}
+          restore-keys: |
+            pip-${{ runner.os }}-outcome-resolver-v1-
+            pip-${{ runner.os }}-
       - name: Install dependencies
         run: pip install yfinance pandas numpy requests pymysql
         env:
@@ -143,7 +151,17 @@ jobs:
           DB_PASS_STOCKS: ${{ secrets.MYSQL_PASSWORD || secrets.DB_PASS_STOCKS || 'stocks' }}
         run: |
           echo "::group::stale OPEN+ACTIVE resolver"
-          python tools/resolve_stale_open_picks.py --execute --batch-size 500 --max-batches 30
+          # 2026-12-09: this ran the DEFAULT table only (at_raw_picks). The DB health check reports
+          # trading_picks holding 107,601 OPEN rows against 53 active, and this resolver measures
+          # 'resolved 0 picks' on 153 of 153 runs since 2026-12-03 while staying green - because the
+          # table it was told to fix was not the table that is bloated. The script supports both
+          # tables (--table trading_picks), so run both; the close is idempotent and pnl stays NULL
+          # for an unmeasurable close (never 0.0, which WR/avg consumers would read as a real trade).
+          for tbl in at_raw_picks trading_picks; do
+            echo "::group::stale OPEN+ACTIVE resolver - $tbl"
+            python tools/resolve_stale_open_picks.py --execute --batch-size 500 --max-batches 30 --table "$tbl"
+            echo "::endgroup::"
+          done
           echo "::endgroup::"
 
       - name: Run Outcome Resolver

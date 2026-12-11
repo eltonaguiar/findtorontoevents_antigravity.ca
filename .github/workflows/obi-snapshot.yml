@@ -30,6 +30,13 @@ jobs:
         with:
           update-environment: true
           python-version: '3.12'
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - run: pip install requests numpy
       - name: Fetch OBI snapshots
         run: |
@@ -40,6 +47,18 @@ jobs:
           print(f'Fetched OBI for {len(result)} symbols')
           "
       - name: Commit OBI cache
+        # Index-only: this step only rewrites generated cache files. The default
+        # integrate path spends up to 2x GIT_PULL_TIMEOUT on full `git pull`s and then a
+        # multi-minute local rebase of this tree; main commits every ~10s, so HEAD is
+        # stale again by push time and the push is rejected "fetch first". Run
+        # 48412215685 (2026-12-09T21:42Z) burned both attempts that way:
+        #   rebase pull rc=124 after 75s -> merge pull rc=124 after 75s -> push rejected.
+        # Index-only builds the commit on a fresh shallow tip, so a lost race costs one
+        # fetch instead of the whole budget. Caller paths win; origin's other paths are kept.
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          SAFE_COMMIT_INDEX_ONLY: '1'
+          MAX_TOTAL_SECONDS: '360'
         run: |
           bash .github/scripts/safe_commit_push.sh \
             "OBI snapshot $(date -u +'%Y-%m-%dT%H:%M')" \

@@ -70,6 +70,9 @@ SCORE_VALIDATION_PATH = _DATA_DIR / "score_validation.json"
 HEALTH_NORMAL = 0.90       # Full ML operation
 HEALTH_WARNING = 0.80      # 50% ML position reduction
 HEALTH_HALT = 0.80         # Below this → halt all ML trading
+MAX_REPORT_AGE_DAYS = 7   # 2026-12-10: a feature_health_report older than this cannot describe today.
+                          # The on-disk report was generated 2026-05-27 and the monitor published its
+                          # action='halt' as though it were a live measurement.
 
 PREDICTION_FRESHNESS_MIN = 30   # Minutes — predictions older than this are stale
 STRATEGY_TIMESTAMP_MAX_AGE_MIN = 30  # Minutes — refresh strategy timestamps every 30min
@@ -132,11 +135,37 @@ def check_feature_health() -> dict:
         }
 
     health_score = float(report.get("health_score", 0) or 0)
-    features_online = int(report.get("features_online", report.get("active_features", 0)) or 0)
+    # 2026-12-10: the report writes `alive_features`, but this read only looked for
+    # `features_online` / `active_features` - so features_online was ALWAYS 0 regardless of
+    # content (the on-disk report said alive_features=2 and this published 0).
+    features_online = int(
+        report.get("features_online",
+                   report.get("active_features",
+                              report.get("alive_features", 0))) or 0
+    )
     features_total = int(report.get("features_total", report.get("total_features", 0)) or 0)
     coverage_pct = (features_online / features_total) if features_total > 0 else health_score
 
-    if health_score >= HEALTH_NORMAL:
+    # 2026-12-10: state the AGE of the input instead of assuming it is current. The on-disk
+    # report was generated 2026-05-27 from 5 picks (health_score 0.0625, alive 2/32) and the
+    # monitor published action='halt' as if it described today's pipeline.
+    _generated_at = report.get("generated_at")
+    _age_days = None
+    if isinstance(_generated_at, str) and _generated_at:
+        try:
+            _dt = datetime.fromisoformat(_generated_at.replace("Z", "+00:00"))
+            if _dt.tzinfo is None:
+                _dt = _dt.replace(tzinfo=timezone.utc)
+            _age_days = (datetime.now(timezone.utc) - _dt).total_seconds() / 86400.0
+        except (ValueError, TypeError):
+            _age_days = None
+    report_stale = bool(_age_days is not None and _age_days > MAX_REPORT_AGE_DAYS)
+
+    if report_stale:
+        # Fail closed, but for the right reason: an unrefreshable report is not a measurement.
+        action = "halt"
+        ml_ok = False
+    elif health_score >= HEALTH_NORMAL:
         action = "ok"
         ml_ok = True
     elif health_score >= HEALTH_WARNING:
@@ -146,6 +175,13 @@ def check_feature_health() -> dict:
         action = "halt"
         ml_ok = False
 
+    if report_stale:
+        _reason = (f"feature_health_report.json is {_age_days:.0f} days old "
+                   f"(> {MAX_REPORT_AGE_DAYS}d): health_score={health_score:.2f} describes an old "
+                   f"picks sample, not the current pipeline")
+    else:
+        _reason = f"health_score={health_score:.2f} ({'OK' if ml_ok else 'HALTED'})"
+
     return {
         "health_score": health_score,
         "features_online": features_online,
@@ -153,7 +189,10 @@ def check_feature_health() -> dict:
         "coverage_pct": coverage_pct,
         "ml_trading_ok": ml_ok,
         "action": action,
-        "reason": f"health_score={health_score:.2f} ({'OK' if ml_ok else 'HALTED'})",
+        "reason": _reason,
+        "report_generated_at": _generated_at,
+        "report_age_days": round(_age_days, 1) if _age_days is not None else None,
+        "report_stale": report_stale,
     }
 
 

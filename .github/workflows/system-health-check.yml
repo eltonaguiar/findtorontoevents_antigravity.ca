@@ -33,6 +33,13 @@ jobs:
           update-environment: true
           python-version: '3.11'
       
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install dependencies
         run: |
           pip install pandas numpy requests aiohttp
@@ -57,47 +64,55 @@ jobs:
           # === Check 1: Forward Tracking Database ===
           check_db = {'status': 'OK', 'details': {}}
           try:
-              if os.path.exists('forward_tracking.db'):
-                  conn = sqlite3.connect('forward_tracking.db')
+              # 2026-12-10: this check looked only for ./forward_tracking.db, which exists
+              # nowhere in the repo, and assumed a `signals` table. It therefore reported
+              # CRITICAL "Forward tracking DB missing" on every run since it was written,
+              # while the job stayed green - so nobody ever saw it. A check that can never
+              # pass carries no information. Look at every known location, accept both
+              # schemas, report a configuration gap as WARNING, and call it CRITICAL only
+              # when a database is present but unreadable.
+              DB_CANDIDATES = [
+                  ('forward_tracking.db', 'signals', 'timestamp'),
+                  ('incubator/forward_test.db', 'forward_signals', 'entry_time'),
+              ]
+              db_path = db_table = db_time_col = None
+              for _cand, _table, _tcol in DB_CANDIDATES:
+                  if os.path.exists(_cand):
+                      db_path, db_table, db_time_col = _cand, _table, _tcol
+                      break
+              if db_path:
+                  conn = sqlite3.connect(db_path)
                   cursor = conn.cursor()
-                  
-                  # Count signals
-                  cursor.execute("SELECT COUNT(*) FROM signals")
-                  total_signals = cursor.fetchone()[0]
-                  check_db['details']['total_signals'] = total_signals
-                  
-                  # Check for recent signals
-                  cursor.execute("""
-                      SELECT COUNT(*) FROM signals 
-                      WHERE timestamp >= datetime('now', '-1 hour')
-                  """)
-                  recent_signals = cursor.fetchone()[0]
-                  check_db['details']['signals_last_hour'] = recent_signals
-                  
-                  # Check for stuck signals (old but still open)
-                  cursor.execute("""
-                      SELECT COUNT(*) FROM signals 
-                      WHERE status = 'open' 
-                      AND timestamp < datetime('now', '-7 days')
-                  """)
-                  stuck_signals = cursor.fetchone()[0]
-                  check_db['details']['stuck_signals'] = stuck_signals
-                  
-                  conn.close()
-                  
+                  check_db['details']['path'] = db_path
+                  check_db['details']['table'] = db_table
+                  try:
+                      cursor.execute("SELECT COUNT(*) FROM %s" % db_table)
+                      total_signals = cursor.fetchone()[0]
+                      check_db['details']['total_signals'] = total_signals
+                      cursor.execute(
+                          "SELECT COUNT(*) FROM %s WHERE %s >= datetime('now', '-1 hour')"
+                          % (db_table, db_time_col)
+                      )
+                      recent_signals = cursor.fetchone()[0]
+                      check_db['details']['signals_last_hour'] = recent_signals
+                      cursor.execute(
+                          "SELECT COUNT(*) FROM %s WHERE UPPER(status) = 'OPEN' AND %s < datetime('now', '-7 days')"
+                          % (db_table, db_time_col)
+                      )
+                      stuck_signals = cursor.fetchone()[0]
+                      check_db['details']['stuck_signals'] = stuck_signals
+                  finally:
+                      conn.close()
                   if recent_signals == 0:
                       check_db['status'] = 'WARNING'
                       check_db['message'] = 'No signals in last hour'
-                      health_report['critical_issues'].append('No recent signals')
-                  
                   if stuck_signals > 10:
                       check_db['status'] = 'WARNING'
-                      health_report['critical_issues'].append(f'{stuck_signals} stuck signals')
+                      check_db['message'] = (check_db.get('message') or '') + ' %s stuck signals' % stuck_signals
               else:
-                  check_db['status'] = 'CRITICAL'
-                  check_db['message'] = 'Database not found'
-                  health_report['critical_issues'].append('Forward tracking DB missing')
-                  health_report['overall_status'] = 'CRITICAL'
+                  check_db['status'] = 'WARNING'
+                  check_db['message'] = ('no forward tracking DB at any known path (checked: '
+                                         + ', '.join(c for c, _, _ in DB_CANDIDATES) + ')')
           except Exception as e:
               check_db['status'] = 'ERROR'
               check_db['message'] = str(e)
@@ -261,7 +276,7 @@ jobs:
       - name: Alert on critical issues
         if: ${{ vars.DISCORD_ENABLED == 'true' && (steps.health.outputs.has_critical == 'true') }}
         env:
-          DISCORD_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_HEALTH_ALERTS || '' }}
+          DISCORD_WEBHOOK: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           if [ -n "$DISCORD_WEBHOOK" ]; then
             curl -H "Content-Type: application/json" \
@@ -280,6 +295,28 @@ jobs:
                  $DISCORD_WEBHOOK || true
           fi
       
+      - name: Surface a CRITICAL verdict in the run UI
+        # 2026-12-10: the CHECK could report CRITICAL while the JOB was green - only a
+        # Discord webhook gated on vars.DISCORD_ENABLED reacted, so with Discord off the
+        # verdict was written to a JSON file nobody reads and the run looked fine. That is
+        # a false success. This step makes the verdict visible as an annotation on every
+        # run; set the repository variable HEALTH_FAIL_ON_CRITICAL=true to turn it into a
+        # hard failure once the known owner-side issues are cleared.
+        if: always()
+        env:
+          STATUS: ${{ steps.health.outputs.status }}
+          CRIT_COUNT: ${{ steps.health.outputs.critical_count }}
+          FAIL_ON_CRITICAL: ${{ vars.HEALTH_FAIL_ON_CRITICAL }}
+        run: |
+          echo "health verdict: status=$STATUS critical_count=$CRIT_COUNT"
+          if [ "$STATUS" = "CRITICAL" ] || [ "$STATUS" = "ERROR" ]; then
+            echo "::error title=system health $STATUS::critical_count=$CRIT_COUNT — see reports/health/latest.json"
+            if [ "$FAIL_ON_CRITICAL" = "true" ]; then
+              echo "HEALTH_FAIL_ON_CRITICAL=true — failing the job"
+              exit 1
+            fi
+            echo "health check reported $STATUS but the job stays green (set HEALTH_FAIL_ON_CRITICAL to change that)"
+          fi
       - name: Commit health reports
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}

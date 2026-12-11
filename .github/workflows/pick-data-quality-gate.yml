@@ -6,7 +6,9 @@
 # the "all-red" episode (toxic/fetch-failure rows polluting WR) BEFORE it reaches
 # the dashboard. Report-only over the ledger — never mutates data.
 #
-# Non-blocking by default (continue-on-error) so it surfaces regressions in the run
+# REPORT-ONLY by default: the job stays green while the summary + an ::error annotation carry the
+# verdict. Set repo variable PICK_QUALITY_ENFORCE=1 to make rc!=0 fail the job.
+# Historical note: until 2026-12-09 the pipe swallowed the exit code and the final step could not fail.
 # summary without breaking unrelated CI; flip to a required check once thresholds
 # are tuned to the live baseline.
 
@@ -28,7 +30,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-10: was true — scheduled runs must queue, not cancel their predecessor.
 
 jobs:
   data-quality:
@@ -43,10 +45,21 @@ jobs:
           python-version: "3.11"
       - name: Run pick-data-quality gate
         id: gate
-        continue-on-error: true
         run: |
-          python tools/pick_data_quality_gate.py 2>&1 | tee /tmp/pdq.log
-          echo "rc=$?" >> "$GITHUB_OUTPUT"
+          set -o pipefail
+          rc=0
+          # Actions runs `bash -e`: a non-zero gate exit aborted this script before rc was captured, so the verdict's FAIL
+          # reddened the run instead of being reported. `|| rc=$?` keeps the command non-failing.
+          python tools/pick_data_quality_gate.py > /tmp/pdq.log 2>&1 || rc=$?
+          cat /tmp/pdq.log
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          # 2026-12-10: this gate's VERDICT is deliberately non-blocking - measured 90.6% missing provenance against a 30% cap, so
+          # enforcing it would red every scheduled run. But a gate that CRASHES must not read as one that said "no problems".
+          # A verdict run always prints the JSON report, which carries a "checks" array; anything else is a crash.
+          if ! grep -q '"checks"' /tmp/pdq.log; then
+            echo "::error title=pick-data-quality-gate::the gate produced no verdict (rc=$rc) - it crashed instead of reporting"
+            exit 1
+          fi
       - name: Summary
         if: always()
         run: |
@@ -56,7 +69,16 @@ jobs:
             cat /tmp/pdq.log 2>/dev/null || echo "(no output)"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Fail if gate failed
+      - name: Report gate result (non-blocking by design)
         if: steps.gate.outputs.rc != '0'
         run: |
-          echo "::warning::pick-data-quality gate FAILED — see summary. (non-blocking until thresholds tuned)"
+          # 2026-12-09: this step used to say "Fail if gate failed" while only printing a
+          # ::warning::, so a red gate produced a green run (run 48313091589: passed=false,
+          # missing_provenance_pct 89.62 > cap 30.0, job success). Two layers caused it:
+          # the python|tee pipeline reported tee's status (rc always 0) and this step never
+          # exited non-zero. rc is truthful now (set -o pipefail above); the step stays
+          # non-blocking ONLY because the cap is not yet calibrated - measured baseline is
+          # 89.62%% missing provenance, so enforcing 30%% would red every scheduled run.
+          # Flip by setting repo variable PICK_QUALITY_ENFORCE=1 once the baseline is fixed.
+          echo "::error title=pick-data-quality-gate::gate reported FAIL (rc=${{ steps.gate.outputs.rc }}) - see the job summary. Report-only until PICK_QUALITY_ENFORCE=1."
+          if [ "${{ vars.PICK_QUALITY_ENFORCE }}" = "1" ]; then exit 1; fi

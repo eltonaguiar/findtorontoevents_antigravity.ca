@@ -99,6 +99,13 @@ name: CI Tests
       - 'copy_trader_intel/*.py'
       - 'copy_trader_intel/**/*.py'
       - '.github/workflows/ci-tests.yml'
+      # 2026-12-10: workflow YAML itself was invisible to this suite. An invariant
+      # like fetch-depth: 0 for the UEPS workflows (tests/test_ueps_workflow_yaml.py)
+      # could therefore only fail AFTER merge - that is exactly how #1853 broke
+      # main with 0 checks on its PR. PR-only on purpose: bots push to main
+      # directly, so this cannot re-create the push-driven CI storm the path
+      # filters above exist to prevent.
+      - '.github/workflows/**'
   schedule:
     # 2026-12-08: push runs are latest-commit-wins (below), and this repo can
     # take four code merges inside 21 minutes against a ~7-9 minute suite, so a
@@ -136,7 +143,7 @@ concurrency:
   # Its now-stale per-file actionlint `queue` exemption was removed from
   # .github/actionlint.yaml in the same commit: tests/test_workflow_lint_gate.py
   # pins that exemption set to exactly the workflows that use the key.
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-10: was true — scheduled runs must queue, not cancel their predecessor.
 
 env:
   # Repo root on sys.path: steps run `python path/to/script.py`, so sys.path[0] is
@@ -170,7 +177,24 @@ jobs:
         # i.e. one test's fixture mutates the shared strategy blocklist that another
         # worker reads. This suite assumes a single process; any parallel run needs those
         # files serialised or made hermetic first. Serial is the working configuration.
-        python-version: ['3.11', '3.12']
+        # 2026-12-09: PR runs use ONE leg.
+        #
+        # The export window shows 849 runs / 14,106 min / 60.73% failure =
+        # 8,566 wasted minutes, which makes this the repo's single largest cost
+        # item. It is not a main-branch regression: the last 12 `main` runs are
+        # 5 success + 7 cancelled (latest-wins concurrency) and 0 failures; the
+        # RED verdict came from run 48284241552 on branch
+        # fix/forward-trackers-20261209. The cost is PR churn.
+        #
+        # 3.11 and 3.12 are both still run on main/push/schedule, where a
+        # genuine interpreter incompatibility would land. On a PR the 3.11 leg
+        # duplicates the same assertions against the same code, so it is the
+        # cheapest 50% of PR cost to remove.
+        #
+        # Safe against merge blocking: the active `protect main` ruleset has no
+        # required_status_checks (verified via /repos/.../rulesets), so a PR
+        # that never reports `test (3.11)` cannot be blocked by its absence.
+        python-version: ${{ github.event_name == 'pull_request' && fromJSON('["3.12"]') || fromJSON('["3.11", "3.12"]') }}
 
     steps:
       - name: Checkout

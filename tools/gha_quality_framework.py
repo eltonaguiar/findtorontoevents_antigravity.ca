@@ -28,6 +28,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import subprocess
 import re
 import sys
 from collections import defaultdict
@@ -41,6 +43,7 @@ except Exception:  # pragma: no cover - hard dependency for this tool
     yaml = None
 
 DEFAULT_WORKFLOWS = Path(".github/workflows")
+_REPO_ROOT: Optional[Path] = None
 DEFAULT_OUT = Path("GHACTIONS_LIVE")
 
 # ---------------------------------------------------------------- rule registry
@@ -66,6 +69,12 @@ RULES: Dict[str, Dict[str, Any]] = {
            "why": "one secret referenced by more workflows than the fan-in bound widens blast radius"},
     "Q10": {"name": "dead-schedule", "severity": "P2",
             "why": "a cron whose workflow has not run in > 2x its interval is silently dead"},
+    "Q13": {"name": "outcome-ref-unresolved", "severity": "P1",
+            "why": "a step reads steps.<id>.outcome for an id that does not exist in that job, so the guard can "
+                   "never resolve - permanently red, or permanently green because it never matches"},
+    "Q12": {"name": "schedule-string-drift", "severity": "P1",
+            "why": "an `if: github.event.schedule == '<cron>'` that names a cron the file no longer has means "
+                   "that step never runs on schedule - it fails open, silently, with a green badge"},
     "Q11": {"name": "dispatch-default-shadows-var", "severity": "P2",
             "why": "`inputs.x || vars.Y` can never reach vars.Y when the dispatch input has a non-empty default, so a manual run silently uses the wrong threshold"},
 }
@@ -81,6 +90,15 @@ DISPATCH_SHADOW_RE = re.compile(r"(?:github\.event\.inputs|inputs)\.([A-Za-z_][\
 # (deploy/commit steps are retried or tolerated by design)
 NON_GATE_ACTION_RE = re.compile(r"^(commit|deploy|push|upload|download|mirror|prepare|sync|fetch|prune|alert)\b", re.I)
 # an explicit declaration that failure is tolerated: not "silent", so not a Q7 hit
+# 2026-12-10: a step whose pre-mask `outcome`/`conclusion` is read by another step in the same job is
+# compensated by design (multi-asset-scanner.yml, ab_analysis.yml). Matched on ids so the reader must
+# actually name the step.
+# Q12b: the same drift through a shell variable - `CRON="${{ github.event.schedule }}"` followed by
+# `[ "$CRON" = "0 5,11,17,23 * * *" ]`. meta-strategy.yml did exactly this and its full pipeline never ran.
+SCHED_VAR_ASSIGN_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=\"?\$\{\{\s*github\.event\.schedule\s*\}\}")
+CRON_SHAPE_RE = re.compile(r"^\s*[\d*,\-/]+\s+[\d*,\-/]+\s+[\d*,\-/]+\s+[\d*,\-/]+\s+[\d*,\-/]+\s*$")
+SCHEDULE_REF_RE = re.compile(r"github\.event\.schedule\s*==\s*['\"]([^'\"]+)['\"]")
+OUTCOME_REF_RE = re.compile(r"steps\.([A-Za-z0-9_-]+)\.(?:outcome|conclusion)")
 TOLERANT_DECL_RE = re.compile(
     r"optional|non[- ]fatal|non[- ]blocking|best[- ]effort|advisory|informational|"
     r"preview|verification only|\(loud|soft[- ]fail|continue|"
@@ -112,12 +130,18 @@ class Workflow:
     or_true: int = 0
     gate_steps: List[str] = field(default_factory=list)
     silent_gate_steps: List[str] = field(default_factory=list)
+    acknowledged_gate_steps: List[str] = field(default_factory=list)
+    outcome_gate_steps: List[str] = field(default_factory=list)
+    dangling_schedule_refs: List[str] = field(default_factory=list)
+    unresolved_outcome_refs: List[str] = field(default_factory=list)
     has_timeout: bool = False
     job_timeouts: Dict[str, Optional[int]] = field(default_factory=dict)
     reusable_jobs: Set[str] = field(default_factory=set)   # jobs that `uses:` a reusable workflow
     push_steps: List[str] = field(default_factory=list)
     push_has_skip_ci: bool = False
     produces: Set[str] = field(default_factory=set)
+    artifacts_written: Set[str] = field(default_factory=set)   # "> path": this workflow computes it
+    artifacts_staged: Set[str] = field(default_factory=set)    # "git add path": it only commits it
     consumes: Set[str] = field(default_factory=set)
     writes_repo: bool = False
 
@@ -195,15 +219,47 @@ def inventory(wf: Workflow) -> None:
                 continue
             tmo = job.get("timeout-minutes")
             wf.job_timeouts[str(jname)] = tmo
-            for step in _as_list(job.get("steps")):
-                if not isinstance(step, dict):
-                    continue
-                _scan_step(wf, step, str(jname))
+            _steps = [st for st in _as_list(job.get("steps")) if isinstance(st, dict)]
+            # A masked step is not silently swallowing if another step in the same job reads its
+            # pre-mask outcome/conclusion and acts on it - that is how failure semantics get restored
+            # after a commit step that must still run. Collected per job because the reader may precede
+            # or follow the step.
+            _readers: Set[str] = set()
+            for _st in _steps:
+                _blob = " ".join(str(_st.get(k)) for k in ("run", "if", "env", "with") if _st.get(k))
+                _readers.update(m.group(1) for m in OUTCOME_REF_RE.finditer(_blob))
+            # Q13: a reader that names a step id which does not exist can never resolve - the guard is
+            # either permanently red (compares '' to success) or permanently green (never matches).
+            _ids = {str(st.get("id")) for st in _steps if st.get("id")}
+            for _u in sorted(_readers - _ids):
+                wf.unresolved_outcome_refs.append(f"{jname}:{_u}")
+            for step in _steps:
+                _scan_step(wf, step, str(jname), outcome_readers=_readers)
+                _cond = " ".join(str(step.get(k) or "") for k in ("if", "run", "env"))
+                wf.dangling_schedule_refs.extend(SCHEDULE_REF_RE.findall(_cond))
+                if isinstance(step.get("run"), str):
+                    wf.dangling_schedule_refs.extend(_schedule_var_literals(step["run"]))
     # a workflow-level timeout does not exist in GHA; timeouts are per job
     wf.has_timeout = bool(wf.job_timeouts) and all(v is not None for v in wf.job_timeouts.values())
 
 
-def _scan_step(wf: Workflow, step: Dict[str, Any], job: str) -> None:
+def _strip_shell_comments(run: str) -> str:
+    """Drop `# ...` comments so an idiom *mentioned* in prose is not a finding.
+
+    Measured 2026-12-10: torontoevent-deploy-live-monitor.yml carried the comment
+    "# Use || true so slow endpoints ... don't fail the step" and Q7 flagged the step for the comment alone.
+    """
+    out = []
+    for line in run.splitlines():
+        idx = line.find("#")
+        if idx == 0 or (idx > 0 and line[idx - 1] in " \t"):
+            line = line[:idx]
+        out.append(line)
+    return "\n".join(out)
+
+
+def _scan_step(wf: Workflow, step: Dict[str, Any], job: str,
+               outcome_readers: Optional[Set[str]] = None) -> None:
     uses = step.get("uses")
     if uses:
         uses = str(uses)
@@ -225,8 +281,22 @@ def _scan_step(wf: Workflow, step: Dict[str, Any], job: str) -> None:
                    and not TOLERANT_DECL_RE.search(label))
         if is_gate:
             wf.gate_steps.append(label)
-            if step.get("continue-on-error") in (True, "true") or "|| true" in run or "|| :" in run:
-                wf.silent_gate_steps.append(label)
+            _code = _strip_shell_comments(run)
+            _swallows = (step.get("continue-on-error") in (True, "true")
+                         or "|| true" in _code or "|| :" in _code)
+            if _swallows:
+                # 2026-12-10: a swallow can be COMPENSATED - `RESULT=$(curl ...) || true` followed by a
+                # python block that exits 1 when the body is empty or unparseable does fail the step.
+                # The author declares that inline with a `gate-compensated: <why>` comment, so the claim
+                # is auditable in the file rather than the rule inferring it or the finding being deleted.
+                _sid = str(step.get("id") or "")
+                if _sid and outcome_readers and _sid in outcome_readers:
+                    # another step reads steps.<id>.outcome and decides what to do with it
+                    wf.outcome_gate_steps.append(label)
+                elif "gate-compensated:" in run:
+                    wf.acknowledged_gate_steps.append(label)
+                else:
+                    wf.silent_gate_steps.append(label)
         # artifact producers / consumers / push detection
         for m in ARTIFACT_RE.finditer(run):
             tok = m.group(1)
@@ -237,10 +307,28 @@ def _scan_step(wf: Workflow, step: Dict[str, Any], job: str) -> None:
             # both are ${RUNNER_TEMP}/issue_body.md, one per run).
             if tok.startswith("/"):
                 continue
+            # 2026-12-10: `> "updates/${DATE}-strategy-scorecard.md"` split inside ${...} and yielded the token
+            # "-strategy-scorecard.md", which Q6 then reported as an orphan artifact. A path never begins with "-",
+            # so dash-leading tokens are flags, not artifacts.
+            if tok.startswith("-"):
+                continue
             esc = re.escape(tok)
-            # producer: the file is written or staged, e.g. `> out.json`, `>> out.json`, `git add out.json`
-            if re.search(r">>?\s*\S*" + esc, run) or re.search(r"git\s+add\s+\S*" + esc, run):
+            # Two hazards were conflated here, and Q5's headline number was wrong because of it:
+            #   WRITE ("> path", ">> path")  - this workflow computes the artifact. Two writers means two
+            #                                  sources of truth that can disagree.
+            #   STAGE ("git add path")       - this workflow only commits what someone else wrote. Several
+            #                                  committers is a commit race (last push wins), not duplicated work.
+            # 2026-12-10: data/freshpicks_gate_state.json was reported as "6 workflows write it" when one
+            # script (cross_aggregation/freshpicks_gate.py) writes it and six workflows `git add` it.
+            # Both still count as `produces` so Q6 (orphan artifact) keeps seeing the file.
+            _is_write = bool(re.search(r">>?\s*\S*" + esc, run))
+            _is_stage = bool(re.search(r"git\s+add\s+\S*" + esc, run))
+            if _is_write or _is_stage:
                 wf.produces.add(tok)
+                if _is_write:
+                    wf.artifacts_written.add(tok)
+                if _is_stage:
+                    wf.artifacts_staged.add(tok)
             # consumer: the file is read, e.g. `cat out.json`, `jq ... out.json`, `open("out.json")`,
             # `< out.json`, or passed as an argument to a script that is not a write
             if (re.search(r"\b(?:cat|jq|head|tail|less|grep|wc)\b[^|;\n]*" + esc, run)
@@ -326,29 +414,141 @@ def q4_self_push_no_skip_ci(wfs: List[Workflow]) -> List[Dict[str, Any]]:
 
 
 def q5_duplicate_producer(wfs: List[Workflow]) -> List[Dict[str, Any]]:
+    """Artifacts computed by more than one workflow.
+
+    Only WRITES count. A workflow that merely `git add`s an artifact is committing someone else's output - many
+    committers is a commit race, not duplicated compute, and counting it made this rule report "6 workflows write
+    data/freshpicks_gate_state.json" for a file with exactly one producer.
+    """
     producers: Dict[str, Set[str]] = defaultdict(set)
+    stagers: Dict[str, Set[str]] = defaultdict(set)
     for wf in wfs:
-        for a in wf.produces:
+        for a in wf.artifacts_written:
             producers[a].add(wf.name)
+        for a in wf.artifacts_staged:
+            stagers[a].add(wf.name)
     out = []
+    # 2026-12-10: the token loop already skips ABSOLUTE scratch paths ("/tmp/x", "${RUNNER_TEMP}/x") because every
+    # run gets its own directory. A RELATIVE `tmp/...` path is the same thing - each run checks out its own tree, so
+    # two workflows writing tmp/audit/result.json cannot collide. Measured for the one P0 this rule produced:
+    # quant-auditor-deep-nightly commits a date-stamped reports/quant_auditor_deep/<date>.json and uploads an
+    # artifact named quant-auditor-deep-<timestamp>; quant-auditor-fast-pr neither stages nor uploads the path.
+    # The exemption does NOT apply when any workflow stages the path (`git add tmp/x`), which makes it a repo artifact.
+    SCRATCH_PREFIXES = ("tmp/", ".tmp/", "tmpdir/")
     for art, names in sorted(producers.items()):
+        if art.startswith(SCRATCH_PREFIXES) and art not in stagers:
+            continue
         if len(names) > 1:
-            out.append(_finding("Q5", "(repo)", f"{len(names)} workflows write {art}", ", ".join(sorted(names))))
+            staged = sorted(stagers.get(art, set()) - names)
+            detail = ", ".join(sorted(names))
+            if staged:
+                detail += f" (also staged by {len(staged)} other workflow(s): {', '.join(staged)})"
+            out.append(_finding("Q5", "(repo)", f"{len(names)} workflows write {art}", detail))
     return out
 
 
-def q6_orphan_artifact(wfs: List[Workflow]) -> List[Dict[str, Any]]:
+def _client_side_consumers(root: Optional[Path], names: Set[str]) -> Set[str]:
+    """Artifact basenames that a page or script loads at runtime (fetch('/data/x.json')).
+
+    Q6 only knew about workflow-to-workflow references, so a JSON fetched by the dashboard in the browser counted as
+    an orphan. Measured 2026-12-10: audit3_ledger.json and denominator.json were flagged, and /audit3 loads both.
+    Uses one `git grep` over page-shaped files; if git is unavailable the rule behaves as before.
+    """
+    out: Set[str] = set()
+    if not root or not names:
+        return out
+    bases = sorted({os.path.basename(n) for n in names if n})
+    if not bases:
+        return out
+    pat = "|".join(re.escape(b) for b in bases)
+    # Bare "git" resolves to the WindowsApps alias on this host and dies with WinError 5 (Access is denied) when
+    # launched with cwd set, which silently turned this whole rule into a no-op. Prefer an explicit binary.
+    git_bin = os.environ.get("GIT_BIN")
+    if not git_bin:
+        for cand in ("/usr/bin/git", r"C:\Program Files\Git\cmd\git.exe"):
+            if os.path.exists(cand):
+                git_bin = cand
+                break
+    git_bin = git_bin or "git"
+    try:
+        r = subprocess.run([git_bin, "grep", "-l", "-E", pat, "--", "*.html", "*.js", "*.php", "*.ts"],
+                           cwd=str(root), capture_output=True, text=True, timeout=120)
+    except Exception:
+        return out
+    files = [f for f in (r.stdout or "").splitlines() if f and not f.startswith(".github/")]
+    for f in files:
+        try:
+            txt = (root / f).read_text(encoding="utf-8", errors="ignore")
+        except Exception:
+            continue
+        for b in bases:
+            if b in txt:
+                out.add(b)
+    return out
+
+
+def q6_orphan_artifact(wfs: List[Workflow], page_consumers: Optional[Set[str]] = None) -> List[Dict[str, Any]]:
     produced: Dict[str, Set[str]] = defaultdict(set)
     consumed: Set[str] = set()
     for wf in wfs:
         for a in wf.produces:
             produced[a].add(wf.name)
         consumed |= wf.consumes
+    pc = page_consumers or set()
     out = []
     for art, names in sorted(produced.items()):
-        if art not in consumed:
+        if art not in consumed and os.path.basename(art) not in pc:
             out.append(_finding("Q6", ", ".join(sorted(names)), f"produced but never consumed: {art}"))
     return out
+
+
+def _schedule_var_literals(run: str) -> List[str]:
+    """Cron-shaped literals compared against a variable assigned from github.event.schedule."""
+    out: List[str] = []
+    for var in set(SCHED_VAR_ASSIGN_RE.findall(run)):
+        for m in re.finditer(r'\$\{?' + re.escape(var) + r'\}?"?\s*=+\s*"([^"]+)"', run):
+            lit = m.group(1)
+            if CRON_SHAPE_RE.match(lit):
+                out.append(lit)
+    return out
+
+
+def q12_schedule_string_drift(wfs: List[Workflow]) -> List[Dict[str, Any]]:
+    """An `if:` naming a cron this file no longer schedules never matches, so the step is skipped forever.
+
+    Found 2026-12-10 while throttling meme-scanner-v2: changing the cron without changing the step's
+    `github.event.schedule == '...'` guard turns the scan step into dead code, and the run stays green.
+    """
+    out = []
+    for wf in wfs:
+        live = set(wf.crons)
+        if not live:
+            continue
+        for ref in sorted(set(wf.dangling_schedule_refs) - live):
+            out.append(_finding("Q12", wf.name,
+                                f"if: names a cron the file does not schedule: {ref!r}",
+                                f"scheduled: {', '.join(sorted(live))}"))
+    return out
+
+
+def q13_outcome_ref_unresolved(wfs: List[Workflow]) -> List[Dict[str, Any]]:
+    """A reader naming a step id that is not in its job.
+
+    Found 2026-12-10 by my own aggregator: I added `${{ steps.execute.outcome }}` to live-monitor-refresh.yml
+    before re-adding `id: execute` to the step, so every reference resolved to an empty string and the aggregate
+    step failed while all seven producers were green.
+    """
+    out = []
+    for wf in wfs:
+        for ref in wf.unresolved_outcome_refs:
+            out.append(_finding("Q13", wf.name,
+                                f"reads steps.<id>.outcome for an id that does not exist: {ref}"))
+    return out
+
+
+def q7_acknowledged_count(wfs: List[Workflow]) -> int:
+    """Swallow-shaped gate steps whose author declared the compensating exit inline."""
+    return sum(len(wf.acknowledged_gate_steps) for wf in wfs)
 
 
 def q7_silent_failure(wfs: List[Workflow]) -> List[Dict[str, Any]]:
@@ -518,12 +718,17 @@ def build_report(wfs: List[Workflow], runtime: Optional[Dict[str, Any]] = None) 
     findings += q3_write_all_default(wfs)
     findings += q4_self_push_no_skip_ci(wfs)
     findings += q5_duplicate_producer(wfs)
-    findings += q6_orphan_artifact(wfs)
+    _all_produced = set()
+    for _wf in wfs:
+        _all_produced |= _wf.produces
+    findings += q6_orphan_artifact(wfs, _client_side_consumers(_REPO_ROOT, _all_produced))
     findings += q7_silent_failure(wfs)
     findings += q8_missing_timeout(wfs)
     findings += q9_secret_sprawl(wfs)
     findings += q10_dead_schedule(wfs, runtime)
     findings += q11_dispatch_default_shadows_var(wfs)
+    findings += q12_schedule_string_drift(wfs)
+    findings += q13_outcome_ref_unresolved(wfs)
 
     broken = set()
     if runtime:
@@ -546,6 +751,11 @@ def build_report(wfs: List[Workflow], runtime: Optional[Dict[str, Any]] = None) 
         "by_rule": dict(sorted(by_rule.items())),
         "by_severity": dict(sorted(by_sev.items())),
         "blocking_violations": sum(1 for f in findings if f["severity"] in BLOCKING_SEVERITIES),
+        # Swallow-shaped gate steps whose author declared the compensating exit inline. Reported so an
+        # acknowledgement stays visible in the report instead of only removing a finding.
+        "q7_acknowledged": q7_acknowledged_count(wfs),
+        # masked gate steps whose outcome is read by another step (compensated by design)
+        "q7_outcome_compensated": sum(len(wf.outcome_gate_steps) for wf in wfs),
         "rules": {k: v for k, v in RULES.items()},
         "findings": findings,
         "scores": scores,
@@ -642,10 +852,149 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
+      - name: Compute report
+        run: echo '{}' > out.json
       - name: Commit report
         run: |
           git add out.json
           git commit -m "report"
+          git push
+"""
+
+COMMENT_ONLY_WF = """\
+name: comment-only-wf
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify thing
+        run: |
+          # Use || true here so a slow endpoint does not fail the step
+          RESULT=$(curl -s https://example.com)
+          echo "$RESULT"
+"""
+
+UNRESOLVED_WF = """\
+name: unresolved-wf
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify thing
+        id: probe
+        continue-on-error: true
+        run: python tools/probe.py
+      - name: Gate outcomes
+        if: always()
+        env:
+          O_ONE: ${{ steps.probe.outcome }}
+          O_TWO: ${{ steps.missing.outcome }}
+        run: python -c "import os,sys; sys.exit(0)"
+"""
+
+DRIFT_VAR_WF = """\
+name: drift-var-wf
+on:
+  schedule:
+    - cron: '56 5,11,17,23 * * *'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Mode
+        run: |
+          CRON="${{ github.event.schedule }}"
+          if [ "$CRON" = "0 5,11,17,23 * * *" ]; then
+            echo full
+          fi
+"""
+
+DRIFT_WF = """\
+name: drift-wf
+on:
+  schedule:
+    - cron: '7 * * * *'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Scan
+        if: github.event.schedule == '6-59/10 * * * *'
+        run: echo hi
+"""
+
+OUTCOME_READER_WF = """\
+name: outcome-reader-wf
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify thing
+        id: probe
+        continue-on-error: true
+        run: |
+          python tools/probe.py || echo "probe non-fatal"
+      - name: Commit results
+        run: |
+          git add -A && git commit -m "x"
+      - name: Gate outcomes
+        if: always()
+        env:
+          O_PROBE: ${{ steps.probe.outcome }}
+        run: |
+          python -c "import os,sys; sys.exit(0 if os.environ['O_PROBE']=='success' else 1)"
+"""
+
+UNACK_GATE_WF = """\
+name: unack-gate-wf
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify thing
+        run: |
+          RESULT=$(curl -s https://example.com) || true
+          echo "$RESULT"
+"""
+
+ACK_GATE_WF = """\
+name: ack-gate-wf
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify thing
+        run: |
+          # gate-compensated: curl || true is network-only; an empty body fails json.load and exits 1
+          RESULT=$(curl -s https://example.com) || true
+          echo "$RESULT" | python3 -c "import json,sys; json.load(sys.stdin)"
+"""
+
+STAGE_ONLY_WF = """\
+name: stage-only-wf
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: Commit someone else's artifact
+        run: |
+          git add out.json
+          git commit -m "x"
           git push
 """
 
@@ -726,6 +1075,47 @@ jobs:
           { echo hello; } > "${RUNNER_TEMP}/issue_body.md"
 """
 
+Q6_PAGE_WF = """
+name: q6page-wf
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo '{}' > data/page_loaded.json
+      - run: echo '{}' > data/nobody_reads_this.json
+"""
+
+TMP_REL_WF = """
+name: tmp-rel-wf
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo '{}' > tmp/audit/result.json
+"""
+
+# Same write, plus `git add` of the path: staging makes it a repo artifact, so two producers is a real collision.
+TMP_REL_STAGED_WF = """
+name: tmp-rel-staged-wf
+on: workflow_dispatch
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo '{}' > tmp/audit/result.json
+      - run: git add tmp/audit/result.json && git commit -m x && git push
+"""
+
 MEASUREMENT_WF = """
 name: measurement-wf
 on:
@@ -777,6 +1167,11 @@ def self_test() -> Tuple[bool, List[str]]:
         "Q11": lambda: [f for f in q11_dispatch_default_shadows_var(
             [_wf_from_text(SHADOW_WF, "shadow"), _wf_from_text(NO_SHADOW_WF, "noshadow")])
             if "shadow" in f["workflow"] and "noshadow" not in f["workflow"]],
+        # Q12 and Q13 were added with regression pins only ("PIN Q12 ...", "PIN Q13 ...").
+        # tests/test_gha_quality_framework_q11.py::test_self_test_covers_every_declared_rule
+        # requires a "<rule>:" line for every key in RULES, so each needs a fixture here.
+        "Q12": lambda: q12_schedule_string_drift([_wf_from_text(DRIFT_WF, "drift")]),
+        "Q13": lambda: q13_outcome_ref_unresolved([_wf_from_text(UNRESOLVED_WF, "unres")]),
     }
     ok = True
     for rule, fn in checks.items():
@@ -800,11 +1195,53 @@ def self_test() -> Tuple[bool, List[str]]:
     guards = {
         "PIN Q8 reusable-call job is not 'missing a timeout'":
             not q8_missing_timeout([_wf_from_text(REUSABLE_CALL_WF, "reusable-call")]),
+            "PIN Q5 a relative tmp/ path written by two workflows is per-run scratch, not a collision":
+            not q5_duplicate_producer([
+                _wf_from_text(TMP_REL_WF, "rel1"),
+                _wf_from_text(TMP_REL_WF.replace("tmp-rel-wf", "tmp-rel-wf2"), "rel2"),
+            ]),
+        "PIN Q5 a relative tmp/ path one workflow stages is a real repo artifact":
+            len(q5_duplicate_producer([
+                _wf_from_text(TMP_REL_WF, "rel3"),
+                _wf_from_text(TMP_REL_STAGED_WF, "rel4"),
+            ])) == 1,
+    "PIN Q6 an artifact a page loads in the browser is not an orphan":
+        len(q6_orphan_artifact([_wf_from_text(Q6_PAGE_WF, "q6page")], {"page_loaded.json"})) == 1,
+    "PIN Q6 with no page consumer both artifacts are orphans":
+        len(q6_orphan_artifact([_wf_from_text(Q6_PAGE_WF, "q6page")])) == 2,
+    "PIN Q6 a dash-leading flag is not an artifact":
+        not any("price-scorecard" in f["detail"] for f in q6_orphan_artifact(
+            [_wf_from_text(Q6_PAGE_WF.replace("data/page_loaded.json", '"updates/${D}-price-scorecard.md"'), "q6dash")])),
+    "PIN Q5 staging a shared artifact is not a duplicate producer":
+            not q5_duplicate_producer([
+                _wf_from_text(STAGE_ONLY_WF, "stage1"),
+                _wf_from_text(STAGE_ONLY_WF.replace("stage-only-wf", "stage-only-wf2"), "stage2"),
+            ]),
         "PIN Q5 $RUNNER_TEMP scratch is not a shared artifact":
             not q5_duplicate_producer([
                 _wf_from_text(TEMP_WRITE_WF, "temp1"),
                 _wf_from_text(TEMP_WRITE_WF.replace("temp-wf", "temp-wf2"), "temp2"),
             ]),
+        "PIN Q7 an idiom mentioned only in a comment is not a swallow":
+            not q7_silent_failure([_wf_from_text(COMMENT_ONLY_WF, "cment")]),
+        "PIN Q13 an outcome reference to a missing id fires":
+            len(q13_outcome_ref_unresolved([_wf_from_text(UNRESOLVED_WF, "unres")])) == 1,
+        "PIN Q13 all references resolvable is silent":
+            not q13_outcome_ref_unresolved([_wf_from_text(UNRESOLVED_WF.replace("steps.missing", "steps.probe"), "unres2")]),
+        "PIN Q12 a cron compared through a shell variable still fires":
+            len(q12_schedule_string_drift([_wf_from_text(DRIFT_VAR_WF, "driftvar")])) == 1,
+        "PIN Q12 an if naming a cron the file no longer schedules fires":
+            len(q12_schedule_string_drift([_wf_from_text(DRIFT_WF, "drift")])) == 1,
+        "PIN Q12 a matching cron reference is silent":
+            not q12_schedule_string_drift([_wf_from_text(DRIFT_WF.replace("6-59/10 * * * *", "7 * * * *"), "drift2")]),
+        "PIN Q7 a masked step whose outcome another step reads is not a silent gate":
+            (not q7_silent_failure([_wf_from_text(OUTCOME_READER_WF, "or")])
+             and len(_wf_from_text(OUTCOME_READER_WF, "or").outcome_gate_steps) == 1),
+        "PIN Q7 an unacknowledged swallow in a gate-shaped step still fires":
+            len(q7_silent_failure([_wf_from_text(UNACK_GATE_WF, "unack")])) == 1,
+        "PIN Q7 a gate-compensated acknowledgement is not a silent gate":
+            (not q7_silent_failure([_wf_from_text(ACK_GATE_WF, "ack")])
+             and q7_acknowledged_count([_wf_from_text(ACK_GATE_WF, "ack")]) == 1),
         "PIN Q7 declared measurement is not a silent gate":
             not q7_silent_failure([_wf_from_text(MEASUREMENT_WF, "measurement")]),
     }
@@ -846,6 +1283,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0 if ok else 1
 
     wdir = Path(args.workflows_dir)
+    global _REPO_ROOT
+    _REPO_ROOT = wdir.resolve().parent.parent
     if not wdir.is_dir():
         print(f"ERROR: workflows dir not found: {wdir}", file=sys.stderr)
         return 2

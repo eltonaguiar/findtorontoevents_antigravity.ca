@@ -37,6 +37,12 @@ concurrency:
 permissions:
   contents: write
 
+env:
+  # 2026-12-10: the URLs below used to carry the admin key as a literal query parameter, in a public
+  # repository. Workflow-level env is inherited by every step, so one definition replaces them all.
+  # The value is still in git history - rotating SM_ADMIN_KEY server-side is what actually remediates it.
+  SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
+
 jobs:
   odds-refresh:
     # Playwright Betway step -> chromium is unsupported on ubuntu 26.04; pin the
@@ -46,10 +52,9 @@ jobs:
 
     steps:
     - name: Check active sports
-      continue-on-error: true
       run: |
         echo "=== Checking active sports ==="
-        RESULT=$(curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/sports_odds.php?action=sports") || true
+        RESULT=$(curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/sports_odds.php?action=sports")
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -60,38 +65,54 @@ jobs:
                 for s in sports:
                     print(f'  {s.get(\"short_name\",\"?\")} - {s.get(\"title\",\"?\")}')
             else:
-                print(f'Error: {d.get(\"error\",\"unknown\")}')
-        except: print('Parse error')
-        " || echo "Sports: $RESULT"
+                print(f'::error::sports endpoint failed: {d.get(\"error\",\"unknown\")}')
+                sys.exit(1)
+        except Exception as e:
+            print(f'::error::sports endpoint returned unparseable JSON: {e}')
+            sys.exit(1)
+        "
 
     - name: Fetch odds (budget-safe)
-      continue-on-error: true
+      # 2026-12-10: was continue-on-error: true - with a plain "print(Error: ...)" and a trailing
+      # "|| echo", every vendor/auth failure was swallowed. The endpoint answered
+      # {"ok":false,"error":"missing THE_ODDS_API_KEY and ODDS_API_IO_KEY"} on runs as late as
+      # 2026-11-16 while this job was green; lm_sports_odds has had no new row since 2026-09-07.
+      # 2026-12-10 (second pass, #1972): the first fail-loud fix still exited 0. `raise SystemExit(1)`
+      # sat inside the `try`, and a bare `except:` catches SystemExit too - it printed 'Parse error'
+      # and the step went green. `|| true` also turned an unreachable endpoint into an empty body
+      # that took the same path. Now curl's status is checked and only JSON errors are caught.
+      continue-on-error: false
       run: |
         echo "=== Fetching odds from The Odds API ==="
-        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sports_odds.php?action=fetch&key=livetrader2026&budget_safe=1") || true
+        if ! RESULT=$(curl -sS --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sports_odds.php?action=fetch&key=$SM_ADMIN_KEY&budget_safe=1"); then
+          echo "::error title=odds fetch failed::sports_odds.php is unreachable"
+          exit 1
+        fi
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
             d = json.load(sys.stdin)
-            if d.get('ok'):
-                print(f'Sports fetched: {d.get(\"sports_fetched\",0)}')
-                print(f'Events cached: {d.get(\"events_cached\",0)}')
-                print(f'Odds rows: {d.get(\"odds_rows\",0)}')
-                print(f'Credits used (request): {d.get(\"credits_used\",0)}')
-                print(f'Credits remaining: {d.get(\"credits_remaining\",\"?\")}')
-                print(f'Monthly used: {d.get(\"monthly_used\",\"?\")}')
-                for sd in d.get('sport_details', []):
-                    print(f'  {sd.get(\"short_name\",sd.get(\"sport\",\"?\"))}: {sd.get(\"events\",0)} events, {sd.get(\"odds_rows\",0)} odds')
-            else:
-                print(f'Error: {d.get(\"error\",\"unknown\")}')
-        except: print('Parse error')
-        " || echo "Fetch: $RESULT"
+        except Exception as e:
+            print(f'::error title=odds fetch failed::unparseable response: {e}')
+            raise SystemExit(1)
+        if not d.get('ok'):
+            print('::error title=odds fetch failed::' + str(d.get('error','unknown')))
+            raise SystemExit(1)
+        print(f'Sports fetched: {d.get(\"sports_fetched\",0)}')
+        print(f'Events cached: {d.get(\"events_cached\",0)}')
+        print(f'Odds rows: {d.get(\"odds_rows\",0)}')
+        print(f'Credits used (request): {d.get(\"credits_used\",0)}')
+        print(f'Credits remaining: {d.get(\"credits_remaining\",\"?\")}')
+        print(f'Monthly used: {d.get(\"monthly_used\",\"?\")}')
+        for sd in d.get('sport_details', []):
+            print(f'  {sd.get(\"short_name\",sd.get(\"sport\",\"?\"))}: {sd.get(\"events\",0)} events, {sd.get(\"odds_rows\",0)} odds')
+        "
 
     - name: Analyze value bets (all sports, min EV 4%)
       continue-on-error: true
       run: |
         echo "=== Analyzing value bets (all sports) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=4") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=4") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -112,7 +133,7 @@ jobs:
       run: |
         # NBA playoff markets are highly efficient — lower EV threshold surfaces real value.
         echo "=== Analyzing NBA value bets (min_ev=1.5) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=1.5&sport=basketball_nba") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=1.5&sport=basketball_nba") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -132,7 +153,7 @@ jobs:
       run: |
         # NHL playoff markets are highly efficient — lower EV threshold surfaces real value.
         echo "=== Analyzing NHL value bets (min_ev=1.5) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=1.5&sport=icehockey_nhl") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=1.5&sport=icehockey_nhl") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -153,7 +174,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Analyzing NFL value bets (min_ev=2) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=2&sport=americanfootball_nfl") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=2&sport=americanfootball_nfl") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -169,7 +190,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Analyzing MLB value bets (min_ev=2) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=2&sport=baseball_mlb") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=2&sport=baseball_mlb") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -185,7 +206,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Analyzing NCAAB value bets (min_ev=2) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=2&sport=basketball_ncaab") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=2&sport=basketball_ncaab") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -201,7 +222,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Analyzing NCAAF value bets (min_ev=2) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=2&sport=americanfootball_ncaaf") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=2&sport=americanfootball_ncaaf") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -217,7 +238,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Analyzing CFL value bets (min_ev=2) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=2&sport=americanfootball_cfl") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=2&sport=americanfootball_cfl") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -235,7 +256,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Analyzing PWHL value bets (min_ev=2) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=2&sport=icehockey_pwhl") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=2&sport=icehockey_pwhl") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -253,7 +274,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Analyzing IPL Cricket value bets (min_ev=2) ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=livetrader2026&min_ev=2&sport=cricket_india_ipl") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=analyze&key=$SM_ADMIN_KEY&min_ev=2&sport=cricket_india_ipl") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -507,7 +528,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Daily Picks Snapshot ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=daily_picks&key=livetrader2026") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=daily_picks&key=$SM_ADMIN_KEY") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -525,7 +546,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Auto-placing top value bets ==="
-        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_bets.php?action=auto_place&key=livetrader2026&min_ev=4.0&max_bets=5") || true
+        RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/sports_bets.php?action=auto_place&key=$SM_ADMIN_KEY&min_ev=4.0&max_bets=5") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -546,7 +567,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Settling completed bets ==="
-        RESULT=$(curl -s --max-time 45 "https://findtorontoevents.ca/live-monitor/api/sports_bets.php?action=settle&key=livetrader2026&stale_days=21") || true
+        RESULT=$(curl -s --max-time 45 "https://findtorontoevents.ca/live-monitor/api/sports_bets.php?action=settle&key=$SM_ADMIN_KEY&stale_days=21") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -566,7 +587,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Score-based settlement (settle_by_scores, days_from=3, lookback_days=30) ==="
-        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sports_bets.php?action=settle_by_scores&key=livetrader2026&days_from=3&lookback_days=30") || true
+        RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sports_bets.php?action=settle_by_scores&key=$SM_ADMIN_KEY&days_from=3&lookback_days=30") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -584,7 +605,7 @@ jobs:
       continue-on-error: true
       run: |
         echo "=== Settling daily picks (lookback_days=30) ==="
-        RESULT=$(curl -s --max-time 90 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=settle_picks&key=livetrader2026&lookback_days=30&days_from=3") || true
+        RESULT=$(curl -s --max-time 90 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=settle_picks&key=$SM_ADMIN_KEY&lookback_days=30&days_from=3") || true
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -622,10 +643,12 @@ jobs:
         " || echo "Dashboard: $RESULT"
 
     - name: Credit usage check
-      continue-on-error: true
+      # 2026-12-10: unmasked. The endpoint answers ok:true today, so this step can only fail on a real
+      # API error - and an unreadable credit meter is exactly what you want to hear about before a
+      # scraper run spends budget.
       run: |
         echo "=== API Credit Usage ==="
-        RESULT=$(curl -s --max-time 10 "https://findtorontoevents.ca/live-monitor/api/sports_odds.php?action=credit_usage") || true
+        RESULT=$(curl -s --max-time 10 "https://findtorontoevents.ca/live-monitor/api/sports_odds.php?action=credit_usage")
         echo "$RESULT" | python3 -c "
         import sys, json
         try:
@@ -635,42 +658,91 @@ jobs:
                 print(f'Remaining: {d.get(\"monthly_remaining\",\"?\")}')
                 print(f'Used: {d.get(\"pct_used\",0)}%')
             else:
-                print(f'Error: {d.get(\"error\",\"unknown\")}')
-        except: print('Parse error')
-        " || echo "Credits: $RESULT"
+                print(f'::error::credit_usage endpoint failed: {d.get(\"error\",\"unknown\")}')
+                sys.exit(1)
+            if d.get('monthly_used', 0) == 0:
+                print(f'::warning::no odds have been fetched this month (0/{d.get(\"monthly_limit\",500)} credits used)')
+        except Exception as e:
+            print(f'::error::credit_usage returned unparseable JSON: {e}')
+            sys.exit(1)
+        "
 
     - name: Pipeline freshness summary
+      # 2026-12-10: two defects in one step. (1) Its whole stdout was redirected into
+      # $GITHUB_STEP_SUMMARY, so a printed "::error::" could never become an annotation - the
+      # "annotations" were markdown blockquotes inside the summary. (2) It carried
+      # continue-on-error, so nothing could fail. Measured 2026-12-10 against the live API:
+      # sports_odds.php answers ok:true with 13/13 active sports but credits_used=0/500, and
+      # sports_picks.php last_updated is 2026-05-16 - the pipeline is frozen, not healthy, and a
+      # revival dispatch produced ~60 green no-op steps. It now annotates for real and fails when
+      # the picks are older than 30 days.
       if: always()
-      continue-on-error: true
       run: |
         TODAY=$(curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/sports_picks.php?action=today" || echo '{}')
-        ODDS_PROBE=$(curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/sports_odds.php?action=fetch&key=livetrader2026&budget_safe=1" || echo '{}')
+        ODDS_PROBE=$(curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/sports_odds.php?action=sports" || echo '{}')
+        CREDITS=$(curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/sports_odds.php?action=credit_usage" || echo '{}')
         echo "$TODAY" > /tmp/today.json
         echo "$ODDS_PROBE" > /tmp/odds_probe.json
-        python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-        import json, datetime, os
-        today = json.load(open('/tmp/today.json')) if os.path.getsize('/tmp/today.json') else {}
-        probe = json.load(open('/tmp/odds_probe.json')) if os.path.getsize('/tmp/odds_probe.json') else {}
+        echo "$CREDITS" > /tmp/credits.json
+        python3 - <<'PY'
+        import datetime
+        import json
+        import os
+        import sys
+
+        def load(path):
+            try:
+                return json.load(open(path)) if os.path.getsize(path) else {}
+            except Exception:
+                return {}
+
+        today = load('/tmp/today.json')
+        probe = load('/tmp/odds_probe.json')
+        creds = load('/tmp/credits.json')
+
         last = today.get('last_updated') or today.get('generated_at') or ''
         n_picks = today.get('value_bet_count', 0) or 0
+        used = creds.get('monthly_used')
+        limit = creds.get('monthly_limit')
         odds_err = (probe.get('error') or '').lower() if not probe.get('ok', False) else ''
         odds_unauth = 'unauth' in odds_err or '401' in odds_err
+
         age_d = None
         if last:
             try:
-                d = datetime.datetime.strptime(last[:10], '%Y-%m-%d')
-                age_d = (datetime.datetime.utcnow() - d).days
-            except Exception: pass
-        print("## Sports pipeline health")
-        print(f"- last_updated: `{last}`  (age={age_d}d)")
-        print(f"- value_bet_count today: **{n_picks}**")
-        print(f"- Odds API probe: `ok={probe.get('ok', False)} error={probe.get('error','')}`")
+                age_d = (datetime.datetime.utcnow()
+                         - datetime.datetime.strptime(last[:10], '%Y-%m-%d')).days
+            except Exception:
+                pass
+
+        rows = [
+            "## Sports pipeline health",
+            f"- last_updated: `{last}`  (age={age_d}d)",
+            f"- value_bet_count today: **{n_picks}**",
+            f"- odds endpoint: `ok={probe.get('ok', False)} error={probe.get('error', '')}`",
+            f"- Odds API credits used this month: **{used}/{limit}**",
+        ]
+        print("\n".join(rows))
+        summary_path = os.environ.get('GITHUB_STEP_SUMMARY')
+        if summary_path:
+            with open(summary_path, 'a', encoding='utf-8') as fh:
+                fh.write("\n".join(rows) + "\n")
+
+        failed = False
         if odds_unauth:
-            print("")
-            print("> ::error:: **THE_ODDS_API_KEY unauthorized.** No upstream odds → no value bets → no daily picks. Owner must rotate the key in `live-monitor/api/db_config.php` on the 50webs FTP server.")
-        if age_d is not None and age_d >= 2:
-            print("")
-            print(f"> ::warning:: Picks have been stale for {age_d} days.")
+            print("::error title=Odds API unauthorized::THE_ODDS_API_KEY is unauthorized - no upstream odds, so no value bets and no daily picks. Rotate the key.")
+            failed = True
+        if age_d is None:
+            print("::warning title=sports freshness::sports_picks.php returned no last_updated/generated_at, so the picks cannot be aged")
+        elif age_d >= 30:
+            print(f"::error title=sports pipeline frozen::picks last updated {last} ({age_d} days ago). This refresh cannot produce current value bets; re-enable the cron only after the sports tables and endpoints are restored.")
+            failed = True
+        elif age_d >= 2:
+            print(f"::warning title=sports picks stale::picks last updated {age_d} days ago")
+        if used == 0:
+            print(f"::warning title=no odds fetched::The Odds API shows 0/{limit} credits used this month, so no new odds have been pulled and the value-bet list is whatever was last cached.")
+        if failed:
+            sys.exit(1)
         PY
   custom-sports-update:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}

@@ -44,7 +44,10 @@ jobs:
     # 50m left headroom for scan but commit/push still burned the 900s
     # budget on 90s rebase timeouts (run 47262664002: 3 attempts, each
     # rebase+merge pair ~8min). Raise job + pull caps so one rebase can finish.
-    timeout-minutes: 65
+    timeout-minutes: 90
+    # 2026-12-09: 65 -> 90. Median run is 23 min but the observed max is 96.3 min, so the
+    # tail already exceeded the old cap. The step timeouts below sum to 67 min, which a
+    # 65-min job cap cannot accommodate.
 
     steps:
       - name: Checkout
@@ -144,8 +147,22 @@ jobs:
 
       - name: Run technical analysis on active picks
         if: always()
-        run: python copy_trader_intel/technical_analyzer.py || echo "Technical analyzer warning (non-fatal)"
-        continue-on-error: true
+        # Retry instead of continue-on-error: a transient parse/network blip on the
+        # analyzer now retries up to 3x, and a persistent failure is surfaced as a
+        # ::warning instead of being masked by a coe flag. The step stays non-fatal
+        # (it is enrichment, and it runs under `if: always()` so it must not block
+        # the commit of whatever the producer did write).
+        run: |
+          for attempt in 1 2 3; do
+            if python copy_trader_intel/technical_analyzer.py; then
+              echo "Technical analyzer OK on attempt $attempt"
+              exit 0
+            fi
+            echo "::warning::Technical analyzer attempt $attempt/3 failed"
+            if [ "$attempt" -lt 3 ]; then sleep 10; fi
+          done
+          echo "::warning::Technical analyzer failed after 3 attempts (enrichment only; not fatal)"
+          exit 0
         timeout-minutes: 5
 
       # Hermes silent-fail #1: continue-on-error scrapers can leave exchange outputs

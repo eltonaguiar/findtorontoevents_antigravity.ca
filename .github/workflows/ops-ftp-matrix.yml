@@ -69,3 +69,59 @@ jobs:
           try "MAIN host + 50WEBS creds"       "$H_MAIN" "$U_50"   "$P_50"
           try "MAIN host + GODADDY creds"      "$H_MAIN" "$U_GD"   "$P_GD"
           try "GD host + 50WEBS creds"         "$H_GD"   "$U_50"   "$P_50"
+
+      - name: Credential shape (no secret values printed)
+        # 2026-12-10: TDOTEVENT logs in fine via lftp (explicit TLS, port 21) in this very run, while
+        # SamKirkland/FTP-Deploy-Action with protocol: ftps returns 530 for the SAME host and account.
+        # The remaining variable is how the secret VALUE is shaped, not whether it is valid - so print
+        # shape facts that can explain a mangled login without printing the secret itself.
+        env:
+          H_MAIN: ${{ secrets.FTP_HOST }}
+          H_50: ${{ secrets.FTP_SERVER_50WEBS }}
+          H_TE: ${{ secrets.FTP_SERVER_TDOTEVENT }}
+          U_MAIN: ${{ secrets.FTP_USERNAME_50WEBS }}
+          P_MAIN: ${{ secrets.FTP_PASSWORD_50WEBS }}
+          U_50: ${{ secrets.FTP_USERNAME_50WEBS }}
+          P_50: ${{ secrets.FTP_PASSWORD_50WEBS }}
+          U_TE: ${{ secrets.FTP_USERNAME_TDOTEVENT }}
+          P_TE: ${{ secrets.FTP_PASSWORD_TDOTEVENT }}
+          U_GD: ${{ secrets.FTPGODADDYUSER }}
+          P_GD: ${{ secrets.FTPGODADDYPASS }}
+        run: |
+          shape() {  # name user pass
+            local name="$1" u="$2" p="$3"
+            local ulen=${#u} plen=${#p}
+            local uat=no; case "$u" in *@*) uat=yes;; esac
+            local uws=no; case "$u" in " "*|*" "|*"	"*) uws=yes;; esac
+            local pws=no; case "$p" in *" "*) pws=yes;; esac
+            local pnl=no; case "$p" in *'
+          '*) pnl=yes;; esac
+            local ucase=alllower; [ "$u" != "${u,,}" ] && ucase=hasupper
+            printf '%-30s user_len=%s has_at=%s user_ws=%s pass_len=%s pass_ws=%s pass_newline=%s user_case=%s\n' \
+              "$name" "$ulen" "$uat" "$uws" "$plen" "$pws" "$pnl" "$ucase"
+          }
+          hshape() {  # name host
+            local name="$1" h="$2"
+            local hl=${#h}
+            local scheme=no; case "$h" in *"://"*) scheme=yes;; esac
+            local slash=no;  case "$h" in */*) slash=yes;; esac
+            local colon=no;  case "$h" in *:*) colon=yes;; esac
+            local space=no;  case "$h" in *" "*) space=yes;; esac
+            local dot=no;    case "$h" in *.*) dot=yes;; esac
+            printf '%-30s host_len=%s has_scheme=%s has_slash=%s has_colon=%s has_space=%s has_dot=%s\n' \
+              "$name" "$hl" "$scheme" "$slash" "$colon" "$space" "$dot"
+          }
+          hshape "MAIN host"      "$H_MAIN"
+          hshape "50WEBS host"    "$H_50"
+          hshape "TDOTEVENT host" "$H_TE"
+          shape "MAIN/50WEBS creds" "$U_MAIN" "$P_MAIN"
+          shape "50WEBS creds"      "$U_50"   "$P_50"
+          shape "TDOTEVENT creds"   "$U_TE"   "$P_TE"
+          shape "GODADDY creds"     "$U_GD"   "$P_GD"
+          # Identity checks: YES/NO only - never the value. If the TDOTEVENT pair is byte-identical
+          # to the 50WEBS pair and both host secrets are the same string, then the workflow's two
+          # deploys are the same login twice, which is what trips Pure-FTPd's per-IP/per-account
+          # concurrency limit and returns 530 for the second one.
+          same() { [ "$1" = "$2" ] && echo yes || echo no; }
+          printf '%-30s user_TE_eq_50=%s pass_TE_eq_50=%s host_TE_eq_50=%s host_TE_eq_MAIN=%s\n' \
+            "identity" "$(same "$U_TE" "$U_50")" "$(same "$P_TE" "$P_50")" "$(same "$H_TE" "$H_50")" "$(same "$H_TE" "$H_MAIN")"

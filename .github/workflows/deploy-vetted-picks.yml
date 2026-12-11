@@ -40,14 +40,21 @@ jobs:
           update-environment: true
           python-version: '3.11'
       
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install dependencies
         run: |
           pip install requests scrapling
       
       - name: Deploy Vetted Picks
         env:
-          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
-          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
+          DISCORD_MASTER_PICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_WEBHOOK_URL: ""  # Discord delivery disabled 2026-12-10 (owner directive)
           COINMARKETCAP_API_KEY: ${{ secrets.COINMARKETCAP_API_KEY }}
         run: |
           python signal_aggregator/deploy_vetted_picks.py
@@ -59,7 +66,11 @@ jobs:
           git config --local user.email "picks@github.com"
           git config --local user.name "Picks Bot"
           git add signal_aggregator/data/master_picks_tracker.json || true
-          git add signal_aggregator/data/master_picks_history.json || true
+          if [ -f signal_aggregator/data/master_picks_history.json ]; then
+            git add signal_aggregator/data/master_picks_history.json
+          else
+            echo "::warning title=deploy-vetted-picks::artifact signal_aggregator/data/master_picks_history.json missing - nothing to stage"
+          fi
           if git diff --cached --quiet; then
             echo "No changes to commit"
             exit 0

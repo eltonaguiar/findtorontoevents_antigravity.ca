@@ -1,0 +1,53 @@
+name: Zero-Job Run Guard
+
+# A run with no jobs has no logs, so no log-based review can see it. Three workflows
+# have already been silently dead this way: money-ready-registry-gate (nested conflict
+# markers), master-picks-health (duplicated PYTHONPATH key) and sign-coherence-gate
+# (nested conflict markers at 73ce5df9 / ce4e7c97). Each produced a "failure" run with
+# total_count: 0 jobs - GitHub created the run and executed nothing.
+#
+# This asks the API instead of the corpus snapshots, so it sees a file that cannot be
+# parsed before a human notices its workflow quietly stopped running.
+
+on:
+  schedule:
+    - cron: '23 * * * *'   # hourly, minute 23 (this repo bans minute 0 for hourly crons)
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: zero-job-run-guard
+  cancel-in-progress: false  # 2026-12-10: was true — scheduled runs must queue, not cancel their predecessor.
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Self-test the detector (must flag a zero-job failure, not an ordinary one)
+        run: python3 tools/check_zero_job_runs.py --self-test
+
+      - name: Scan recent runs for zero-job failures
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 tools/check_zero_job_runs.py \
+            --repo "${{ github.repository }}" \
+            --pages 3 \
+            --max-job-lookups 45 \
+            --json zero_job_runs.json
+
+      - name: Upload findings
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: zero-job-runs
+          path: zero_job_runs.json
+          if-no-files-found: ignore

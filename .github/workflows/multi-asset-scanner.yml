@@ -41,28 +41,56 @@ jobs:
         run: pip install requests numpy pandas yfinance
 
       - name: "Step 1a: Run multi-asset copytrader scraper (forex/futures/stocks/commodities)"
+        id: scrape
         run: python copy_trader_intel/multi_asset_copytrader_scraper.py
         continue-on-error: true
 
       - name: "Step 1b: Run CTA strategy replicator (academically-verified strategies)"
+        id: cta
         run: python copy_trader_intel/cta_strategy_replicator.py
         continue-on-error: true
 
       - name: "Step 2: Score all multi-asset strategies"
+        id: score
         run: python copy_trader_intel/multi_asset_scorer.py
         continue-on-error: true
 
       - name: "Step 3: Build variation portfolios (conservative/moderate/aggressive/scalper/swing)"
+        id: portfolio
         run: python copy_trader_intel/variation_portfolio_builder.py
         continue-on-error: true
 
       - name: "Step 4: Bridge  merge multi-asset + CTA picks into alpha engine active_picks"
+        id: bridge
         run: python copy_trader_intel/multi_asset_bridge.py
         continue-on-error: true
 
       - name: "Step 5: Quality monitor  validate non-crypto pick quality"
+        id: quality
         run: python copy_trader_intel/pick_quality_monitor.py
         continue-on-error: true
+
+      - name: Fail if any scanner step failed
+        if: always()
+        # Every scan step is continue-on-error so the pipeline runs to the end, but the
+        # job must NOT stay green and must NOT commit partial output when one failed.
+        # steps.<id>.outcome is the raw result before continue-on-error masks it.
+        run: |
+          failed=""
+          for pair in \
+            "scrape:${{ steps.scrape.outcome }}" \
+            "cta:${{ steps.cta.outcome }}" \
+            "score:${{ steps.score.outcome }}" \
+            "portfolio:${{ steps.portfolio.outcome }}" \
+            "bridge:${{ steps.bridge.outcome }}" \
+            "quality:${{ steps.quality.outcome }}"; do
+            name="${pair%%:*}"; outcome="${pair#*:}"
+            if [ "$outcome" = "failure" ]; then failed="$failed $name"; fi
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::multi-asset scan steps failed:$failed"
+            exit 1
+          fi
 
       - name: Commit and push changes
         run: |
@@ -76,6 +104,7 @@ jobs:
           git add -A -- alpha_engine/data copy_trader_intel/data
           git diff --cached --quiet && echo "No changes" && exit 0
           git commit -m "Auto-update $(date -u '+%Y-%m-%d %H:%M') UTC [skip ci]"
+          pushed=0
           for i in 1 2 3 4 5; do
             # 2026-12-06: this used to be `git pull ... 2>/dev/null || { ... }`.
             # Bash runs the `||` group with errexit still ON, so the group's
@@ -100,8 +129,16 @@ jobs:
               git add -A -- alpha_engine/data copy_trader_intel/data 2>/dev/null || true
               timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --no-rebase -X theirs origin main 2>/dev/null || true
             fi
-            bash .github/scripts/safe_push.sh && break
+            if bash .github/scripts/safe_push.sh; then pushed=1; break; fi
             echo "Push attempt $i failed, retrying..."
             sleep $((i * 3))
           done
+          # 2026-12-10: the loop above used to fall through. `bash safe_push.sh && break` left the
+          # for-loop's exit status equal to the last `sleep`, i.e. 0, so five failed pushes ended the
+          # step GREEN with the scan output never committed - the job reported success while the data
+          # the audit page reads was silently discarded. Same shape as PR #1854.
+          if [ "${pushed:-0}" -ne 1 ]; then
+            echo "::error::push failed on all 5 attempts - the multi-asset scan output was NOT committed"
+            exit 1
+          fi
 

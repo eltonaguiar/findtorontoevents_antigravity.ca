@@ -13,7 +13,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 # 2026-11-16 least-privilege (S3 batch): explicit token scopes
 permissions:
@@ -41,9 +41,9 @@ jobs:
       - name: Run picks dispatcher
         if: ${{ vars.DISCORD_ENABLED == 'true' }}
         env:
-          DISCORD_MASTER_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_MASTER_PICKS || '' }}
-          DISCORD_FRESH_PICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_FRESH_PICKS || '' }}
-          DISCORD_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK || '' }}
+          DISCORD_MASTER_PICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_FRESH_PICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_WEBHOOK: ""  # Discord delivery disabled 2026-12-10 (owner directive)
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python scripts/send_top_picks_now.py

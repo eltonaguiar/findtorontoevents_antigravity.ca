@@ -58,7 +58,11 @@ jobs:
     defaults:
       run:
         shell: bash
-    timeout-minutes: 90  # 2026-04-17 Phase A: 55 -> 90 to fit 45-60min scan + 17min MySQL sync (was cancelling)
+    timeout-minutes: 120  # 2026-04-17 Phase A: 55 -> 90 to fit 45-60min scan + 17min MySQL sync (was cancelling)
+    # 2026-12-09: 90 -> 120. Measured p90 is 78.8 min against the 90-min budget (12% headroom)
+    # and the longest observed run is 136.6 min, so the cap was being hit for reasons unrelated
+    # to the code. A timeout only costs a run that was already failing; the missing headroom was
+    # costing good runs.
     env:
       # API failover keys — equity_price_failover.py + api_failover.py use these
       # to fall through their multi-source chains when yfinance fails on GHA.
@@ -376,7 +380,6 @@ jobs:
       - name: PM accrual + freshness check (loud, non-blocking)
         # 2026-06-13 (D): surfaces a silent PM no-op as ::error instead of
         # another 6-day dead lane. Soft mode = never blocks pick emission.
-        continue-on-error: true
         run: python tools/pm_accrual_check.py || true
         timeout-minutes: 3
 
@@ -390,7 +393,6 @@ jobs:
         run: |
           python prediction_market_agents/pm_odds_history.py || echo "PM odds history capture failed (non-fatal)"
           python prediction_market_agents/pm_lead_lag_analyzer.py || echo "PM lead/lag analyzer failed (non-fatal)"
-        continue-on-error: true
         timeout-minutes: 4
 
       #  LunarCrush/Social sentiment signals (galaxy score equivalent via free APIs)
@@ -400,7 +402,6 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           LUNARCRUSH_API: ${{ secrets.LUNARCRUSH_API }}
         run: python alpha_engine/lunarcrush_signal.py || echo "LunarCrush signals failed (non-fatal)"
-        continue-on-error: true
         timeout-minutes: 3
 
       #  CryptoPanic news sentiment + Fear & Greed contrarian signals
@@ -410,7 +411,6 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           CRYPTOPANIC_API_KEY: ${{ secrets.CRYPTOPANIC_API_KEY }}
         run: python alpha_engine/cryptopanic_feargreed.py || echo "CryptoPanic/F&G signals failed (non-fatal)"
-        continue-on-error: true
         timeout-minutes: 3
 
       #  Universal Price Enricher: fetch live prices for ALL picks (crypto + forex + stocks)
@@ -627,7 +627,6 @@ jobs:
       #  ML Accelerator: turbo TP/SL + progress tracking 
       - name: ML Training Accelerator
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
-        continue-on-error: true
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: |
@@ -663,7 +662,7 @@ jobs:
       - name: Send FreshPicks for new active picks
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'generate-only'
         env:
-          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
+          DISCORD_WEBHOOK_FRESHPICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           if [ -n "$DISCORD_WEBHOOK_FRESHPICKS" ]; then
             python3 -c "
@@ -799,7 +798,6 @@ jobs:
       #  Auto DNA Mutator: create inverse + amplification mutations 
       - name: Auto DNA Mutator (mutate before kill)
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
-        continue-on-error: true
         run: python alpha_engine/auto_dna_mutator.py || echo "Auto DNA Mutator failed (non-fatal)"
 
       #  Walk-Forward Validation: detect overfitting per strategy 
@@ -833,7 +831,6 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: python alpha_engine/smart_picks_tracker.py || echo "Smart picks tracker failed (non-fatal)"
-        continue-on-error: true
 
       #  Institutional metrics: Sortino, drawdown, scorecard, overfit check 
       - name: Compute institutional cycle metrics
@@ -841,15 +838,12 @@ jobs:
         run: |
           cd alpha_engine
           python cycle_metrics_runner.py || echo "Cycle metrics runner failed (non-fatal)"
-        continue-on-error: true
 
       - name: Verify audit sources staleness
         run: python alpha_engine/audit_verify.py || echo "Audit verify failed"
-        continue-on-error: true
 
       - name: Pipeline Health Monitor
         run: python alpha_engine/pipeline_health_monitor.py --json --write-flags || echo "Health monitor failed (non-fatal)"
-        continue-on-error: true
 
       - name: Push Alpha Engine picks to Audit Trail
         env:
@@ -864,7 +858,6 @@ jobs:
       - name: Full MySQL sync (all sources)
         id: mysql_sync
         if: steps.mode.outputs.mode == 'full-cycle'
-        continue-on-error: true
         env:
           PYTHONPATH: ${{ github.workspace }}
           # sync_all_picks_to_mysql.py reads AUDIT_DB_* (see its connect(): password=
@@ -1041,7 +1034,6 @@ jobs:
           echo "============================================"
 
       - name: Notify sandbox on failure
-        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
-        env:
-          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
-        run: bash .github/notify-failure.sh "ALPHA ENGINE - Live Autonomous Scanner" "$DISCORD_WEBHOOK_SANDBOX" "${{ github.repository }}" "${{ github.run_id }}"
+        # DISABLED 2026-12-10: owner policy - discord alerts off, trading data intact
+        if: false
+        run: echo "disabled by owner policy 2026-12-10"

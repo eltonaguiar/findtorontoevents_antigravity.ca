@@ -36,6 +36,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+permissions:
+  contents: write
+
 jobs:
   # Parsed-field resolver: the daily 06:00 branch used to test the raw cron string
   # '0 6 * * *' against a schedule shifted to '22 6 * * *', so it never ran.
@@ -68,6 +71,7 @@ jobs:
         with:
           update-environment: true
           python-version: '3.11'
+          cache: 'pip'
 
       - name: Install dependencies
         run: |
@@ -100,11 +104,19 @@ jobs:
             echo "No changes to commit"
           else
             git commit -m "data: Auto-update backtest results $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
+            pushed=0
             for i in 1 2 3; do
-              bash .github/scripts/safe_push.sh && break
+              if bash .github/scripts/safe_push.sh; then pushed=1; break; fi
               echo "Push attempt $i failed, retrying..."
               sleep 5
             done
+            # 2026-12-10: the loop above retried three times and then fell through with exit 0, so three
+            # consecutive push failures dropped this run's whole output while the job reported success.
+            if [ "${pushed:-0}" -ne 1 ]; then
+              echo "::error::push failed after 3 attempts - this run's output was produced and then dropped"
+              exit 1
+            fi
+
           fi
 
       - name: Deploy dashboard to torontoevent.net via FTP
@@ -129,7 +141,7 @@ jobs:
           REMOTE_BASE = ""   # torontoevent.net root is /
 
           print(f" Connecting to {host}...")
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=45)
           ftp.login(user, pwd)
           print(" Connected")
 
@@ -153,7 +165,8 @@ jobs:
               remote_dir = "/".join(remote_path.split("/")[:-1])
               remote_name = remote_path.split("/")[-1]
               if remote_dir:
-                  ensure_dir(ftp, remote_dir)
+                  if not ensure_dir(ftp, remote_dir):
+                      raise RuntimeError(f"could not create remote directory {remote_dir}")
               else:
                   ftp.cwd("/")
               with open(local_path, "rb") as f:
@@ -186,7 +199,14 @@ jobs:
               upload(ftp, res_file, f"kimi-claw/data/{res_file.name}")
               uploaded += 1
 
-          ftp.quit()
+          try:
+              ftp.quit()
+          except Exception as _e:
+              print(f" QUIT failed ({_e}) - uploads already complete")
+              try:
+                  ftp.close()
+              except Exception:
+                  pass
           print(f"\n Deployed {uploaded} files to kimi-claw/ on torontoevent.net")
           PYEOF
 
@@ -217,7 +237,7 @@ jobs:
               exit(0)
 
           src = Path("deploy_riseoftheclaw")
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=45)
           ftp.login(user, pwd)
 
           def ensure_dir(ftp, remote_dir):
@@ -227,12 +247,19 @@ jobs:
                   try:
                       ftp.cwd(part)
                   except:
-                      ftp.mkd(part); ftp.cwd(part)
+                      try:
+                          ftp.mkd(part); ftp.cwd(part)
+                      except Exception as e:
+                          print(f"   mkd {part}: {e}")
+                          return False
+              return True
 
           def upload(ftp, local_path, remote_path):
               parts = remote_path.split("/")
               d = "/".join(parts[:-1])
-              if d: ensure_dir(ftp, d)
+              if d:
+                  if not ensure_dir(ftp, d):
+                      raise RuntimeError(f"could not create remote directory {d}")
               else: ftp.cwd("/")
               with open(local_path, "rb") as f:
                   ftp.storbinary(f"STOR {parts[-1]}", f)
@@ -247,7 +274,14 @@ jobs:
                   if f.is_file():
                       upload(ftp, f, f"riseoftheclaw/{subdir}/{f.name}")
 
-          ftp.quit()
+          try:
+              ftp.quit()
+          except Exception as _e:
+              print(f" QUIT failed ({_e}) - uploads already complete")
+              try:
+                  ftp.close()
+              except Exception:
+                  pass
           print(" Rise of the Claw deployed to torontoevent.net")
           PYEOF
 
@@ -272,7 +306,7 @@ jobs:
               print("No updates/index.html, skipping")
               exit(0)
 
-          ftp = ftplib.FTP(host)
+          ftp = ftplib.FTP(host, timeout=45)
           ftp.login(user, pwd)
 
           ftp.cwd("/")
@@ -284,26 +318,41 @@ jobs:
           with open(local, "rb") as f:
               ftp.storbinary("STOR index.html", f)
           print(" Deployed updates/index.html to torontoevent.net")
-          ftp.quit()
+          try:
+              ftp.quit()
+          except Exception as _e:
+              print(f" QUIT failed ({_e}) - uploads already complete")
+              try:
+                  ftp.close()
+              except Exception:
+                  pass
           PYEOF
 
       - name: Verify torontoevent.net deployments
         run: |
           echo " Verifying torontoevent.net deployments..."
-
+          # 2026-12-10: both branches of the if/else printed the same line, so this step could never fail and a
+          # failed FTP upload was indistinguishable from a live deploy. All four URLs measured 200 on 2026-12-10.
+          FAILED=0
           for url in \
             "https://torontoevent.net/kimi-claw/" \
             "https://torontoevent.net/riseoftheclaw.html" \
             "https://torontoevent.net/updates/" \
             "https://torontoevent.net/kimi-claw/data/dashboard_data.json"; do
-            status=$(curl -o /dev/null -s -w "%{http_code}" "$url")
+            status=$(curl -o /dev/null -s -w "%{http_code}" --max-time 25 "$url" || echo 000)
+            [ -z "$status" ] && status=000
             if [ "$status" = "200" ]; then
               echo "   $url ($status)"
             else
-              echo "   $url ($status)"
+              echo "::error title=deployment not live::$url returned $status"
+              FAILED=$((FAILED + 1))
             fi
           done
-
+          if [ "$FAILED" != "0" ]; then
+            echo "::error title=$FAILED deployment URL(s) not live::$FAILED of 4 returned non-200 - the upload did not land"
+            exit 1
+          fi
+          echo " all 4 deployment URLs live"
       - name: Summary
         run: |
           echo "##  [torontoevent.net] Backtest & Deploy Complete" >> $GITHUB_STEP_SUMMARY

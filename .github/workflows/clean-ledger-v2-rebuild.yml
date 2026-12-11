@@ -45,6 +45,13 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install dependencies
         env:
           PIP_BREAK_SYSTEM_PACKAGES: "1"

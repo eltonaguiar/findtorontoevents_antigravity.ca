@@ -1,0 +1,122 @@
+# Manual deploy for PHP that has no pipeline (see deployed_snapshot/README.md).
+#
+# Why manual-dispatch only: these files are live APIs whose current server copies were pushed by
+# hand-run FTP scripts from a Windows drive. Auto-deploying on push would let a stale commit
+# silently overwrite production, so this workflow never runs on its own.
+#
+# Why the gates: 50webs runs PHP 5.2, so every file is linted before upload, and a file containing a
+# hardcoded credential is refused outright (db_config2.php stays on the server, never in git).
+name: Deploy PHP snapshot to live site (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: 'Comma-separated paths under deployed_snapshot/ (or "all" for every code file)'
+        required: true
+        default: 'all'
+      dry_run:
+        description: 'Lint and print only, upload nothing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, gx10]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install PHP for the lint gate
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq php-cli > /dev/null
+
+      - name: Resolve the file list
+        id: pick
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.files }}" = "all" ]; then
+            mapfile -t F < <(find deployed_snapshot -name '*.php' ! -name 'db_config2.php' ! -name '*.sample.php' | sort)
+          else
+            IFS=',' read -r -a RAW <<< "${{ inputs.files }}"
+            F=()
+            for r in "${RAW[@]}"; do
+              r="$(echo "$r" | xargs)"
+              case "$r" in
+                deployed_snapshot/*) F+=("$r") ;;
+                *) F+=("deployed_snapshot/$r") ;;
+              esac
+            done
+          fi
+          # One filter for both paths: the config files stay on the host. The
+          # explicit list used to bypass the exclusion the `all` path applies,
+          # so a dispatch naming db_config2.sample.php went red in the guard.
+          KEPT=()
+          for f in "${F[@]}"; do
+            case "$(basename "$f")" in
+              db_config2.php|*.sample.php)
+                echo "::warning::skipping $f - configuration stays on the host"; continue ;;
+            esac
+            KEPT+=("$f")
+          done
+          if [ "${#KEPT[@]}" -eq 0 ]; then
+            echo "::error::no deployable files selected"; exit 1
+          fi
+          F=("${KEPT[@]}")
+          printf '%s\n' "${F[@]}" > /tmp/files.txt
+          echo "selected $(wc -l < /tmp/files.txt) file(s)"
+          cat /tmp/files.txt
+      - name: Refuse credentials and lint every file
+        run: |
+          set -euo pipefail
+          fail=0
+          while read -r f; do
+            [ -n "$f" ] || continue
+            case "$(basename "$f")" in
+              db_config2.php|*.sample.php)
+                echo "::error::refusing to deploy $f - configuration stays on the host"
+                exit 1 ;;
+            esac
+            if grep -Eq "(password|passwd)[[:space:]]*=[[:space:]]*['\"][^'\"]{3,}" "$f"; then
+              echo "::error::$f contains a hardcoded credential - remove it before deploying"
+              fail=1
+            fi
+            php -l "$f" || { echo "::error::$f fails php -l"; fail=1; }
+          done < /tmp/files.txt
+          exit "$fail"
+
+      - name: Upload
+        if: ${{ inputs.dry_run == false }}
+        env:
+          FTP_SERVER: ftps2.50webs.com
+          FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
+          FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
+        run: |
+          set -euo pipefail
+          if [ -z "$FTP_USER" ] || [ -z "$FTP_PASS" ]; then
+            echo "::error::FTP_USERNAME_50WEBS / FTP_PASSWORD_50WEBS are not configured"
+            exit 1
+          fi
+          # No `|| echo WARNING` here on purpose: a failed upload must fail the job.
+          while read -r f; do
+            [ -n "$f" ] || continue
+            remote="${f#deployed_snapshot/}"
+            echo "  uploading $f -> /findtorontoevents.ca/$remote"
+            curl --fail -T "$f" "ftp://$FTP_SERVER/findtorontoevents.ca/$remote" \
+              --user "$FTP_USER:$FTP_PASS" --ftp-create-dirs --max-time 60 --silent --show-error
+          done < /tmp/files.txt
+
+      - name: Verify the endpoints still answer
+        if: ${{ inputs.dry_run == false }}
+        run: |
+          set -uo pipefail
+          for u in "https://findtorontoevents.ca/live-monitor/api/daily_picks.php?action=all" \
+                   "https://findtorontoevents.ca/findstocks2_global/api/daily_scan2.php?key=miracle2026&dry=1"; do
+            code=$(curl -s -o /tmp/body -w '%{http_code}' --max-time 60 "$u")
+            echo "$u -> HTTP $code"
+            head -c 300 /tmp/body; echo
+            if [ "$code" != "200" ]; then echo "::error::$u returned $code"; exit 1; fi
+            if grep -q 'PHP Parse error\|PHP Fatal error' /tmp/body; then echo "::error::PHP error from $u"; exit 1; fi
+          done

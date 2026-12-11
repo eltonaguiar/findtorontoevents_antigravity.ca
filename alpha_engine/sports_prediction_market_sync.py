@@ -16,6 +16,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import os
 import sys
@@ -37,12 +38,38 @@ SPORTS_KEYWORDS = [
 ]
 
 
+def _as_list(value: Any) -> List[Any]:
+    """Gamma returns array fields as JSON-encoded STRINGS.
+
+    `market["outcomes"]` arrives as the string '["G2", "NIP"]', so indexing it yields
+    the first character - which is how every generated question became
+    "Will [ beat G2?" instead of "Will G2 beat NIP?".
+    """
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return []
+    return value if isinstance(value, list) else []
+
+
 def _http_get_json(url: str, timeout: int = 20) -> Optional[List[Dict[str, Any]]]:
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (sports-pm-sync)"})
+    # Polymarket's Gamma API serves /events with limit>50 COMPRESSED ONLY and answers
+    # HTTP 406 {"error":"gzip_required","hint":"send the header Accept-Encoding: gzip."}
+    # when the client does not advertise gzip. urllib sends
+    # "Accept-Encoding: identity" by default, so every sync run since that rule landed
+    # died with "[pm-sync] HTTP error: HTTP Error 406" and produced zero signals.
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (sports-pm-sync)",
+        "Accept-Encoding": "gzip",
+    })
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8", errors="replace"))
-    except (urllib.error.URLError, urllib.error.HTTPError, ValueError) as e:
+            raw = resp.read()
+            if (resp.headers.get("Content-Encoding") or "").lower() == "gzip":
+                raw = gzip.decompress(raw)
+            return json.loads(raw.decode("utf-8", errors="replace"))
+    except (urllib.error.URLError, urllib.error.HTTPError, ValueError, OSError) as e:
         print(f"[pm-sync] HTTP error: {e}", file=sys.stderr)
         return None
 
@@ -128,7 +155,7 @@ def _build_signal(ev: Dict[str, Any], market: Dict[str, Any]) -> Optional[Dict[s
     if not (0.01 <= ltp <= 0.99):
         return None
 
-    outcomes = market.get("outcomes", [])
+    outcomes = _as_list(market.get("outcomes"))
     if not outcomes:
         return None
 
@@ -137,7 +164,19 @@ def _build_signal(ev: Dict[str, Any], market: Dict[str, Any]) -> Optional[Dict[s
     favoured = outcomes[0] if outcomes else ""
     # Build a descriptive question string for PHP fuzzy matching
     if home and away:
-        question = f"Will {favoured} beat {away if favoured.lower() == home.lower() else home}?"
+        # Only synthesise a head-to-head question when the favoured outcome actually names
+        # one of the two teams. Two cases made this wrong before:
+        #   outcomes ["Vikings","Patriots"] vs teams ("Minnesota Vikings","New England Patriots")
+        #     -> exact match failed and it produced "Will Vikings beat Minnesota Vikings?"
+        #   outcomes ["Yes","No"] on a winner market -> "Will Yes beat Gukesh?"
+        _f = str(favoured).strip().lower()
+        _h, _a = home.strip().lower(), away.strip().lower()
+        if _f and (_f in _h or _h in _f):
+            question = f"Will {favoured} beat {away}?"
+        elif _f and (_f in _a or _a in _f):
+            question = f"Will {favoured} beat {home}?"
+        else:
+            question = market.get("question") or ev.get("title", "")
     else:
         question = market.get("question", ev.get("title", ""))
 

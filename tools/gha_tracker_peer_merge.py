@@ -177,19 +177,49 @@ def merge(db: Path, snapshot: Path, dry_run: bool = False) -> dict:
             " created_at, head_sha, attempt, duration_s)"
             " SELECT run_id, path, event, status, conclusion, created_at, head_sha,"
             " attempt, duration_s FROM peer.runs")
-        # log_path is a local absolute path in the peer's tree; importing it would
-        # point this host's remine at files it does not have.
+        # log_path is a local path in the peer's tree; importing it would point
+        # this host's remine at files it does not have. But INSERT OR REPLACE
+        # used to DELETE the local row and reinsert log_path NULL, so every
+        # 5-minute merge wiped the pointer for every job the peer also held -
+        # measured 0 of 4203 rows pointing at 3317 log files still on disk.
+        # Upsert instead: insert jobs we do not have, and on conflict refresh
+        # only the peer-owned columns, leaving log_path / log_bytes /
+        # log_truncated (local facts about local files) untouched.
         cx.execute(
-            "INSERT OR REPLACE INTO main.run_jobs (job_id, run_id, name, status,"
+            "INSERT INTO main.run_jobs (job_id, run_id, name, status,"
             " conclusion, steps_failed, masked_step_failures, log_path, log_bytes,"
             " log_truncated, steps, findings, attempt)"
             " SELECT job_id, run_id, name, status, conclusion, steps_failed,"
             " masked_step_failures, NULL, log_bytes, log_truncated, steps, findings,"
-            " attempt FROM peer.run_jobs")
+            " attempt FROM peer.run_jobs WHERE true"
+            " ON CONFLICT(job_id) DO UPDATE SET"
+            "  run_id=excluded.run_id, name=excluded.name, status=excluded.status,"
+            "  conclusion=excluded.conclusion, steps_failed=excluded.steps_failed,"
+            "  masked_step_failures=COALESCE(main.run_jobs.masked_step_failures,"
+            " excluded.masked_step_failures),"
+            "  log_bytes=COALESCE(main.run_jobs.log_bytes, excluded.log_bytes),"
+            "  log_truncated=COALESCE(main.run_jobs.log_truncated,"
+            " excluded.log_truncated),"
+            "  steps=excluded.steps, findings=excluded.findings,"
+            "  attempt=excluded.attempt")
+        # `tier` separates "the run failed" from "the run lost a capability".
+        # A peer snapshot collected before the split has no such column, and its
+        # rows are pre-triage matches, so they import as degraded rather than
+        # inflating the failure count.
+        try:
+            cx.execute("ALTER TABLE main.findings ADD COLUMN tier TEXT")
+        except sqlite3.OperationalError:
+            pass  # already present
+        peer_has_tier = any(r[1] == "tier" for r in cx.execute(
+            "PRAGMA peer.table_info(findings)"))
+        # The peer has no `tier` column at all in that case, so it must be a
+        # literal, not a COALESCE over a column that does not exist.
+        tier_select = "tier" if peer_has_tier else "'degraded'"
         cx.execute(
             "INSERT OR IGNORE INTO main.findings (run_id, job_id, workflow,"
-            " run_conclusion, category, severity, sample)"
-            " SELECT run_id, job_id, workflow, run_conclusion, category, severity, sample"
+            " run_conclusion, category, severity, tier, sample)"
+            " SELECT run_id, job_id, workflow, run_conclusion, category, severity,"
+            f" {tier_select}, sample"
             " FROM peer.findings p WHERE NOT EXISTS ("
             "  SELECT 1 FROM main.findings m WHERE m.run_id IS p.run_id"
             "  AND COALESCE(m.job_id,-1) = COALESCE(p.job_id,-1)"

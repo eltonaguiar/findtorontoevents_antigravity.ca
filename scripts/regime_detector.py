@@ -200,6 +200,21 @@ def compute_hurst(prices, max_lag=100):
 
 
 # ---------------------------------------------------------------------------
+def _close_series(df):
+    """Close prices as a 1-D Series, tolerating yfinance's MultiIndex columns.
+
+    yfinance >= 0.2.51 returns MultiIndex (field, ticker) columns even for a single
+    ticker, so df['Close'] is a DataFrame and df['Close'].iloc[-1] is a Series.
+    float() on that raised "float() argument must be a string or a real number,
+    not 'Series'", which silently disabled the VIX and yield-curve macro overlay in
+    worldclass-pipeline (runs show "[regime_detector] WARNING: VIX fetch failed: ...").
+    """
+    close = df['Close']
+    if getattr(close, "columns", None) is not None:
+        close = close.iloc[:, 0]
+    return pd.Series(close).dropna()
+
+
 # Macro Overlay (VIX + Yield Curve)
 # ---------------------------------------------------------------------------
 
@@ -225,8 +240,9 @@ def fetch_macro_overlay():
     try:
         vix = yf.download('^VIX', period='30d', interval='1d', progress=False)
         if len(vix) > 0:
-            current_vix = float(vix['Close'].iloc[-1])
-            vix_sma20 = float(vix['Close'].rolling(20).mean().iloc[-1]) if len(vix) >= 20 else current_vix
+            _vix = _close_series(vix)
+            current_vix = float(_vix.iloc[-1])
+            vix_sma20 = float(_vix.rolling(20).mean().iloc[-1]) if len(_vix) >= 20 else current_vix
             macro['vix_level'] = current_vix
 
             if current_vix > 30:
@@ -254,7 +270,7 @@ def fetch_macro_overlay():
         t2y = yf.download('2YY=F', period='5d', interval='1d', progress=False)  # 2Y
 
         if len(tnx) > 0 and len(t2y) > 0:
-            spread = float(tnx['Close'].iloc[-1]) - float(t2y['Close'].iloc[-1])
+            spread = float(_close_series(tnx).iloc[-1]) - float(_close_series(t2y).iloc[-1])
             macro['yield_spread'] = spread
 
             if spread < -0.5:

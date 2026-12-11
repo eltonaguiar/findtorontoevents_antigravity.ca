@@ -37,6 +37,16 @@ MIN_SPLITS = 8
 SHA64 = re.compile(r"^[0-9a-f]{64}$")
 
 
+def _file_sha256_lf(path):
+    """sha256 over newline-normalised bytes (see tools/pbo_cscv_artifact.py).
+
+    The artifact hashes the LF content it wrote; a Windows checkout rewrites the
+    CSV to CRLF, so hashing raw working bytes fails a matrix nobody changed.
+    """
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def _num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
@@ -98,7 +108,7 @@ def load_valid(path=None):
         mpath = next((c for c in cands if os.path.exists(c)), None)
         if mpath is None:
             errs.append("pbo_matrix: matrix file %r not found" % rel)
-        elif hashlib.sha256(open(mpath, "rb").read()).hexdigest() != sha:
+        elif _file_sha256_lf(mpath) != sha:
             errs.append("pbo_matrix: sha256 mismatch against the retained matrix")
 
     ranks, seen = [], set()

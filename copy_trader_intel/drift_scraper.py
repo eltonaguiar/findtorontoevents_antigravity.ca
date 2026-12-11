@@ -8,8 +8,13 @@ then generates copy-trader picks from their positions.
 
 NO API KEY NEEDED -- Drift DLOB APIs are fully public and free.
 
-DLOB Server Endpoints (VERIFIED WORKING 2026-03-19):
-  Base: https://dlob.drift.trade
+DLOB Server Endpoints (VERIFIED WORKING 2026-12-10):
+  Base: https://dlob.velocity.exchange
+        Drift rebranded to Velocity; dlob.drift.trade no longer resolves (NXDOMAIN) and
+        docs.drift.trade now redirects to docs.velocity.exchange. The endpoints and their
+        query parameters are unchanged - /l2, /l3, /topMakers all still accept
+        marketIndex + marketType. Verified live 2026-12-10: /l2 200 in 0.13s with bids,
+        /l3 200 with maker+orderId, /topMakers 200 returning maker pubkeys.
   L2:   GET /l2?marketIndex={i}&marketType=perp
   L3:   GET /l3?marketIndex={i}&marketType=perp
   Top:  GET /topMakers?marketIndex={i}&marketType=perp&side={bid|ask}&limit=N
@@ -37,7 +42,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from collections import defaultdict
+import socket
 import requests
+from urllib.parse import urlparse
 
 # Fix Windows charmap encoding
 if sys.platform == "win32":
@@ -45,7 +52,7 @@ if sys.platform == "win32":
     sys.stderr = open(sys.stderr.fileno(), mode='w', encoding='utf-8', closefd=False, errors='replace')
 
 # -- Configuration --
-DLOB_BASE = "https://dlob.drift.trade"
+DLOB_BASE = "https://dlob.velocity.exchange"
 
 DATA_DIR = Path(__file__).parent / "data"
 DATA_DIR.mkdir(exist_ok=True)
@@ -99,8 +106,41 @@ MIN_MARKETS_ACTIVE = 2  # Must be active in at least 2 markets
 MIN_TOTAL_SIZE_USD = 5000  # Minimum aggregate position size
 
 
+# 2026-12-10: dlob.drift.trade no longer resolves at all (NXDOMAIN from a public
+# resolver), so every market/symbol produced its own
+#     [ERROR] DLOB /l2: HTTPSConnectionPool(host='dlob.drift.trade', ...): Max retries exceeded
+# line while the job stayed green and "Active picks: 0". Ten identical errors per run
+# described one dead host. Resolve the host once per process: if it is gone, say so once,
+# name the source as unavailable, and stop issuing requests instead of retrying a
+# NXDOMAIN three times for every market.
+_DLOB_STATE = {"checked": False, "unavailable": None}
+
+
+def _dlob_host_available() -> bool:
+    global _DLOB_STATE
+    if _DLOB_STATE["checked"]:
+        return _DLOB_STATE["unavailable"] is None
+    _DLOB_STATE["checked"] = True
+    host = urlparse(DLOB_BASE).netloc
+    try:
+        socket.getaddrinfo(host, 443)
+    except OSError as e:
+        _DLOB_STATE["unavailable"] = "%s does not resolve (%s)" % (host, e)
+        print("  [SKIP] %s - Drift DLOB source unavailable for this run" % _DLOB_STATE["unavailable"])
+        print("  ::warning title=drift dlob unreachable::%s" % _DLOB_STATE["unavailable"])
+        return False
+    return True
+
+
+def dlob_unavailable_reason():
+    """Why the DLOB source produced nothing this run, or None when it was reachable."""
+    return _DLOB_STATE["unavailable"]
+
+
 def dlob_get(path: str, params: dict = None, retries: int = 3):
     """GET request to Drift DLOB server."""
+    if not _dlob_host_available():
+        return None
     url = f"{DLOB_BASE}{path}"
     for attempt in range(retries):
         try:

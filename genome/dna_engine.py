@@ -366,7 +366,10 @@ class DNAPermutationEngine:
         # Cache the result
         self.combination_cache[offspring.dna_hash] = offspring
         
-        logger.info(
+        # 2026-12-10: per-item log in a loop the permute mode runs ~300k times per daily run
+        # produced 300,146 identical INFO lines and a 157MB job log (run 48545110198). Debug
+        # keeps it available for local -v runs without paying for it in Actions.
+        logger.debug(
             f"Created offspring: {offspring_id} from {len(dna_list)} parents "
             f"using {combination_logic.value} logic"
         )

@@ -44,6 +44,17 @@ from tools.db_env import get_stocks_creds  # noqa: E402
 OUT_JSON = REPO / "audit_dashboard" / "data" / "picks_now_live_pnl.json"
 _KEEP = ("host", "user", "password", "database", "port", "connect_timeout")
 
+# Mark-to-market writes are shared with every other picks_now_tracker writer.
+# Until 2026-12-11 the whole run held ONE transaction open across ~188 network
+# quote fetches (~3 min) and committed once at the end; InnoDB's default 50 s
+# lock wait is shorter than that window, so a concurrent caller died with
+# (1205, 'Lock wait timeout exceeded') — Model Picks Emission run 48691022676.
+# Bound the wait, write in small batches after pricing is done, retry transient
+# lock errors.
+UPDATE_LOCK_WAIT_S = 60
+UPDATE_BATCH_SIZE = 25
+UPDATE_RETRIES = 4
+
 # A split is not a 75% loss. The 4:1 MTUM and QUAL splits on 2026-12-04 printed
 # -77.68% / -75.81% because only BOND moves >100% were guarded. A blanket 50%
 # guard would hide PANW +75.48%, a real five-month move, so first ask yfinance
@@ -136,7 +147,73 @@ def _should_quarantine(asset_class: str, pnl_pct: float,
 
 def _connect():
     creds = {k: v for k, v in get_stocks_creds().items() if k in _KEEP}
-    return pymysql.connect(**creds, cursorclass=pymysql.cursors.DictCursor)
+    conn = pymysql.connect(**creds, cursorclass=pymysql.cursors.DictCursor)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SET SESSION innodb_lock_wait_timeout=%s",
+                        (UPDATE_LOCK_WAIT_S,))
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001 — never fail the run over a session hint
+        log.warning("[live_pnl] could not set innodb_lock_wait_timeout: %s", exc)
+    return conn
+
+
+def _apply_updates(conn, updates: list[tuple], connect=None) -> int:
+    """Write (price, pnl, id) rows in short transactions, retrying transient errors.
+
+    Fetching a quote is a network call; doing it inside the write transaction
+    kept row locks (and the transaction) open for minutes. Prices are collected
+    first, then applied in UPDATE_BATCH_SIZE batches so each transaction lasts
+    milliseconds and a 1205/1213 from another writer is retried instead of
+    killing the run.
+
+    The pricing loop can also outlive the server's idle timeout: run
+    48706558023 died at the first UPDATE with (2013, 'Lost connection to MySQL
+    server during query') after ~10 minutes of quote fetches, and the rollback
+    in the handler raised InterfaceError(0, '') and masked the real error. A
+    lost connection is now retried with a fresh connection (``connect``), and a
+    rollback that itself fails never replaces the original exception.
+    """
+    written = 0
+    for start in range(0, len(updates), UPDATE_BATCH_SIZE):
+        batch = updates[start:start + UPDATE_BATCH_SIZE]
+        for attempt in range(1, UPDATE_RETRIES + 1):
+            try:
+                with conn.cursor() as cur:
+                    for price, pnl, row_id in batch:
+                        cur.execute(
+                            "UPDATE picks_now_tracker SET current_price=%s, "
+                            "current_pnl_pct=%s WHERE id=%s",
+                            (price, pnl, row_id))
+                conn.commit()
+                written += len(batch)
+                break
+            except pymysql.err.OperationalError as exc:
+                try:
+                    conn.rollback()
+                except Exception:  # noqa: BLE001 — a dead connection cannot roll back
+                    pass
+                code = exc.args[0] if exc.args else None
+                lost = code in (2006, 2013)
+                if lost and connect is not None and attempt < UPDATE_RETRIES:
+                    log.warning(
+                        "[live_pnl] update batch %d lost the connection (%s); reconnecting",
+                        start // UPDATE_BATCH_SIZE + 1, code)
+                    try:
+                        conn.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    conn = connect()
+                    continue
+                if code not in (1205, 1213, 2006, 2013) or attempt == UPDATE_RETRIES:
+                    raise
+                backoff = 5 * attempt
+                log.warning(
+                    "[live_pnl] update batch %d retry %d/%d after %s (sleep %ss)",
+                    start // UPDATE_BATCH_SIZE + 1, attempt, UPDATE_RETRIES,
+                    exc, backoff)
+                time.sleep(backoff)
+    return written
 
 
 def ensure_columns(conn):
@@ -215,6 +292,25 @@ def fetch_price(symbol: str, asset_class: str) -> tuple[float | None, str]:
         except Exception as exc:            # noqa: BLE001
             log.warning("[live_pnl] forex failover failed for %s: %s", sym, exc)
 
+    # Equity/ETF: cross-checked against the equity failover feed.
+    # 2026-12-09: yfinance on GHA ubuntu runners intermittently returns
+    # None/0 or a previousClose-stale tick for equities/ETFs (the forex leg
+    # got the same treatment 2026-11-21). Mirror that bounded cross-check:
+    # failover wins only for staleness-sized gaps or when yfinance has no
+    # usable price; implausible gaps keep yfinance for QA to report.
+    eq_failover_px = None
+    eq_failover_src = None
+    if ac in ("EQUITY", "ETF", "STOCK", "STOCKS"):
+        try:
+            from alpha_engine.equity_price_failover import fetch_quote
+            q = fetch_quote(sym, use_cache=False) or {}
+            raw = q.get("price")
+            if raw and float(raw) > 0:
+                eq_failover_px = float(raw)
+                eq_failover_src = q.get("source") or "equity_failover"
+        except Exception as exc:            # noqa: BLE001
+            log.warning("[live_pnl] equity failover failed for %s: %s", sym, exc)
+
     # ── Equities / ETFs / Commodities / Forex: yfinance ──
     yf_sym = sym
     if ac == "FOREX":
@@ -262,6 +358,26 @@ def fetch_price(symbol: str, asset_class: str) -> tuple[float | None, str]:
         if px:
             return (px, "yfinance")
         return (None, "yfinance failed")
+    if ac in ("EQUITY", "ETF", "STOCK", "STOCKS"):
+        if px and eq_failover_px:
+            drift = abs(px - eq_failover_px) / eq_failover_px
+            if drift > 0.05:
+                log.warning(
+                    "[live_pnl] %s: yfinance %.4f vs equity_failover %.4f (%.1f%% apart) "
+                    "-- too wide to be staleness; keeping yfinance",
+                    sym, px, eq_failover_px, drift * 100.0)
+                return (px, "yfinance")
+            if drift > 0.0025:
+                log.warning(
+                    "[live_pnl] %s: yfinance %.4f vs equity_failover %.4f (%.2f%% apart) "
+                    "-- using equity_failover", sym, px, eq_failover_px, drift * 100.0)
+                return (eq_failover_px, f"equity_failover:{eq_failover_src}")
+            return (px, "yfinance")
+        if eq_failover_px:
+            return (eq_failover_px, f"equity_failover:{eq_failover_src}")
+        if px:
+            return (px, "yfinance")
+        return (None, "yfinance+equity_failover failed")
     if px:
         return (px, "yfinance")
     return (None, "yfinance failed")
@@ -315,10 +431,18 @@ def build(apply_db: bool = False) -> dict:
     n_rows_raw = len(picks)
     picks = dedupe_open_rows(picks)  # one row per (symbol, direction), newest kept
 
+    # End the read snapshot: the SELECT below starts a transaction, and the
+    # pricing loop that follows is mostly network I/O. Holding it open for
+    # minutes is what turned a slow write into a lock-wait timeout.
+    conn.commit()
+    # Do not carry this connection through the pricing loop either: ~10 minutes
+    # of idle time is long enough for the server to drop it, which is exactly
+    # how run 48706558023 died (2013 at the first UPDATE). Writes reopen below.
+    conn.close()
+
     print(f"[live_pnl] {len(picks)} unresolved picks to mark "
           f"({n_rows_raw} raw rows, deduped by symbol+direction)")
     if not picks:
-        conn.close()
         return {"generated_at": datetime.now(timezone.utc).isoformat(),
                 "n_rows_raw": n_rows_raw,
                 "n_open": 0, "n_priced": 0, "picks": [],
@@ -326,6 +450,7 @@ def build(apply_db: bool = False) -> dict:
 
     results = []
     priced = 0
+    updates: list[tuple] = []  # (price, pnl_pct, row_id), applied after pricing
     for i, p in enumerate(picks):
         if i > 0 and i % 20 == 0:
             time.sleep(0.3)  # rate-limit yfinance
@@ -420,16 +545,19 @@ def build(apply_db: bool = False) -> dict:
         })
 
         if apply_db:
-            cur.execute(
-                "UPDATE picks_now_tracker SET current_price=%s, current_pnl_pct=%s "
-                "WHERE id=%s",
-                (round(price, 4), pnl, p["id"]))
+            updates.append((round(price, 4), pnl, p["id"]))
 
     if apply_db:
-        conn.commit()
-        print(f"[live_pnl] wrote {priced} current_price/current_pnl_pct rows to DB")
+        # Fresh connection: the one used for the SELECT has been idle for the
+        # whole pricing loop and may already be dead.
+        conn = _connect()
+        written = _apply_updates(conn, updates, connect=_connect)
+        print(f"[live_pnl] wrote {written} current_price/current_pnl_pct rows to DB")
 
-    conn.close()
+    try:
+        conn.close()
+    except Exception:  # noqa: BLE001 — closing an already-dead connection must not fail the run
+        pass
 
     # Summary stats
     pnls = [r["pnl_pct"] for r in results if r["pnl_pct"] is not None]

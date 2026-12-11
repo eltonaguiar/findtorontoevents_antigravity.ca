@@ -36,6 +36,14 @@ jobs:
           update-environment: true
           python-version: '3.11'
       
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-signal-quality-monitor-v1-${{ hashFiles('**/requirements*.txt') }}
+          restore-keys: |
+            pip-${{ runner.os }}-signal-quality-monitor-v1-
+            pip-${{ runner.os }}-
       - name: Install dependencies
         run: |
           pip install pandas numpy scikit-learn joblib requests
@@ -205,34 +213,9 @@ jobs:
           PYEOF
       
       - name: Alert on quality issues
-        if: ${{ vars.DISCORD_ENABLED == 'true' && (steps.monitor-quality.outputs.has_alerts == 'true') }}
-        env:
-          DISCORD_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_QUALITY_ALERTS || '' }}
-        run: |
-          if [ -z "$DISCORD_WEBHOOK" ]; then
-            echo "No webhook configured, skipping alert"
-            exit 0
-          fi
-          
-          ALERT_COUNT="${{ steps.monitor-quality.outputs.alert_count }}"
-          WIN_RATE="${{ steps.monitor-quality.outputs.win_rate }}"
-          EXP_RATE="${{ steps.monitor-quality.outputs.expiration_rate }}"
-          
-          curl -H "Content-Type: application/json" \
-               -d "{
-                 \"embeds\": [{
-                   \"title\": \" Signal Quality Alert\",
-                   \"color\": 15158332,
-                   \"description\": \"$ALERT_COUNT quality issues detected\",
-                   \"fields\": [
-                     {\"name\": \"Win Rate\", \"value\": \"$WIN_RATE\", \"inline\": true},
-                     {\"name\": \"Expiration Rate\", \"value\": \"$EXP_RATE\", \"inline\": true}
-                   ],
-                   \"timestamp\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"
-                 }]
-               }" \
-               $DISCORD_WEBHOOK || true
-      
+        # DISABLED 2026-12-10: owner policy - discord alerts off, trading data intact
+        if: false
+        run: echo "disabled by owner policy 2026-12-10"
       - name: Commit quality reports
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}

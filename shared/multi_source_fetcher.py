@@ -177,36 +177,33 @@ def _binance_to_cryptocompare(symbol: str) -> Optional[str]:
     return None
 
 
-# Delisted / rebranded yfinance tickers -- map old ticker to working one.
-# Probed 2026-12-08 against query1.finance.yahoo.com/v8/finance/chart: only
-# entries whose target answers 200 stay. Stale entries (both forms 404) moved
-# to _YF_UNSUPPORTED below instead of being retried forever.
-_YF_TICKER_REMAP = {
-    "RNDR-USD": "RENDER-USD",
-    "TAO-USD": "TAO22974-USD",
-    "SUI-USD": "SUI20947-USD",
-    "PEPE-USD": "PEPE24478-USD",
-    "HYPE-USD": "HYPE32196-USD",
-    "TON-USD": "TON11419-USD",
-}
+# Delisted / rebranded yfinance tickers.
+# The mapping itself now lives in shared/symbol_aliases.json +
+# shared/delisted_symbols.json so every price path (this one, the KIMI fetcher,
+# forward executor, audit dashboard) shares one verified answer. The literal
+# `1`-suffixed remaps that used to live here (HIFI1-USD, IMX1-USD, ZRO1-USD,
+# POPCAT1-USD, ROBO1-USD, THE1-USD, COMP1-USD) were all measured 404 on
+# 2026-12-08, so they are gone rather than copied forward.
+try:
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+except ImportError:  # pragma: no cover - imported from a subdirectory
+    import pathlib as _pathlib
+    import sys as _sys
 
-# Bases Yahoo quotes under no known id (bare and numeric-suffixed forms both
-# 404, probed 2026-12-08). Returning None keeps the yfinance fallback from
-# requesting a symbol that cannot exist.
-_YF_UNSUPPORTED = {
-    "FTM", "COMP", "ZK", "THE", "HIFI", "IMX", "MEW", "ZRO",
-    "POPCAT", "ROBO", "PIXEL",
-}
+    _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[1]))
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
 
 
 def _binance_to_yfinance(symbol: str) -> Optional[str]:
-    """BTCUSDT -> BTC-USD (with delisted ticker remap)"""
+    """BTCUSDT -> BTC-USD, with alias remap and dead-symbol rejection."""
     if symbol.endswith("USDT") or symbol.endswith("BUSD"):
         base = symbol.replace("USDT", "").replace("BUSD", "")
-        if base in _YF_UNSUPPORTED:
-            return None
-        yf_sym = f"{base}-USD"
-        return _YF_TICKER_REMAP.get(yf_sym, yf_sym)
+        # normalize_symbol returns None for delisted/unsupported tickers, so the
+        # caller makes no request at all.
+        return _normalize_symbol(f"{base}-USD")
+    # Already a Yahoo-shaped ticker (BTC-USD / SUI20947-USD): still verify.
+    if symbol.endswith("-USD"):
+        return _normalize_symbol(symbol)
     return None
 
 

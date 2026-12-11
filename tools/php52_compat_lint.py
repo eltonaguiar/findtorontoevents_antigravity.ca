@@ -40,8 +40,26 @@ DEFAULT_ROOTS = [
     REPO_ROOT / "TORONTOEVENTS_ANTIGRAVITY" / "MOVIESHOWS3",
     REPO_ROOT / "TORONTOEVENTS_ANTIGRAVITY" / "MOVIESHOWS2",
     REPO_ROOT / "favcreators" / "docs",
+    # 2026-12-10 (#2088): the two hosts differ — findtorontoevents.ca is PHP 5.2.17 and
+    # live-monitor/api is deployed to it, but this directory was never in scope, so four
+    # files shipped 5.3+/5.4+ syntax and served parse-error pages in production.
+    REPO_ROOT / "live-monitor" / "api",
 ]
 BASELINE = REPO_ROOT / "tools" / "php52_baseline.json"
+
+# Files that live in a 5.2-served tree but are NOT deployed as PHP to that host:
+# the torontoevent-deploy-live-monitor.yml workflow skips them and uploads a 5.2-safe
+# 503 JSON stub instead, because they are written for PHP 7+/8 (??, closures, []).
+# Scanning them would only re-report a decision already recorded in the deploy, and the
+# alternative - a baseline file with 237 accepted findings - would hide a NEW offender
+# behind the same mechanism. New files in these trees are still scanned.
+NOT_DEPLOYED_TO_52 = {
+    "live-monitor/api/sports_failover_proxy.php": "PHP 7 syntax - replaced by a 503 stub on the .ca host",
+    "live-monitor/api/sports_failover_config.php": "PHP 7 syntax - replaced by an empty-chains stub on the .ca host",
+    "live-monitor/api/sports_value_analyze_lib.php": "closures - replaced by a 503 stub on the .ca host",
+    "live-monitor/api/sports_value_analyze_cli.php": "http_response_code - replaced by a 503 stub on the .ca host",
+    "live-monitor/api/db_audit.php": "__DIR__ (PHP 5.3+) - replaced by a 503 stub on the .ca host",
+}
 
 # (rule id, regex, version that introduced it, what the reader should do)
 RULES: list[tuple[str, str, str, str]] = [
@@ -72,6 +90,13 @@ RULES: list[tuple[str, str, str, str]] = [
     ("power-op",           r"[^*/]\*\*[^*=]", "5.6", "use pow()"),
     ("trait",              r"\btrait\s+\w+", "5.4", "use inheritance"),
     ("str-contains",       r"\bstr_(?:contains|starts_with|ends_with)\s*\(", "8.0", "use strpos()"),
+    # 2026-12-10 (#2088 follow-up): the rule set covered functions and syntax but not
+    # version-gated CONSTANTS, which is how sports_value_analyze_lib.php stayed hidden -
+    # it already carried a null-coalesce/closure finding, so nobody read the file for a
+    # third reason. PHP_FLOAT_MAX needs 7.2 and would fatal on 5.2 even after a clean
+    # syntax rewrite.
+    ("version-gated-const", r"\bPHP_FLOAT_(?:MAX|EPSILON|DIG|MIN)\b|\bPHP_INT_MIN\b", "7.2", "use a literal or getrandmax()-style bound"),
+    ("php7-builtin",       r"\b(?:intdiv|random_int|random_bytes|error_clear_last|is_countable|spl_object_id|hrtime|array_key_first|array_key_last|preg_replace_callback_array)\s*\(", "7.0+", "provide a 5.2 fallback or guard with function_exists()"),
     ("nullsafe",           r"\?->", "8.0", "guard with isset()"),
     ("match",              r"\bmatch\s*\(", "8.0", "use switch"),
     ("scalar-type-hint",   r"\bfunction\s+\w+\s*\([^)]*\b(?:int|string|bool|float)\s+\$", "7.0", "drop the type hint"),
@@ -225,8 +250,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     findings: list[dict] = []
+    skipped: list[str] = []
     for f in files:
+        rel = _rel(f).replace("\\", "/")
+        if rel in NOT_DEPLOYED_TO_52:
+            skipped.append(rel)
+            continue
         findings.extend(check_file(f))
+    if skipped:
+        print(f"php52 lint: skipped {len(skipped)} file(s) that are stubbed on the 5.2 host: "
+              + ", ".join(sorted(skipped)), file=sys.stderr)
 
     known = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}
     counts: dict[str, int] = {}

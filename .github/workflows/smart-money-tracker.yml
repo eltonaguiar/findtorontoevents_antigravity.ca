@@ -13,7 +13,13 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-10: was true — scheduled runs must queue, not cancel their predecessor.
+
+env:
+  # 2026-12-10: the URLs below used to carry the admin key as a literal query parameter, in a public
+  # repository. Workflow-level env is inherited by every step, so one definition replaces them all.
+  # The value is still in git history - rotating SM_ADMIN_KEY server-side is what actually remediates it.
+  SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
 
 jobs:
   # Parsed-field resolver. The guard below used to compare the raw cron string and
@@ -43,7 +49,7 @@ jobs:
       - name: Fetch analyst ratings + price targets
         run: |
           echo "Fetching Finnhub analyst ratings for 12 stocks..."
-          RESULT=$(curl -s --retry 3 --retry-all-errors --connect-timeout 10 --max-time 120 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=fetch_analyst&key=livetrader2026" || true)
+          RESULT=$(curl -s --retry 3 --retry-all-errors --connect-timeout 10 --max-time 120 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=fetch_analyst&key=$SM_ADMIN_KEY" || true)
           if [ -z "$RESULT" ]; then
             echo "  WARN: Finnhub analyst fetch returned empty/transport failure (degraded mode)"
             echo "FINNHUB_DEGRADED=1" >> "$GITHUB_ENV"
@@ -65,7 +71,7 @@ jobs:
       - name: Fetch insider sentiment (MSPR)
         run: |
           echo "Fetching Finnhub insider sentiment for 12 stocks..."
-          RESULT=$(curl -s --retry 3 --retry-all-errors --connect-timeout 10 --max-time 90 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=fetch_sentiment&key=livetrader2026" || true)
+          RESULT=$(curl -s --retry 3 --retry-all-errors --connect-timeout 10 --max-time 90 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=fetch_sentiment&key=$SM_ADMIN_KEY" || true)
           if [ -z "$RESULT" ]; then
             echo "  WARN: Finnhub sentiment fetch returned empty/transport failure (degraded mode)"
             echo "FINNHUB_DEGRADED=1" >> "$GITHUB_ENV"
@@ -115,6 +121,7 @@ jobs:
         with:
           update-environment: true
           python-version: '3.11'
+          cache: 'pip'
 
       - name: Install dependencies
         run: pip install requests beautifulsoup4 lxml
@@ -148,6 +155,7 @@ jobs:
         with:
           update-environment: true
           python-version: '3.11'
+          cache: 'pip'
 
       - name: Install dependencies
         run: pip install requests praw
@@ -184,7 +192,7 @@ jobs:
       - name: Calculate consensus scores
         run: |
           echo "Calculating Smart Consensus scores for all 12 tickers..."
-          RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=calculate_consensus&key=livetrader2026")
+          RESULT=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=calculate_consensus&key=$SM_ADMIN_KEY")
           echo "$RESULT" | python3 -c "
           import sys, json
           try:
@@ -203,7 +211,7 @@ jobs:
       - name: Generate Challenger Bot signals
         run: |
           echo "Generating Challenger Bot trading signals..."
-          RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=generate_challenger&key=livetrader2026")
+          RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=generate_challenger&key=$SM_ADMIN_KEY")
           echo "$RESULT" | python3 -c "
           import sys, json
           try:
@@ -219,27 +227,32 @@ jobs:
           " || echo "  Challenger: $RESULT"
 
       - name: Update showdown standings
-        continue-on-error: true
         run: |
           echo "Updating Challenger Bot showdown..."
-          RESULT=$(curl -s --max-time 30 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=update_showdown&key=livetrader2026")
+          RESULT=$(curl -sS --max-time 30 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=update_showdown&key=$SM_ADMIN_KEY")
           echo "$RESULT" | python3 -c "
           import sys, json
-          try:
-              d = json.load(sys.stdin)
-              if d.get('ok'):
-                  print(f'  Challenger rank: {d.get(\"challenger_rank\", \"N/A\")}/{d.get(\"total_algos\", \"?\")}')
-                  print(f'  Challenger win rate: {d.get(\"challenger_win_rate\", \"N/A\")}%')
-                  print(f'  Best algo: {d.get(\"best_algo_name\", \"N/A\")} ({d.get(\"best_algo_win_rate\", \"N/A\")}%)')
-              else:
-                  print(f'  Error: {d.get(\"error\",\"unknown\")}')
-          except: print('  Parse error')
-          " || echo "  Showdown: $RESULT"
-
+          d = json.load(sys.stdin)
+          if not d.get('ok'):
+              print(f\"Showdown error: {d.get('error','unknown')}\", file=sys.stderr)
+              sys.exit(1)
+          c = d.get('challenger') or {}
+          rank = d.get('challenger_rank', c.get('rank'))
+          total = d.get('total_algos', c.get('total_algos', '?'))
+          wr = d.get('challenger_win_rate', c.get('win_rate', '?'))
+          if rank is None:
+              print(f'Showdown: no standings in payload (keys={sorted(d)})', file=sys.stderr)
+              sys.exit(1)
+          print(f'  Challenger rank: {rank}/{total}')
+          print(f'  Challenger win rate: {wr}%')
+          best = d.get('best_algo_name') or (d.get('best_algo') or {}).get('name')
+          if best:
+              print(f'  Best algo: {best}')
+          "
       - name: Generate snapshot
-        continue-on-error: true
+        continue-on-error: true  # silent-ok: cache warm only; the Print overview step reads the API directly
         run: |
-          curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=snapshot&key=livetrader2026" > /dev/null
+          curl -s --max-time 15 "https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=snapshot&key=$SM_ADMIN_KEY" > /dev/null
           echo "Snapshot cached."
 
       - name: Print overview

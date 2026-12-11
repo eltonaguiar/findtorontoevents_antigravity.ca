@@ -29,13 +29,23 @@ jobs:
         update-environment: true
         python-version: '3.11'
 
+    - name: Cache pip wheels
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/pip
+        key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+        restore-keys: |
+          pip-${{ runner.os }}-
     - name: Install dependencies
       run: |
         pip install pandas numpy requests yfinance "ccxt>=4.3.80,<4.4"
 
     - name: Test data fetcher
       env:
-        ALPHA_VANTAGE_KEY: ${{ secrets.ALPHA_VANTAGE_KEY }}
+        # secrets.ALPHA_VANTAGE_KEY does not exist; the real secret is
+        # ALPHA_VANTAGE_API_KEY. Empty here makes the healthcheck log
+        # "Alpha Vantage API key not provided" and forces daily forex fallback.
+        ALPHA_VANTAGE_KEY: ${{ secrets.ALPHA_VANTAGE_API_KEY }}
         PYTHONPATH: ${{ github.workspace }}
       run: python tools/data_pipeline_healthcheck.py
 

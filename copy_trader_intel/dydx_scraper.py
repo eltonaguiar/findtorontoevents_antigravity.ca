@@ -37,7 +37,8 @@ DYDX_INDEXER_BASE = "https://indexer.dydx.trade/v4"
 # Fallback indexer endpoints
 DYDX_INDEXER_MIRRORS = [
     "https://indexer.dydx.trade/v4",
-    "https://dydx-mainnet-indexer.allthatnode.com/v4",
+    # 2026-12-10 (#1950): dydx-mainnet-indexer.allthatnode.com removed - NXDOMAIN from
+    # public resolvers; indexer.dydx.trade is the live indexer.
 ]
 
 DATA_DIR = Path(__file__).parent / "data"

@@ -30,6 +30,18 @@ except ImportError:
     _USE_DB_ENV = False
 
 
+# 2026-12-10 (#1980): keys that mirror individual accounts/posts rather than strategies
+# (stocktwits/stocktwits:AKHO, 4chan/4chan:anon_...). They can never have a meaningful
+# backtest, so they must not count against "backtest coverage" - otherwise the headline
+# number grows with every scrape.
+SOURCE_SCOPED_PREFIXES = ("stocktwits/", "4chan/")
+
+
+def is_source_scoped(strategy: str) -> bool:
+    """True for per-account/per-post keys that cannot be backtested."""
+    return strategy.startswith(SOURCE_SCOPED_PREFIXES)
+
+
 def _connect(db_type: str) -> Any:
     """Connect to 'stocks' or 'backtests' DB via unified credential resolution."""
     try:
@@ -181,6 +193,10 @@ def run_cross_db_audit(output_path: Optional[str] = None) -> Dict[str, Any]:
     orphaned_live = sorted(live_set - bt_set)      # live but no backtest coverage
     orphaned_bt = sorted(bt_set - live_set)         # backtest coverage but no live picks
     matched = sorted(live_set & bt_set)             # both exist
+    # Split the headline: source-scoped keys are not strategies and are excluded from
+    # the coverage metric and from --max-orphans.
+    orphaned_live_real = [s for s in orphaned_live if not is_source_scoped(s)]
+    orphaned_live_source_scoped = [s for s in orphaned_live if is_source_scoped(s)]
 
     report = {
         "summary": {
@@ -188,6 +204,8 @@ def run_cross_db_audit(output_path: Optional[str] = None) -> Dict[str, Any]:
             "n_backtest_strategies": len(bt_set),
             "n_matched": len(matched),
             "n_orphaned_live": len(orphaned_live),
+            "n_orphaned_live_real": len(orphaned_live_real),
+            "n_orphaned_live_source_scoped": len(orphaned_live_source_scoped),
             "n_orphaned_backtest": len(orphaned_bt),
         },
         "matched": [
@@ -199,7 +217,11 @@ def run_cross_db_audit(output_path: Optional[str] = None) -> Dict[str, Any]:
             for s in matched
         ],
         "orphaned_live": [
-            {"strategy": s, "n_live_picks": stocks_strategies.get(s, 0)}
+            {
+                "strategy": s,
+                "n_live_picks": stocks_strategies.get(s, 0),
+                "source_scoped": is_source_scoped(s),
+            }
             for s in orphaned_live
         ],
         "orphaned_backtest": [
@@ -216,10 +238,12 @@ def run_cross_db_audit(output_path: Optional[str] = None) -> Dict[str, Any]:
         with open(output_path, "w", encoding="utf-8") as f:
             json.dump(report, f, indent=2, default=str)
         log.info(
-            "Cross-DB audit written: %s (matched=%d, orphaned_live=%d, orphaned_bt=%d)",
+            "Cross-DB audit written: %s (matched=%d, orphaned_live=%d [real=%d, source_scoped=%d], orphaned_bt=%d)",
             output_path,
             len(matched),
             len(orphaned_live),
+            len(orphaned_live_real),
+            len(orphaned_live_source_scoped),
             len(orphaned_bt),
         )
     except Exception as exc:
@@ -228,11 +252,53 @@ def run_cross_db_audit(output_path: Optional[str] = None) -> Dict[str, Any]:
     return report
 
 
+def emit_orphan_annotation(report: Dict[str, Any]) -> int:
+    """Surface orphaned live strategies on the run page instead of only in the log.
+
+    2026-12-10: the audit reported "Orphaned live strategies: 668" at INFO and exited 0, so a large inconsistency
+    looked exactly like a clean run. A GitHub annotation is visible without failing the job - missing backtest
+    coverage is a data-quality backlog, not a runtime failure - and --max-orphans lets a caller opt into failing.
+    """
+    summary = report.get("summary") or {}
+    n_orph = int(summary.get("n_orphaned_live") or 0)
+    n_real = int(summary.get("n_orphaned_live_real", n_orph) or 0)
+    n_src = int(summary.get("n_orphaned_live_source_scoped") or 0)
+    n_match = int(summary.get("n_matched") or 0)
+    if n_real > 0:
+        print(
+            f"::warning title=cross-db audit: {n_real} orphaned live strategies::"
+            f"{n_real} production strategies have no backtest coverage (matched={n_match}, "
+            f"source-scoped excluded={n_src}, all orphaned={n_orph}, "
+            f"generated {report.get('generated_at')}) - see cross_db_audit.json"
+        )
+    else:
+        print(f"cross-db audit: no orphaned live strategies (matched={n_match}, source-scoped={n_src})")
+    return n_real
+
+
 if __name__ == "__main__":
+    import argparse
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    ap = argparse.ArgumentParser(description="Cross-DB strategy consistency audit")
+    ap.add_argument("--max-orphans", type=int, default=None,
+                    help="exit 1 when more than N live strategies (source-scoped keys excluded) "
+                         "have no backtest coverage")
+    args = ap.parse_args()
     report = run_cross_db_audit()
-    n_orphaned = report["summary"]["n_orphaned_live"]
-    log.info("Cross-DB audit done. Orphaned live strategies: %d", n_orphaned)
+    summary = report["summary"]
+    n_orphaned = summary["n_orphaned_live"]
+    n_real = summary.get("n_orphaned_live_real", n_orphaned)
+    log.info(
+        "Cross-DB audit done. Orphaned live strategies: %d (real %d, source-scoped %d)",
+        n_orphaned, n_real, summary.get("n_orphaned_live_source_scoped", 0),
+    )
+    emit_orphan_annotation(report)
+    if args.max_orphans is not None and n_real > args.max_orphans:
+        log.error(
+            "Orphaned live strategies (excluding source-scoped) %d exceeds --max-orphans %d",
+            n_real, args.max_orphans,
+        )
+        sys.exit(1)
     if not report["summary"]["n_matched"] and n_orphaned > 0:
         log.error(
             "Vacuous audit: matched=0 with %d orphaned live strategies "

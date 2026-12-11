@@ -258,6 +258,15 @@ def evaluate_workflow_health(
         if not existing or (run.get("created_at", "") > existing.get("created_at", "")):
             latest_by_workflow[wid_i] = run
 
+    # How far back the loaded sample actually reaches. This repo produces ~188 runs
+    # per 30 minutes, so FAILURE_GUARD_PAGES=6 (600 runs) is a ~1.6-hour lookback.
+    # A workflow absent from that window has NOT never run — it just ran earlier than
+    # the sample (#1966). Reporting the two as the same thing made the monitor claim
+    # 208 of 440 workflows had never run, which cannot be used to decide what to
+    # re-enable.
+    _created = [c for c in (_iso_to_dt(r.get("created_at")) for r in runs) if c]
+    window_hours = round((now - min(_created)).total_seconds() / 3600.0, 1) if _created else 0.0
+
     disabled: List[Dict[str, Any]] = []
     stale: List[Dict[str, Any]] = []
     for wf in workflows:
@@ -287,7 +296,12 @@ def evaluate_workflow_health(
                     "state": state,
                     "created_at": None,
                     "age_hours": None,
-                    "reason": "never_run",
+                    "reason": "not_in_window",
+                    "window_hours": window_hours,
+                    "note": (
+                        "no run in the fetched sample; this is not evidence the "
+                        "workflow never ran (see window_hours)"
+                    ),
                 }
             )
             continue
@@ -319,6 +333,29 @@ def rerun_failed_jobs(repo: str, token: str, run_id: int) -> tuple[bool, str]:
     if resp.status_code in (201, 202):
         return True, f"rerun requested ({resp.status_code})"
     return False, f"{resp.status_code}: {resp.text[:250]}"
+
+
+def failed_step_names(repo: str, token: str, run_id: int) -> list[str]:
+    """Names of the failed steps in a run. One API call, no log download.
+
+    Used to skip re-running failures that are known to be non-transient. A name
+    match is coarser than a log annotation, but it costs one request and covers
+    the case the guardian kept hitting: a workflow whose single failing step fails
+    the same way on every attempt (#1966).
+    """
+    resp = gh_request("GET", f"/repos/{repo}/actions/runs/{run_id}/jobs", token, params={"per_page": 100})
+    if resp.status_code != 200:
+        return []
+    names: list[str] = []
+    try:
+        payload = resp.json()
+    except ValueError:
+        return []
+    for job in payload.get("jobs", []) or []:
+        for step in job.get("steps") or []:
+            if step.get("conclusion") == "failure":
+                names.append(str(step.get("name") or ""))
+    return names
 
 
 def post_discord_summary(webhook: str, report: Dict[str, Any]) -> None:
@@ -615,6 +652,15 @@ def main() -> int:
         for s in os.getenv("FAILURE_GUARD_EXCLUDE", "").split(",")
         if s.strip()
     }
+    # Comma-separated substrings matched against the NAMES of failed steps. A
+    # workflow can be worth monitoring but pointless to auto-retry: alpha-engine-fast
+    # failed every 2 h on a persistent geo-block, and each fire bought ~15 min of
+    # runner time in retries no attempt could clear (#1966).
+    excluded_signatures = [
+        s.strip().lower()
+        for s in os.getenv("FAILURE_GUARD_EXCLUDE_SIGNATURES", "").split(",")
+        if s.strip()
+    ]
     # Hard cap on re-runs per workflow run, so a permanent failure cannot be
     # retried forever (this is what created dozens of duplicate issues).
     max_attempt = int(os.getenv("FAILURE_GUARD_MAX_ATTEMPT", "3"))
@@ -670,6 +716,14 @@ def main() -> int:
                 f"skipped (run_attempt {row.get('run_attempt')} >= cap {max_attempt})"
             )
             continue
+        if excluded_signatures:
+            _steps = " | ".join(failed_step_names(repo, token, int(row["run_id"]))).lower()
+            _hit = next((s for s in excluded_signatures if s in _steps), "")
+            if _hit:
+                row["rerun_message"] = (
+                    f"skipped (failed step matches FAILURE_GUARD_EXCLUDE_SIGNATURES '{_hit}')"
+                )
+                continue
 
         run_id = int(row["run_id"])
         ok, msg = rerun_failed_jobs(repo, token, run_id)

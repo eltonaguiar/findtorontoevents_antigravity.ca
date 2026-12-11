@@ -66,6 +66,14 @@ except ImportError:
     print("[WARN] yfinance not installed -- Yahoo Finance analyst picks and price feeds unavailable. "
           "Run: pip install yfinance")
 
+# Shared symbol hygiene: the Yahoo ticker a symbol really means (FDAX -> ^GDAXI,
+# WDRW/MULN/VERB -> nothing) so no request is made for an impossible symbol.
+try:
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+except ImportError:  # pragma: no cover - script run from a subdirectory
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+
 # Per-release emit dedup (B1 fix 2026-05-14). The `multi_asset_cot` emitter
 # previously re-emitted every hourly cycle from the same weekly RSI signal,
 # producing the falsified PF 21.86 / WR 94.1% pattern documented in
@@ -166,7 +174,7 @@ COMMODITY_FUTURES = {
 INDEX_FUTURES = {
     "E-mini S&P 500": "ES=F", "E-mini Nasdaq": "NQ=F",
     "E-mini Dow": "YM=F", "E-mini Russell": "RTY=F",
-    "Nikkei": "NKD=F", "DAX": "^GDAXI",  # FDAX=F is not a Yahoo ticker (404)
+    "Nikkei": "NKD=F", "DAX": "^GDAXI",
 }
 
 FUTURES_SYMBOLS = {
@@ -371,11 +379,19 @@ def _compute_avg_volume(volumes, period=20):
 # ============================================================
 
 def fetch_ohlcv(symbol, period="6mo", interval="1d"):
-    """Fetch OHLCV data via yfinance. Returns dict of lists or None."""
+    """Fetch OHLCV data via yfinance. Returns dict of lists or None.
+
+    The symbol is translated through shared.symbol_hygiene first: an index
+    alias (`FDAX`) becomes `^GDAXI`, and a delisted ticker (`WDRW`, `MULN`,
+    `VERB`) returns None without a request ever being made.
+    """
     if yf is None:
         return None
+    ticker_symbol = _normalize_symbol(symbol)
+    if not ticker_symbol:
+        return None
     try:
-        ticker = yf.Ticker(symbol)
+        ticker = yf.Ticker(ticker_symbol)
         df = ticker.history(period=period, interval=interval)
         if df.empty or len(df) < 30:
             return None

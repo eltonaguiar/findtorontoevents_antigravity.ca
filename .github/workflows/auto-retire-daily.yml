@@ -62,6 +62,26 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
+      - name: Fetch dashboard_data.json from production
+        # auto_retire.py reads per-strategy metrics from
+        # audit_dashboard/data/dashboard_data.json, which is gitignored and so never
+        # exists after actions/checkout. Without this fetch the script loads 0 systems
+        # and prints "OK: no strategies need quarantine" - a green run whose gate never
+        # looked at anything (measured on run 48513088374: "Strategies evaluated: 0").
+        # Same fetch-and-validate shape as backup-verify.yml:61-71.
+        run: |
+          mkdir -p audit_dashboard/data
+          curl -fsS --max-time 120 \
+            "https://findtorontoevents.ca/audit/data/dashboard_data.json" \
+            -o audit_dashboard/data/dashboard_data.json
+          python - <<'PY'
+          import json, sys
+          d = json.load(open("audit_dashboard/data/dashboard_data.json", encoding="utf-8"))
+          n = len(d.get("systems") or [])
+          print(f"dashboard_data.json: {n} systems, generated_at={d.get('generated_at')}")
+          if n == 0:
+              sys.exit("::error::dashboard_data.json carries 0 systems; auto-retire would evaluate nothing")
+          PY
       - name: Run auto_retire
         env:
           AUTO_RETIRE_APPLY: ${{ github.event.inputs.apply || vars.AUTO_RETIRE_APPLY || '0' }}

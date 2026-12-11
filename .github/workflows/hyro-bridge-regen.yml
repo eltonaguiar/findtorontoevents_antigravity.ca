@@ -57,6 +57,13 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install minimal deps
         run: |
           # 2026-05-08: add numpy + pandas + requests; tools/hyro_quan_bridge.py

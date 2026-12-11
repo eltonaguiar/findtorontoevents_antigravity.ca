@@ -40,6 +40,46 @@ jobs:
           TAG="${{ github.event.inputs.tag || 'buffy' }}"
           python3 tools/realtime_challenge.py cycle --tag "$TAG"
           python3 tools/realtime_challenge.py report --tag "$TAG"
+          # 2026-12-10: this book is the repo's only cost-inclusive forward test, and its summary
+          # (data/realtime_challenge/<tag>_summary.json) was read by no file and shown on no page:
+          # 539 closed trades at -40.383% were being written ~90 times a day into the void. Surface it
+          # on the run page, where someone will actually look.
+          python3 - "$TAG" <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          tag = sys.argv[1]
+          p = Path(f"data/realtime_challenge/{tag}_summary.json")
+          if not p.exists():
+              print(f"::warning title=challenge book::no summary file at {p}")
+              sys.exit(0)
+          s = json.loads(p.read_text(encoding="utf-8"))
+          exits = ", ".join(f"{k} {v}" for k, v in (s.get("exit_reasons") or {}).items())
+          pnl = float(s.get("net_pnl_usd") or 0)
+          pnl_s = f"-${abs(pnl):,.2f}" if pnl < 0 else f"${pnl:,.2f}"
+          rows = [
+              f"### Paper book `{tag}`",
+              "",
+              "| metric | value |",
+              "|---|---|",
+              f"| book | ${float(s.get('book_usd') or 0):,.0f} |",
+              f"| closed trades | **{s.get('n_closed', 0)}** |",
+              f"| open | {s.get('n_open', 0)} |",
+              f"| win rate | {s.get('win_rate_pct', 0)}% |",
+              f"| net PnL | **{pnl_s}** |",
+              f"| return on book | **{s.get('return_on_book_pct', 0)}%** |",
+              f"| mean net / trade | {s.get('mean_net_pct', 0)}% |",
+              f"| exits | {exits} |",
+          ]
+          text = "\n".join(rows)
+          print(text)
+          sp = os.environ.get("GITHUB_STEP_SUMMARY")
+          if sp:
+              with open(sp, "a", encoding="utf-8") as fh:
+                  fh.write(text + "\n")
+          PY
 
       - name: Commit the ledger
         run: |

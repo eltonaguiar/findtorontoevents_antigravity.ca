@@ -1,0 +1,215 @@
+{
+ "schema": "fix-survival/v1",
+ "note": "One entry per merged fix that carries a validating run id. Textual on purpose: this asserts the change survived, not that it is correct.",
+ "fixes": [
+  {
+   "id": "polymarket-push-fails-loudly",
+   "path": ".github/workflows/polymarket-signals.yml",
+   "must_contain": [
+    "push failed",
+    "exit 1"
+   ],
+   "why": "PR #1854: a retry loop that exited 0 after three failed pushes, discarding the run's output",
+   "validated_run": null,
+   "validated_by": "PR #1854 (merged acefd22a) - the defect was read from the 23:44:10Z push failure that recovered at 23:44:22Z; no single run id proves the fail-loudly path"
+  },
+  {
+   "id": "genome-ftp-single-retry",
+   "path": ".github/workflows/genome-daily-pipeline.yml",
+   "must_contain": [
+    "Deploy to tdotevent.ca",
+    "server-dir: /tdotevent.ca/genome/"
+   ],
+   "why": "SUPERSEDED 2026-12-10 by a single, correctly-targeted deploy. PR #1856 added one gated retry (tdot_try1) for a flaky FTP 530; probe runs #1965/#1967/#1970 then showed the 530 was not flakiness: FTP_SERVER_TDOTEVENT, FTP_SERVER_50WEBS and FTP_HOST are the same 16-char host, FTP_USERNAME_TDOTEVENT and FTP_USERNAME_50WEBS are the SAME username (user_TE_eq_50=yes), and only the password differed (pass_TE_eq_50=no) - so the retry re-ran an upload of identical bytes to the identical directory with a stale password. The ladder also wrote to /findtorontoevents.ca/genome/ rather than tdotevent.ca's own docroot. The replacement uses FTP_*_50WEBS (the account+password that works) and server-dir /tdotevent.ca/genome/. This entry now guards that replacement instead of the removed step id.",
+   "validated_run": "48425268119",
+   "supersedes": "tdot_try1 ladder (PR #1856, validating run 48425268119)"
+  },
+  {
+   "id": "scanner-empty-book-reason",
+   "path": "claude_gainer_ml/live_scanner.py",
+   "must_contain": [
+    "empty_reason",
+    "top_probability",
+    "book stays empty"
+   ],
+   "why": "PR #1857: an empty book is now explained instead of reported as a healthy scan",
+   "validated_run": "48446162076"
+  },
+  {
+   "id": "tracker-unmasked",
+   "path": ".github/workflows/claude-gainer-tracker.yml",
+   "must_contain": [
+    "python tp_sl_tracker.py"
+   ],
+   "must_not_contain": [
+    "tp_sl_tracker.py || echo"
+   ],
+   "why": "PR #1859: `|| echo 'No active picks to track'` turned every crash into a reassuring message and exited 0",
+   "validated_run": "48451036604"
+  },
+  {
+   "id": "multi-asset-push-fails-loudly",
+   "path": ".github/workflows/multi-asset-scanner.yml",
+   "must_contain": [
+    "pushed=1",
+    "push failed on all 5 attempts"
+   ],
+   "why": "PR #1861: five failed pushes ended on `sleep`, status 0, green with nothing committed",
+   "validated_run": "48454058935"
+  },
+  {
+   "id": "variation-portfolio-null-confidence",
+   "path": "copy_trader_intel/variation_portfolio_builder.py",
+   "must_contain": [
+    "_price(",
+    "explicit null as absent"
+   ],
+   "why": "PR #1862: dict.get returned a stored None, crashing the builder on the first variant so no portfolio was produced",
+   "validated_run": "48454058935"
+  },
+  {
+   "id": "zero-job-run-guard",
+   "path": ".github/workflows/zero-job-run-guard.yml",
+   "must_contain": [
+    "check_zero_job_runs.py"
+   ],
+   "why": "PR #1858: a file that cannot be parsed creates a run with 0 jobs and no log, invisible to every log-based method",
+   "validated_run": "48448867766"
+  },
+  {
+   "id": "audit-duplicates-report",
+   "path": "alpha_engine/mysql_trading_sync.py",
+   "must_contain": [
+    "def ghost_clusters(",
+    "def audit_duplicates(",
+    "--audit-duplicates"
+   ],
+   "why": "PR #1864: the /audit 'ghost rows' class (24,066 rows, 11 cohorts, two producers) had no way to be named; the soft-dedup key includes closed_date, so a pick re-closed on a later day becomes a new row. Adds a read-only cluster report without touching the key.",
+   "validated_run": null,
+   "validated_by": "PR #1864 (merged 2026-12-10) - py_compile plus a fake-cursor probe over ghost_clusters(); the SQL has not been executed against live MySQL from this host (no DB credentials)"
+  },
+  {
+   "id": "meme-scanner-freshness-scoped",
+   "path": ".github/workflows/meme-scanner-v2.yml",
+   "must_contain": [
+    "TRIGGER:",
+    "meme scanner data stale"
+   ],
+   "why": "PR #1866: Print stats runs on if: always(), so a permanent staleness failed all 176 runs/day including the 24 deploy/health and 8 resolve/snapshot runs that cannot affect freshness. The verdict is now scoped to the scanning trigger.",
+   "validated_run": "48459129475",
+   "validated_by": "dispatch on main printed 'Win Rate: 4.6%' and 'Data Freshness: CRITICAL' and concluded success (warning path) where the 02:38 schedule run failed"
+  },
+  {
+   "id": "literal-secret-ratchet",
+   "path": "tools/check_literal_secrets.py",
+   "must_contain": [
+    "def scan(",
+    "def compare(",
+    "--tighten"
+   ],
+   "why": "PR for wakeup 289: livetrader2026 is committed 158x across 58 files in a public repo and printed unmasked in Actions logs; rotation is owner-pending since April, so this freezes the current 83 workflow occurrences and fails on new ones.",
+   "validated_run": null,
+   "validated_by": "self-test (baseline passes; new, grown, URL and removed cases all handled) plus the ratchet workflow's own dispatch on main"
+  },
+  {
+   "id": "gha-quality-baseline-loud-if-missing",
+   "path": ".github/workflows/gha-quality-framework.yml",
+   "must_contain": [
+    "gha-quality baseline missing"
+   ],
+   "why": "PR for wakeup 290: the missing-baseline fallback ran --dry-run and exited 0, so the Q-rule gate was decorative whenever its baseline vanished - and that baseline had arrived incidentally in a [skip ci] data commit.",
+   "validated_run": null,
+   "validated_by": "yaml.safe_load plus the dispatch on main after merge"
+  },
+  {
+   "id": "q5-write-vs-stage",
+   "path": "tools/gha_quality_framework.py",
+   "must_contain": [
+    "artifacts_written",
+    "artifacts_staged",
+    "PIN Q5 staging a shared artifact is not a duplicate producer"
+   ],
+   "why": "PR for wakeup 291: Q5 counted `git add` as producing, so data/freshpicks_gate_state.json was reported as '6 workflows write it' when one script writes it and six commit it. 18 of 19 Q5 findings were staging-only.",
+   "validated_run": null,
+   "validated_by": "self-test (Q5 still fires on two real writers; new PIN holds staging-only silent) plus --check against the pre-change baseline showing 0 NEW of 34 before the baseline was tightened 103 -> 34"
+  },
+  {
+   "id": "deals-verify-gates-real",
+   "path": ".github/workflows/deals-refresh.yml",
+   "must_contain": [
+    "::error::deals page returned HTTP",
+    "::error::search returned 0 Starbucks results",
+    "::error::deals API reported"
+   ],
+   "must_not_contain": [
+    "continue-on-error: true",
+    "|| echo \"Birthday",
+    "|| echo \"Search"
+   ],
+   "why": "PR #1871: the six verification steps could not fail three ways at once (continue-on-error, '|| echo' swallowing the exit code, error branches that printed without sys.exit). The framework scored this workflow 0/100 with six swallowed gates.",
+   "validated_run": "48464153603",
+   "validated_by": "post-merge dispatch on main: all six checks executed and passed (19 categories, 78 birthday freebies, 14 free today, 6 active Canadian, HTTP 200, 1 Starbucks match). First branch dispatch failed with IndentationError, which proved the gate had become real."
+  },
+  {
+   "id": "ab-analysis-outcome-compensated-count",
+   "path": "tools/gha_quality_framework.py",
+   "must_contain": [
+    "q7_outcome_compensated"
+   ],
+   "why": "Second half of the ab-analysis outcome gate: the workflow aggregator exits 1 on a crashed producer step, and the Q7 counter in the quality framework reports how many outcome-reader masks were treated as compensated. This token was only ever in the framework, never in ab_analysis.yml, so the survival check now anchors it to the file that carries it.",
+   "validated_run": null,
+   "validated_by": "tools/check_fix_survivals.py locally: before 1 FAIL (ab-analysis-outcome-gate missing [outcome_compensated]), after 17/17 ok; --self-test still detects a reverted fixture"
+  },
+  {
+   "id": "q7-gate-compensated-ack",
+   "path": "tools/gha_quality_framework.py",
+   "must_contain": [
+    "gate-compensated:",
+    "q7_acknowledged",
+    "def q7_acknowledged_count"
+   ],
+   "why": "PR for wakeup 293: Q7 flagged `RESULT=$(curl ...) || true` in a gate-shaped step even when the following python exits 1 on an empty body. Authors now declare the compensating exit inline with 'gate-compensated: <why>'; the count is reported so the acknowledgement stays visible.",
+   "validated_run": null,
+   "validated_by": "self-test (unacknowledged swallow still fires; acknowledged one is silent and counted) plus --check 0 NEW of 28 before the baseline was tightened 34 -> 28"
+  },
+  {
+   "id": "closed-picks-provenance-handoff",
+   "path": "alpha_engine/active_picks_sync.py",
+   "must_contain": [
+    "\"source_system\": pick.get(\"source_system\")",
+    "\"source_system\": t.get(\"source_system\")"
+   ],
+   "why": "compute_verdict and append_to_closed_picks_json both dropped source_system, so 89.62% of the closed ledger read as provenance-less and pick-data-quality-gate could not be enforced. A test proves both handoffs.",
+   "validated_run": null,
+   "validated_by": "tests/test_active_picks_sync_provenance.py - 3 passed with the fix, 3 failed with KeyError when the handoffs are stripped; related suite 61 passed"
+  },
+  {
+   "id": "daily-picks-snapshot-verify-gates",
+   "path": ".github/workflows/daily-picks-snapshot.yml",
+   "must_contain": [
+    "::error::crypto check failed",
+    "::error::momentum check failed",
+    "::error::wins check failed"
+   ],
+   "must_not_contain": [
+    "|| echo \"Crypto: $RESULT\"",
+    "|| echo \"Momentum: $RESULT\"",
+    "|| echo \"Wins: $RESULT\""
+   ],
+   "why": "Three verify steps combined continue-on-error, '|| true' + '|| echo' and a python block with no else branch, so a 502 HTML body reported success. Removing the masks exposed a hard w['algorithm'] subscript that crashed on valid rows; now .get-based.",
+   "validated_run": "48467698818",
+   "validated_by": "each step's block executed under bash against a stubbed curl in 5 response shapes: before 0/0/0/0/0, after 0/0/1/1/1 with the empty-ok case warning"
+  },
+  {
+   "id": "ab-analysis-outcome-gate",
+   "path": ".github/workflows/ab_analysis.yml",
+   "must_contain": [
+    "Gate: step outcomes and gate verdicts",
+    "O_DSR"
+   ],
+   "why": "Seven steps masked a crash into success, and cot_step7 itself returned 0 on GATE: FAIL. A last-step aggregator reads each pre-mask outcome and exits 1 on a crash while surfacing the DB_MISSING and DSR FAIL verdicts as warnings plus job-summary JSON. Q7 now counts outcome-reader masks as compensated.",
+   "validated_run": null,
+   "validated_by": "aggregator script executed locally: all-success rc 0 with both verdict warnings, one failure rc 1 with ::error naming the step; Q7 self-test pin both directions"
+  }
+ ]
+}

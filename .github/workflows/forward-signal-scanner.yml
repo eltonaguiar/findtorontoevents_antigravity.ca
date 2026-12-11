@@ -30,6 +30,13 @@ jobs:
           update-environment: true
           python-version: '3.12'
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install dependencies
         # scipy: UltimateOmniscientStrategy imports it; without it the loader
         # logged "[ERROR] Loading UltimateOmniscientStrategy: No module named
@@ -45,8 +52,8 @@ jobs:
       - name: Send freshpicks to Discord
         if: ${{ vars.DISCORD_ENABLED == 'true' && always() }}
         env:
-          DISCORD_WEBHOOK_FRESHPICKS: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_FRESHPICKS || '' }}
-          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
+          DISCORD_WEBHOOK_FRESHPICKS: ""  # Discord delivery disabled 2026-12-10 (owner directive)
+          DISCORD_WEBHOOK_URL: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         # No `|| echo` here: a dropped freshpicks notification was invisible.
         run: python discord_freshpicks_baby.py --send
 
@@ -56,9 +63,17 @@ jobs:
           git config user.email "scanner@bot"
           git add -f incubator/forward_test.db incubator/backtest_results/forward_signals.json
           git diff --cached --quiet || git commit -m "Forward scan $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
+          pushed=0
           for i in 1 2 3; do
-            bash .github/scripts/safe_push.sh && break
+            if bash .github/scripts/safe_push.sh; then pushed=1; break; fi
             echo "Push attempt $i failed, retrying..."
             sleep 5
           done
+          # 2026-12-10: the loop above retried three times and then fell through with exit 0, so three
+          # consecutive push failures dropped this run's whole output while the job reported success.
+          if [ "${pushed:-0}" -ne 1 ]; then
+            echo "::error::push failed after 3 attempts - this run's output was produced and then dropped"
+            exit 1
+          fi
+
 

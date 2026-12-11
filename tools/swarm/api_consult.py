@@ -106,7 +106,8 @@ PROVIDERS: dict[str, dict] = {
         "max_tokens": 4000,
     },
     "github_models": {
-        "url": "https://models.inference.ai.azure.com/chat/completions",
+        # 2026-12-10 (#1950): models.inference.ai.azure.com is NXDOMAIN; models.github.ai answers.
+        "url": "https://models.github.ai/inference/chat/completions",
         "model": "gpt-4o-mini",
         "key_envs": ("GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN_PAID"),
         "max_tokens_field": "max_tokens",

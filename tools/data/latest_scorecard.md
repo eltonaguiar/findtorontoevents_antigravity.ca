@@ -1,10 +1,14 @@
+/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/numpy/_core/_methods.py:219: RuntimeWarning: Degrees of freedom <= 0 for slice
+  ret = _var(a, axis=axis, dtype=dtype, out=out, ddof=ddof,
+/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/site-packages/numpy/_core/_methods.py:211: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
 # ASSET CLASS STRATEGY SCORECARD
-## Generated: 2026-12-09 12:53 UTC
+## Generated: 2026-12-11 12:54 UTC
 
 ### CRYPTO
 Strategy                            Tier                n      WR     PF  Sharpe    p-value
 ------------------------------------------------------------------------------------------
-❌ st_fear_greed_contrarian         UNPROVEN            1    0.0%  0.00   0.00   1.000000
+❌ st_fear_greed_contrarian         UNPROVEN           18    0.0%  0.00 -39.22   0.999989
 ❌ keltner_compression_expansion    UNPROVEN          n/a
 ❌ copy_hl_whale                    UNPROVEN          n/a
 ❌ st_atr_vol_breakout              UNPROVEN          n/a
@@ -12,7 +16,7 @@ Strategy                            Tier                n      WR     PF  Sharpe
 ### EQUITY
 Strategy                            Tier                n      WR     PF  Sharpe    p-value
 ------------------------------------------------------------------------------------------
-❌ connors_rsi2                     UNPROVEN          n/a
+❌ connors_rsi2                     UNPROVEN            2   50.0%  1.21   1.06   1.000000
 ❌ supertrend_vwma                  UNPROVEN          n/a
 ❌ quality_value                    UNPROVEN          n/a
 ❌ pead_earnings_drift              UNPROVEN          n/a
@@ -27,7 +31,7 @@ Strategy                            Tier                n      WR     PF  Sharpe
 Strategy                            Tier                n      WR     PF  Sharpe    p-value
 ------------------------------------------------------------------------------------------
 ❌ supertrend_vwma                  UNPROVEN          n/a
-❌ connors_rsi2                     UNPROVEN          n/a
+❌ connors_rsi2                     UNPROVEN            1  100.0% 56.67   0.00   1.000000
 
 ### FOREX
 Strategy                            Tier                n      WR     PF  Sharpe    p-value

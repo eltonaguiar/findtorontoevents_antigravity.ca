@@ -38,12 +38,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          persist-credentials: true
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+          cache: 'pip'
 
       - name: Install PyYAML
         run: python3 -m pip install --quiet pyyaml
@@ -55,13 +56,16 @@ jobs:
 
       - name: Gate on NEW blocking violations (baseline)
         run: |
-          if [ -f GHACTIONS_LIVE/gha_quality_baseline.json ]; then
-            python3 tools/gha_quality_framework.py --check \
-              --baseline GHACTIONS_LIVE/gha_quality_baseline.json
-          else
-            echo "no baseline yet - advisory mode (first run writes it)"
-            python3 tools/gha_quality_framework.py --dry-run > /dev/null
+          # 2026-12-10: the fallback used to run --dry-run and exit 0, so a missing baseline made this
+          # gate decorative and reported it as "advisory mode". The baseline on main arrived by accident -
+          # an unrelated "[skip ci]" data commit swept it in - which means a scoped `git add` or a clean
+          # checkout could remove it again without anything failing. Absence is now loud.
+          if [ ! -f GHACTIONS_LIVE/gha_quality_baseline.json ]; then
+            echo "::error title=gha-quality baseline missing::GHACTIONS_LIVE/gha_quality_baseline.json is absent, so the Q-rule gate cannot block anything. Re-create it deliberately with 'python3 tools/gha_quality_framework.py --write-baseline GHACTIONS_LIVE/gha_quality_baseline.json' and commit it - do not let this run pass in advisory mode."
+            exit 1
           fi
+          python3 tools/gha_quality_framework.py --check \
+            --baseline GHACTIONS_LIVE/gha_quality_baseline.json
 
       - name: Write the report
         if: always()

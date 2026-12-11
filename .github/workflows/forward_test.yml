@@ -1,19 +1,17 @@
-name: Forward Test - Strategy Validation
+name: Historical Survivor Backtest
+
+# 2026-12-10 (#1994): this workflow used to pass --strategy/--symbols/--mode
+# forward/--output to `python -m alpha_engine.survivor_backtest`, which parses
+# none of them. The inputs were removed instead of being faked: the module runs
+# a 5-year historical walk-forward survivor backtest over ALL_SYMBOLS and
+# writes alpha_engine/data/survivor_backtest_results.json. Real forward-test
+# semantics would be a separate implementation.
 
 on:
   schedule:
     # Run every 4 hours during market hours
     - cron: '43 0,4,8,12,16,20 * * *'
   workflow_dispatch:
-    inputs:
-      strategy:
-        description: 'Strategy to test (or "all")'
-        required: true
-        default: 'all'
-      symbols:
-        description: 'Number of symbols to test'
-        required: true
-        default: '24'
 
 permissions:
   contents: write
@@ -23,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  forward-test:
+  survivor-backtest:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
@@ -38,61 +36,70 @@ jobs:
         update-environment: true
         python-version: '3.11'
 
+    - name: Cache pip wheels
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/pip
+        key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+        restore-keys: |
+          pip-${{ runner.os }}-
     - name: Install dependencies
       run: |
         pip install -r requirements.txt
         pip install yfinance pandas numpy scipy
 
-    - name: Run forward tests
-      env:
-        STRATEGY: ${{ github.event.inputs.strategy || 'all' }}
-        SYMBOLS: ${{ github.event.inputs.symbols || '24' }}
+    - name: Run survivor backtest
       run: |
         mkdir -p results
-        python -m alpha_engine.survivor_backtest \
-          --strategy $STRATEGY \
-          --symbols $SYMBOLS \
-          --mode forward \
-          --output results/forward_test_$(date +%Y%m%d_%H%M%S).json
-        # Also copy the default output if it exists
+        python -m alpha_engine.survivor_backtest
+        # Keep a timestamped copy of the module's fixed output path so the
+        # artifact and circuit-breaker steps have a per-run file to read.
         if [ -f alpha_engine/data/survivor_backtest_results.json ]; then
-          cp alpha_engine/data/survivor_backtest_results.json results/forward_test_latest.json
+          cp alpha_engine/data/survivor_backtest_results.json \
+             results/survivor_backtest_$(date +%Y%m%d_%H%M%S).json
         fi
 
     - name: Upload results
       uses: actions/upload-artifact@v6
       with:
-        name: forward-test-results
+        name: survivor-backtest-results
         path: |
-          results/forward_test_*.json
+          results/survivor_backtest_*.json
           alpha_engine/data/survivor_backtest_results.json
         if-no-files-found: warn
 
     - name: Check circuit breakers
       run: |
         python -c "
-        import json, sys, glob
+        import json, sys, glob, os
 
         # Check both possible output locations
-        files = sorted(glob.glob('results/forward_test_*.json'))
+        files = sorted(glob.glob('results/survivor_backtest_*.json'))
         if not files and os.path.exists('alpha_engine/data/survivor_backtest_results.json'):
             files = ['alpha_engine/data/survivor_backtest_results.json']
 
         if not files:
-            print('No forward test results found skipping circuit breakers')
+            print('No survivor backtest results found skipping circuit breakers')
             sys.exit(0)
 
-        import os
         with open(files[-1]) as f:
-            results = json.load(f)
+            payload = json.load(f)
 
-        # Check fail conditions
+        # Check fail conditions. The results file is an envelope
+        # ({test_date, symbols_tested, results: {<strategy>: {...}}}) and each
+        # strategy row carries win_rate_pct (0-100), not win_rate. Iterating the
+        # envelope read win_rate off the 'results' dict itself and always
+        # reported 'results: WR 0.0%' (fixed 2026-12-10).
+        # NOTE: this python source sits inside a double-quoted shell string, so any
+        # double quote in these comments ends the string and truncates the program.
+        # Use single quotes only (this is what broke the breakers - issue #2007).
+        results = payload.get('results', payload) if isinstance(payload, dict) else {}
         failed = []
         for strategy, data in results.items():
-            if not isinstance(data, dict):
+            if not isinstance(data, dict) or 'win_rate_pct' not in data:
                 continue
-            if data.get('win_rate', 0) < 0.45:
-                failed.append(f'{strategy}: WR {data.get(\"win_rate\", 0):.1%} < 45%')
+            if data.get('win_rate_pct', 100) < 45:
+                failed.append(f'{strategy}: WR {data.get(\"win_rate_pct\", 0):.1f}% < 45%')
             if data.get('profit_factor', 999) < 1.0:
                 failed.append(f'{strategy}: PF {data.get(\"profit_factor\", 0):.2f} < 1.0')
             if data.get('drawdown', 0) > 0.20:
@@ -115,10 +122,18 @@ jobs:
         git add results/ 2>/dev/null || true
         git add alpha_engine/data/survivor_backtest_results.json 2>/dev/null || true
         git diff --staged --quiet && echo "No changes to commit" && exit 0
-        git commit -m "Forward test results: $(date) [skip ci]" || exit 0
+        git commit -m "Survivor backtest results: $(date) [skip ci]" || exit 0
+        pushed=0
         for i in 1 2 3; do
-          bash .github/scripts/safe_push.sh && break
+          if bash .github/scripts/safe_push.sh; then pushed=1; break; fi
           echo "Push attempt $i failed, retrying in 5s..."
           sleep 5
         done
+        # 2026-12-10: the loop above retried three times and then fell through with exit 0, so three
+        # consecutive push failures dropped this run's whole output while the job reported success.
+        if [ "${pushed:-0}" -ne 1 ]; then
+          echo "::error::push failed after 3 attempts - this run's output was produced and then dropped"
+          exit 1
+        fi
+
 

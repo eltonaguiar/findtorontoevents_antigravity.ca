@@ -6865,6 +6865,328 @@
                 "source": "docs/strategy_hub/submissions/buffy_registry_daily.json",
                 "ledger": "research/theory_lab/registry_daily_ledger.json (untracked, regenerable: python3 tools/registry_measure.py)"
             }
+        },
+        {
+            "id": "H-316",
+            "asset_class": "ETF",
+            "family": "frontier_drawdown_recovery_single_gld_dd7_h5",
+            "description": "Drawdown recovery on GLD. Signal on bar i close: close <= 20-bar high * (1 - 7/100) AND close > SMA200. Enter the NEXT bar's open, exit at the close 5 bars later (TIME exit), flat until then. Round-trip cost 8 bps (ETF). No stop and no target, so a gap through either would never have been simulated away.",
+            "test_statistic": "forward only: per-trade mean net return after round-trip cost, with the t-stat computed over ENTRY-MONTH clusters (>=6 clusters) as well as over raw trades; both legs must clear t>=2.69",
+            "acceptance_criteria": {
+                "forward_only": true,
+                "min_entry_month_clusters": 24,
+                "min_forward_trades": 24,
+                "forward_mean_net_pct": "> 0",
+                "forward_t_clustered": ">= 2.69",
+                "forward_t_raw": ">= 2.69",
+                "cost_bps_rt": 8,
+                "verdict_rule": "PASS only on forward data accumulated after 2026-12-07; the historical window is already consumed and may only be used to REJECT."
+            },
+            "economic_prior": "Mean reversion after a shallow drawdown while the long-term trend is intact (buy-the-dip with a trend filter): forced selling and overreaction push price below its recent high, and the SMA200 filter keeps the trade out of genuine downtrends. GLD is a single instrument with 20+ years of history, so the prior is testable without a survivorship-selected universe.",
+            "rule_detail": "spec 851aaabb5510: {\"dd_pct\":7,\"family\":\"drawdown_recovery\",\"max_bars\":5,\"side\":\"LONG\",\"universe\":\"single_gld\"}",
+            "status": "PREREGISTERED_FORWARD",
+            "registered_at": "2026-12-07",
+            "data_sample_lock": "historical cached daily panel (registry_measure.frame) through 2026-12-07 was already used to find this spec; forward observations must have entry_ts > 2026-12-07",
+            "paper_only": true,
+            "m107_status": "POST_HOC_SURVIVOR. This spec was found by a search over 1,069 enumerated frontier specs, so it is NOT an ex-ante pre-registration and must never be cited as one. What is pre-registered here is the FORWARD test: rule, universe, cost, gate and kill criteria are frozen before the first forward observation. Backtest numbers below are search evidence only. INDEPENDENCE: this is one of 7 entries filed together, and 6 of them are nested variants of a single cross-sectional momentum family (top_k=2 holds the top-1 name plus the second, at the same lookback), so the effective number of independent trials is 2, not 7 -- score the family once, never average the seven p-values.",
+            "surviving_spec_id": "851aaabb5510",
+            "evidence_at_registration": {
+                "tier": "BACKTEST_SEARCH_ARTEFACT",
+                "pooled_n": 42,
+                "oos_n": 15,
+                "oos_mean_net_pct": 2.4096,
+                "oos_t_raw": 5.11,
+                "oos_t_clustered": 7.85,
+                "entry_month_clusters": 12,
+                "clustered_ci95": [
+                    1.8584,
+                    3.0454
+                ],
+                "bonferroni_gate_at_search_time": 3.893,
+                "note": "Not evidence for promotion. Registered so the forward clock can start at zero."
+            },
+            "falsification": "KILL if, on forward entry months after 2026-12-07: (a) mean net per trade <= 0 at >=24 trades, or (b) forward clustered t < 2.69 at >=24 clusters, or (c) PF < 0.8 at >=24 trades, or (d) fewer than 24 forward entry months within 36 months (data-gap -> UNTESTED, never a pass).",
+            "kill_criteria": "Any of: forward mean net <= 0; forward clustered t < 2.69; PF < 0.8; under 24 forward trades in 36 months.",
+            "result": {
+                "verdict": "UNTESTED",
+                "reason": "Registered 2026-12-07 for a forward test. No forward observations exist yet."
+            }
+        },
+        {
+            "id": "H-317",
+            "asset_class": "EQUITY",
+            "family": "frontier_xs_momentum_equity_us_lb21_top1_h63",
+            "description": "Cross-sectional momentum on AAPL, MSFT, NVDA. At the last trading bar of each calendar month, rank the universe by return over the prior 21 bars; go LONG the top 1 name(s) at the NEXT bar's open; exit at the close 63 bars later (TIME exit). Round-trip cost 10 bps (EQUITY). No stop, no target, no signal-flip exit. Positions from consecutive months overlap by design.",
+            "test_statistic": "forward only: per-trade mean net return after round-trip cost, with the t-stat computed over ENTRY-MONTH clusters (>=6 clusters) as well as over raw trades; both legs must clear t>=2.69",
+            "acceptance_criteria": {
+                "forward_only": true,
+                "min_entry_month_clusters": 24,
+                "min_forward_trades": 24,
+                "forward_mean_net_pct": "> 0",
+                "forward_t_clustered": ">= 2.69",
+                "forward_t_raw": ">= 2.69",
+                "cost_bps_rt": 10,
+                "verdict_rule": "PASS only on forward data accumulated after 2026-12-07; the historical window is already consumed and may only be used to REJECT."
+            },
+            "economic_prior": "Cross-sectional momentum (Jegadeesh & Titman 1993; Moskowitz-Ooi-Pedersen 2012): recent relative strength persists because information diffuses slowly and flows chase performance. CAVEAT AT REGISTRATION: the universe (AAPL, MSFT, NVDA) was chosen in 2026, so it is a current-mega-cap survivor set, not a point-in-time universe. That biases every backtest number in this entry UPWARD and is why a forward pass alone may not promote the rule.",
+            "rule_detail": "spec 05f6860122a4: {\"family\":\"xs_momentum\",\"lookback\":21,\"max_bars\":63,\"side\":\"LONG\",\"top_k\":1,\"universe\":\"equity_us\"}",
+            "status": "PREREGISTERED_FORWARD",
+            "registered_at": "2026-12-07",
+            "data_sample_lock": "historical cached daily panel (registry_measure.frame) through 2026-12-07 was already used to find this spec; forward observations must have entry_ts > 2026-12-07",
+            "paper_only": true,
+            "m107_status": "POST_HOC_SURVIVOR. This spec was found by a search over 1,069 enumerated frontier specs, so it is NOT an ex-ante pre-registration and must never be cited as one. What is pre-registered here is the FORWARD test: rule, universe, cost, gate and kill criteria are frozen before the first forward observation. Backtest numbers below are search evidence only. INDEPENDENCE: this is one of 7 entries filed together, and 6 of them are nested variants of a single cross-sectional momentum family (top_k=2 holds the top-1 name plus the second, at the same lookback), so the effective number of independent trials is 2, not 7 -- score the family once, never average the seven p-values.",
+            "surviving_spec_id": "05f6860122a4",
+            "evidence_at_registration": {
+                "tier": "BACKTEST_SEARCH_ARTEFACT",
+                "pooled_n": 334,
+                "oos_n": 96,
+                "oos_mean_net_pct": 11.9319,
+                "oos_t_raw": 5.07,
+                "oos_t_clustered": 5.07,
+                "entry_month_clusters": 96,
+                "clustered_ci95": [
+                    7.1595,
+                    16.1163
+                ],
+                "bonferroni_gate_at_search_time": 3.692,
+                "note": "Not evidence for promotion. Registered so the forward clock can start at zero."
+            },
+            "falsification": "KILL if, on forward entry months after 2026-12-07: (a) mean net per trade <= 0 at >=24 trades, or (b) forward clustered t < 2.69 at >=24 clusters, or (c) PF < 0.8 at >=24 trades, or (d) fewer than 24 forward entry months within 36 months (data-gap -> UNTESTED, never a pass).",
+            "kill_criteria": "Any of: forward mean net <= 0; forward clustered t < 2.69; PF < 0.8; under 24 forward trades in 36 months.",
+            "result": {
+                "verdict": "UNTESTED",
+                "reason": "Registered 2026-12-07 for a forward test. No forward observations exist yet."
+            }
+        },
+        {
+            "id": "H-318",
+            "asset_class": "EQUITY",
+            "family": "frontier_xs_momentum_equity_us_lb21_top2_h63",
+            "description": "Cross-sectional momentum on AAPL, MSFT, NVDA. At the last trading bar of each calendar month, rank the universe by return over the prior 21 bars; go LONG the top 2 name(s) at the NEXT bar's open; exit at the close 63 bars later (TIME exit). Round-trip cost 10 bps (EQUITY). No stop, no target, no signal-flip exit. Positions from consecutive months overlap by design.",
+            "test_statistic": "forward only: per-trade mean net return after round-trip cost, with the t-stat computed over ENTRY-MONTH clusters (>=6 clusters) as well as over raw trades; both legs must clear t>=2.69",
+            "acceptance_criteria": {
+                "forward_only": true,
+                "min_entry_month_clusters": 24,
+                "min_forward_trades": 24,
+                "forward_mean_net_pct": "> 0",
+                "forward_t_clustered": ">= 2.69",
+                "forward_t_raw": ">= 2.69",
+                "cost_bps_rt": 10,
+                "verdict_rule": "PASS only on forward data accumulated after 2026-12-07; the historical window is already consumed and may only be used to REJECT."
+            },
+            "economic_prior": "Cross-sectional momentum (Jegadeesh & Titman 1993; Moskowitz-Ooi-Pedersen 2012): recent relative strength persists because information diffuses slowly and flows chase performance. CAVEAT AT REGISTRATION: the universe (AAPL, MSFT, NVDA) was chosen in 2026, so it is a current-mega-cap survivor set, not a point-in-time universe. That biases every backtest number in this entry UPWARD and is why a forward pass alone may not promote the rule.",
+            "rule_detail": "spec bd29d6d102df: {\"family\":\"xs_momentum\",\"lookback\":21,\"max_bars\":63,\"side\":\"LONG\",\"top_k\":2,\"universe\":\"equity_us\"}",
+            "status": "PREREGISTERED_FORWARD",
+            "registered_at": "2026-12-07",
+            "data_sample_lock": "historical cached daily panel (registry_measure.frame) through 2026-12-07 was already used to find this spec; forward observations must have entry_ts > 2026-12-07",
+            "paper_only": true,
+            "m107_status": "POST_HOC_SURVIVOR. This spec was found by a search over 1,069 enumerated frontier specs, so it is NOT an ex-ante pre-registration and must never be cited as one. What is pre-registered here is the FORWARD test: rule, universe, cost, gate and kill criteria are frozen before the first forward observation. Backtest numbers below are search evidence only. INDEPENDENCE: this is one of 7 entries filed together, and 6 of them are nested variants of a single cross-sectional momentum family (top_k=2 holds the top-1 name plus the second, at the same lookback), so the effective number of independent trials is 2, not 7 -- score the family once, never average the seven p-values.",
+            "surviving_spec_id": "bd29d6d102df",
+            "evidence_at_registration": {
+                "tier": "BACKTEST_SEARCH_ARTEFACT",
+                "pooled_n": 668,
+                "oos_n": 192,
+                "oos_mean_net_pct": 9.5525,
+                "oos_t_raw": 6.62,
+                "oos_t_clustered": 5.68,
+                "entry_month_clusters": 96,
+                "clustered_ci95": [
+                    6.2095,
+                    12.4955
+                ],
+                "bonferroni_gate_at_search_time": 3.701,
+                "note": "Not evidence for promotion. Registered so the forward clock can start at zero."
+            },
+            "falsification": "KILL if, on forward entry months after 2026-12-07: (a) mean net per trade <= 0 at >=24 trades, or (b) forward clustered t < 2.69 at >=24 clusters, or (c) PF < 0.8 at >=24 trades, or (d) fewer than 24 forward entry months within 36 months (data-gap -> UNTESTED, never a pass).",
+            "kill_criteria": "Any of: forward mean net <= 0; forward clustered t < 2.69; PF < 0.8; under 24 forward trades in 36 months.",
+            "result": {
+                "verdict": "UNTESTED",
+                "reason": "Registered 2026-12-07 for a forward test. No forward observations exist yet."
+            }
+        },
+        {
+            "id": "H-319",
+            "asset_class": "EQUITY",
+            "family": "frontier_xs_momentum_equity_us_lb63_top1_h63",
+            "description": "Cross-sectional momentum on AAPL, MSFT, NVDA. At the last trading bar of each calendar month, rank the universe by return over the prior 63 bars; go LONG the top 1 name(s) at the NEXT bar's open; exit at the close 63 bars later (TIME exit). Round-trip cost 10 bps (EQUITY). No stop, no target, no signal-flip exit. Positions from consecutive months overlap by design.",
+            "test_statistic": "forward only: per-trade mean net return after round-trip cost, with the t-stat computed over ENTRY-MONTH clusters (>=6 clusters) as well as over raw trades; both legs must clear t>=2.69",
+            "acceptance_criteria": {
+                "forward_only": true,
+                "min_entry_month_clusters": 24,
+                "min_forward_trades": 24,
+                "forward_mean_net_pct": "> 0",
+                "forward_t_clustered": ">= 2.69",
+                "forward_t_raw": ">= 2.69",
+                "cost_bps_rt": 10,
+                "verdict_rule": "PASS only on forward data accumulated after 2026-12-07; the historical window is already consumed and may only be used to REJECT."
+            },
+            "economic_prior": "Cross-sectional momentum (Jegadeesh & Titman 1993; Moskowitz-Ooi-Pedersen 2012): recent relative strength persists because information diffuses slowly and flows chase performance. CAVEAT AT REGISTRATION: the universe (AAPL, MSFT, NVDA) was chosen in 2026, so it is a current-mega-cap survivor set, not a point-in-time universe. That biases every backtest number in this entry UPWARD and is why a forward pass alone may not promote the rule.",
+            "rule_detail": "spec e924022875cf: {\"family\":\"xs_momentum\",\"lookback\":63,\"max_bars\":63,\"side\":\"LONG\",\"top_k\":1,\"universe\":\"equity_us\"}",
+            "status": "PREREGISTERED_FORWARD",
+            "registered_at": "2026-12-07",
+            "data_sample_lock": "historical cached daily panel (registry_measure.frame) through 2026-12-07 was already used to find this spec; forward observations must have entry_ts > 2026-12-07",
+            "paper_only": true,
+            "m107_status": "POST_HOC_SURVIVOR. This spec was found by a search over 1,069 enumerated frontier specs, so it is NOT an ex-ante pre-registration and must never be cited as one. What is pre-registered here is the FORWARD test: rule, universe, cost, gate and kill criteria are frozen before the first forward observation. Backtest numbers below are search evidence only. INDEPENDENCE: this is one of 7 entries filed together, and 6 of them are nested variants of a single cross-sectional momentum family (top_k=2 holds the top-1 name plus the second, at the same lookback), so the effective number of independent trials is 2, not 7 -- score the family once, never average the seven p-values.",
+            "surviving_spec_id": "e924022875cf",
+            "evidence_at_registration": {
+                "tier": "BACKTEST_SEARCH_ARTEFACT",
+                "pooled_n": 332,
+                "oos_n": 96,
+                "oos_mean_net_pct": 11.2897,
+                "oos_t_raw": 5.14,
+                "oos_t_clustered": 5.14,
+                "entry_month_clusters": 96,
+                "clustered_ci95": [
+                    7.1521,
+                    15.2254
+                ],
+                "bonferroni_gate_at_search_time": 3.708,
+                "note": "Not evidence for promotion. Registered so the forward clock can start at zero."
+            },
+            "falsification": "KILL if, on forward entry months after 2026-12-07: (a) mean net per trade <= 0 at >=24 trades, or (b) forward clustered t < 2.69 at >=24 clusters, or (c) PF < 0.8 at >=24 trades, or (d) fewer than 24 forward entry months within 36 months (data-gap -> UNTESTED, never a pass).",
+            "kill_criteria": "Any of: forward mean net <= 0; forward clustered t < 2.69; PF < 0.8; under 24 forward trades in 36 months.",
+            "result": {
+                "verdict": "UNTESTED",
+                "reason": "Registered 2026-12-07 for a forward test. No forward observations exist yet."
+            }
+        },
+        {
+            "id": "H-320",
+            "asset_class": "EQUITY",
+            "family": "frontier_xs_momentum_equity_us_lb63_top2_h63",
+            "description": "Cross-sectional momentum on AAPL, MSFT, NVDA. At the last trading bar of each calendar month, rank the universe by return over the prior 63 bars; go LONG the top 2 name(s) at the NEXT bar's open; exit at the close 63 bars later (TIME exit). Round-trip cost 10 bps (EQUITY). No stop, no target, no signal-flip exit. Positions from consecutive months overlap by design.",
+            "test_statistic": "forward only: per-trade mean net return after round-trip cost, with the t-stat computed over ENTRY-MONTH clusters (>=6 clusters) as well as over raw trades; both legs must clear t>=2.69",
+            "acceptance_criteria": {
+                "forward_only": true,
+                "min_entry_month_clusters": 24,
+                "min_forward_trades": 24,
+                "forward_mean_net_pct": "> 0",
+                "forward_t_clustered": ">= 2.69",
+                "forward_t_raw": ">= 2.69",
+                "cost_bps_rt": 10,
+                "verdict_rule": "PASS only on forward data accumulated after 2026-12-07; the historical window is already consumed and may only be used to REJECT."
+            },
+            "economic_prior": "Cross-sectional momentum (Jegadeesh & Titman 1993; Moskowitz-Ooi-Pedersen 2012): recent relative strength persists because information diffuses slowly and flows chase performance. CAVEAT AT REGISTRATION: the universe (AAPL, MSFT, NVDA) was chosen in 2026, so it is a current-mega-cap survivor set, not a point-in-time universe. That biases every backtest number in this entry UPWARD and is why a forward pass alone may not promote the rule.",
+            "rule_detail": "spec 97053e7b46c8: {\"family\":\"xs_momentum\",\"lookback\":63,\"max_bars\":63,\"side\":\"LONG\",\"top_k\":2,\"universe\":\"equity_us\"}",
+            "status": "PREREGISTERED_FORWARD",
+            "registered_at": "2026-12-07",
+            "data_sample_lock": "historical cached daily panel (registry_measure.frame) through 2026-12-07 was already used to find this spec; forward observations must have entry_ts > 2026-12-07",
+            "paper_only": true,
+            "m107_status": "POST_HOC_SURVIVOR. This spec was found by a search over 1,069 enumerated frontier specs, so it is NOT an ex-ante pre-registration and must never be cited as one. What is pre-registered here is the FORWARD test: rule, universe, cost, gate and kill criteria are frozen before the first forward observation. Backtest numbers below are search evidence only. INDEPENDENCE: this is one of 7 entries filed together, and 6 of them are nested variants of a single cross-sectional momentum family (top_k=2 holds the top-1 name plus the second, at the same lookback), so the effective number of independent trials is 2, not 7 -- score the family once, never average the seven p-values.",
+            "surviving_spec_id": "97053e7b46c8",
+            "evidence_at_registration": {
+                "tier": "BACKTEST_SEARCH_ARTEFACT",
+                "pooled_n": 664,
+                "oos_n": 192,
+                "oos_mean_net_pct": 9.8958,
+                "oos_t_raw": 6.83,
+                "oos_t_clustered": 5.66,
+                "entry_month_clusters": 96,
+                "clustered_ci95": [
+                    6.62,
+                    13.0296
+                ],
+                "bonferroni_gate_at_search_time": 3.714,
+                "note": "Not evidence for promotion. Registered so the forward clock can start at zero."
+            },
+            "falsification": "KILL if, on forward entry months after 2026-12-07: (a) mean net per trade <= 0 at >=24 trades, or (b) forward clustered t < 2.69 at >=24 clusters, or (c) PF < 0.8 at >=24 trades, or (d) fewer than 24 forward entry months within 36 months (data-gap -> UNTESTED, never a pass).",
+            "kill_criteria": "Any of: forward mean net <= 0; forward clustered t < 2.69; PF < 0.8; under 24 forward trades in 36 months.",
+            "result": {
+                "verdict": "UNTESTED",
+                "reason": "Registered 2026-12-07 for a forward test. No forward observations exist yet."
+            }
+        },
+        {
+            "id": "H-321",
+            "asset_class": "EQUITY",
+            "family": "frontier_xs_momentum_equity_us_lb126_top1_h63",
+            "description": "Cross-sectional momentum on AAPL, MSFT, NVDA. At the last trading bar of each calendar month, rank the universe by return over the prior 126 bars; go LONG the top 1 name(s) at the NEXT bar's open; exit at the close 63 bars later (TIME exit). Round-trip cost 10 bps (EQUITY). No stop, no target, no signal-flip exit. Positions from consecutive months overlap by design.",
+            "test_statistic": "forward only: per-trade mean net return after round-trip cost, with the t-stat computed over ENTRY-MONTH clusters (>=6 clusters) as well as over raw trades; both legs must clear t>=2.69",
+            "acceptance_criteria": {
+                "forward_only": true,
+                "min_entry_month_clusters": 24,
+                "min_forward_trades": 24,
+                "forward_mean_net_pct": "> 0",
+                "forward_t_clustered": ">= 2.69",
+                "forward_t_raw": ">= 2.69",
+                "cost_bps_rt": 10,
+                "verdict_rule": "PASS only on forward data accumulated after 2026-12-07; the historical window is already consumed and may only be used to REJECT."
+            },
+            "economic_prior": "Cross-sectional momentum (Jegadeesh & Titman 1993; Moskowitz-Ooi-Pedersen 2012): recent relative strength persists because information diffuses slowly and flows chase performance. CAVEAT AT REGISTRATION: the universe (AAPL, MSFT, NVDA) was chosen in 2026, so it is a current-mega-cap survivor set, not a point-in-time universe. That biases every backtest number in this entry UPWARD and is why a forward pass alone may not promote the rule.",
+            "rule_detail": "spec c58a33d5c5b3: {\"family\":\"xs_momentum\",\"lookback\":126,\"max_bars\":63,\"side\":\"LONG\",\"top_k\":1,\"universe\":\"equity_us\"}",
+            "status": "PREREGISTERED_FORWARD",
+            "registered_at": "2026-12-07",
+            "data_sample_lock": "historical cached daily panel (registry_measure.frame) through 2026-12-07 was already used to find this spec; forward observations must have entry_ts > 2026-12-07",
+            "paper_only": true,
+            "m107_status": "POST_HOC_SURVIVOR. This spec was found by a search over 1,069 enumerated frontier specs, so it is NOT an ex-ante pre-registration and must never be cited as one. What is pre-registered here is the FORWARD test: rule, universe, cost, gate and kill criteria are frozen before the first forward observation. Backtest numbers below are search evidence only. INDEPENDENCE: this is one of 7 entries filed together, and 6 of them are nested variants of a single cross-sectional momentum family (top_k=2 holds the top-1 name plus the second, at the same lookback), so the effective number of independent trials is 2, not 7 -- score the family once, never average the seven p-values.",
+            "surviving_spec_id": "c58a33d5c5b3",
+            "evidence_at_registration": {
+                "tier": "BACKTEST_SEARCH_ARTEFACT",
+                "pooled_n": 329,
+                "oos_n": 96,
+                "oos_mean_net_pct": 12.738,
+                "oos_t_raw": 5.05,
+                "oos_t_clustered": 5.05,
+                "entry_month_clusters": 96,
+                "clustered_ci95": [
+                    8.2294,
+                    17.1643
+                ],
+                "bonferroni_gate_at_search_time": 3.72,
+                "note": "Not evidence for promotion. Registered so the forward clock can start at zero."
+            },
+            "falsification": "KILL if, on forward entry months after 2026-12-07: (a) mean net per trade <= 0 at >=24 trades, or (b) forward clustered t < 2.69 at >=24 clusters, or (c) PF < 0.8 at >=24 trades, or (d) fewer than 24 forward entry months within 36 months (data-gap -> UNTESTED, never a pass).",
+            "kill_criteria": "Any of: forward mean net <= 0; forward clustered t < 2.69; PF < 0.8; under 24 forward trades in 36 months.",
+            "result": {
+                "verdict": "UNTESTED",
+                "reason": "Registered 2026-12-07 for a forward test. No forward observations exist yet."
+            }
+        },
+        {
+            "id": "H-322",
+            "asset_class": "EQUITY",
+            "family": "frontier_xs_momentum_equity_us_lb126_top2_h63",
+            "description": "Cross-sectional momentum on AAPL, MSFT, NVDA. At the last trading bar of each calendar month, rank the universe by return over the prior 126 bars; go LONG the top 2 name(s) at the NEXT bar's open; exit at the close 63 bars later (TIME exit). Round-trip cost 10 bps (EQUITY). No stop, no target, no signal-flip exit. Positions from consecutive months overlap by design.",
+            "test_statistic": "forward only: per-trade mean net return after round-trip cost, with the t-stat computed over ENTRY-MONTH clusters (>=6 clusters) as well as over raw trades; both legs must clear t>=2.69",
+            "acceptance_criteria": {
+                "forward_only": true,
+                "min_entry_month_clusters": 24,
+                "min_forward_trades": 24,
+                "forward_mean_net_pct": "> 0",
+                "forward_t_clustered": ">= 2.69",
+                "forward_t_raw": ">= 2.69",
+                "cost_bps_rt": 10,
+                "verdict_rule": "PASS only on forward data accumulated after 2026-12-07; the historical window is already consumed and may only be used to REJECT."
+            },
+            "economic_prior": "Cross-sectional momentum (Jegadeesh & Titman 1993; Moskowitz-Ooi-Pedersen 2012): recent relative strength persists because information diffuses slowly and flows chase performance. CAVEAT AT REGISTRATION: the universe (AAPL, MSFT, NVDA) was chosen in 2026, so it is a current-mega-cap survivor set, not a point-in-time universe. That biases every backtest number in this entry UPWARD and is why a forward pass alone may not promote the rule.",
+            "rule_detail": "spec 46ccf109b304: {\"family\":\"xs_momentum\",\"lookback\":126,\"max_bars\":63,\"side\":\"LONG\",\"top_k\":2,\"universe\":\"equity_us\"}",
+            "status": "PREREGISTERED_FORWARD",
+            "registered_at": "2026-12-07",
+            "data_sample_lock": "historical cached daily panel (registry_measure.frame) through 2026-12-07 was already used to find this spec; forward observations must have entry_ts > 2026-12-07",
+            "paper_only": true,
+            "m107_status": "POST_HOC_SURVIVOR. This spec was found by a search over 1,069 enumerated frontier specs, so it is NOT an ex-ante pre-registration and must never be cited as one. What is pre-registered here is the FORWARD test: rule, universe, cost, gate and kill criteria are frozen before the first forward observation. Backtest numbers below are search evidence only. INDEPENDENCE: this is one of 7 entries filed together, and 6 of them are nested variants of a single cross-sectional momentum family (top_k=2 holds the top-1 name plus the second, at the same lookback), so the effective number of independent trials is 2, not 7 -- score the family once, never average the seven p-values.",
+            "surviving_spec_id": "46ccf109b304",
+            "evidence_at_registration": {
+                "tier": "BACKTEST_SEARCH_ARTEFACT",
+                "pooled_n": 658,
+                "oos_n": 192,
+                "oos_mean_net_pct": 9.7834,
+                "oos_t_raw": 6.7,
+                "oos_t_clustered": 5.66,
+                "entry_month_clusters": 96,
+                "clustered_ci95": [
+                    6.386,
+                    12.9785
+                ],
+                "bonferroni_gate_at_search_time": 3.726,
+                "note": "Not evidence for promotion. Registered so the forward clock can start at zero."
+            },
+            "falsification": "KILL if, on forward entry months after 2026-12-07: (a) mean net per trade <= 0 at >=24 trades, or (b) forward clustered t < 2.69 at >=24 clusters, or (c) PF < 0.8 at >=24 trades, or (d) fewer than 24 forward entry months within 36 months (data-gap -> UNTESTED, never a pass).",
+            "kill_criteria": "Any of: forward mean net <= 0; forward clustered t < 2.69; PF < 0.8; under 24 forward trades in 36 months.",
+            "result": {
+                "verdict": "UNTESTED",
+                "reason": "Registered 2026-12-07 for a forward test. No forward observations exist yet."
+            }
         }
     ],
     "fork2_new_signals": [

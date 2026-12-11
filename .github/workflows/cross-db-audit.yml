@@ -21,7 +21,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-10: was true — scheduled runs must queue, not cancel their predecessor.
 
 env:
   PYTHONPATH: ${{ github.workspace }}
@@ -48,6 +48,9 @@ jobs:
         run: pip install pymysql
 
       - name: Run cross-DB consistency audit
+        # Growing backlog must fail, not warn forever (#1980). The threshold is a repository
+        # variable so raising it is a deliberate, visible decision; the script counts only
+        # real strategy keys (source-scoped keys such as stocktwits/* are excluded).
         env:
           # Canonical new names (preferred by db_env.py resolution chain)
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
@@ -55,7 +58,7 @@ jobs:
           # Legacy names kept for backward compat with any callers not yet using db_env
           DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
           DB_BACKTESTS_PASSWORD: ${{ secrets.DB_PASS_BACKTESTS || secrets.MYSQL_PASSWORD || secrets.DB_BACKTESTS_PASSWORD }}
-        run: python tools/cross_db_consistency.py
+        run: python tools/cross_db_consistency.py --max-orphans "${{ vars.CROSS_DB_MAX_ORPHANS || 700 }}"
 
       - name: Upload cross-DB audit report
         if: always()

@@ -66,25 +66,44 @@ jobs:
         run: python alpha_engine/ml_reviver_merger.py
 
       - name: Commit and push
+        # 2026-12-09 false-success fix (run 48417808309 reported SUCCESS while
+        # dropping 8 merged picks). The old step was two lines:
+        #   git add -f alpha_engine/data/ml_reviver_picks.json 2>/dev/null || true
+        #           alpha_engine/data/active_picks.json || true
+        # so the second line executed active_picks.json AS A COMMAND
+        # ("line 4: alpha_engine/data/active_picks.json: Permission denied"),
+        # `|| true` swallowed it, active_picks.json was never staged, and
+        # safe_push.sh printed "Nothing to push" and exited 0. The retry loop's
+        # last command was `sleep 3`, so even a failed push ended green.
+        # Now: stage both files explicitly, and any add/commit/push failure is red.
         run: |
+          set -euo pipefail
           git config user.name "ML Reviver Bot"
           git config user.email "ml-reviver@findtorontoevents.ca"
-          git add -f alpha_engine/data/ml_reviver_picks.json 2>/dev/null || true
-                  alpha_engine/data/active_picks.json || true
+          git add -f alpha_engine/data/ml_reviver_picks.json alpha_engine/data/active_picks.json
 
           TIMESTAMP=$(date -u '+%Y-%m-%d %H:%M UTC')
           PICKS=$(python3 -c "
           import json, os
           f = 'alpha_engine/data/ml_reviver_picks.json'
           print(len(json.load(open(f))) if os.path.exists(f) else 0)
-          " 2>/dev/null || echo "?")
+          ")
 
-          git diff --staged --quiet || \
-            git commit -m "ML Reviver [${TIMESTAMP}]: ${PICKS} picks (bridge + standalone + inverse) [skip ci]"
+          if git diff --staged --quiet; then
+            echo "No staged changes; nothing to commit or push."
+            exit 0
+          fi
 
+          git commit -m "ML Reviver [${TIMESTAMP}]: ${PICKS} picks (bridge + standalone + inverse) [skip ci]"
+
+          pushed=0
           for i in 1 2 3; do
-            bash .github/scripts/safe_push.sh && break
+            if bash .github/scripts/safe_push.sh; then pushed=1; break; fi
             echo "Push attempt $i failed, retrying..."
             sleep 3
           done
+          if [ "$pushed" -ne 1 ]; then
+            echo "::error::safe_push.sh failed after 3 attempts"
+            exit 1
+          fi
 

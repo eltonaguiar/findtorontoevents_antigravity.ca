@@ -9,6 +9,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+permissions:
+  contents: write
+
+# Least privilege (2026-12-10): this workflow inherited the repository write-all default. It commits
+# results and needs nothing else; the Q3 write-all-default rule flagged it as P1.
+# jobs already declare contents: write; only the reusable-call job inherits, and it needs read.
+
 jobs:
   benchmark:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}

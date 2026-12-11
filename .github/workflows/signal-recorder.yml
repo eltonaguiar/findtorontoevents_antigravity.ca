@@ -38,6 +38,13 @@ jobs:
       # decay_tracker is exercised at runtime (the PEP 562 lazy export from
       # PR #801 keeps it off the import-time path).
       # 2026-05-04 GHA failure history: ModuleNotFoundError numpy → pandas.
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -66,7 +73,7 @@ jobs:
       - name: Post combo findings to Discord
         if: ${{ vars.DISCORD_ENABLED == 'true' && (contains(github.event.schedule, '3 4') || github.event_name == 'workflow_dispatch') }}
         env:
-          DISCORD_WEBHOOK_URL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_URL || '' }}
+          DISCORD_WEBHOOK_URL: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: PYTHONPATH=. python -c "from cross_aggregation.discord_notify import send_combo_findings; send_combo_findings()"
 
       - name: Commit data

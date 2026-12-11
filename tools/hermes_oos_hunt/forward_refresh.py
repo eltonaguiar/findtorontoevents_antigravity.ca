@@ -52,12 +52,34 @@ def _read_local(path):
         return fh.read()
 
 
+def _ssh_exe():
+    """Absolute ssh binary. On this host a packaged-app ssh on PATH
+    (WindowsApps/.../usr/bin/ssh.EXE) fails with WinError 5 -> use the real
+    OpenSSH client when present."""
+    import shutil as _sh
+    cands = [os.environ.get("FORWARD_SSH"),
+             r"C:/Windows/System32/OpenSSH/ssh.exe",
+             "/usr/bin/ssh",
+             _sh.which("ssh")]
+    for c in cands:
+        if c and os.path.exists(c) and "WindowsApps" not in c:
+            return c
+    return "ssh"
+
+
 def _read_host(sym):
     # hub_scan names: <SYM>_1d.csv (forward slash — remote Linux path)
     path = f"{HOST_HUB}/{sym}_1d.csv"
-    cmd = SSH_TMPL.format(host=HOST, path=path)
-    r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=40)
+    args = [_ssh_exe(), "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
+            HOST, f"cat {path}"]
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, timeout=60)
+    except Exception as exc:            # never let the marker die on a transport error
+        print(f"HOST_READ_FAIL {sym}: {exc}", file=sys.stderr)
+        return None
     if r.returncode != 0 or not r.stdout.strip():
+        if r.stderr.strip():
+            print(f"HOST_READ_FAIL {sym}: {r.stderr.strip()[:160]}", file=sys.stderr)
         return None
     return r.stdout
 
@@ -235,6 +257,12 @@ def main():
         last = log[-1]
         last_keys = {(m.get("strategy"), m.get("symbol")) for m in last.get("marks", [])}
         cur_keys = {(m.get("strategy"), m.get("symbol")) for m in marks}
+        # freshness guard: never append a snapshot older than the last one
+        # (a stale local cache / dead host fallback used to re-mark an old date)
+        if str(last.get("mark_date") or "") > str(mark_date or ""):
+            print(f"FORWARD_REFRESH_STALE {mark_date} is older than last mark "
+                  f"{last.get('mark_date')} (missing={missing}); book unchanged")
+            sys.exit(3)
         if last.get("mark_date") == mark_date and last_keys == cur_keys:
             avg = last.get("total_weight_unrealized_pct")
             if deduped:

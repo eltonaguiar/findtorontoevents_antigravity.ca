@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   miracle-scan:
@@ -62,16 +62,23 @@ jobs:
         " || { echo "::error::Daily scan failed, had FAILED steps, or response was unparseable"; exit 1; }
 
     - name: Verify miracle dashboard
-      continue-on-error: true
+      # 2026-12-10: this step curled the page, printed WARNING on non-200 and always passed, so a dead
+      # dashboard read exactly like a live one. Measured 2026-12-10: miracle.html returns 200, so requiring
+      # it changes nothing today and catches the day the deploy stops landing.
       run: |
         echo "=== Verifying miracle.html ==="
-        STATUS=$(curl -sS -o /dev/null -w "%{http_code}" \
+        STATUS=000
+        rc=0
+        STATUS=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 30 \
           "https://findtorontoevents.ca/findstocks2_global/miracle.html" \
-          2>&1) || true
-        echo "miracle.html: HTTP $STATUS"
+          2>/dev/null) || rc=$?
+        [ -z "$STATUS" ] && STATUS=000
+        echo "miracle.html: HTTP $STATUS (curl rc=$rc)"
         if [ "$STATUS" != "200" ]; then
-          echo "WARNING: miracle.html returned $STATUS"
+          echo "::error title=miracle dashboard not live::miracle.html returned $STATUS (curl rc=$rc) - the page this scan feeds is not reachable"
+          exit 1
         fi
+        echo "miracle.html: live (HTTP 200)"
 
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)

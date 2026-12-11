@@ -1,9 +1,9 @@
-### Momentum Scalp Scanner (2026-12-09 12:50 UTC)
+### Momentum Scalp Scanner (2026-12-10 12:52 UTC)
 
 **New symbols scanned:** 3 gainers + 3 bounce candidates
 **Picks generated:** 2
 
 | # | Symbol | Dir | Entry | TP | SL | R:R | Conf | Strategy | 24h% | Reason |
 |---|--------|-----|-------|----|----|-----|------|----------|------|--------|
-| 1 | ZECUSDT | LONG | 787.95 | 816.3071 | 766.6821 | 1.33 | 85% | `genesis_momentum_blend` | +4.2% | Genesis score 7/10: ST=bull ADX=2 RSI=58 mom5=2.4% |
-| 2 | ZECUSDT | LONG | 788.69 | 817.0471 | 767.4221 | 1.33 | 85% | `genesis_momentum_blend` | +4.2% | Genesis score 7/10: ST=bull ADX=2 RSI=59 mom5=2.5% |
+| 1 | ZECUSDT | LONG | 787.67 | 822.18 | 761.7875 | 1.33 | 58% | `ema_momentum_volume` | -0.2% | EMA stack aligned (9>790.4146 > 21>784.5686 > 50) vol=0.7x R |
+| 2 | ZECUSDT | LONG | 787.67 | 822.18 | 761.7875 | 1.33 | 58% | `ema_momentum_volume` | -0.2% | EMA stack aligned (9>790.4146 > 21>784.5686 > 50) vol=0.7x R |

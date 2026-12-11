@@ -17,6 +17,10 @@ env:
   # Root-level scripts already get the checkout root as sys.path[0]; pin it explicitly
   # so the step keeps resolving if the script or the invocation ever moves.
   PYTHONPATH: ${{ github.workspace }}
+  # 2026-12-10: without this the trader's stdout was block-buffered and lost on the
+  # timeout SIGTERM, so a 14-minute run produced ZERO log lines about prices — the
+  # "zero price lines" half of the reported defect was an observability bug.
+  PYTHONUNBUFFERED: "1"
 
 jobs:
   spike-trading:
@@ -63,7 +67,7 @@ jobs:
         # Anything else (import error, crash, traceback) must fail the job: the previous
         # `|| true` masked those, so a broken run still reported success.
         rc=0
-        timeout 840 python live_spike_trader.py || rc=$?
+        timeout 840 python -u live_spike_trader.py || rc=$?
         if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then
           echo "::error::live_spike_trader.py exited $rc (expected 0 or 124 = 14-minute cap)"
           exit "$rc"
@@ -163,7 +167,11 @@ jobs:
         git config --local user.email "trader@spike.ai"
         git config --local user.name "Live Spike Trader"
 
-        git add spike_trading_results.json || true
+        if [ -f spike_trading_results.json ]; then
+          git add spike_trading_results.json
+        else
+          echo "::warning title=live_spike_trading::artifact spike_trading_results.json missing - nothing to stage"
+        fi
         git add LIVE_TRADING_RESULTS.md || true
         git add data/spike_trader_active.json || true
 

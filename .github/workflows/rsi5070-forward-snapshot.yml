@@ -82,7 +82,7 @@ jobs:
       DB_STOCKS_USER: ejaguiar1_stocks
       DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
       DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
-      DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
+      DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
       DB_STOCKS_NAME: ejaguiar1_stocks
       PYTHONPATH: ${{ github.workspace }}
       PYTHONUTF8: '1'
@@ -99,6 +99,7 @@ jobs:
         with:
           update-environment: true
           python-version: '3.11'
+          cache: 'pip'
 
       - name: Install dependencies
         run: |
@@ -119,7 +120,7 @@ jobs:
           # Belt-and-suspenders: required fields are present + status is known.
           # wr_pct_last30d is ALLOWED to be None when there are zero recent
           # picks (n_last30d == 0) — the field is null in that case, mirroring
-          # the `'-'`/`None` convention from tools/stamp_entry_conditions.py.
+          # the '-'/None convention from tools/stamp_entry_conditions.py.
           always_required = ['n','n_gate','net_pf','net_ci_lb','wr_pct','n_last30d','status','verdict']
           for k in always_required:
               v = d.get(k)

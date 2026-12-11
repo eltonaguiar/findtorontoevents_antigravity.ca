@@ -21,9 +21,15 @@ Data layout
     reports/gha_tracker/gha_job_tracker.sqlite3   the index (queryable)
     reports/gha_tracker/logs/<run_id>/<job_id>.log.gz   per-job log text
 
-Tables: `workflows`, `runs`, `run_jobs`, `findings`, `meta`. Logs are gzipped on
-disk and referenced from `run_jobs.log_path`; the log text is never stored in
-SQLite (it would bloat the file past usefulness).
+Tables: `workflows`, `runs`, `run_jobs`, `findings`, `suppressed`, `meta`. Logs
+are gzipped on disk and referenced from `run_jobs.log_path`; the log text is
+never stored in SQLite (it would bloat the file past usefulness).
+
+A finding is only recorded when a program *emitted* harm - a `##[error]`
+annotation, a traceback, an ERROR/CRITICAL record, or any match inside a job
+whose step failed. `findings.tier` then says whether the run failed or merely
+lost a capability, and `suppressed` keeps the echo/override/fallback lines that
+were matched and deliberately not reported, so the count stays auditable.
 
 Re-running is safe and resumable, and a second pass is cheap: a run already
 stored as completed, on the same `run_attempt`, with every job's log text on disk
@@ -125,21 +131,105 @@ PATTERNS: list[tuple[str, str, re.Pattern]] = [
         r"returned no (?:rows|results|data)", re.I)),
 ]
 
+SEVERITY = {name: sev for name, sev, _ in PATTERNS}
+
 MAX_LOG_BYTES = 25 * 1024 * 1024      # cap uncompressed per run
 MAX_LINE_SAMPLES = 3                   # evidence lines stored per (job, category)
 
+# --- provenance -----------------------------------------------------------
+#
+# The 2026-12-08 snapshot carried 862 findings over logs with zero `##[error]`
+# lines and 14/14 green runs. Three families were not failures at all:
+#
+#   * the runner prints the whole `run:` block before executing it, so
+#     `echo "Rebase failed or timed out ..."` was mined as a timeout;
+#   * the asset-class guards log every deliberate correction
+#     (`[WARNING] STOCKS#7 mistag override: ... overriding to equity`);
+#   * `_load_json` catches FileNotFoundError for gitignored live-state files
+#     and returns `[]`, logging `[WARN] Could not load ...`.
+#
+# So a matched line is only evidence of a defect when a *program emitted it
+# while reporting unhandled harm*: a GitHub annotation, a traceback, an
+# ERROR/CRITICAL log record, or a failure in a job whose step actually failed.
+# Everything else is recorded in `suppressed` with the reason it was dropped,
+# so "0 findings" stays auditable instead of silent.
 
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 DIFF_NOISE = re.compile(
     r"^\s*(?:\d+\s+\||\+{3}|-{3}|@@|diff --git|\d+ files? changed)|^\s*[+-]\s*$")
 TIMESTAMP = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z\s?")
 
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+# The runner colourises printed script lines cyan-bold; nothing else does.
+RUNNER_SCRIPT_PREFIX = "\x1b[36;1m"
+PY_LOG_TS = re.compile(r"^\d{4}-\d\d-\d\d[ T][\d:,.]+\s*")
+# Level-at-start only when it is a *record*: `[ERROR]` or `ERROR:logger:msg`.
+# Bare `FATAL: deepen fetch timed out ...` is narrative output, not a log record.
+LEVEL_AT_START = re.compile(
+    r"^(?:\[(?P<lvl1>DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL|FATAL)\]"
+    r"|(?P<lvl2>DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL|FATAL):[\w.\-]+:)")
+# A python exception line ends a traceback; only python prints this at column 0.
+EXCEPTION_LINE = re.compile(r"^[A-Za-z_][\w.]*(?:Error|Exception)\b[^:\n]{0,40}:")
+# `2026-12-08 19:31:39,688 - yfinance - ERROR - msg` (python logging default).
+LEVEL_IN_FIELD = re.compile(
+    r"^\s*-\s*[\w.\-]{1,40}\s*-\s*(?P<lvl>DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL|FATAL)\s*-")
+STRONG_LEVELS = {"ERROR", "CRITICAL", "FATAL"}
+
+# A line the `run:` block merely printed: `echo "..."`, `printf '...'`.
+ECHO_COMMAND = re.compile(r"^(?:echo|printf)\s+[\"']")
+# Deliberate handling: the log says the condition was caught / worked around.
+# `using defaults` is deliberately NOT here - a silent default can change the
+# numbers a run publishes (transaction_costs fell back to 0.007 for exactly
+# that reason), so it is reported as degraded rather than suppressed.
+RECOVERY = re.compile(
+    r"falling back|fall back|fell back|"
+    r"trying (?:the )?(?:merge|rebase|again|another|alternative)|"
+    r"(?:aborting|failed)[^.\n]{0,80}(?:trying|falling back|fallback)|"
+    # GitHub masks the word "fatal" in logs as `***`, so `(non***fatal)` is the
+    # shape that actually reaches the miner.
+    r"non[- ]?(?:fatal|\*{2,})|recovered|recoverable|continuing|"
+    r"overrid(?:e|ing|den)|corrected|reclassif|mistag|"
+    r"could not (?:load|read|open)|unable to (?:load|read|open)|"
+    r"skipping|ignored", re.I)
+PICK_KEY = re.compile(r"pick[= ]#?(\d+)|symbol=(\S+)", re.I)
+# A handful of intentional corrections is the guard working. Dozens per run,
+# always the same picks, is churn worth one low-severity finding.
+OVERRIDE_CHURN_FLOOR = 50
+
+
+def strip_ansi(line: str) -> str:
+    return ANSI_ESCAPE.sub("", line)
+
+
+def line_body(line: str) -> str:
+    """The line without ANSI colour, the GitHub timestamp and the py timestamp."""
+    body = strip_ansi(line).strip()
+    body = TIMESTAMP.sub("", body).lstrip()
+    return PY_LOG_TS.sub("", body).lstrip()
+
+
+def logger_level(body: str) -> str | None:
+    m = LEVEL_AT_START.match(body)
+    if m:
+        return m.group("lvl1") or m.group("lvl2")
+    m = LEVEL_IN_FIELD.match(body)
+    return m.group("lvl") if m else None
+
+
+def is_script_echo(raw: str) -> bool:
+    """True when the line is the `run:` block printed before execution."""
+    if raw.lstrip().startswith(RUNNER_SCRIPT_PREFIX):
+        return True
+    return bool(ECHO_COMMAND.match(line_body(raw)))
+
 
 def useful_line(line: str) -> bool:
     """Drop log plumbing that can never be a defect.
 
-    Three recurring sources of false positives in this repo's logs:
+    Sources of false positives in this repo's logs:
       - echoed source/comments (`# tools/db_env and die with ModuleNotFoundError`)
+      - the `run:` block the runner prints, so `echo "...timed out..."` is
+        script text and not an emitted timeout
       - `git diff --stat` rows, where `| 429 ++` is a line count, not a status
       - pytest skip lines (`SKIPPED [1] ... could not import 'pydantic'`), which
         describe a deliberately skipped test, not a broken workflow
@@ -150,33 +240,139 @@ def useful_line(line: str) -> bool:
     path ...` in mysql-trading-sync, `# On API error (e.g. 403 rate limit ...)`
     in deploy-riseoftheclaw).
     """
-    # Strip before and after the timestamp: some log streams indent the line,
-    # so anchoring TIMESTAMP at ^ alone would miss `  2026-...Z # comment`.
-    body = ANSI.sub("", TIMESTAMP.sub("", line.strip())).lstrip()
+    # Strip ANSI first: the runner colourises echoed script lines, so a body of
+    # `\x1b[36;1m  # ModuleNotFoundError ...` is a comment, not a stack frame.
+    # line_body strips before anchoring the timestamp, so indented
+    # `  2026-...Z # comment` lines still lose it (main's fix), and the python
+    # log prefix is removed too.
+    body = line_body(line)
     if not body:
         return False
+    # `##[error]` / `##[warning]` are GitHub's own annotations - the strongest
+    # signal there is. Every other `#` line is a comment or a `##[group]` /
+    # `##[command]` marker, i.e. script text the runner printed.
+    if body.startswith("##[error]") or body.startswith("##[warning]"):
+        return True
     if body[0] in "#>":
         return False
     if "SKIPPED [" in body:
         return False
+    if is_script_echo(line):
+        return False
     return not DIFF_NOISE.match(line)
 
 
-def mine_log(text: str) -> dict[str, list[str]]:
-    """Return {category: [sample lines]} for everything worth flagging."""
-    hits: dict[str, list[str]] = {}
-    lines = [ln for ln in text.splitlines() if useful_line(ln)]
-    for category, _severity, rx in PATTERNS:
-        samples = hits.setdefault(category, [])
-        if len(samples) >= MAX_LINE_SAMPLES:
-            continue
-        for line in lines:
-            if len(samples) >= MAX_LINE_SAMPLES:
-                break
-            if rx.search(line):
-                samples.append(ANSI.sub("", line.strip())[:400])
+def classify_log(text: str, *, step_failed: bool = False) -> dict:
+    """Mine one job log into findings and suppressed non-errors.
 
-    return {k: v for k, v in hits.items() if v}
+    Returns ``{"findings": {(category, tier): [samples]},
+    "suppressed": {(category, reason): {"hits": n, "sample": line}}}`` with
+    ``tier`` in ``{"failure", "degraded"}``. Only ``failure`` rows belong in a
+    failure count; ``degraded`` rows are capability lost while the run stayed
+    green, and ``suppressed`` rows are the echo/override/fallback noise that the
+    pre-2026-12-09 miner reported as defects.
+    """
+    raw_lines = text.splitlines()
+    pairs: list[tuple[str, str]] = []
+    for line in raw_lines:
+        if useful_line(line):
+            # body for matching, ANSI-stripped raw line for the stored sample:
+            # the sample keeps its timestamp so it stays locatable in the log.
+            pairs.append((line_body(line), ANSI.sub("", line.strip())))
+    lines = [body for body, _raw in pairs]
+
+    # Text the `run:` block emitted as a command echo, e.g. the payload of
+    # `echo "Rebase failed or timed out ..."`. The same words only count as
+    # evidence when they reappear as output AND the step really failed.
+    echoed_payloads = set()
+    for line in raw_lines:
+        if is_script_echo(line):
+            for quoted in re.findall(r"[\"']([^\"']{12,})[\"']", line_body(line)):
+                echoed_payloads.add(quoted.strip())
+
+    findings: dict[tuple[str, str], list[str]] = {}
+    suppressed: dict[tuple[str, str], dict] = {}
+
+    def suppress(cat: str, reason: str, sample: str, hits: int = 1) -> None:
+        slot = suppressed.setdefault((cat, reason), {"hits": 0, "sample": sample})
+        slot["hits"] += hits
+        slot["sample"] = slot["sample"] or sample
+
+    def add(cat: str, tier: str, sample: str) -> None:
+        bucket = findings.setdefault((cat, tier), [])
+        sample = sample[:400]
+        # Cap on *distinct* evidence: three identical sklearn lines are one
+        # defect, and must not crowd out the next, different one.
+        if len(bucket) < MAX_LINE_SAMPLES and sample not in bucket:
+            bucket.append(sample)
+
+    override_keys: set[str] = set()
+    for category, _severity, rx in PATTERNS:
+        for idx, line in enumerate(lines):
+            if rx.search(line):
+                sample = pairs[idx][1][:400]
+                if not step_failed and any(p in sample for p in echoed_payloads):
+                    # The `run:` block printed these words; the job still passed.
+                    suppress(category, "echoed_script", sample)
+                    continue
+                if category == "asset_class_mismatch" and RECOVERY.search(line):
+                    # A deliberate correction, not a mismatch. Count the picks
+                    # it touched; churn only matters past the floor.
+                    m = PICK_KEY.search(line)
+                    override_keys.add(next((g for g in m.groups() if g), None) if m else sample)
+                    continue
+                level = logger_level(line)
+                strong = (
+                    category in ("gha_error_annotation", "python_traceback")
+                    or line.lstrip().startswith("##[error]")
+                    or (level in STRONG_LEVELS)
+                    or category == "failed_assert"
+                    or bool(EXCEPTION_LINE.match(line))
+                )
+                if strong or step_failed:
+                    add(category, "failure", sample)
+                    continue
+                window = " ".join(lines[idx:idx + 3])
+                if RECOVERY.search(window):
+                    suppress(category, "handled_fallback", sample)
+                    continue
+                add(category, "degraded", sample)
+
+    if override_keys:
+        if len(override_keys) > OVERRIDE_CHURN_FLOOR:
+            add("asset_class_override_churn", "degraded",
+                f"{len(override_keys)} intentional asset-class overrides in one log "
+                f"(floor {OVERRIDE_CHURN_FLOOR}): the classifier keeps mistagging the "
+                "same picks")
+        else:
+            suppress("asset_class_mismatch", "intentional_override",
+                     f"{len(override_keys)} intentional override(s), e.g. "
+                     f"{sorted(override_keys)[:3]}", hits=len(override_keys))
+
+    return {"findings": {k: v for k, v in findings.items() if v},
+            "suppressed": suppressed}
+
+
+def mine_log(text: str, *, step_failed: bool = False) -> dict[str, list[str]]:
+    """Return {category: [sample lines]} for the defects worth flagging."""
+    out: dict[str, list[str]] = {}
+    for (category, _tier), samples in classify_log(text, step_failed=step_failed)["findings"].items():
+        merged = out.setdefault(category, [])
+        for sample in samples:
+            if len(merged) < MAX_LINE_SAMPLES and sample not in merged:
+                merged.append(sample)
+    return out
+
+
+def _merge_samples(findings: dict) -> dict[str, list[str]]:
+    """{(category, tier): [samples]} -> {category: [samples]} for the JSON column."""
+    out: dict[str, list[str]] = {}
+    for (category, _tier), samples in findings.items():
+        merged = out.setdefault(category, [])
+        for sample in samples:
+            if len(merged) < MAX_LINE_SAMPLES and sample not in merged:
+                merged.append(sample)
+    return out
 
 
 # ------------------------------------------------------------------- API I/O
@@ -279,12 +475,28 @@ CREATE TABLE IF NOT EXISTS findings (
     category TEXT,
     severity TEXT,
     sample TEXT,
-    yaml_sha TEXT
+    yaml_sha TEXT,
+    tier TEXT
+);
+-- Non-errors the miner matched and deliberately did not report as findings:
+-- echoed `run:` script text, deliberate overrides, handled fallbacks. Kept so
+-- a shrinking finding count is evidence of better classification, not silence.
+CREATE TABLE IF NOT EXISTS suppressed (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER,
+    job_id INTEGER,
+    workflow TEXT,
+    category TEXT,
+    reason TEXT,
+    hits INTEGER,
+    sample TEXT
 );
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE INDEX IF NOT EXISTS idx_runs_path ON runs(path);
 CREATE INDEX IF NOT EXISTS idx_find_cat ON findings(category, severity);
 CREATE INDEX IF NOT EXISTS idx_find_wf ON findings(workflow);
+CREATE INDEX IF NOT EXISTS idx_find_tier ON findings(tier);
+CREATE INDEX IF NOT EXISTS idx_supp_reason ON suppressed(reason, category);
 """
 
 
@@ -302,6 +514,7 @@ class Store:
             ("run_jobs", "attempt", "INTEGER"),
             ("workflows", "yaml_sha", "TEXT"),
             ("findings", "yaml_sha", "TEXT"),
+            ("findings", "tier", "TEXT"),
         ):
             try:
                 self.cx.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
@@ -585,6 +798,8 @@ def extract_logs(api: Api, run_id: int, jobs: list[dict], logs_dir: Path,
     outdir.mkdir(parents=True, exist_ok=True)
     # zip members look like "<job name>/<n>_<step>.txt", "<job name>/system.txt",
     # and top-level "<n>_<job name>.txt" (the combined full job log).
+    # The PR's by-name preference (per-step files over the combined log, and the
+    # combined log when a job dir holds only system.txt) is applied per job below.
     by_job_dir: dict[str, list[str]] = {}
     by_job_top: dict[str, list[str]] = {}
     for member in zf.namelist():
@@ -637,11 +852,17 @@ def extract_logs(api: Api, run_id: int, jobs: list[dict], logs_dir: Path,
         except ValueError:  # --logs-dir outside the repo
             rel = str(gz_path)
 
-        hits = mine_log(text)
         steps = job.get("steps") or []
         attempt = job.get("run_attempt") or 1
         masked = masked_step_count(steps, job.get("conclusion"), attempt,
                                    final_attempt)
+        step_failures = sum(1 for s in steps
+                            if (s.get("c") or s.get("conclusion")) == "failure")
+        # A failed step makes every matched line evidence; a green job's
+        # matches are only findings if the program reported unhandled harm.
+        job_failed = step_failures > 0 or (job.get("conclusion") not in (None, "success", "skipped"))
+        mined = classify_log(text, step_failed=job_failed)
+        hits = _merge_samples(mined["findings"])
 
         store.w(
             "UPDATE run_jobs SET log_path=?, log_bytes=?, log_truncated=?, "
@@ -652,16 +873,25 @@ def extract_logs(api: Api, run_id: int, jobs: list[dict], logs_dir: Path,
         # Idempotent re-runs: this job's previous findings are replaced, so a
         # resumed pass cannot double-count the same log line.
         store.w("DELETE FROM findings WHERE job_id=?", (job_id,))
+        store.w("DELETE FROM suppressed WHERE job_id=?", (job_id,))
         rows = []
-        for category, samples in hits.items():
-            severity = next((sev for cat, sev, _ in PATTERNS if cat == category), "medium")
+        for (category, tier), samples in mined["findings"].items():
             for sample in samples:
                 rows.append((run_id, job_id, workflow_path, run_conclusion,
-                             category, severity, sample, yaml_sha))
+                             category, SEVERITY.get(category, "medium"), sample,
+                             yaml_sha, tier))
         if rows:
             store.w_many(
                 "INSERT INTO findings (run_id, job_id, workflow, run_conclusion,"
-                " category, severity, sample, yaml_sha) VALUES (?,?,?,?,?,?,?,?)", rows)
+                " category, severity, sample, yaml_sha, tier)"
+                " VALUES (?,?,?,?,?,?,?,?,?)", rows)
+        supp = [(run_id, job_id, workflow_path, category, reason, slot["hits"],
+                 slot["sample"][:400])
+                for (category, reason), slot in mined["suppressed"].items()]
+        if supp:
+            store.w_many(
+                "INSERT INTO suppressed (run_id, job_id, workflow, category, reason,"
+                " hits, sample) VALUES (?,?,?,?,?,?,?)", supp)
 
 
 def attempt_verdicts(jobs: list[dict]) -> dict[int, int]:
@@ -895,34 +1125,51 @@ def _remine_job(store: Store, job_id: int, run_id: int, log_path: str,
     path = log_file_path(log_path, logs_dir)
     if not path.exists():
         return -1
+    row = store.q("SELECT steps, conclusion, COALESCE(attempt, 1) FROM run_jobs"
+                  " WHERE job_id=?", (job_id,))
+    steps: list = []
+    job_conclusion = run_conclusion
+    attempt = 1
+    if row:
+        job_conclusion = row[0][1]
+        attempt = row[0][2]
+        try:
+            steps = json.loads(row[0][0] or "[]")
+        except (TypeError, ValueError):
+            steps = []
+    step_failed = (any((s or {}).get("c") == "failure" for s in steps)
+                   or job_conclusion not in (None, "success", "skipped"))
     store.w("DELETE FROM findings WHERE job_id=?", (job_id,))
+    store.w("DELETE FROM suppressed WHERE job_id=?", (job_id,))
     with gzip.open(path, "rt", encoding="utf-8", errors="replace") as fh:
         text = fh.read()
-    hits = mine_log(text)
+    mined = classify_log(text, step_failed=step_failed)
     out = []
-    for category, samples in hits.items():
+    for (category, tier), samples in mined["findings"].items():
         severity = next((sev for cat, sev, _ in PATTERNS if cat == category), "medium")
         for sample in samples:
             out.append((run_id, job_id, workflow, run_conclusion, category, severity,
-                        sample, yaml_sha))
+                        sample, yaml_sha, tier))
     if out:
         store.w_many(
             "INSERT INTO findings (run_id, job_id, workflow, run_conclusion,"
-            " category, severity, sample, yaml_sha) VALUES (?,?,?,?,?,?,?,?)", out)
+            " category, severity, sample, yaml_sha, tier)"
+            " VALUES (?,?,?,?,?,?,?,?,?)", out)
+    supp = [(run_id, job_id, workflow, category, reason, slot["hits"],
+             slot["sample"][:400])
+            for (category, reason), slot in mined["suppressed"].items()]
+    if supp:
+        store.w_many(
+            "INSERT INTO suppressed (run_id, job_id, workflow, category, reason,"
+            " hits, sample) VALUES (?,?,?,?,?,?,?)", supp)
     # Re-mine is also the repair path for the stored step summary, so history is
     # fixed on the next pass instead of only for jobs collected from now on.
-    row = store.q("SELECT steps, conclusion, COALESCE(attempt, 1) FROM run_jobs"
-                  " WHERE job_id=?", (job_id,))
-    if row and row[0][0]:
-        try:
-            steps = json.loads(row[0][0])
-        except (TypeError, ValueError):
-            steps = []
+    if steps:
         final = store.q("SELECT MAX(COALESCE(attempt, 1)) FROM run_jobs WHERE run_id=?",
                         (run_id,))
         final_attempt = (final[0][0] if final else 1) or 1
         store.w("UPDATE run_jobs SET masked_step_failures=? WHERE job_id=?",
-                (masked_step_count(steps, row[0][1], row[0][2], final_attempt), job_id))
+                (masked_step_count(steps, job_conclusion, attempt, final_attempt), job_id))
     return len(out)
 
 
@@ -1063,14 +1310,50 @@ def write_report(store: Store, out: Path) -> None:
     else:
         lines.append("_None recorded._")
 
+    failures = store.q("SELECT COUNT(*) FROM findings"
+                       " WHERE COALESCE(tier,'failure')='failure'")[0][0]
+    degraded = store.q("SELECT COUNT(*) FROM findings WHERE tier='degraded'")[0][0]
+    suppressed_lines = store.q("SELECT COALESCE(SUM(hits),0) FROM suppressed")[0][0]
+    lines += ["", "## What the numbers mean", "",
+              f"- **Run failures: {failures}** — a `##[error]` annotation, a traceback, an",
+              "  ERROR/CRITICAL log record, or a match inside a job whose step failed.",
+              f"- **Capability degraded: {degraded}** — the program reported work it could",
+              "  not do but handled it; the run stayed green. This is *not* a failure count.",
+              f"- **Suppressed non-errors: {suppressed_lines}** — echoed `run:` script text,",
+              "  deliberate asset-class overrides and handled fallbacks. Each is listed",
+              "  below with its reason, so a falling count is auditable, not silence.", ""]
+
     lines += ["", "## Findings by category", "",
-              "| Category | Severity | Hits | In green runs | Workflows |", "|---|---|---|---|---|"]
-    for cat, sev, n, green, wfs in store.q(
-        "SELECT category, MAX(severity), COUNT(*), "
+              "| Category | Tier | Severity | Hits | In green runs | Workflows |",
+              "|---|---|---|---|---|---|"]
+    for cat, tier, sev, n, green, wfs in store.q(
+        "SELECT category, COALESCE(tier,'failure'), MAX(severity), COUNT(*), "
         "SUM(CASE WHEN run_conclusion='success' THEN 1 ELSE 0 END), "
-        "COUNT(DISTINCT workflow) FROM findings GROUP BY category "
-        "ORDER BY CASE MAX(severity) WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, COUNT(*) DESC"):
-        lines.append(f"| `{cat}` | {sev} | {n} | {green} | {wfs} |")
+        "COUNT(DISTINCT workflow) FROM findings GROUP BY category, COALESCE(tier,'failure') "
+        "ORDER BY CASE COALESCE(tier,'failure') WHEN 'failure' THEN 0 ELSE 1 END, "
+        "COUNT(*) DESC"):
+        lines.append(f"| `{cat}` | {tier} | {sev} | {n} | {green} | {wfs} |")
+
+    lines += ["", "## Suppressed as non-errors", "",
+              "Matched and deliberately not reported: echoed script text, intentional",
+              "corrections, handled fallbacks. A finding requires program-emitted harm.", "",
+              "| Reason | Category | Lines | Example |", "|---|---|---|---|"]
+    rows = store.q(
+        "SELECT reason, category, SUM(hits), MIN(sample) FROM suppressed"
+        " GROUP BY reason, category ORDER BY SUM(hits) DESC LIMIT 20")
+    lines += [f"| `{reason}` | `{cat}` | {n} | {str(sample)[:120]} |"
+              for reason, cat, n, sample in rows] or ["| _none_ | | | |"]
+
+    lines += ["", "## Degraded categories recurring across runs", "",
+              "A category seen in three or more runs is a repeat-detector: the same",
+              "capability keeps being lost, even though the runs stay green.", "",
+              "| Category | Runs | Example |", "|---|---|---|"]
+    rows = store.q(
+        "SELECT category, COUNT(DISTINCT run_id), MIN(sample) FROM findings"
+        " WHERE tier='degraded' GROUP BY category"
+        " HAVING COUNT(DISTINCT run_id) >= 3 ORDER BY 2 DESC")
+    lines += [f"| `{cat}` | {n} | {str(sample)[:120]} |" for cat, n, sample in rows] \
+        or ["| _none_ | | |"]
 
     lines += ["", "## Findings mined under a superseded workflow file", "",
               "The workflow's YAML changed after these findings were recorded, so the job",

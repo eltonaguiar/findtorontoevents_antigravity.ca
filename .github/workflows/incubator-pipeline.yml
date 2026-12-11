@@ -32,6 +32,13 @@ jobs:
           update-environment: true
           python-version: '3.11'
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -68,7 +75,7 @@ jobs:
           FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
         run: |
           python3 - <<'PYEOF'
-          import ftplib, os
+          import ftplib, os, time
           from pathlib import Path
 
           host = os.environ.get("FTP_HOST", "")
@@ -81,10 +88,28 @@ jobs:
 
           SITE_ROOT = "findtorontoevents.ca"
 
-          print(f"Connecting to {host} (50webs)...")
-          ftp = ftplib.FTP(host)
-          ftp.login(user, pwd)
-          print("Connected")
+          # 2026-12-10: this was a bare connect with no timeout and no retry. Run 48491941320 died with
+          #   TimeoutError: [Errno 110] Connection timed out
+          # while deploy-battleground-ftp.yml, which retries 3x with a 30s socket timeout, rides out the same
+          # shared-host stalls. Mirror that here.
+          MAX_RETRIES = 3
+          BACKOFF = 10
+          ftp = None
+          for attempt in range(1, MAX_RETRIES + 1):
+              try:
+                  print(f"Connecting to {host} (50webs) attempt {attempt}/{MAX_RETRIES} timeout=30s...")
+                  ftp = ftplib.FTP(host, timeout=30)
+                  ftp.login(user, pwd)
+                  print("Connected")
+                  break
+              except Exception as e:
+                  print(f"50webs FTP attempt {attempt} failed: {e}")
+                  ftp = None
+                  if attempt < MAX_RETRIES:
+                      time.sleep(BACKOFF)
+          if ftp is None:
+              print("50webs FTP failed after %d attempts" % MAX_RETRIES)
+              raise SystemExit(1)
 
           def ensure_dir(ftp, remote_dir):
               ftp.cwd("/")
@@ -138,7 +163,7 @@ jobs:
           FTP_PASS: ${{ secrets.FTPGODADDYPASS }}
         run: |
           python3 - <<'PYEOF'
-          import ftplib, os
+          import ftplib, os, time
           from pathlib import Path
 
           host = os.environ.get("FTP_HOST", "")
@@ -149,10 +174,28 @@ jobs:
               print("FTP credentials not set, skipping GoDaddy deploy")
               exit(0)
 
-          print(f"Connecting to {host} (torontoevent.net)...")
-          ftp = ftplib.FTP(host)
-          ftp.login(user, pwd)
-          print("Connected")
+          # 2026-12-10: this was a bare connect with no timeout and no retry. Run 48491941320 died with
+          #   TimeoutError: [Errno 110] Connection timed out
+          # while deploy-battleground-ftp.yml, which retries 3x with a 30s socket timeout, rides out the same
+          # shared-host stalls. Mirror that here.
+          MAX_RETRIES = 3
+          BACKOFF = 10
+          ftp = None
+          for attempt in range(1, MAX_RETRIES + 1):
+              try:
+                  print(f"Connecting to {host} (torontoevent.net) attempt {attempt}/{MAX_RETRIES} timeout=30s...")
+                  ftp = ftplib.FTP(host, timeout=30)
+                  ftp.login(user, pwd)
+                  print("Connected")
+                  break
+              except Exception as e:
+                  print(f"torontoevent.net FTP attempt {attempt} failed: {e}")
+                  ftp = None
+                  if attempt < MAX_RETRIES:
+                      time.sleep(BACKOFF)
+          if ftp is None:
+              print("torontoevent.net FTP failed after %d attempts" % MAX_RETRIES)
+              raise SystemExit(1)
 
           def ensure_dir(ftp, remote_dir):
               ftp.cwd("/")

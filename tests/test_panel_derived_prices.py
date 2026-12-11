@@ -136,17 +136,39 @@ def test_short_side_sign_is_respected(monkeypatch):
     assert summary and summary["n_derived"] == 30
 
 
-def test_ambiguous_conventions_are_refused(monkeypatch):
-    """Two conventions that reproduce the return but disagree on PRICES -> refuse.
+def test_constant_price_multiple_is_a_basis_tie_not_an_ambiguity(monkeypatch):
+    """The adjusted twin reproduces every fill at a CONSTANT multiple -> accept the raw basis.
 
-    A raw series and its adjusted twin carry the same percentage move at different
-    price levels, so both reproduce every fill while implying different prices. The
-    row is ambiguous: no stamp.
+    tools/strategy_hub.py L2186-2197 (2026-12-09): a yfinance Adj Close series is the raw
+    close times one factor per symbol, so a constant multiple is the same trade on a
+    different PRICE BASIS rather than an ambiguity; the raw, price-only convention stamps
+    the row and the tie is recorded in the summary. Refusing these was rejecting a fully
+    determined derivation (CH-A2: 1,602/1,602 locally, zero in CI).
     """
     fills, series = open_to_close_fills(30)
     for d, row in series.items():
         row["adj_open"] = row["open"] * 2.0
         row["adj_close"] = row["close"] * 2.0
+    monkeypatch.setattr(H, "_panel_ohlc", lambda sym: series)
+    summary = H._derive_panel_prices(fills)
+    assert summary is not None
+    assert summary["convention"] == "open_to_close"
+    assert summary["basis_tied"] and summary["basis_tied"][0]["price_multiple"] == 2.0
+    assert all(f.get("entry_px") is not None for f in fills)
+
+
+def test_varying_price_multiple_is_refused(monkeypatch):
+    """A multiple that changes from fill to fill is NOT a basis: the row stays unstamped.
+
+    This is the ambiguity the constant-multiple rule must not swallow - if the twin's
+    ratio moves, the two series are not the same trade on another basis.
+    """
+    fills, series = open_to_close_fills(30)
+    for i, d in enumerate(sorted(series)):
+        row = series[d]
+        m = 2.0 + 0.1 * i
+        row["adj_open"] = row["open"] * m
+        row["adj_close"] = row["close"] * m
     monkeypatch.setattr(H, "_panel_ohlc", lambda sym: series)
     assert H._derive_panel_prices(fills) is None
     assert all(f.get("entry_px") is None for f in fills)

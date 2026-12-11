@@ -90,6 +90,12 @@ fi
 # Simulate a server that refuses `--filter=blob:none`, so the helper's full-fetch
 # fallback runs. `x=$(cmd)` under `set -e` aborts on cmd's status: a refused fetch
 # used to kill the script here instead of falling back and retrying.
+# Simulate a ref that does not exist on the remote: `git fetch` answers this with
+# rc 128 and "fatal: couldn't find remote ref <branch>", never a recoverable state.
+if [ "$1" = fetch ] && [ -n "${FETCH_REJECT_MESSAGE:-}" ]; then
+    printf '%s\\n' "$FETCH_REJECT_MESSAGE" >&2
+    exit 128
+fi
 if [ "$1" = fetch ] && printf '%s' "$*" | grep -q -- '--filter=blob:none' && [ "${FAIL_BLOBLESS:-0}" = 1 ]; then
     if [ ! -f "$BLOBLESS_FAILED" ]; then
         : > "$BLOBLESS_FAILED"
@@ -294,6 +300,40 @@ def test_index_only_mode_falls_back_when_blobless_fetch_is_refused(repositories,
     assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
 
 
+def test_index_only_fetch_is_shallow(repositories, runner, monkeypatch):
+    """The index-only fetch must ask for the TIP, not the whole history.
+
+    Run 48325909864 (2026-12-09): blobless fetch timed out at 300s, the full
+    fallback timed out too, the 900s budget died after two attempts and the board
+    stayed frozen at the 14:16 hub although every gate had passed. A depth-1 fetch
+    of this repo measured 0.8s from a client, and the shallow tip is all this mode
+    needs (its TREE plus the parent commit).
+    """
+    remote, _, worker = repositories
+    _index_only(monkeypatch)
+
+    result, _, calls = runner(worker)
+    assert result.returncode == 0, result.stdout + result.stderr
+    fetch = [line for line in calls.read_text().splitlines() if line.startswith("fetch")]
+    assert fetch, "no fetch call was logged"
+    assert any("--depth=1" in line for line in fetch), fetch
+    assert "depth=1" in result.stdout, result.stdout
+    assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
+
+    # The knob must actually reach git: two values, two different calls.
+    # The git wrapper appends to ONE log for the whole test (CALL_LOG is wired once
+    # in the fixture), so without truncating it the second run's fetch list still
+    # carries the first run's --depth=1 call and the negative assertion below can
+    # never hold. Observed on ci-tests run 48336853557 (attempt 1 and 2): the list
+    # contained both '--depth=1 ... origin main' and '--depth=2 ... origin main'.
+    calls.write_text("", encoding="utf-8")
+    result2, _, calls2 = runner(worker, SAFE_COMMIT_FETCH_DEPTH="2")
+    assert result2.returncode == 0, result2.stdout + result2.stderr
+    fetch2 = [line for line in calls2.read_text().splitlines() if line.startswith("fetch")]
+    assert any("--depth=2" in line for line in fetch2), fetch2
+    assert not any("--depth=1" in line for line in fetch2), fetch2
+
+
 def test_index_only_mode_recovers_from_a_lost_race(repositories, runner, monkeypatch):
     remote, _, worker = repositories
     _index_only(monkeypatch)
@@ -325,7 +365,17 @@ def test_index_only_mode_is_off_by_default(repositories, runner):
     result, _, calls = runner(worker)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Index-only" not in result.stdout
-    assert [line for line in calls.read_text().splitlines() if line.startswith("pull")]
+    # Default (index-only OFF) integrates via the cheapest working transport: the
+    # blobless fetch + local rebase path introduced as the primary strategy, or
+    # the legacy full `git pull` fallback. Either proves a real non-index-only
+    # integration ran (the index-only path forbids pull/rebase and never emits
+    # these), so both are acceptable here.
+    calls_txt = calls.read_text()
+    assert (
+        [line for line in calls_txt.splitlines() if line.startswith("pull")]
+        or [line for line in calls_txt.splitlines()
+             if line.startswith("fetch") and "--filter=blob:none" in line]
+    )
 
 
 # --- branch targeting: a branch dispatch must not write to main ---
@@ -411,3 +461,47 @@ def test_pull_request_event_does_not_target_the_merge_ref(repositories, runner, 
     assert git(remote, "show", "main:generated.json") == '{"value": "generated"}'
     assert git(remote, "rev-parse", "refs/heads/feature") == feature_before
     assert git(remote, "rev-parse", "refs/heads/main") != main_before
+
+
+# --- a target ref that does not exist must not consume the budget ---------
+# strategy-exploration run 48309938625 (2026-12-09) was dispatched from PR #1790's
+# branch; the branch was deleted when the PR merged mid-run, so all 8 index-only
+# attempts died on `fatal: couldn't find remote ref` and 186 s of the 900 s budget
+# was spent re-asking a question the remote had already answered.
+
+
+def test_missing_target_branch_aborts_before_any_attempt(repositories, runner, monkeypatch):
+    remote, _, worker = repositories
+    _index_only(monkeypatch)
+    main_before = git(remote, "rev-parse", "main")
+
+    result, pushes, _ = runner(
+        worker, GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_REF_NAME="deleted-branch",
+    )
+
+    assert result.returncode != 0
+    assert pushes == 0, "a ref that cannot exist must not be pushed to at all"
+    assert "has no branch 'deleted-branch'" in result.stdout
+    assert "Index-only push attempt" not in result.stdout, result.stdout
+    assert "non-retryable" in result.stdout
+    assert git(remote, "rev-parse", "main") == main_before
+
+
+def test_deleted_target_ref_stops_after_one_attempt(repositories, runner, monkeypatch):
+    """rc=128 "couldn't find remote ref" is final, not a lost race to back off from."""
+    remote, _, worker = repositories
+    _index_only(monkeypatch)
+    main_before = git(remote, "rev-parse", "main")
+
+    result, pushes, _ = runner(
+        worker, FETCH_REJECT_MESSAGE="fatal: couldn't find remote ref main",
+    )
+
+    assert result.returncode != 0
+    assert pushes == 0
+    assert result.stdout.count("Index-only push attempt") == 1, (
+        "the helper must not retry a ref the remote says does not exist"
+    )
+    assert "non-retryable" in result.stdout
+    assert "All " not in result.stdout
+    assert git(remote, "rev-parse", "main") == main_before

@@ -111,8 +111,6 @@ jobs:
           " 2>/dev/null || echo "Summary unavailable"
 
       - name: Notify on failure
-        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
-        env:
-          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
-        run: bash .github/notify-failure.sh "MOMENTUM TRACKER" "$DISCORD_WEBHOOK_SANDBOX" "${{ github.repository }}" "${{ github.run_id }}"
-
+        # DISABLED 2026-12-10: owner policy - discord alerts off, trading data intact
+        if: false
+        run: echo "disabled by owner policy 2026-12-10"

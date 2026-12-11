@@ -49,6 +49,13 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install deps (yfinance for the ETF bridge legs)
         run: python3 -m pip install --quiet yfinance pandas
 
@@ -121,6 +128,12 @@ jobs:
           # paths are single small JSON/JSONL files, so the push itself is cheap.
           MAX_TOTAL_SECONDS: '600'
           GIT_PULL_TIMEOUT: '150'
+          # 2026-12-09: 600s was still not enough because the non-index-only path spends
+          # it on pulls that time out (run 48412095589: rebase pull rc=124 after 150s,
+          # merge pull rc=124 after 150s, then "! [rejected] HEAD -> main (fetch first)").
+          # These files are generated data, so build the commit on the fresh tip instead
+          # of rebasing the working tree onto a tip that is already stale by push time.
+          SAFE_COMMIT_INDEX_ONLY: '1'
         run: |
           bash .github/scripts/safe_commit_push.sh \
             "chore(sim): crypto intraday paper tick + forward bridge [skip ci]" \

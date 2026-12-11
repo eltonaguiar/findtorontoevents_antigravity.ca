@@ -11,17 +11,17 @@ name: Unified Audit Dashboard
     # guarantees each fire actually lands. Cost: /audit data fresh within 3h
     # instead of 1h; use workflow_dispatch for an on-demand refresh.
     #
-    # 2026-12-08: the "one pending run" sentence above is the `single` default.
-    # This workflow no longer uses that default — `queue: max` in the
-    # concurrency block below holds up to 100 pending runs. The 3h cadence stays
-    # anyway: the measured end-to-end run is 74-84 min, so the cadence also
-    # keeps a new fire from starting while the previous run still owns the
-    # push/FTP slot.
+    # 2026-12-08: the "one pending run" sentence above is the `single` default,
+    # and the workflow is back on it as of 2026-12-09 (`queue: max` removed — see
+    # the concurrency block below). The measured end-to-end run is 72-112 min, so
+    # the 240-min cadence also keeps a new fire from starting while the previous
+    # run still owns the push/FTP slot.
     #  2026-12-09: 8/day -> 6/day. Successful scheduled runs measure 104-113 min
     #  (runs 48197484764=113, 48128876395=110, 48163039009=104), so a 180-min
     #  interval left only ~67 min of slack; run 48244247771 was created at 06:30
     #  and still had NO job object 156 min later, queued behind
-    #  `concurrency: dashboard-publish` (cancel-in-progress:false, queue:max).
+    #  `concurrency: dashboard-publish` (cancel-in-progress:false, then queue:max —
+    #  removed 2026-12-09 because that queueing is what built the backlog).
     #  240 min gives the observed max a 2x margin. The deploy-freshness threshold
     #  MUST move in the same commit (see deploy_freshness_max_age_hours below):
     #  it is defined as "the schedule cadence", so a 4-hour cadence with a 3-hour
@@ -65,28 +65,27 @@ concurrency:
   # remain — the prior event-type split (`dashboard-publish-{push|cron}`) and
   # the cancel-cascade workarounds it carried are no longer needed.
   #
-  # 2026-12-08 CORRECTION: this block used to say "cancel-in-progress=false:
-  # scheduled/dispatch runs QUEUE and finish in order so a long pipeline
-  # (30-35min) is never cut off mid-flight". That was wrong, and it is what sent
-  # an investigation hunting a phantom canceller. What GitHub actually does:
-  # cancel-in-progress=false protects only the RUNNING run. The PENDING slot is
-  # governed by `queue`, which defaults to `single` — exactly ONE pending run is
-  # kept, and a newer trigger CANCELS and REPLACES it. The replaced run never
-  # creates a job, so it reports no failure: it is invisible in the UI.
+  # 2026-12-08: cancel-in-progress=false protects only the RUNNING run. The
+  # PENDING slot is governed by `queue`, whose default is `single`: exactly ONE
+  # pending run is kept, and a newer trigger CANCELS and REPLACES it. The
+  # replaced run never creates a job, so it reports nothing — invisible in the UI.
   #   run #4018 queued 2026-12-08T06:06:11Z -> cancelled 06:25:04Z, one second
   #   after the 06:25 cron created #4019 (06:25:03Z); jobs_total_count = 0.
-  # `queue: max` raises that to 100 pending runs for this group, started
-  # first-in-first-out by the time each run began waiting (GitHub does NOT
-  # guarantee that order). `queue: max` is rejected when combined with
-  # cancel-in-progress: true, so the two keys below must stay together.
   #
-  # The duration in the old comment (30-35 min) was Stage A only. The measured
-  # end-to-end run is 74-84 min (run #4016: 03:18:39Z -> 04:42:39Z = 84 min),
-  # which is why cancel-in-progress stays FALSE: cancelling in progress would
-  # truncate a deploy that is mid-generator / mid-FTP.
+  # 2026-12-09 REMOVED `queue: max` (it sat on this line). It raised
+  # the pending limit to 100 for this group, and since one run takes 72-112 min
+  # every extra fire PARKED behind the running one instead of being collapsed:
+  # run 48244247771 was created 06:30Z and still had NO job object 156 min
+  # later, and the group drained as a ~7.5h serial backlog while /audit sat
+  # stale — the opposite of what the key was added for. The `single` default is
+  # correct at the 240-min cadence above: a fire that lands mid-run is
+  # superseded, and the next fire is never more than 4h away.
+  #
+  # cancel-in-progress stays FALSE: measured job duration is 72-112 min (14 runs
+  # through 2026-12-09), so cancelling in progress would truncate a deploy that
+  # is mid-generator / mid-FTP.
   group: dashboard-publish
   cancel-in-progress: false
-  queue: max
 
 permissions:
   contents: write
@@ -106,7 +105,11 @@ jobs:
     # past 115m was cancelled mid-FTP. Run 48236155786 was killed at 115m inside
     # "Deploy to all 3 FTP sites" with 53/60 steps done - a truncated deploy is precisely the
     # stale /audit the 90->115 bump was meant to prevent. 145 clears the observed 125m max.
-    # Public repo: runner minutes are not billed, so the only cost is a longer job on a hang.
+    # 2026-12-09 re-measured over the last 14 runs (job durations, not queue time):
+    # 72.4-111.5 min; max SUCCESS 110.2 (run 48128876395), max failure 111.5 (48269989336).
+    # So 145 = measured max + 33 min buffer (> the 15-20 min floor). NOT lowered to the
+    # measured+20 value: the 125m figure above is this workflow's own worst case and 145 is
+    # its +20. Public repo: runner minutes are not billed, so the only cost is a longer job on a hang.
     timeout-minutes: 145
     # `runner` is a free-text input, so this job can land on a Windows runner.
     # The steps are bash (`if [ ... ]`, `for ... do`); Windows would default to
@@ -155,6 +158,14 @@ jobs:
           filter: blob:none
           token: ${{ secrets.GH_PAT || github.token }}
 
+      # 2026-12-09 (long-run optimization): the wall-clock guards on the
+      # commit and FTP deploy steps below compare against this timestamp, not
+      # against github.run_started_at - a run can sit queued behind
+      # `concurrency: dashboard-publish` for hours, and that queue time is not
+      # part of the 145-min job budget. Seconds since job start is.
+      - name: Record job start timestamp (wall-clock budget guards)
+        run: echo "JOB_START_TS=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
@@ -167,7 +178,7 @@ jobs:
         # Round 6+ (2026-04-18): LLM tournament ended, but predictable &
         # scanner curators are data-driven and can be regenerated from
         # alpha_engine/data/active_picks.json. Failure is non-blocking.
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error — this writes the AI-Challenge picks the page renders; a crash must fail the run.
         run: python tools/regenerate_predictable_scanner_picks.py --write --verbose
 
       - name: Merge AI Challenge round picks into per-curator files
@@ -214,7 +225,7 @@ jobs:
           DB_STOCKS_USER: ejaguiar1_stocks
           DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
-          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
+          DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
 
       - name: Sync paper trades to MySQL (paper_trades + paper_portfolio_daily)
@@ -227,7 +238,7 @@ jobs:
           DB_STOCKS_USER: ejaguiar1_stocks
           DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
-          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
+          DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
           HF_GATE_EQUITY_BANNED_SOURCES: 'stocks_competition,fast_stocks_competition,multi_asset_institutional,kimi_signal_tracking,ml_bg_system_f'
         run: |
@@ -236,17 +247,17 @@ jobs:
 
       - name: Fetch stock prices (server-side)
         id: fetch_stock_prices
+        # 2026-12-09: no continue-on-error — the single fetch command below stays best-effort (::warning), but a pip/step crash must fail the run.
         run: |
           # Quick batch fetch  dashboard_generator also fetches equity prices,
           # but this pre-populates data/stock_prices.json for other consumers.
           pip install yfinance -q
-          timeout 60 python audit_trail/fetch_stock_prices.py || echo "Stock price fetch skipped (timeout/error)"
-        continue-on-error: true
+          timeout 60 python audit_trail/fetch_stock_prices.py || echo "::warning title=stock-prices::Stock price fetch skipped (timeout/error)"
         timeout-minutes: 2
 
       - name: Run pre-scanners in parallel (regime flip, regime detection, funding rate, BTC breakout)
         id: regime_check
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error — each scanner already reports its own rc, but a crash of the driver itself must fail the run.
         run: |
           python3 - <<'PYEOF'
           import subprocess, sys, os
@@ -327,7 +338,7 @@ jobs:
           DB_STOCKS_USER: ejaguiar1_stocks
           DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
-          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
+          DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
           PYTHONUTF8: '1'
         run: |
@@ -380,12 +391,12 @@ jobs:
         id: research_sidecars
         env:
           PYTHONUTF8: '1'
+        # 2026-12-09: no continue-on-error — each sidecar degrades to a ::warning; a step-level crash (import/pip) must fail the run.
         run: |
-          python tools/research/commodity_carry_momo.py || echo "commodity_carry_momo failed (non-fatal)"
-          python tools/research/sector_dual_momentum.py || echo "sector_dual_momentum failed (non-fatal)"
-          python tools/research/ust_tsmom.py || echo "ust_tsmom failed (non-fatal)"
-          python tools/research/overnight_intraday_reversal.py || echo "overnight_intraday_reversal failed (non-fatal)"
-        continue-on-error: true
+          python tools/research/commodity_carry_momo.py || echo "::warning title=research-sidecar::commodity_carry_momo failed (non-fatal)"
+          python tools/research/sector_dual_momentum.py || echo "::warning title=research-sidecar::sector_dual_momentum failed (non-fatal)"
+          python tools/research/ust_tsmom.py || echo "::warning title=research-sidecar::ust_tsmom failed (non-fatal)"
+          python tools/research/overnight_intraday_reversal.py || echo "::warning title=research-sidecar::overnight_intraday_reversal failed (non-fatal)"
 
       - name: Run COT paper pilot (cot_positioning + CT=F SHADOW state tracker)
         id: cot_paper_pilot
@@ -394,21 +405,21 @@ jobs:
           DB_STOCKS_USER: ejaguiar1_stocks
           DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
-          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
+          DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
           PYTHONUTF8: '1'
+        # 2026-12-09: no continue-on-error — the pilot degrades to a ::warning, but a crash must fail the run.
         run: |
           pip install pymysql -q 2>/dev/null || true
-          python alpha_engine/strategies/cot_paper_pilot.py --window-days 90 || echo "cot_paper_pilot failed (non-fatal)"
-        continue-on-error: true
+          python alpha_engine/strategies/cot_paper_pilot.py --window-days 90 || echo "::warning title=cot-paper-pilot::cot_paper_pilot failed (non-fatal)"
 
       - name: Run Crypto paper pilot (mega_mutation CRYPTO SHADOW forward-tracker)
         id: crypto_paper_pilot
         env:
           PYTHONUTF8: '1'
+        # 2026-12-09: no continue-on-error — the pilot degrades to a ::warning, but a crash must fail the run.
         run: |
-          python alpha_engine/strategies/crypto_paper_pilot.py || echo "crypto_paper_pilot failed (non-fatal)"
-        continue-on-error: true
+          python alpha_engine/strategies/crypto_paper_pilot.py || echo "::warning title=crypto-paper-pilot::crypto_paper_pilot failed (non-fatal)"
 
       - name: Run Top-N rank backtest (EQUITY hindsight replay — answers "would top-10 have been profitable")
         id: top_n_rank_backtest
@@ -417,7 +428,7 @@ jobs:
           DB_STOCKS_USER: ejaguiar1_stocks
           DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
-          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
+          DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
           PYTHONUTF8: '1'
         run: |
@@ -435,18 +446,18 @@ jobs:
           DB_STOCKS_USER: ejaguiar1_stocks
           DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
-          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
+          DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
           PYTHONUTF8: '1'
+        # 2026-12-09: no continue-on-error — the MC degrades to a ::warning, but a crash must fail the run.
         run: |
           pip install pymysql -q 2>/dev/null || true
-          python tools/cot_step7_risk_of_ruin_mc.py --sims 10000 --seq-trades 50 || echo "cot_step7_ror_mc failed (non-fatal)"
-        continue-on-error: true
+          python tools/cot_step7_risk_of_ruin_mc.py --sims 10000 --seq-trades 50 || echo "::warning title=cot-step7-ror-mc::cot_step7_ror_mc failed (non-fatal)"
 
       - name: Effective-N reporter (Newey-West autocorrelation correction per Renaissance + Two Sigma R3 blind spots)
         id: effective_n_reporter
-        run: python tools/effective_n_reporter.py --min-n 30 || echo "effective_n non-fatal"
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error — the reporter degrades to a ::warning, but a crash must fail the run.
+        run: python tools/effective_n_reporter.py --min-n 30 || echo "::warning title=effective-n::effective_n_reporter failed (non-fatal)"
 
       # Quoted: the unquoted ` #2)` was a YAML comment - the parenthesised
       # suffix never made it into the step name (and Q7 reads only the name).
@@ -467,7 +478,7 @@ jobs:
           DB_STOCKS_USER: ejaguiar1_stocks
           DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
-          DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
+          DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
           PYTHONUTF8: '1'
           # Stage B (2026-05-18): flip to live writer. Dry-run ran cleanly for 6 days
@@ -496,16 +507,17 @@ jobs:
 
       - name: Run Hyro QuanBridge (refresh regime + ensemble + risk gate)
         id: hyro_quan_bridge
-        run: python tools/hyro_quan_bridge.py --symbols BTCUSDT ETHUSDT SOLUSDT AVAXUSDT XRPUSDT BNBUSDT DOGEUSDT LINKUSDT ADAUSDT DOTUSDT NEARUSDT SUIUSDT ARBUSDT APTUSDT PEPEUSDT --save --verbose || echo "Hyro QuanBridge failed (non-fatal)"
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error — a bridge failure degrades to a ::warning, but a crash must fail the run.
+        run: python tools/hyro_quan_bridge.py --symbols BTCUSDT ETHUSDT SOLUSDT AVAXUSDT XRPUSDT BNBUSDT DOGEUSDT LINKUSDT ADAUSDT DOTUSDT NEARUSDT SUIUSDT ARBUSDT APTUSDT PEPEUSDT --save --verbose || echo "::warning title=hyro-quan-bridge::Hyro QuanBridge failed (non-fatal)"
 
       - name: Run Hyro pick performance validator (signal strength scoring)
         id: hyro_pick_perf
-        run: python tools/hyro_pick_performance_validator.py --save --lookback-days 30 || echo "Hyro pick perf validator failed (non-fatal)"
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error — failure degrades to a ::warning, but a crash must fail the run.
+        run: python tools/hyro_pick_performance_validator.py --save --lookback-days 30 || echo "::warning title=hyro-pick-perf::Hyro pick perf validator failed (non-fatal)"
 
       - name: Run Hyro ML pick optimizer (adaptive edge scoring + drift detection)
         id: hyro_ml_optimizer
+        # 2026-12-09: no continue-on-error — this step exits 1 on its own dep probe (::error); masking that with coe is exactly the bug it was written to catch.
         run: |
           # Pin a coherent WHEEL-ONLY set. Previously this line was
           #   pip install 'scikit-learn==1.3.2' -q 2>/dev/null || true
@@ -520,13 +532,12 @@ jobs:
             || { echo "::error title=hyro deps::pip could not install the pinned wheel set (numpy/pandas/sklearn)"; exit 1; }
           python -c "import numpy, pandas, sklearn; print('hyro deps ok: numpy', numpy.__version__, 'pandas', pandas.__version__, 'sklearn', sklearn.__version__)" \
             || { echo "::error title=hyro deps::pandas/numpy import broken (ABI mismatch between numpy and pandas wheels)"; exit 1; }
-          python tools/hyro_ml_pick_optimizer.py --save || echo "Hyro ML optimizer failed (non-fatal)"
-        continue-on-error: true
+          python tools/hyro_ml_pick_optimizer.py --save || echo "::warning title=hyro-ml-optimizer::Hyro ML optimizer failed (non-fatal)"
 
       - name: Run Hyro enhanced scoring (technical indicators on picks)
         id: hyro_enhanced_scoring
+        # 2026-12-09: no continue-on-error — bare python, no fallback: a crash must fail the run.
         run: python alpha_engine/hyrotrader_enhanced_scoring.py
-        continue-on-error: true
 
       - name: Hyro pipeline outcome (must not silently look healthy when steps fail)
         if: always()
@@ -626,8 +637,8 @@ jobs:
 
       - name: ML metrics summary (gatekeeper + audit consensus artifacts)
         if: always()
+        # 2026-12-09: no continue-on-error — bare python, no fallback: a crash must fail the run.
         run: python tools/ml_metrics_ci_summary.py
-        continue-on-error: true
 
       - name: Run MA strategy forward-tracker (walk-forward leaderboard)
         # Incident #31 (P2): audit_dashboard/data/ma_strategy_leaderboard.json
@@ -879,9 +890,9 @@ jobs:
         # (continue-on-error) — the divergence table is surfaced in the CI log
         # so drift is visible; flip to a hard gate once AUDIT_HEALTH_SOURCE=
         # registry is the default and verdict == registry by construction.
-        continue-on-error: true
+        # 2026-12-09: no continue-on-error — divergence degrades to a ::warning, but a crash must fail the run.
         run: |
-          python tools/reconcile_pf_registry.py || echo "PF reconciliation divergence — see table above (non-fatal until verdict aligns)"
+          python tools/reconcile_pf_registry.py || echo "::warning title=pf-registry::PF reconciliation divergence — see table above (non-fatal until verdict aligns)"
 
       - name: Validate per-asset quality gates
         env:
@@ -1034,6 +1045,38 @@ jobs:
           print(json.dumps(report, indent=2))
           PYEOF
 
+      - name: Report cost-gate index staleness
+        # 2026-12-10: config/per_class_cost_gate.json feeds after_cost_net_per_trade and passes_per_class_cost_gate.
+        # Its loader (tools/per_class_cost_gate.py, MAX_INDEX_AGE_HOURS) rejects an index older than 25 HOURS, so a
+        # stale file silently (a) leaves after_cost_net_per_trade null on every row and (b) makes the per-class cost
+        # gate fail open. Measured 2026-12-10: generated_at was 2026-11-14 (26 days) and all 3,500 closed rows
+        # carried null; nothing in .github/workflows rebuilt it. Report only, deliberately: the same index built from
+        # today's payload puts CRYPTO, EQUITY, ETF, FOREX and BOND all below_3x_cost, so refreshing it would empty the
+        # High Conviction feed through hc_gates_python.passes_per_class_cost_gate. That is a product decision.
+        run: |
+          python3 - <<'PY'
+          import json, os, datetime
+          path = "config/per_class_cost_gate.json"
+          limit = 25.0
+          try:
+              with open(path, encoding="utf-8") as fh:
+                  gen = json.load(fh).get("generated_at")
+          except Exception as exc:
+              print(f"::warning title=cost-gate index unreadable::{path}: {exc} - after_cost_net_per_trade will be null "
+                    f"and passes_per_class_cost_gate fails open")
+              raise SystemExit(0)
+          if not gen:
+              print(f"::warning title=cost-gate index has no generated_at::{path} - loader rejects it")
+              raise SystemExit(0)
+          age_h = (datetime.datetime.now(datetime.timezone.utc)
+                   - datetime.datetime.fromisoformat(gen.replace("Z", "+00:00"))).total_seconds() / 3600.0
+          state = "STALE" if age_h > limit else "fresh"
+          print(f"cost-gate index: {state} - generated_at {gen} ({age_h:.1f}h old, limit {limit:.0f}h)")
+          if age_h > limit:
+              print(f"::warning title=cost-gate index is {age_h:.0f}h stale::after_cost_net_per_trade is null on every "
+                    f"row and passes_per_class_cost_gate fails open. Refreshing needs a decision: rebuilding from "
+                    f"today's payload marks every class below_3x_cost, which would block the High Conviction feed.")
+          PY
       - name: Validate JavaScript in dashboard HTML (Node.js)
         run: |
           node -e "
@@ -1067,9 +1110,34 @@ jobs:
           "
 
       - name: Commit updated data
+        # 2026-12-09 (long-run optimization): cap the step so a hung
+        # fetch/merge/push cannot eat the FTP deploy's share of the 145-min job
+        # budget (measured commit phase: ~5-20 min).
+        timeout-minutes: 25
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
         run: |
+          # Wall-clock budget guard (2026-12-09): the deploy that runs after
+          # this step is the product; do not start a commit that could consume
+          # its budget. JOB_START_TS is written by the early "Record job start
+          # timestamp" step and JOB_BUDGET_MIN must match the job's
+          # timeout-minutes (145 at the top of this job).
+          JOB_BUDGET_MIN="${JOB_BUDGET_MIN:-145}"
+          if [ -n "${JOB_START_TS:-}" ]; then
+            ELAPSED_MIN=$(( ( $(date +%s) - JOB_START_TS ) / 60 ))
+            REMAINING_MIN=$(( JOB_BUDGET_MIN - ELAPSED_MIN ))
+            echo "wall-clock budget: ${ELAPSED_MIN}m elapsed, ${REMAINING_MIN}m left of ${JOB_BUDGET_MIN}m (commit cap: 25m)"
+            if [ "$REMAINING_MIN" -lt 100 ]; then
+              echo "::warning title=audit-budget::only ${REMAINING_MIN}m left before the commit - commit (<=25m) + FTP deploy (~75m) may not both fit"
+            fi
+            if [ "$REMAINING_MIN" -lt 30 ]; then
+              echo "::warning title=audit-budget::only ${REMAINING_MIN}m left - skipping the commit so the FTP deploy keeps the remaining budget"
+              echo "Commit SKIPPED on wall-clock budget: nothing was committed or pushed."
+              exit 1
+            fi
+          else
+            echo "::warning title=audit-budget::JOB_START_TS missing - cannot compute the wall-clock budget before the commit"
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git remote set-url origin "https://x-access-token:${TOKEN_FOR_PUSH}@github.com/${GITHUB_REPOSITORY}.git"
@@ -1179,12 +1247,12 @@ jobs:
       # that has a healthy byte count. Rewrite non-finite floats to null first, then
       # assert every sidecar is browser-parseable before publishing.
       # 2026-12-09: `if: always()` is load-bearing. Without it this guard is auto-skipped whenever any
-      # earlier step fails - and the FTP deploy below runs on `if: always() &&
-      # steps.recording_stamps.outcome != 'failure'`, where a SKIPPED step is not a failure. So a failed
+      # earlier step fails. The old FTP condition accepted a skipped recording-stamp check, so a failed
       # step upstream silently converted both content guards into no-ops and the deploy published anyway:
       # in run 48269989336 'Commit updated data' failed at 11:38:04 and the deploy started 11:39:17 without
       # either guard having run. Same class as the 2026-04-27 fix on the deploy itself, one layer up.
       - name: Enforce strict JSON on audit data sidecars
+        id: strict_audit_json
         if: always()
         run: |
           python3 tools/sanitize_audit_json.py --report
@@ -1200,7 +1268,7 @@ jobs:
       # condition below refuses to publish when this step failed.
       #
       # 2026-12-09: that guarantee needed `if: always()`. A step with no condition is skipped the moment
-      # anything earlier fails, and the deploy condition reads `steps.recording_stamps.outcome !=
+      # anything earlier fails, and the old deploy condition read `steps.recording_stamps.outcome !=
       # 'failure'` - skipped passes that test. So the one case the gate exists for (a run that has already
       # gone wrong) was the case where it did not run and could not veto the publish. Live evidence: run
       # 48269989336, 'Commit updated data' failed 11:38:04, this step skipped, deploy started 11:39:17.
@@ -1216,7 +1284,12 @@ jobs:
             --require-page-stamp \
             --scan-emitters
 
-      - name: Deploy to all 3 FTP sites (sequential, per-target verified)
+      - name: Verify final sidecar publication labels
+        id: publication_labels
+        if: always()
+        run: python3 tools/apply_dsr_probation_labels.py --check
+
+      - name: Deploy to all 3 FTP sites (parallel, per-target verified)
         # 2026-04-27: ADDED `if: always()` so FTP deploy runs even when the
         # preceding "Commit updated data" step fails. Previously, when commit/push
         # failed (push-lock contention or auth), GitHub Actions auto-skipped this
@@ -1247,10 +1320,17 @@ jobs:
         # Deliberately NOT done here: weakening the freshness gate. It stays
         # fail-hard at --max-age-hours 5; a green run must mean all three
         # surfaces really are fresh, not that the alarm was muted.
-        # kanban t_808df6f2: 'skipped' is allowed too (it only happens when an
-        # earlier step already failed and the recording-stamp gate never ran),
-        # but a gate that ran and failed must not publish a future-dated vintage.
-        if: always() && steps.recording_stamps.outcome != 'failure'
+        # A Git-only push failure must not block a verified bundle, but failed
+        # or skipped final content checks must never make that bundle eligible.
+        if: >-
+          always() &&
+          steps.strict_audit_json.outcome == 'success' &&
+          steps.recording_stamps.outcome == 'success' &&
+          steps.publication_labels.outcome == 'success'
+        # 2026-12-09 (long-run optimization): cap the deploy so a stuck FTP
+        # session fails this step while the job still has budget for the
+        # always() tail (gate, freshness gate, ledger, URL check).
+        timeout-minutes: 70
         env:
           FTP_50WEBS_HOST: ${{ secrets.FTP_HOST }}
           FTP_50WEBS_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
@@ -1259,10 +1339,43 @@ jobs:
           FTP_GODADDY_USER: ${{ secrets.FTPGODADDYUSER }}
           FTP_GODADDY_PASS: ${{ secrets.FTPGODADDYPASS }}
         run: |
+          # Wall-clock budget guard (2026-12-09): a deploy that cannot finish
+          # inside the job budget must not start - a truncated FTP is exactly
+          # the stale-/audit failure the 145-min job timeout exists to prevent.
+          # JOB_START_TS comes from the early "Record job start timestamp" step;
+          # JOB_BUDGET_MIN must match the job's timeout-minutes (145).
+          # FTP_NEEDS_MIN is the worst-case budget: the measured SEQUENTIAL
+          # 3-site deploy was 44-63 min, and the per-target verification /
+          # payload-retry / HTTP read-back below adds to the upload time.
+          JOB_BUDGET_MIN="${JOB_BUDGET_MIN:-145}"
+          FTP_NEEDS_MIN=75
+          if [ -n "${JOB_START_TS:-}" ]; then
+            ELAPSED_MIN=$(( ( $(date +%s) - JOB_START_TS ) / 60 ))
+            REMAINING_MIN=$(( JOB_BUDGET_MIN - ELAPSED_MIN ))
+            echo "wall-clock budget: ${ELAPSED_MIN}m elapsed, ${REMAINING_MIN}m left of ${JOB_BUDGET_MIN}m (FTP needs ~${FTP_NEEDS_MIN}m)"
+            if [ "$REMAINING_MIN" -lt "$FTP_NEEDS_MIN" ]; then
+              echo "::warning title=audit-budget::only ${REMAINING_MIN}m left - the 3-site FTP deploy needs ~${FTP_NEEDS_MIN}m; skipping it instead of starting a truncated publish"
+              echo "FTP deploy SKIPPED on wall-clock budget: nothing was deployed; the freshness gate will report the stale surface."
+              exit 1
+            fi
+          else
+            echo "::warning title=audit-budget::JOB_START_TS missing - cannot compute the wall-clock budget before the FTP deploy"
+          fi
           python3 - <<'PYEOF'
-          import ftplib, os, re, sys, time, traceback, subprocess
+          import ftplib, os, re, sys, threading, time, traceback, subprocess
           import urllib.request
+          from concurrent.futures import ThreadPoolExecutor
           from pathlib import Path
+
+          # 2026-12-09 (long-run optimization): the 3 site deploys run
+          # concurrently (see the pools at the bottom). Line-buffer stdout so
+          # each print is flushed as a whole line and interleaved per-site
+          # output stays attributable - every upload line already carries its
+          # [site] prefix.
+          try:
+              sys.stdout.reconfigure(line_buffering=True)
+          except Exception:
+              pass
 
           # ---------------------------------------------------------------------------
           # Helper: upload a single file to an FTP connection
@@ -1283,9 +1396,27 @@ jobs:
               except Exception:
                   return True  # node unavailable — do not block deploys
 
-          # every successful STOR appends here so the per-target summary can print a
-          # real count (the deploy functions do not thread `status` into every call)
-          UPLOAD_LOG = []
+          # every successful STOR is counted per site here so the per-target
+          # summary can print a real count (the deploy functions do not thread
+          # `status` into every call). 2026-12-09: the 3 site deploys now run in
+          # threads, so a shared list's length delta would race; a locked dict
+          # increment does not. The lock guards the counter only, never an upload.
+          UPLOAD_COUNTS = {}
+          UPLOAD_LOCK = threading.Lock()
+
+          UPLOAD_SKIPPED = {}
+          # A 2026-12-10 deploy measured 9,167 STORs / 485.4 MB; 7,961 of those files sat inside 460
+          # run_<timestamp> research dirs re-sent on every run - 87% of the transfer COUNT for content
+          # that cannot have changed. Nothing rewrites a file inside run_<ts> after creation, so a
+          # size-equal remote copy IS the same file. Deliberately restricted to that path shape: a
+          # size-only skip on a mutable surface (dashboard_data.json, dashboard_payload.json) would risk
+          # serving a stale file whenever two versions happen to share a byte length.
+          # Rollback without a code change: set SKIP_IMMUTABLE_RESEND=0.
+          SKIP_IMMUTABLE = os.environ.get("SKIP_IMMUTABLE_RESEND", "1") != "0"
+
+
+          def _is_immutable_run_path(remote_dir):
+              return any(part.startswith("run_") for part in (remote_dir or "").split("/"))
 
           class TargetStatus:
               """Per-target deploy record — one object per public surface.
@@ -1329,6 +1460,15 @@ jobs:
                   ftp.cwd(remote_dir)
               except Exception:
                   pass
+              if SKIP_IMMUTABLE and _is_immutable_run_path(remote_dir):
+                  try:
+                      _rs = ftp.size(f"{remote_dir.rstrip('/')}/{remote_name}")
+                  except Exception:
+                      _rs = None          # no SIZE/MLST: fall through and send it
+                  if _rs is not None and _rs == p.stat().st_size:
+                      with UPLOAD_LOCK:
+                          UPLOAD_SKIPPED[site_label] = UPLOAD_SKIPPED.get(site_label, 0) + 1
+                      return
               with open(p, "rb") as f:
                   ftp.storbinary(f"STOR {remote_name}", f)
               # 2026-12-08: confirm the bytes landed BEFORE calling it a success.
@@ -1343,7 +1483,8 @@ jobs:
                       raise RuntimeError(
                           f"uploaded size mismatch for {remote_name}: "
                           f"remote={remote_size}B local={p.stat().st_size}B")
-              UPLOAD_LOG.append((site_label, remote_name))
+              with UPLOAD_LOCK:
+                  UPLOAD_COUNTS[site_label] = UPLOAD_COUNTS.get(site_label, 0) + 1
               print(f"  [{site_label}] {p.stat().st_size}B -> {remote_dir}/{remote_name}")
 
           def ensure_dir(ftp, path):
@@ -1389,8 +1530,22 @@ jobs:
                   if not local_file.is_file():
                       continue
                   rel = local_file.relative_to(root)
-                  if not upload_all and rel.parts and rel.parts[0].startswith("run_"):
-                      run_date = rel.parts[0][4:14]
+                  # 2026-12-10: the run directory is NOT always the first path
+                  # component. The tree is
+                  #   research/asset_class/<class>/run_<date>T.../<file>
+                  # so rel.parts[0] is an asset class ("crypto", "equity", ...)
+                  # and the old `rel.parts[0].startswith("run_")` test never
+                  # matched it: every historical run (460 run dirs back to
+                  # 2026-05-11, 3220 files) was re-uploaded to all three hosts
+                  # every hour. The deploy log printed the proof on every run —
+                  # `uploaded=3220 skipped_old=0` — and 3220 of ~3620 files per
+                  # target per hour is where the FTP step's 34-51 min went
+                  # (run 48471564556 spent 1951s in the step and failed when
+                  # findtorontoevents.ca's session timed out mid-tree).
+                  # Match the run dir anywhere in the DIRECTORY part of the path.
+                  run_dir = next((p for p in rel.parts[:-1] if p.startswith("run_")), None)
+                  if not upload_all and run_dir and len(run_dir) >= 14:
+                      run_date = run_dir[4:14]
                       if len(run_date) == 10 and run_date[4] == "-" and run_date < cutoff_date:
                           skipped_old += 1
                           continue
@@ -1470,6 +1625,27 @@ jobs:
                                "ma_strategy_leaderboard.json", "ma_strategy_signals.json"}
                   _jsons = sorted(data_dir.glob("*.json"),
                                   key=lambda p: (p.name == "dashboard_data.json", p.name))
+                  # 2026-12-10: dashboard_data.snapshot-YYYY-MM-DD.json is a FROZEN dated backup,
+                  # and the bare *.json glob re-sends it to all three hosts on every run. Measured
+                  # on run 48504566889: 27,259,962B x 3 hosts = 81.8MB per run, for a file dated
+                  # 2026-12-03 that cannot have changed. That is 17% of the deploy's 485MB.
+                  # Keep the rollback copy on the host, but do not re-send it: skip only when the
+                  # remote file is POSITIVELY present (SIZE returns a number). If the server has no
+                  # SIZE command we upload, so a new snapshot still lands the first time.
+                  _snap = [p for p in _jsons if p.name.startswith("dashboard_data.snapshot-")]
+                  _jsons = [p for p in _jsons if not p.name.startswith("dashboard_data.snapshot-")]
+                  for sv in _snap:
+                      try:
+                          _rs = ftp.size(f"/{SITE_ROOT}/audit/data/{sv.name}")
+                      except Exception:
+                          _rs = None
+                      if _rs is not None:
+                          print(f"  [{label}] {sv.name} already on host ({_rs}B) — frozen snapshot, not re-sent")
+                          continue
+                      try:
+                          ftp_upload(ftp, str(sv), f"/{SITE_ROOT}/audit/data", sv.name, label)
+                      except Exception as e:
+                          print(f"  [{label}] Failed {sv.name}: {e}")
                   for df in _jsons:
                       if df.name == "dashboard_data.json" and status.meta.get("payload_published"):
                           # already published + size-verified by the priority pass at
@@ -1567,13 +1743,30 @@ jobs:
                   print(f"  [{label}] KIMI genome deploy failed (non-fatal): {e}")
 
               # all-dashboards.html -> investments/
+              # 2026-12-10: guarded like every other optional page above. This
+              # cwd was the only unguarded command after the optional research
+              # and KIMI sections, so when one of those hit the 300s socket
+              # timeout the dead session made THIS cwd raise and the whole
+              # target was reported as "did not publish this run's payload" —
+              # even though the payload had already been published and
+              # size-verified by the priority pass (run 48471564556: 2/3 OK,
+              # findtorontoevents.ca FAILED on
+              # `OSError: cannot read from timed out object`).
               dash = Path("investments/all-dashboards.html")
               if dash.exists():
-                  ftp.cwd(f"/{SITE_ROOT}")
-                  ensure_dir(ftp, "investments")
-                  ftp_upload(ftp, str(dash), f"/{SITE_ROOT}/investments", "all-dashboards.html", label)
+                  try:
+                      ftp.cwd(f"/{SITE_ROOT}")
+                      ensure_dir(ftp, "investments")
+                      ftp_upload(ftp, str(dash), f"/{SITE_ROOT}/investments", "all-dashboards.html", label)
+                  except Exception as e:
+                      print(f"  [{label}] all-dashboards.html deploy failed (non-fatal): {e}")
 
-              ftp.quit()
+              try:
+                  ftp.quit()
+              except Exception:
+                  # 2026-12-10: a timed-out session makes quit() raise too; the
+                  # uploads above already decided this target's verdict.
+                  print(f"  [{label}] FTP quit failed (non-fatal): session already dropped")
               return f"{label}: OK"
 
           def deploy_torontoevent_net(status):
@@ -1627,6 +1820,27 @@ jobs:
                                "ma_strategy_leaderboard.json", "ma_strategy_signals.json"}
                   _jsons = sorted(data_dir.glob("*.json"),
                                   key=lambda p: (p.name == "dashboard_data.json", p.name))
+                  # 2026-12-10: dashboard_data.snapshot-YYYY-MM-DD.json is a FROZEN dated backup,
+                  # and the bare *.json glob re-sends it to all three hosts on every run. Measured
+                  # on run 48504566889: 27,259,962B x 3 hosts = 81.8MB per run, for a file dated
+                  # 2026-12-03 that cannot have changed. That is 17% of the deploy's 485MB.
+                  # Keep the rollback copy on the host, but do not re-send it: skip only when the
+                  # remote file is POSITIVELY present (SIZE returns a number). If the server has no
+                  # SIZE command we upload, so a new snapshot still lands the first time.
+                  _snap = [p for p in _jsons if p.name.startswith("dashboard_data.snapshot-")]
+                  _jsons = [p for p in _jsons if not p.name.startswith("dashboard_data.snapshot-")]
+                  for sv in _snap:
+                      try:
+                          _rs = ftp.size(f"/{SITE_ROOT}/audit/data/{sv.name}")
+                      except Exception:
+                          _rs = None
+                      if _rs is not None:
+                          print(f"  [{label}] {sv.name} already on host ({_rs}B) — frozen snapshot, not re-sent")
+                          continue
+                      try:
+                          ftp_upload(ftp, str(sv), f"/{SITE_ROOT}/audit/data", sv.name, label)
+                      except Exception as e:
+                          print(f"  [{label}] Failed {sv.name}: {e}")
                   for df in _jsons:
                       if df.name == "dashboard_data.json" and status.meta.get("payload_published"):
                           # already published + size-verified by the priority pass at
@@ -1709,14 +1923,25 @@ jobs:
               except Exception as e:
                   print(f"  [{label}] research artifact deploy failed (non-fatal): {e}")
 
-              # all-dashboards.html -> investments/
+              # all-dashboards.html -> investments/ (optional page: non-fatal,
+              # guarded so a dead session cannot fail a target whose payload
+              # already published — see the 2026-12-10 note in
+              # deploy_findtorontoevents)
               dash = Path("investments/all-dashboards.html")
               if dash.exists():
-                  ftp.cwd("/")
-                  ensure_dir(ftp, "investments")
-                  ftp_upload(ftp, str(dash), "/investments", "all-dashboards.html", label)
+                  try:
+                      ftp.cwd("/")
+                      ensure_dir(ftp, "investments")
+                      ftp_upload(ftp, str(dash), "/investments", "all-dashboards.html", label)
+                  except Exception as e:
+                      print(f"  [{label}] all-dashboards.html deploy failed (non-fatal): {e}")
 
-              ftp.quit()
+              try:
+                  ftp.quit()
+              except Exception:
+                  # 2026-12-10: a timed-out session makes quit() raise too; the
+                  # uploads above already decided this target's verdict.
+                  print(f"  [{label}] FTP quit failed (non-fatal): session already dropped")
               return f"{label}: OK"
 
           def deploy_tdotevent_ca(status):
@@ -1788,6 +2013,27 @@ jobs:
                                "ma_strategy_leaderboard.json", "ma_strategy_signals.json"}
                   _jsons = sorted(data_dir.glob("*.json"),
                                   key=lambda p: (p.name == "dashboard_data.json", p.name))
+                  # 2026-12-10: dashboard_data.snapshot-YYYY-MM-DD.json is a FROZEN dated backup,
+                  # and the bare *.json glob re-sends it to all three hosts on every run. Measured
+                  # on run 48504566889: 27,259,962B x 3 hosts = 81.8MB per run, for a file dated
+                  # 2026-12-03 that cannot have changed. That is 17% of the deploy's 485MB.
+                  # Keep the rollback copy on the host, but do not re-send it: skip only when the
+                  # remote file is POSITIVELY present (SIZE returns a number). If the server has no
+                  # SIZE command we upload, so a new snapshot still lands the first time.
+                  _snap = [p for p in _jsons if p.name.startswith("dashboard_data.snapshot-")]
+                  _jsons = [p for p in _jsons if not p.name.startswith("dashboard_data.snapshot-")]
+                  for sv in _snap:
+                      try:
+                          _rs = ftp.size(f"/{SITE_ROOT}/audit/data/{sv.name}")
+                      except Exception:
+                          _rs = None
+                      if _rs is not None:
+                          print(f"  [{label}] {sv.name} already on host ({_rs}B) — frozen snapshot, not re-sent")
+                          continue
+                      try:
+                          ftp_upload(ftp, str(sv), f"/{SITE_ROOT}/audit/data", sv.name, label)
+                      except Exception as e:
+                          print(f"  [{label}] Failed {sv.name}: {e}")
                   for df in _jsons:
                       if df.name == "dashboard_data.json" and status.meta.get("payload_published"):
                           # already published + size-verified by the priority pass at
@@ -1843,7 +2089,12 @@ jobs:
               except Exception as e:
                   print(f"  [{label}] ml_gatekeeper data deploy failed (non-fatal): {e}")
 
-              ftp.quit()
+              try:
+                  ftp.quit()
+              except Exception:
+                  # 2026-12-10: a timed-out session makes quit() raise too; the
+                  # uploads above already decided this target's verdict.
+                  print(f"  [{label}] FTP quit failed (non-fatal): session already dropped")
               return f"{label}: OK"
 
           # ---------------------------------------------------------------------------
@@ -1900,7 +2151,6 @@ jobs:
                       except Exception:
                           pass
                   status.clear(key)
-                  status.uploaded += 1
                   print(f"  [{status.label}] payload retry OK — republished")
               except Exception as e:
                   print(f"  [{status.label}] payload retry FAILED: {type(e).__name__}: {e}")
@@ -1969,7 +2219,10 @@ jobs:
           print(f"payload this run built: generated_at={expect_stamp} "
                 f"size={PAYLOAD.stat().st_size if PAYLOAD.exists() else 'missing'}B")
 
-          results = {}
+          # One row per public surface, created up front: the priority pass and
+          # the full deploy below both run in threads (2026-12-09) and each
+          # thread writes only its own TargetStatus.
+          results = {spec["label"]: TargetStatus(spec["label"]) for spec in TARGET_SPECS}
 
           # ------------------------------------------------------------------
           # Phase 1 — priority publish of the freshness-critical payload
@@ -1985,9 +2238,9 @@ jobs:
           # anywhere in the ~10 minute push leave the freshness-critical file for
           # last. Publishing it first, to all three targets, bounds that window to
           # seconds; the full deploy then skips the duplicate upload.
-          for spec in TARGET_SPECS:
+          def priority_publish(spec):
               label = spec["label"]
-              target = TargetStatus(label)
+              target = results[label]
               env_host, env_user, env_pass = spec["creds"]
               host = os.environ.get(env_host, "")
               user = os.environ.get(env_user, "")
@@ -1995,18 +2248,17 @@ jobs:
               target.meta = {"host": host, "user": user, "pwd": pwd,
                              "remote_dir": spec["payload_dir"],
                              "payload_name": "dashboard_data.json"}
-              results[label] = target
               if not all([host, user, pwd]):
                   target.fail("credentials", f"{env_host}/{env_user}/{env_pass} missing")
                   print(f"  [{label}] priority payload pass skipped — credentials missing")
-                  continue
+                  return
               if label == "torontoevent.net" and ("50webs" in host.lower() or "ejaguiar" in host.lower()):
                   target.fail("host-guard", f"FTP_GODADDY_HOST resolved to {host!r} (multi-tenant 50webs)")
                   print(f"  [{label}] priority payload pass refused — host guard")
-                  continue
+                  return
               if not PAYLOAD.exists():
                   print(f"  [{label}] priority payload pass skipped — no local payload")
-                  continue
+                  return
               started = time.time()
               try:
                   ftp = ftplib.FTP(host, timeout=300)
@@ -2027,21 +2279,27 @@ jobs:
                               f"priority payload upload failed: {type(e).__name__}: {e}")
                   print(f"  [{label}] PRIORITY payload upload FAILED: {type(e).__name__}: {e}")
 
+          # 2026-12-09 (long-run optimization): the 3 priority publishes run
+          # concurrently instead of one after another. Each thread owns one
+          # site's TargetStatus; the shared upload counter is lock-guarded
+          # (see ftp_upload).
+          with ThreadPoolExecutor(max_workers=3) as pool:
+              list(pool.map(priority_publish, TARGET_SPECS))
+
           # ------------------------------------------------------------------
           # Phase 2 — full per-target deploy (payload skipped when phase 1 landed)
           # ------------------------------------------------------------------
-          for spec in TARGET_SPECS:
+          def full_deploy(spec):
               site = spec["label"]
-              deploy_fn = spec["deploy"]
               print(f"\n===== FTP target: {site} =====")
               target = results[site]
-              uploaded_before = len(UPLOAD_LOG)
               started = time.time()
               try:
-                  message = deploy_fn(target)
-                  target.uploaded += len(UPLOAD_LOG) - uploaded_before
+                  message = spec["deploy"](target)
                   print(f"[{site}] {message} ({time.time() - started:.0f}s, "
-                        f"files uploaded={target.uploaded} this pass)")
+                        f"files uploaded so far={UPLOAD_COUNTS.get(site, 0)}, "
+                        f"unchanged run_<ts> files not re-sent="
+                        f"{UPLOAD_SKIPPED.get(site, 0)})")
               except Exception as e:
                   target.fail("deploy", f"deploy raised {type(e).__name__}: {e}")
                   print(f"[{site}] deploy raised {type(e).__name__}: {e}")
@@ -2050,6 +2308,16 @@ jobs:
               retry_payload_once(target)
               if target.ok:
                   verify_surface(target, expect_stamp)
+
+          # 2026-12-09 (long-run optimization): the 3 full deploys run
+          # concurrently, so the deploy costs the SLOWEST site instead of the
+          # sum (measured sequential: 44-63 min). Failure aggregation is
+          # unchanged: every target keeps its own TargetStatus and the summary
+          # below exits non-zero if ANY target failed.
+          with ThreadPoolExecutor(max_workers=3) as pool:
+              list(pool.map(full_deploy, TARGET_SPECS))
+          for target in results.values():
+              target.uploaded = UPLOAD_COUNTS.get(target.label, 0)
 
           print("\n===== FTP deploy summary (per target) =====")
           for site, target in results.items():

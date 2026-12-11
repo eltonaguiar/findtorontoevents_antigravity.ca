@@ -86,18 +86,46 @@ class DB:
     def __init__(self, backend: str):
         self.backend = backend  # 'mysql' | 'sqlite'
         self.conn = None
+        self._cfg: dict | None = None
 
     # --- connection ---
     def connect_mysql(self):
         import pymysql
 
-        self.conn = pymysql.connect(
+        self._cfg = dict(
             host=os.environ.get("DB_HOST_STOCKS", "mysql.50webs.com"),
             user=os.environ.get("DB_USER_STOCKS", "ejaguiar1_stocks"),
             password=os.environ.get("DB_PASS_STOCKS", "") or os.environ.get("MYSQL_PASSWORD", ""),
             database=os.environ.get("DB_NAME_STOCKS", "ejaguiar1_stocks"),
             port=3306, connect_timeout=20, autocommit=False,
         )
+        self.conn = pymysql.connect(**self._cfg)
+
+    def _ensure_alive(self):
+        """Re-open a connection the server dropped while we were fetching prices.
+
+        2026-12-10 (run 48667670019): the price fetch takes ~2 minutes (coingecko 429s,
+        stooq retries) and mysql.50webs.com closes an idle connection in that window, so
+        the first write afterwards raised
+
+            pymysql.err.OperationalError: (2013, 'Lost connection to MySQL server during query')
+
+        which the canonical portfolio DB then masked with InterfaceError(0, '') from the
+        rollback. A dead socket on the write path is recoverable - ping(reconnect=True)
+        rebuilds it - so reconnect rather than failing the whole run.
+        """
+        if self.backend != "mysql" or self.conn is None:
+            return
+        import pymysql
+
+        try:
+            self.conn.ping(reconnect=True)
+        except Exception:
+            try:
+                self.conn.close()
+            except Exception:
+                pass
+            self.conn = pymysql.connect(**self._cfg)
 
     def connect_sqlite(self):
         import sqlite3
@@ -151,6 +179,7 @@ class DB:
         return sql.replace("?", "%s") if self.backend == "mysql" else sql
 
     def execute(self, sql: str, params=()):
+        self._ensure_alive()
         cur = self.conn.cursor()
         cur.execute(self._sql(sql), params)
         return cur
@@ -164,11 +193,21 @@ class DB:
         return cur.lastrowid
 
     def commit(self):
+        self._ensure_alive()
         self.conn.commit()
 
     def rollback(self):
-        if self.conn:
+        # Never let a dead socket turn the rollback into a second, more confusing error:
+        # on 2026-12-10 the InterfaceError(0, '') raised here hid the real 2013 above it.
+        if not self.conn:
+            return
+        try:
             self.conn.rollback()
+        except Exception:
+            try:
+                self.conn.close()
+            except Exception:
+                pass
 
     def close(self):
         if self.conn:
@@ -687,7 +726,10 @@ def main(argv: list[str]) -> int:
         if not apply:
             print("[run_daily] DRY-RUN: nothing written to MySQL (in-memory only)")
     except Exception:
-        db.rollback()
+        try:
+            db.rollback()
+        except Exception:
+            pass  # a failing rollback must not mask the original exception
         raise
     finally:
         db.close()

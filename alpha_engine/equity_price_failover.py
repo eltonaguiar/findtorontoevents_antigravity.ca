@@ -69,6 +69,16 @@ from typing import Callable, Optional
 
 logger = logging.getLogger("alpha_engine.equity_price_failover")
 
+# Shared symbol hygiene — renamed tickers (SQ -> XYZ) and delisted symbols
+# (NKLA, MULN, ...) resolve here, so no adapter requests an impossible ticker.
+try:
+    from shared.symbol_hygiene import normalize_symbol as _hygiene_symbol
+except ImportError:  # pragma: no cover - imported from a subdirectory
+    import sys as _sys
+
+    _sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]))
+    from shared.symbol_hygiene import normalize_symbol as _hygiene_symbol
+
 # ---------------------------------------------------------------------------
 # Cache (1h TTL on disk)
 # ---------------------------------------------------------------------------
@@ -172,7 +182,15 @@ def _today_iso() -> str:
 
 
 def _normalize_ticker(ticker: str) -> str:
-    return (ticker or "").strip().upper()
+    """Uppercase the ticker and reject delisted/renamed symbols.
+
+    Renamed tickers follow symbol_aliases.json (SQ -> XYZ); a delisted ticker
+    (NKLA, MULN, ...) returns "" so no adapter burns a request on it.
+    """
+    raw = (ticker or "").strip().upper()
+    if not raw:
+        return ""
+    return _hygiene_symbol(raw) or ""
 
 
 # ---------------------------------------------------------------------------

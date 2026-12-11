@@ -42,13 +42,14 @@ jobs:
         with:
           update-environment: true
           python-version: '3.11'
+          cache: 'pip'
 
       - name: Install dependencies
         run: pip install requests
 
       - name: Run Coinglass DNA Scanner
         env:
-          DISCORD_WEBHOOK_PAPERTRADE: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_PAPERTRADE || '' }}
+          DISCORD_WEBHOOK_PAPERTRADE: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           MODE="${{ github.event.inputs.mode || 'full' }}"
           echo "Mode: $MODE"
@@ -65,7 +66,7 @@ jobs:
 
       - name: Portfolio summary (every 2h)
         env:
-          DISCORD_WEBHOOK_PAPERTRADE: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_PAPERTRADE || '' }}
+          DISCORD_WEBHOOK_PAPERTRADE: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: |
           HOUR=$(date -u +%-H)
           MINUTE=$(date -u +%-M)

@@ -4078,6 +4078,18 @@ def main():
     # 2. Full forward-validator cycle
     perf = run_full_cycle()
 
+    # 2b. Fatal scan health gate (issue #2016): a total market-data outage or a
+    #     majority of failed strategies means nothing downstream may act on this
+    #     run's output. Enforce it here -- before publication, alerts and the
+    #     audit DB sync -- because a nonzero exit at the end cannot undo writes
+    #     that already happened.
+    if _scan_health_exit_code() == 1:
+        print(
+            "\n[HEALTH] Fatal scan health failure after generation -- "
+            "stopping before publication, alerts and audit DB sync."
+        )
+        return
+
     # 3. Load resulting JSON
     active = load_active_picks()
     closed = load_closed_picks()
@@ -6926,5 +6938,55 @@ def main():
         print(f"  [AUDIT] Sync skipped (non-fatal): {_audit_err}")
 
 
+def _scan_health_module():
+    """The process-wide scan health registry, or None when it cannot import."""
+    try:
+        import scan_health as _sh
+    except ImportError:  # imported as alpha_engine.production_scanner
+        try:
+            from alpha_engine import scan_health as _sh
+        except ImportError:
+            return None
+    return _sh
+
+
+def _scan_health_exit_code() -> int:
+    """Return 1 when this run must not be reported green, else 0.
+
+    Reads the same registry ``_enforce_scan_health_exit`` reports on, without
+    printing, so the gate can also be consulted mid-run (issue #2016).
+    """
+    _sh = _scan_health_module()
+    return _sh.exit_code() if _sh is not None else 0
+
+
+def _enforce_scan_health_exit() -> int:
+    """Return a nonzero exit code when this run must not be reported green.
+
+    alpha-engine-fast run 48523286219 concluded SUCCESS while its log held a
+    total premiumIndex outage and 26 swallowed strategy exceptions. A total
+    market-data outage is always fatal; a majority of strategies failing
+    means the scan output cannot be trusted either. Isolated strategy errors
+    are annotated by scanner.run_strategies() but stay non-fatal.
+    """
+    _sh = _scan_health_module()
+    if _sh is None or _sh.exit_code() == 0:
+        return 0
+    _outages = _sh.data_outages()
+    if _outages:
+        print(
+            f"::error::Market-data outage: {', '.join(_outages)}"
+            " -- failing the run instead of masking it"
+        )
+    else:
+        print(
+            f"::error::{len(_sh.strategy_failures())} of "
+            f"{_sh.strategies_attempted()} strategies failed"
+            " -- failing the run"
+        )
+    return 1
+
+
 if __name__ == "__main__":
     main()
+    sys.exit(_enforce_scan_health_exit())

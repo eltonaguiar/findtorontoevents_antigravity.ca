@@ -141,31 +141,15 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add claude_gainer_ml/tracker/ claude_gainer_ml/data/ updates/data/ || true
+          git add claude_gainer_ml/tracker/ updates/data/
           git diff --staged --quiet || git commit -m "Claude Gainer ML scan $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
           bash .github/scripts/safe_push.sh
 
       - name: Notify sandbox on failure
-        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
-        env:
-          DISCORD_WEBHOOK_SANDBOX: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_WEBHOOK_SANDBOX || '' }}
-        run: |
-          if [ -z "$DISCORD_WEBHOOK_SANDBOX" ]; then
-            echo "No DISCORD_WEBHOOK_SANDBOX set, skipping failure notification"
-            exit 0
-          fi
-          TS=$(date -u +'%Y-%m-%d %H:%M UTC')
-          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          curl -s -H "Content-Type: application/json" \
-            -d "{\"embeds\":[{\"title\":\"❌ Claude Gainer ML Live Scanner FAILED\",\"description\":\"**Time:** ${TS}\\n[View Run](${RUN_URL})\",\"color\":15548997,\"footer\":{\"text\":\"Sandbox Failure Monitor\"}}]}" \
-            "$DISCORD_WEBHOOK_SANDBOX" || true
-
+        # DISABLED 2026-12-10: owner policy - discord alerts off, trading data intact
+        if: false
+        run: echo "disabled by owner policy 2026-12-10"
       - name: Notify ML channel on failure
-        if: ${{ vars.DISCORD_ENABLED == 'true' && failure() }}
-        env:
-          DISCORD_ML_CHANNEL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_ML_CHANNEL || '' }}
-        run: |
-          curl -s -H "Content-Type: application/json" \
-            -d "{\"embeds\": [{\"title\": \"\\u274c ML Job FAILED: ${{ github.workflow }}\", \"description\": \"Job: ${{ github.job }}\\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\\nBranch: ${{ github.ref_name }}\", \"color\": 15158332, \"timestamp\": \"$(date -u +%%Y-%%m-%%dT%%H:%%M:%%SZ)\"}]}" \
-            "$DISCORD_ML_CHANNEL" || true
-
+        # DISABLED 2026-12-10: owner policy - discord alerts off, trading data intact
+        if: false
+        run: echo "disabled by owner policy 2026-12-10"

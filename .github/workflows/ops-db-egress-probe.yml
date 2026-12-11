@@ -1,0 +1,227 @@
+name: DB Connectivity Probe (self-hosted, fixed IP)
+
+# Issue #1917: mysql.50webs.com rejects GitHub-hosted runners with
+#   1045 Access denied for user 'ejaguiar1_stocks'@'<rotating IP>'
+# because the grant is host-scoped and hosted-runner egress IPs rotate.
+#
+# This probe runs on the self-hosted gx10 runner (stable public IP) and prints:
+#   - the egress IP as the internet sees it
+#   - the exact 'user'@'IP' pair from a 1045, i.e. the GRANT target
+# It prints OK/FAIL and the server's error text only. It never prints a password.
+
+on:
+  workflow_dispatch:
+    inputs:
+      db_user:
+        description: MySQL user to test
+        required: true
+        default: ejaguiar1_stocks
+      db_name:
+        description: Schema to select after login
+        required: true
+        default: ejaguiar1_stocks
+      password_source:
+        description: Which secret to use
+        required: true
+        default: mysql_password
+        type: choice
+        options:
+          - mysql_password
+          - json_sportsbet
+      sql:
+        description: Optional read-only SELECT to run after login (empty = skip)
+        required: false
+        default: ''
+      expect_login:
+        description: Fail the run when the login is rejected (diagnostics default to reporting only)
+        required: true
+        default: 'no'
+        type: choice
+        options:
+          - 'no'
+          - 'yes'
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: [self-hosted, gx10]
+    timeout-minutes: 10
+    steps:
+      - name: Egress identity
+        run: |
+          echo "hostname: $(hostname)"
+          echo -n "egress public IP: "
+          curl -s --max-time 15 https://ifconfig.me || echo "(ifconfig.me unreachable)"
+          echo
+          echo -n "cloudflare trace: "
+          curl -s --max-time 15 https://cloudflare.com/cdn-cgi/trace | grep '^ip=' || true
+
+      - name: What does THIS host resolve mysql.50webs.com to
+        run: |
+          echo "--- getent ---"
+          getent hosts mysql.50webs.com || echo "(getent: no result)"
+          echo "--- python socket ---"
+          python3 - <<'PYEOF'
+          import socket
+          try:
+              print("resolves to:", socket.gethostbyname("mysql.50webs.com"))
+          except Exception as e:
+              print("resolve failed:", e)
+          try:
+              print("all addresses:", sorted({a[4][0] for a in socket.getaddrinfo("mysql.50webs.com", 3306)}))
+          except Exception as e:
+              print("getaddrinfo failed:", e)
+          print("public reference (google dns, informational): 162.210.101.70")
+          PYEOF
+
+      - name: TCP reachability to mysql.50webs.com:3306
+        run: |
+          python3 - <<'PYEOF'
+          import socket, sys
+          try:
+              with socket.create_connection(("mysql.50webs.com", 3306), timeout=20) as s:
+                  print("TCP 3306: OK (connected from %s)" % s.getsockname()[0])
+          except Exception as e:
+              print("TCP 3306: FAIL %s" % e)
+              sys.exit(1)
+          PYEOF
+
+      - name: Attempt login and report the granted-IP requirement
+        env:
+          DB_PASS: ${{ inputs.password_source == 'json_sportsbet' && fromJSON(secrets.DB_PASSWORDS_JSON).sportsbet || secrets.MYSQL_PASSWORD }}
+          DB_HOST: mysql.50webs.com
+          DB_USER: ${{ inputs.db_user }}
+          DB_NAME: ${{ inputs.db_name }}
+          EXPECT_LOGIN: ${{ inputs.expect_login }}
+        run: |
+          python3 - <<'PYEOF'
+          import os, subprocess, sys
+          try:
+              import mysql.connector as my
+          except ImportError:
+              print("mysql-connector-python missing; installing (user site)")
+              subprocess.run([sys.executable, "-m", "pip", "install", "--quiet",
+                              "--user", "mysql-connector-python"], check=False)
+              try:
+                  import mysql.connector as my
+              except ImportError as e:
+                  print("INSTALL: FAIL %s" % e)
+                  sys.exit(2)
+
+          host = os.environ["DB_HOST"]; user = os.environ["DB_USER"]
+          pwd = os.environ.get("DB_PASS", ""); name = os.environ["DB_NAME"]
+          print("user=%s host=%s schema=%s  password_present=%s" % (user, host, name, bool(pwd)))
+          try:
+              cn = my.connect(host=host, user=user, password=pwd, database=name, connection_timeout=20)
+              cur = cn.cursor()
+              cur.execute("SELECT USER(), CURRENT_USER()")
+              row = cur.fetchone()
+              print("LOGIN: OK")
+              print("  USER()         = %s" % (row[0],))
+              print("  CURRENT_USER() = %s" % (row[1],))
+              cur.execute("SELECT 1")
+              print("  SELECT 1       = %s" % (cur.fetchone()[0],))
+              cn.close()
+              sys.exit(0)
+          except Exception as e:
+              msg = str(e)
+              print("LOGIN: FAIL")
+              print("  error: %s" % msg)
+              # The 1045 text carries the client IP the server saw: that is the GRANT target.
+              print("")
+              print("")
+              print("  If this is a 1045, the 'user'@'<ip>' in the message names the host the")
+              print("  server saw - useful when the request is for a GRANT, and equally useful")
+              print("  when it proves the rejected host is the runner's own address (i.e. the")
+              print("  password is wrong everywhere, not the IP blocked).")
+              # A diagnostic must not masquerade as an incident: exit non-zero only when
+              # the caller explicitly asked for a hard verdict.
+              if os.environ.get("EXPECT_LOGIN", "no").strip().lower() == "yes":
+                  sys.exit(1)
+              print("")
+              print("::warning title=DB login rejected::user=%s was rejected; reporting only "
+                    "(expect_login=no)" % user)
+              sys.exit(0)
+          PYEOF
+
+      - name: Compare the two DB passwords the workflows choose between
+        # Workflows set AUDIT_DB_PASS: secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD.
+        # The || means DB_PASS_STOCKS wins whenever it is non-empty. This step tests each
+        # secret independently and prints only OK/FAIL - never a value.
+        env:
+          P_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
+          P_MYSQL: ${{ secrets.MYSQL_PASSWORD }}
+          DB_HOST: mysql.50webs.com
+          DB_USER: ${{ inputs.db_user }}
+          DB_NAME: ${{ inputs.db_name }}
+          EXPECT_LOGIN: ${{ inputs.expect_login }}
+        run: |
+          python3 - <<'PYEOF'
+          import os, subprocess, sys
+          try:
+              import mysql.connector as my
+          except ImportError:
+              subprocess.run([sys.executable, "-m", "pip", "install", "--quiet",
+                              "--user", "mysql-connector-python"], check=False)
+              import mysql.connector as my
+
+          host = os.environ["DB_HOST"]; user = os.environ["DB_USER"]; name = os.environ["DB_NAME"]
+          for label, secret_name in (("DB_PASS_STOCKS", "P_STOCKS"), ("MYSQL_PASSWORD", "P_MYSQL")):
+              pwd = os.environ.get(secret_name, "")
+              if not pwd:
+                  print("%-16s SET=no   -> SKIP" % label)
+                  continue
+              try:
+                  cn = my.connect(host=host, user=user, password=pwd, database=name, connection_timeout=20)
+                  cn.cursor().execute("SELECT 1")
+                  cn.close()
+                  print("%-16s SET=yes  -> LOGIN OK" % label)
+              except Exception as e:
+                  code = getattr(e, "errno", None) or ""
+                  print("%-16s SET=yes  -> LOGIN FAIL %s %s" % (label, code, str(e)[:120]))
+          print("")
+          print("Workflows resolve AUDIT_DB_PASS as DB_PASS_STOCKS || MYSQL_PASSWORD, so a")
+          print("non-empty but wrong DB_PASS_STOCKS would produce 1045 on every hosted runner")
+          print("while MYSQL_PASSWORD still authenticates.")
+          PYEOF
+
+      - name: Optional read-only query
+        if: ${{ inputs.sql != '' }}
+        env:
+          DB_PASS: ${{ inputs.password_source == 'json_sportsbet' && fromJSON(secrets.DB_PASSWORDS_JSON).sportsbet || secrets.MYSQL_PASSWORD }}
+          DB_HOST: mysql.50webs.com
+          DB_USER: ${{ inputs.db_user }}
+          DB_NAME: ${{ inputs.db_name }}
+          SQL: ${{ inputs.sql }}
+        run: |
+          python3 - <<'PYEOF'
+          import os, subprocess, sys
+          try:
+              import mysql.connector as my
+          except ImportError:
+              subprocess.run([sys.executable, "-m", "pip", "install", "--quiet",
+                              "--user", "mysql-connector-python"], check=False)
+              import mysql.connector as my
+
+          sql = os.environ.get("SQL", "").strip()
+          # Read-only guard: this probe must never mutate production data.
+          head = sql.lstrip("( \n\t").lower()
+          if not head.startswith("select"):
+              print("REFUSED: only SELECT statements are allowed (got: %s...)" % sql[:40])
+              sys.exit(2)
+
+          cn = my.connect(host=os.environ["DB_HOST"], user=os.environ["DB_USER"],
+                          password=os.environ.get("DB_PASS", ""), database=os.environ["DB_NAME"],
+                          connection_timeout=20)
+          cur = cn.cursor()
+          cur.execute(sql)
+          cols = [d[0] for d in cur.description] if cur.description else []
+          rows = cur.fetchall()
+          cn.close()
+          print("columns: %s" % cols)
+          print("rows: %d" % len(rows))
+          for r in rows[:20]:
+              print("  ", r)
+          PYEOF

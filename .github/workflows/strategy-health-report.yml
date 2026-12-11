@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   report:
@@ -37,6 +37,6 @@ jobs:
           MYSQL_USER: ejaguiar1_stocks
           MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           MYSQL_DB: ejaguiar1_stocks
-          DISCORD_HEALTH_WEBHOOK: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_HEALTH_WEBHOOK || '' }}
+          DISCORD_HEALTH_WEBHOOK: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: python -m strategy_health.discord_report
 

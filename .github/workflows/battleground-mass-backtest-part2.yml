@@ -45,6 +45,13 @@ jobs:
           update-environment: true
           python-version: '3.11'
 
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
       - name: Install dependencies
         run: pip install pandas numpy requests pymysql yfinance scipy ccxt
 
@@ -90,9 +97,17 @@ jobs:
 
       - name: Push with retry
         run: |
+          pushed=0
           for i in 1 2 3; do
-            bash .github/scripts/safe_push.sh && break
+            if bash .github/scripts/safe_push.sh; then pushed=1; break; fi
             echo "Push attempt $i failed, retrying..."
             sleep 5
           done
+          # 2026-12-10: the loop above retried three times and then fell through with exit 0, so three
+          # consecutive push failures dropped this run's whole output while the job reported success.
+          if [ "${pushed:-0}" -ne 1 ]; then
+            echo "::error::push failed after 3 attempts - this run's output was produced and then dropped"
+            exit 1
+          fi
+
 

@@ -58,8 +58,21 @@ try:
 except ImportError:
     HAS_CRYPTO_FAILOVER = False
 
+# 2026-12-10: Yahoo quoteSummary now answers 401 Unauthorized to anonymous callers, which
+# silently emptied the analyst/fundamentals block this screener scores on. Two keyless
+# replacements: CNBC for batched last prices, Nasdaq for analyst consensus + quote summary.
+try:
+    from shared.keyless_equity import cnbc_quotes as _cnbc_quotes, nasdaq_analyst_info as _nasdaq_info
+    HAS_KEYLESS_EQUITY = True
+except Exception:
+    def _cnbc_quotes(symbols, timeout=10):
+        return {}
+    def _nasdaq_info(symbol, timeout=10):
+        return {}
+    HAS_KEYLESS_EQUITY = False
+
 # FMP API for Piotroski, Altman-Z, analyst consensus, historical prices
-FMP_API_KEY = os.environ.get("FMP_API_KEY", "iF4K10WedJZINDhUWGXlGAiA57rn4sRD")
+FMP_API_KEY = os.environ.get("FMP_API_KEY", "").strip()
 FMP_BASE = "https://financialmodelingprep.com/stable"
 
 REPO = Path(__file__).resolve().parent.parent
@@ -687,8 +700,17 @@ class QuantScorer:
         div_yield = info.get("dividendYield", 0)
 
         # Insider data
+        # 2026-12-10: `insider_purchases` hits quoteSummary under the hood, which answers
+        # 404 "No fundamentals data found" for every fund — 207 wasted calls per run
+        # (issue #1966 class 5). Funds have no insider filings, so skip them, and skip
+        # once the .info breaker has tripped (Yahoo is clearly down for this run).
         insider_shares = None
         try:
+            if _class_for_symbol(sym) != "equity" or not _yahoo_fundamentals_allowed(sym):
+                # crypto/forex/commodity have no insider filings at all; funds 404 by
+                # design; the breaker covers a Yahoo-wide outage. Run #589 still had 70
+                # 404s, all of them `-USD` crypto symbols, which this closes.
+                raise LookupError("insider data not applicable / yahoo unavailable")
             ins = yf.Ticker(sym).insider_purchases
             if ins is not None and not ins.empty and 'Shares' in ins.columns:
                 insider_shares = int(ins['Shares'].sum())
@@ -1168,10 +1190,27 @@ def fetch_ohlcv_failover(sym: str) -> tuple[pd.DataFrame | None, dict]:
             # Normalize column names to lowercase
             df.columns = [c.lower() for c in df.columns]
             if cls == "equity":  # quoteSummary 404s for crypto/forex/futures symbols
-                try:
-                    info = tk.info or {}
-                except Exception:
-                    pass
+                # ...and 404s for funds by design ("No fundamentals data found for
+                # symbol: SPY"). Skip those and any post-storm call (see
+                # _YF_INFO_FAIL_LIMIT) rather than paying a second of latency each.
+                if _yahoo_fundamentals_allowed(sym):
+                    try:
+                        info = tk.info or {}
+                    except Exception:
+                        pass
+                if not info:
+                    # Yahoo .info answered nothing (401 for funds, or breaker tripped);
+                    # keep a last/prev-close from CNBC so downstream code still has a
+                    # price provenance line.
+                    try:
+                        q = _cnbc_quotes([sym]).get(sym)
+                        if q:
+                            info = {"last_price": q.get("last"),
+                                    "prev_close": q.get("prev_close"),
+                                    "quote_source": "cnbc",
+                                    "quote_as_of": q.get("as_of")}
+                    except Exception:
+                        pass
             info["source"] = "yfinance"
             return df, info
     except Exception:
@@ -1209,26 +1248,52 @@ def fetch_ohlcv_failover(sym: str) -> tuple[pd.DataFrame | None, dict]:
     return None, info
 
 
+# 2026-12-10: funds/ETFs have no fundamentals on Yahoo — yfinance `.info` returns
+# 404 "No fundamentals data found for symbol: SPY" for every one of them, which was
+# 211 error lines per run (issue #1966 class 5) and pure wasted latency. Skip straight
+# to the keyless sources for those, and stop hammering Yahoo .info once it is clearly
+# down (401 storm) instead of paying ~1s per symbol to collect the same exception.
+_FUND_SYMBOLS = set(UNIVERSE.get("ETF", {}).get("tickers", [])) | set(
+    UNIVERSE.get("BOND", {}).get("tickers", [])
+)
+_YF_INFO_FAILS = 0
+_YF_INFO_FAIL_LIMIT = 15
+
+
+def _yahoo_fundamentals_allowed(sym: str) -> bool:
+    """False for funds (404 by design) and once Yahoo has failed 15 times in a row.
+
+    Single predicate for the Yahoo `.info` call sites. `insider_purchases` additionally
+    requires an equity class (crypto/forex/commodity have no filings), because the
+    predicate alone still let 70 `-USD` 404s through on run #589.
+    """
+    return sym.upper() not in _FUND_SYMBOLS and _YF_INFO_FAILS < _YF_INFO_FAIL_LIMIT
+
+
 def fetch_analyst_info_failover(sym: str) -> dict:
     """Fetch analyst consensus + key metrics with failover.
 
-    Chain: yfinance → FMP profile/rating → Finnhub → empty dict
+    Chain: yfinance → FMP profile/rating → keyless Nasdaq → empty dict
     """
+    global _YF_INFO_FAILS
     cls = _class_for_symbol(sym)
 
     # Skip analyst data for forex/commodity/crypto (no Wall St coverage)
     if cls in ("forex", "commodity", "crypto"):
         return {}
 
-    # ── Primary: yfinance ────────────────────────────────────────────────
-    try:
-        tk = yf.Ticker(sym)
-        info = tk.info or {}
-        if info.get("recommendationMean") is not None:
-            info["source"] = "yfinance"
-            return info
-    except Exception:
-        pass
+    # ── Primary: yfinance (skipped for funds and after a failure storm) ──
+    if _yahoo_fundamentals_allowed(sym):
+        try:
+            tk = yf.Ticker(sym)
+            info = tk.info or {}
+            if info.get("recommendationMean") is not None:
+                _YF_INFO_FAILS = 0
+                info["source"] = "yfinance"
+                return info
+            _YF_INFO_FAILS += 1
+        except Exception:
+            _YF_INFO_FAILS += 1
 
     # ── Fallback: FMP profile + rating ───────────────────────────────────
     try:
@@ -1270,6 +1335,17 @@ def fetch_analyst_info_failover(sym: str) -> dict:
                     "totalAnalyst", rd_[0].get("numberOfAnalystOpinions"))
         if info.get("recommendationMean") is not None or info.get("marketCap"):
             return info
+    except Exception:
+        pass
+
+    # ── Last resort: keyless Nasdaq consensus (Yahoo quoteSummary returns 401) ──
+    try:
+        ki = _nasdaq_info(sym)
+        if ki and (ki.get("recommendationMean") is not None
+                   or ki.get("targetMeanPrice") is not None
+                   or ki.get("marketCap")):
+            ki.setdefault("source", "nasdaq")
+            return ki
     except Exception:
         pass
 

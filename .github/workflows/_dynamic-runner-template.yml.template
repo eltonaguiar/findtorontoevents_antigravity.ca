@@ -27,9 +27,6 @@ on:
         required: false
         default: 30
         type: number
-    secrets:
-      DISCORD_WEBHOOK_URL:
-        required: false
 
 jobs:
   dynamic-job:
@@ -76,3 +73,9 @@ jobs:
         run: |
           echo "Running on ${{ inputs.runner }}"
           echo "This is where your actual work would happen"
+
+# 2026-12-10: this file is NOT a runnable workflow and nothing uses it.
+# It is kept as a .yml.template so GitHub stops registering it: it produced 26 push runs
+# (all failure, 0 jobs, 0 minutes, name = path) between 2026-12-09T08:59Z and 2026-12-10T15:5xZ
+# because a 'workflow_call'-only file in .github/workflows/ still gets a run record on push and
+# cannot start. To use it again, copy it back to .yml and reference it with `uses:`.

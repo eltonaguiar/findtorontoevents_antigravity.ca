@@ -9,7 +9,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false  # 2026-12-10: was true — scheduled runs must queue, not cancel their predecessor.
 
 jobs:
   health-check:
@@ -25,6 +25,6 @@ jobs:
       - name: Run ML health monitor
         if: ${{ vars.DISCORD_ENABLED == 'true' }}
         env:
-          DISCORD_ML_CHANNEL: ${{ vars.DISCORD_ENABLED == 'true' && secrets.DISCORD_ML_CHANNEL || '' }}
+          DISCORD_ML_CHANNEL: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: python scripts/ml_system_health.py
 

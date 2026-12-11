@@ -697,3 +697,410 @@ exactly its predicted effect, and the two futures rows gained real price coverag
 board-wide price-derivation failure is **confirmed still live after it** — 0 rows carry
 `panel_derived` and CH-A2 is untouched. The instrumentation shipped above is in the next run's
 checkout, so its `price-derive:` line is the next measurement.
+
+### Cycle 97 (2026-12-09 ~13:50-14:05Z) — a zero-input sweep published a zero-trade row; the board-freezing path is now closed
+
+**Finding (new, P1).** Run `48308777809` (head `e694f3be`, 13:07-13:27Z) failed its publication gate with
+`REGRESSION row=FU-06-V1 kind=row_emptied latest_exit 2026-12-04 -> None (n 151 -> 0)` — 151 closed trades
+lost, so the fail-closed panel-freshness gate restored the previous hub and the run ended red. Read from the
+step log, the sweep it ran printed `n=0` for every variant:
+
+```
+--- futures_param_sweep.py ---
+#5: n=   0 mean=---% t=--- pf=--- wr=---%
+=== BEST VARIANT ===  Stats: n=0 ...
+Wrote research/theory_lab/futures_param_sweep.json
+Wrote submission: .../submissions/buffy_futures_optimized.json
+```
+
+**Root cause (measured, not inferred).** `tools/futures_param_sweep.py` reads
+`data/cache/futures_roll/<SYM>_CONT_1d.csv`. That directory is **untracked** (`git ls-tree origin/main --
+data/cache/futures_roll` -> empty) and the scheduled workflow never builds it: `cron_explore_strategies.py`
+fetches `data/cache/hub_scan/<SYM>_F_1d.csv` only. So in CI every variant trades zero bars. The script then
+wrote the FU-06-V1 submission with `evidence.n = 0 / trades = []`, which empties a published row and trips
+the freshness gate.
+
+**The contradiction it left on main.** `origin/main:research/theory_lab/futures_param_sweep.json` (the
+submission's own `source_doc`, written 13:10:55Z) carries `symbols: []`, `variants_tested: 144`,
+`best.stats.n: 0` — while the submission it documents still publishes **151 trades, window
+2022-03-03..2026-12-04**. On main the script reached the unguarded `min(t['entry_ts'] for t in
+best['trades'])` and died with `ValueError` before the submission write — tolerated by
+`cron_explore_strategies.run()`, which is why the zeroed *sweep* artifact got committed and the *submission*
+survived. The branch run above carried an ad-hoc guard (`... if best['trades'] else "n/a (no trades)"`), so it
+completed the write and exposed the real blast radius. That guard lives on branch
+`fix/gha-tier3-20261209`, not on main.
+
+**Fix (fte main `2130932505469`).** An absent input is a DATA BLOCK, never a zero-trade signal:
+`tools/futures_param_sweep.py` now (1) prints `SKIP: no futures series under <cache> with more than 250 bars`
+and exits 0 — writing **neither** the sweep JSON **nor** the submission — when no series loads;
+(2) repeats the same SKIP if the best variant has no trades (defence in depth); (3) guards the `window`
+f-string; (4) exposes `FUTURES_PARAM_SWEEP_CACHE` / `FUTURES_PARAM_SWEEP_ROOT` so the guard is testable
+without touching the repo tree; (5) always logs the resolved cache dir and whether it exists.
+
+**Proof (real subprocess runs of the script, not source reading).**
+
+| input | result |
+|---|---|
+| empty cache dir | rc 0, `SKIP: no futures series`, **0 files written** |
+| 50 bars (`< MIN_BARS`) | rc 0, same SKIP, submission untouched |
+| 600 synthetic bars | rc 0, submission `n=27`, `window 2020-04-13..2023-06-14`, sweep `symbols ['CL=F']`, `best.n 27` |
+| **main's own artifacts seeded + empty cache** | submission **byte-identical** (`sha256 7e973262c2d11915`), row keeps **n=151** |
+
+`tests/test_futures_param_sweep_guard.py` pins the first three cases plus the positive one — **3 passed in
+6.9 s** (pytest, `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`, system Python 3.14).
+
+**Cache-provenance audit (why this is not just FU-06).** Of the 9 scripts `cron_explore_strategies.py`
+runs, only `futures_param_sweep.py` has its *entire* input in an untracked cache
+(`futures_roll`); `strategy_hub.py` also names `buyhold`, `etf_fwd`, `futures_roll`, `live_daily`, but each is
+a fallback path with a WARN, not a row's only source. Artifact: `diag/c97_cache_audit.json`.
+
+**Push-race finding — already closed.** Run `48301777551` (12:27-12:54Z) died with
+`All 4 index-only push attempts failed` while still holding 836 s of its 900 s budget. `main`'s workflow now
+sets `SAFE_COMMIT_MAX_RETRIES: "8"` (helper default) with the measurement in the comment, so the attempt count
+is no longer the ceiling. This cycle's own push took 2 attempts (~50 s) — consistent with a main that takes a
+commit every ~10-18 s.
+
+**PROOF per class** (published 13:11:45Z hub, all 106,790 embedded fills, per-fill net %) ->
+`diag/proof_per_class_cycle97.json`:
+FUTURES 22 rows/24,240 fills mean +0.095 med -0.060 (7 rows |t|>=2); FOREX 31/19,483 -0.016 / +0.002 (3);
+CRYPTO 50/17,511 +3.889 / +0.006 (21); ETF 37/16,071 +0.691 / +0.203 (23); EQUITY 49/13,202 +1.375 / +0.456
+(24); BOND 36/6,025 +0.061 / -0.026 (2); COMMODITY 24/4,241 +0.590 / -0.041 (2); PENNY 16/4,165 +0.563 /
+-0.301 (3); OPTIONS 16/1,234 +0.219 / +0.094 (0); MEMECOIN 15/618 +3.993 / +0.041 (4).
+Read the **medians**: CRYPTO's +3.889 mean against a +0.006 median is outlier inflation, not edge.
+No statistic, gate or threshold was touched.
+
+**<uncertain>.** (a) Which local run authored the surviving 151 FU-06 trades — the ledger is internally
+consistent (151 rows, prices and exits present) but cannot be regenerated by CI from any tracked input;
+reproducing it needs the sweep pointed at a cache the workflow builds (open item, deliberately not changed
+here because it would swap the row's data lineage). (b) Why the run heads `e694f3be` / `18c7d0bb` are
+divergent from main (`compare` -> 375/192 behind) — they are branch commits, so no scheduled run has yet
+carried cycle 96's `price-derive:` instrumentation.
+
+**NEXT (cycle 98).** (1) read the first `price-derive:` lines from a run whose checkout contains `6670cdb`
+(the scheduled runs only start carrying it once main's HEAD is that commit — main is now `2130932505469`);
+(2) decide the FU-06 data source: point the sweep at `data/cache/hub_scan/<SYM>_F_1d.csv` (built by the
+workflow) or build `futures_roll` in CI, then regenerate the row and compare the ledger to the published 151;
+(3) mirror the review site once the price verdicts settle; (4) 1,119 residual no-symbol fills at engine
+owners; (5) the `pbo_cscv` sha256 CRLF mismatch blocking a local full render.
+
+#### Cycle 97 addendum (14:15Z) — the artifact was never reproducible, not merely stale today
+
+Checking the last **40 commits** that touch `research/theory_lab/futures_param_sweep.json`, **every** committed
+version reads `symbols: []` and `best.stats.n: 0` (verified by `git show <sha>:<path>` per commit; the search
+stopped after 40 without finding a single non-empty one). The submission
+`docs/strategy_hub/submissions/buffy_futures_optimized.json` last changed on 2026-12-08 22:30 and still carries
+151 trades. So this is not "the 13:10Z run broke the artifact": the sweep's `source_doc` has certified an empty
+sweep for as long as the history checked reaches, while the ledger it documents was never produced by the
+scheduled pipeline. The row has survived only because on `main` the script crashes at `min()` before it can
+overwrite the submission — the guard is what removes that accidental protection without publishing a zero row.
+
+That makes the open item concrete: FU-06-V1's 151 trades are **not reproducible from any tracked input**. Either
+the sweep must read a cache the workflow builds (`data/cache/hub_scan/<SYM>_F_1d.csv`) and the row be
+regenerated — which changes its data lineage and must be compared, trade for trade, to the published ledger —
+or the row must be marked as an unverified ledger. Both are decisions, not drive-bys; cycle 98 carries it.
+
+#### Cycle 98 (2026-12-09 14:20-14:55Z) — the missing `price-derive:` lines were dropped by the run logger, not by CI
+
+**CARRIED CHECKS FROM CYCLE 97 — CLOSED, all read from the published artifact and the run log.**
+
+1. Run **48318377346** (`workflow_dispatch`, head `2ed33b34293f`, which is 112 commits ahead of `6670cdb8e6b6`
+   and 0 behind) finished **SUCCESS 14:17:49Z** and published a hub stamped
+   **`2026-12-09T14:16:30.748758Z`** — 296 rows, `closed_trade_count` 106,790, `validation_errors` `[]`.
+   The per-fill sum over `evidence.trades` is also 106,790, so the ledger triple still agrees.
+2. **FU-06-V1 kept n=151.** The futures sweep printed
+   `SKIP: no futures series under .../data/cache/futures_roll with more than 250 bars; leaving
+   research/theory_lab/futures_param_sweep...` and the row was not emptied — cycle 97's guard is now verified in
+   the real scheduled pipeline, not only in local subprocess runs.
+3. **`88fcddb` no-symbol fix verified end-to-end on the published board**: `FU_ES_DONCHIAN` price_reproduction
+   `priced 376 / mismatch 0`, `FU_ES_TREND` `priced 11 / mismatch 0`, board-wide no-symbol fills 2,739 -> 1,119.
+4. **Still open and now measured again**: `evidence.price_coverage.panel_derived` is present on **0 of 296**
+   rows and `CH-A2` still publishes `priced 0 / unevaluable 1,602`.
+
+**FINDING (P1, FIXED) — the instrumentation was unobservable by construction.** Cycle 96 added
+`price-derive: <row> unpriced=<n> reason=<gate>` lines inside `reclassify_from_trades` and cycle 97 dispatched a
+run to read them; the run contained **zero** such lines. The cause is not a CI runtime difference:
+`tools/cron_explore_strategies.py::run()` logs **only the last 20 stdout lines** of each pipeline step
+(`tail=20` default), and `tools/strategy_hub.py` prints the per-row diagnostics mid-run, about 1,200 lines
+before its summary block. A step that tries and fails therefore looked identical to one that never tried —
+and two cycles re-derived a path by hand that the log was never able to report. That is a measurement defect in
+the harness, and the more expensive kind: it made a correct diagnostic worthless.
+
+Fix (`tools/cron_explore_strategies.py`): the tail window is kept, and lines beginning with a diagnostic prefix
+(`price-derive:`, `SKIP:`, `WARN:`) are forwarded in addition to it, order preserved, bounded by
+`DIAG_MAX_LINES = 200` with an explicit `... (N further diagnostic line(s) trimmed)` marker so a noisy step
+cannot swamp the run log. This does not change what the pipeline does — only what it can report.
+
+Tests: **`tests/test_cron_explore_logging.py`** (5 cases: mid-run diagnostic survives `tail=20`; no diagnostics
+=> tail unchanged; `SKIP:`/`WARN:` forwarded; `tail=0` logs each line once; forwarding is bounded and says so).
+Verified **both ways**: against HEAD's `cron_explore_strategies.py` the suite fails 3 of 5 (the forwarding
+cases), with the fix 5/5 pass.
+
+**PROOF per class -> `diag/proof_per_class_cycle98.json`** (published `14:16:30Z` hub, per-row stats from each
+row's own `evidence.trades`, then class medians; no statistic, gate or threshold touched):
+
+| class | rows | fills | mean net % | median net % | rows with abs(t)>=2 |
+|---|---|---|---|---|---|
+| CRYPTO | 50 | 17,511 | +3.889 | +0.006 | 24 |
+| EQUITY | 49 | 13,202 | +1.375 | +0.456 | 25 |
+| ETF | 37 | 16,071 | +0.691 | +0.203 | 29 |
+| FUTURES | 22 | 24,240 | +0.095 | -0.060 | 8 |
+| COMMODITY | 24 | 4,241 | +0.591 | -0.041 | 3 |
+| PENNY | 16 | 4,165 | +0.563 | -0.301 | 3 |
+| BOND | 36 | 6,025 | +0.061 | -0.026 | 2 |
+| MEMECOIN | 15 | 618 | +3.993 | +0.041 | 4 |
+| FOREX | 31 | 19,483 | -0.016 | +0.002 | 4 |
+| OPTIONS | 16 | 1,234 | +0.219 | +0.094 | 1 |
+
+Read the medians, not the means: CRYPTO's +3.889 mean against a +0.006 median is outlier inflation, and PENNY
+flips sign between mean (+0.563) and median (-0.301).
+
+**DELIBERATELY NOT DONE.** (a) The review site is **still not mirrored** — it serves the 09:03:49Z hub; mirroring
+would import a hub whose price verdicts are under investigation, and the review hub is a review-side re-mint,
+never a copy of upstream. (b) FU-06-V1's data-source decision is unchanged: pointing the sweep at
+`data/cache/hub_scan/<SYM>_F_1d.csv` swaps the row's lineage and must be compared trade-for-trade to the
+published 151 first. (c) The 1,119 residual no-symbol fills still need their ENGINE to name each fill's series.
+
+**NEXT (cycle 99).** (1) Read the `price-derive:` lines from the run dispatched at the end of this cycle — they
+now survive the logger, and the `reason=` token names the exact gate (`nopanel:<sym>`, `share:<ok>/<n>:<conv>`,
+`skipped:...`, `ambiguous_tie`); (2) fix that gate (only then is the 4,762 unpriced fills figure actionable);
+(3) mirror the review site once the price verdicts settle; (4) `pbo_cscv` sha256 CRLF mismatch blocking a local
+full render; (5) FU-06 lineage decision.
+
+## Cycle 99 (2026-12-09 15:10-15:45Z) — panel-derived provenance, dividend-basis ties, and a publish fetch that asked for 371k commits
+
+Three fixes, each with a real run behind it. No statistic, gate or threshold was relaxed.
+
+### F1 (P1, FIXED) `evidence.price_coverage.panel_derived` was DROPPED on the second reclassify pass
+- Measured on the 14:16:30Z board: `panel_derived` present on **0/296** rows while CH-A2 published
+  1,602 fills with `entry_px` null. Local regen with the same code and a raw panel stamps
+  **1,602/1,602** SPY fills (`open_to_close`, tolerance 0.02 pp) — so the derivation worked and the
+  PROVENANCE was thrown away.
+- Cause: `reclassify_from_trades()` runs twice (ingest, then after measured ledgers). Pass 1 derives
+  prices and records the block; pass 2 finds every fill already priced, so `_derive_panel_prices()`
+  returns None and `ev["price_coverage"] = _cov` REPLACED the dict that carried the block.
+  A successful derivation was indistinguishable from one that never ran.
+- Fix (`tools/strategy_hub.py`): `_panel_derived_carried()` re-derives the provenance from the fills'
+  own `px_source` when a later pass finds them priced; the deriving pass's own block is preserved
+  verbatim while its fill count still agrees.
+- Verified: regen in a worktree off `origin/main` -> `panel_derived` on **2 rows** (CH-A2 1,602
+  `open_to_close`; OP-10 518 `open_to_open`), `generated_at 15:18:46Z`, 296 rows, 106,790 fills.
+  `tests/test_panel_derived_carried.py` (3 cases) fails if the second pass drops the key.
+
+### F2 (P1, FIXED) a dividend-adjusted twin was read as an "ambiguous" price convention
+- Read from run 48325909864's own log (cycle-98's carried check):
+  `price-derive: CH-A2 unpriced=1602 reason=ambiguous_tie:open_to_close~adj_open`.
+- Cause: CI's yfinance panel carries `Adj Close` (auto_adjust=False), so `open_to_close` and
+  `adj_open_to_adj_close` reproduce the same gross return on every fill. The tie check compared
+  PRICES, saw one constant dividend factor, and aborted - rejecting a fully determined derivation.
+  Locally (raw close-only panel) the same row derived 100%.
+- Fix: a tied convention whose prices are a CONSTANT multiple of the winner's on every fill is the
+  same trade on another price basis. The board's basis is price-only, so the raw convention is
+  published and the tie is disclosed as `basis_tied` (`{convention, price_multiple}`) with the note
+  naming it. A NON-constant multiple still aborts as `ambiguous_tie`.
+- Verified: `tests/test_panel_price_basis_tie.py` - constant factor 0.8 -> derived with
+  `basis_tied = adj_open_to_adj_close x0.8` and raw levels published; varying factor -> still
+  `ambiguous_tie`.
+
+### F3 (P1, FIXED) the publish step fetched the whole 371k-commit history and timed out
+- Run 48325909864 regenerated a canonical hub at 15:00:28Z (gates: "hub regeneration: ADVANCED",
+  "ledger artifacts: PASS", 106,791 fills) and then could not publish it: the index-only path's
+  blobless fetch was capped out at 300s and its FULL fallback also died at 300s - two attempts,
+  1200s of network, `Commit/push budget 900s exhausted`. The board stayed on the 14:16 hub.
+- Cause: `safe_commit_push.sh` index-only mode fetched `origin main` WITHOUT `--depth`, so git walked
+  the entire history. Measured from a client against the same repo:
+  `git clone --depth=1 --filter=blob:none --no-checkout` = 0.8s; a shallow index-only commit on that
+  tip pushed in 30s (probe branch created and deleted).
+- Fix (`.github/scripts/safe_commit_push.sh`): `SAFE_COMMIT_FETCH_DEPTH` (default 1) applied to BOTH
+  index-only fetches, with the depth echoed in the fetch log line. The mode only needs the tip's TREE
+  and parent, so the shallow boundary is sound.
+- Verified end-to-end against disposable local remotes: `fetch --quiet --depth=1 --filter=blob:none
+  ...` -> `Pushed <sha> on index-only attempt 1`, unowned file kept at origin's version; with
+  `SAFE_COMMIT_FETCH_DEPTH=2` the call becomes `--depth=2` (two values, two different calls).
+  `tests/test_safe_commit_push.py::test_index_only_fetch_is_shallow` added (the whole file cannot run
+  on this Windows host - its runner passes a native path to bash, a host limitation, not this change).
+
+### F4 (P2, FIXED) `pbo_cscv` sha256 mismatch blocked every local full render
+- `tools/pbo_cscv_artifact.py --check` failed on this host: recorded sha
+  `ae99036e...` (LF) vs the working CSV hashed raw with `core.autocrlf` CRLF `f8f1ce4c...`.
+- Fix: the writer and the gate hash newline-normalised content (`matrix_sha256()` /
+  `_file_sha256_lf()`); a genuine content edit still fails. `tools/pbo_cscv_artifact.py --check` now
+  prints `PASS` + `digest parity with strategies_hub.json: OK`; `tests/test_pbo_matrix_crlf.py`
+  covers CRLF-accept and content-change-reject.
+
+### Proof per asset class (published 14:16:30Z hub, 106,790 fills, per-fill net %)
+Unchanged by these fixes - see `diag/proof_per_class_cycle99.json`. Medians still show the same
+outlier inflation (CRYPTO mean +3.889 vs median +0.006); nothing here is an edge claim.
+
+## Cycle 100 (2026-12-09 ~16:00Z) — the "no instrument" count was two different numbers wearing one name
+
+**Finding.** The board-wide figure "fills with no instrument" has been quoted from three
+sessions as 2,739 -> 1,119 of 106,790. It is produced by an ad-hoc reader, not by the hub, and
+it counts every fill whose own `symbol` is blank. Measured on the published 14:16:30Z hub:
+
+| state | fills | meaning |
+|---|---|---|
+| named | 105,671 | fill carries its own symbol |
+| pair_legs | 835 | no single symbol, but `symbol_legs`/`legs` names BOTH legs — instrument known |
+| unknown | 284 | neither field; instrument unrecoverable from the ledger |
+
+The 835 pair fills live in 5 rows (HERMES-CRYPTO-ALT-CROSS-MOM 361,
+BOND_TIPS_BREAKEVEN_MOMENTUM 195, BOND_AGGREGATE_CREDIT_MOMENTUM 125,
+COMMODITY_CROSS_SECTIONAL_MOMENTUM 79, HERMES-CRYPTO-ETHBTC-RATIO-MR 75) and were being
+reported as "no instrument" when their own record carries `symbol_role=pair`, `symbol_legs`
+and a per-leg price list. The genuinely unknown population is 284 fills in 6 rows:
+BOND_RATE_ANTICIPATION 156, BD-CREDIT-SPREAD-V2 72, HERMES-N08 36, VIX_MEAN_REVERSION_SPY 16,
+COPPER_GOLD_RATIO_MR 2, TREASURY_DURATION_MOMENTUM 2 — each naming two or more series (or none)
+in `data_source`, which the single-series `derive_symbol_from_data_source()` rule correctly
+refuses instead of guessing.
+
+**Fix.** `tools/strategy_hub.py::instrument_coverage(rows)` publishes
+`hub["instrument_coverage"]` next to `class_performance`: `fills_total`, `named`, `pair_legs`,
+`unknown`, `rows_unknown`, `unknown_by_row`, and the state definitions. Counts only — no
+statistic, gate, status, benchmark or ledger row is touched. `tests/test_instrument_coverage.py`
+(4 cases: the three states, whitespace symbol, empty/malformed ledgers, named-wins-over-legs).
+
+**Consequence.** The number a reviewer quotes becomes readable from the artifact instead of
+recomputed by hand, and the remaining source-side work is exactly 284 fills in 6 named rows
+rather than 1,119 in 19.
+
+**Not done / next.** The publish of this block depends on the exploration run actually landing;
+the cycle-99 dispatch queued behind an older in-flight run (concurrency group
+`auto-commit-main-Strategy Exploration (Scheduled)`, `cancel-in-progress: false`), so 48336878543
+sat `pending` from 15:29Z. Cycle 101 verifies `instrument_coverage` on the published hub.
+<uncertain>: whether the CI regen's `unknown` figure matches 284 exactly — the local measurement
+is against the 14:16:30Z board; the next regen re-derives it.
+
+## 2026-12-09 — cycle 102: a stale checkout reverted the published board; a vintage guard now refuses it
+
+**Symptom.** Main's hub moved BACKWARDS at 17:09Z while every workflow concluded success:
+`94b243f4` (16:32Z) published `generated_at 2026-12-09T16:30:58Z / closed_trade_count 106,791`;
+commit `e61c7985` (17:09:30Z, github-actions) put back `2026-12-09T14:16:30Z / 106,790` and dropped
+the `instrument_coverage` block entirely. The exploration run 48353804426 had pushed its own fresh
+board (`5e8b7212a`, 17:08:02Z, 106,791 fills, `instrument_coverage` present) 11 seconds earlier.
+
+**Mechanism.** A job whose checkout predated the regen (`734560e3`, "chore(audit-dashboard): refresh
+payload", 17:08:19Z — its hub blob still the 14:16 one) pushed the stale board; the exploration
+push then integrated main through the merge fallback in `.github/scripts/safe_push.sh`
+(`git pull --no-rebase -X ours`), where "ours" is the integrating side, and kept the older blob.
+The existing guards catch DELETIONS a stale index would replay; a modified generated file (a newer
+board replaced by an older one) had no guard, and the run still reported success.
+
+**Fix (main `847583222a`).**
+- `tools/hub_vintage_guard.py` compares the hub `generated_at` that is about to be published (the
+  staged index copy when present, else HEAD) with `origin/<branch>`. If the local board is older it
+  restores the generated family — `strategies_hub.json`, `strategies.html`, `strategies.json`,
+  `drilldown_v4.html`, `all_trades.csv`, `all_trades.json`, `trade_log.csv` — and amends the
+  pending commit. An unparseable hub exits 2: a corrupt board must not be pushed.
+- `.github/scripts/safe_push.sh` and `.github/scripts/safe_commit_push.sh` call it immediately
+  before every push, on both the normal and the index-only paths (index-only keeps origin's copy of
+  a stale family member via `--stale-paths`). A host without a spawnable python warns instead of
+  blocking pushes; CI has `python3`.
+- Tests: `tests/test_hub_vintage_guard.py` (8 cases) and `tests/test_safe_commit_push_hub_guard.py`
+  (2 end-to-end cases: normal and index-only). Discriminating proof: the unit suite reconstructs the
+  exact reversion — the 14:16:30Z blob from `e61c7985` against the 17:08:02Z blob from `5e8b7212a`
+  — and the guard restores `generated_at 17:08:02Z / 106,791 fills` with `instrument_coverage`
+  present.
+
+**Proof per class** (published 17:08:02Z board, 296 rows / 106,791 fills, pooled per-fill `net_pct`;
+t is iid on per-trade nets, NOT cluster-adjusted; drawdown withheld because a compounded NAV over
+overlapping holds is not a drawdown):
+CRYPTO 50/38 17,511 +3.889 (med +0.006, t 22.5, PF 2.05); EQUITY 49/41 13,203 +1.375 (+0.456,
+18.1, 1.69); ETF 37/35 16,071 +0.691 (+0.204, 17.6, 1.57); FUTURES 22/18 24,240 +0.095 (-0.060,
+3.4, 1.10); COMMODITY 24/20 4,241 +0.591 (-0.041, 3.4, 1.24); PENNY 16/8 4,165 +0.563 (-0.301,
+2.1, 1.15); BOND 36/36 6,025 +0.061 (-0.026, 1.6, 1.07); MEMECOIN 15/8 618 +3.993 (+0.041, 3.5,
+1.96); FOREX 31/25 19,483 -0.016 (+0.002, -0.9, 0.97); OPTIONS 16/8 1,234 +0.219 (+0.094, 0.8,
+1.08). No gate, threshold, status or ledger row was touched by this cycle.
+
+**Instrument split (cycle 101, code `da43b9bb`).** `instrument_coverage` separates
+`unknown_row_declared` from `unknown_row_undeclared` using the row's own `data_source`. Measured on
+the 16:30:58Z board by the new function: 248 declared (BOND_RATE_ANTICIPATION 156,
+BD-CREDIT-SPREAD-V2 72, VIX_MEAN_REVERSION_SPY 16, COPPER_GOLD_RATIO_MR 2,
+TREASURY_DURATION_MOMENTUM 2) + 36 undeclared (HERMES-N08, whose engine trades SPY+QQQ per spec with
+no row-level declaration). The 17:08:02Z board predates that code and still carries the
+single-number shape (unknown 284). Run 48365616983 on `847583222a` is the first whose CI output
+should carry both keys.
+<uncertain>: whether CI reproduces 248/36 exactly — submissions move the population between runs.
+**CORRECTION + second fix (18:10Z).** The regen dispatched after the guard landed
+(run 48365616983) published `generated_at 2026-12-09T18:04:02Z / 106,791 fills`, which
+restored the board from the reverted 14:16 blob — but `instrument_coverage` still had the
+single `unknown: 284` number. Cause: `origin/main`'s `tools/strategy_hub.py` no longer
+contained `da43b9bb`'s split at all (blob compare: `da43b9bb` 572,579 B with
+`_declared_tickers` vs main 569,821 B without), and `tests/test_instrument_coverage.py`
+had fallen back to its 4-case version — the 17:09-17:14 merges (`e61c7985`, PR #1784 /
+`3408b42a`) took the older copy from a branch cut before that commit. The same reversion
+class as the hub, one layer deeper. Fix `2acf694574` re-applies the split onto current
+main (keeping the region's only main-side change, the `_panel_ohlc` filename fix) and
+restores the 8-case test; the cases pass against the patched functions, and HERMES-N08's
+cache-path declaration still yields no ticker tokens (248 declared / 36 undeclared stands
+on the 16:30:58Z board). Run 48370332029 on `2acf694574` (18:09Z) is the one expected to
+carry both keys. <uncertain>: the guard protects only the generated family — a stale merge
+can still revert a source file, which is now on record as the next gap to close.
+
+## Cycle 103 (2026-12-09) — instrument split verified in CI; source-reversion guard shipped
+
+**Carried check (cycle 102 NEXT 1) CLOSED.** Run `48370332029` (dispatched 18:09:15Z on `2acf694574`)
+concluded **success** at 18:32:55Z and pushed `86b61a5edb`. The published board is
+`generated_at 2026-12-09T18:31:19.915618+00:00`, **296 rows**, **106,791 fills**,
+`validation_errors 0`, and `instrument_coverage` now carries BOTH split keys:
+`unknown_row_declared 248` / `unknown_row_undeclared 36` / `unknown 284` / `rows_unknown 6`,
+with `unknown_by_row` naming BOND_RATE_ANTICIPATION 156, BD-CREDIT-SPREAD-V2 72,
+HERMES-N08 36, VIX_MEAN_REVERSION_SPY 16, COPPER_GOLD_RATIO_MR 2, TREASURY_DURATION_MOMENTUM 2,
+and a `unknown_row_declarations` block carrying each row's declared data source text + tickers.
+The 248/36 split therefore reproduces in CI, exactly as measured on the 16:30:58Z board.
+`origin/main`'s `tools/strategy_hub.py` (blob `0ccd31cdda`, 573,028 B) still carries
+`_declared_tickers` / `_row_data_source`, and `tests/test_instrument_coverage.py` is back to
+8 cases — the reversion has not recurred since `2acf694574`.
+
+**FINDING (P1, FIXED): the same stale-branch merge reverts SOURCE, and nothing guarded it.**
+Cycle 102's guard covers the generated family only. The identical merges (`e61c7985`, and the
+17:09-17:14 merges behind it) also put back a `tools/strategy_hub.py` that predated the
+instrument-coverage split, so two regenerated hubs published without
+`unknown_row_declared` / `unknown_row_undeclared` while every workflow reported success.
+Reproduced on this host's own stale checkout (branch `fix/gha-tracker-log-capture`): the guard
+reports `STALE tools/strategy_hub.py (unchanged since merge-base 5909f9280a, origin/main
+advanced it)` plus `HEAD deleted a file origin/main still has` for
+`tools/hub_vintage_guard.py`, `tests/test_instrument_coverage.py`,
+`tests/test_hub_vintage_guard.py` — i.e. this checkout would have published the reverted source.
+
+**Fix — `tools/source_reversion_guard.py` (fte main `7380dff` after rebase).** A deliberately
+narrow rule that cannot revert a genuine edit: for each protected path, if this commit did not
+change it since the merge base and the remote tip did, our copy is stale by descent and the
+remote copy wins (restore index+worktree, amend the pending commit). A path both sides edited is
+a CONFLICT and fails the step closed (exit 3). A path missing from the remote is skipped. With no
+merge base (shallow/partial clone) the decision falls back to the caller's `--intent` list, which
+`safe_commit_push.sh` fills from `files_to_add`. `--check` reports without touching, `--stale-paths`
+prints stale paths, `--no-amend` restores the index only. Unreadable ref exits 2 (fail closed).
+Protected set: `tools/strategy_hub.py`, `tools/hub_vintage_guard.py`, `tools/source_reversion_guard.py`,
+`tools/cost_basis.py`, and the three guard tests — extensible without a code change via
+`.github/protected_source_paths.txt` or `PROTECTED_SOURCE_PATHS`.
+
+Wiring: `safe_push.sh` (beside the hub vintage guard, before push) and `safe_commit_push.sh`
+normal path (after commit, before push, passing `--intent` per `files_to_add`). The index-only
+path needs nothing: it builds origin's tree and overlays only caller-authored paths, so a
+protected source file keeps origin's copy by construction unless the caller names it — and
+naming it IS the intent.
+
+Verification (all run in this cycle, output quoted from the commands):
+- `tests/test_source_reversion_guard.py` **10/10 pass** on Python 3.14 (`PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`):
+  restore+amend, genuine edit untouched, both-sides conflict fails closed without touching the
+  tree, `--check` exit 3, `--stale-paths` lists only the stale file, `--no-amend` keeps HEAD,
+  absent path skipped, committed deletion restored, no-merge-base stale, no-merge-base intent.
+- `bash -n` clean on both shell scripts.
+- End-to-end bash wiring by extracting the inserted block into a harness: STALE scenario restored
+  `origin/main`'s copy and amended (`HEAD:tools/strategy_hub.py` became `SPLIT = True`), exit 0;
+  CONFLICT scenario emitted `::error::source reversion guard: a protected source path was edited
+  on both sides` and exited 1.
+- Remote blob identity: `tools/source_reversion_guard.py` sha `9a5f39a2c35e…` and
+  `.github/scripts/safe_push.sh` sha `96602388fff9…` on `main` equal the local HEAD blobs.
+
+**TRIGGERED:** workflow_dispatch run `48377725742` on head `1fd3504803` (18:45:40Z), which
+contains `7380dff` (compare: ahead_by 1, behind_by 0) and holds the guard blob above — the first
+exploration run whose commit/push path executes the source guard.
+<uncertain>: whether that run hits a real stale race (the guard should log `ok`/`OK` when the
+regen is newest) and whether its published hub still carries 248/36.
+
+**Still open (next cycle):** (1) mirror the review site (`tools/mirror_upstream_ledger.py --renders`;
+the review hub restates cost + quarantines, so a raw copy is wrong); (2) the 36 HERMES-N08
+undeclared fills need per-fill symbol stamping at the engine owner; (3) FU-06 lineage decision;
+(4) the guard covers the paths listed above only — a stale merge can still revert other source
+files until they are added to `.github/protected_source_paths.txt`.

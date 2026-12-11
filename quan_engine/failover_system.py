@@ -24,6 +24,16 @@ from dataclasses import dataclass, asdict
 from functools import wraps
 import threading
 
+# Shared symbol hygiene: aliases + delisted symbols, in one verified place.
+try:
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+except ImportError:  # pragma: no cover - imported from a subdirectory
+    import pathlib as _pathlib
+    import sys as _sys
+
+    _sys.path.insert(0, str(_pathlib.Path(__file__).resolve().parents[1]))
+    from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
+
 import pandas as pd
 import numpy as np
 
@@ -467,6 +477,8 @@ class FailoverDataFetcher:
         
         def _do_fetch():
             yf_ticker = self._binance_to_yf(symbol)
+            if not yf_ticker:
+                raise ValueError(f"{symbol} has no Yahoo ticker (delisted/unsupported)")
             period_map = {"1h": "25d", "4h": "60d", "1d": "2y", "15m": "7d"}
             period = period_map.get(interval, "25d")
             
@@ -722,16 +734,9 @@ class FailoverDataFetcher:
             "CRVUSDT": "CRV-USD", "LDOUSDT": "LDO-USD", "RNDRUSDT": "RNDR-USD",
         }
         yf_sym = mapping.get(symbol, symbol.replace("USDT", "-USD"))
-        # Apply delisted/rebranded ticker remap
-        _remap = {
-            "RNDR-USD": "RENDER-USD", "FTM-USD": "S-USD", "COMP-USD": "COMP1-USD",
-            "ZK-USD": "ZKSYNC-USD", "THE-USD": "THE1-USD", "TAO-USD": "TAO22974-USD",
-            "HIFI-USD": "HIFI1-USD", "IMX-USD": "IMX1-USD", "MEW-USD": "MEW1-USD",
-            "ZRO-USD": "ZRO1-USD", "SUI-USD": "SUI20947-USD", "POPCAT-USD": "POPCAT1-USD",
-            "ROBO-USD": "ROBO1-USD", "PEPE-USD": "PEPE24478-USD", "HYPE-USD": "HYPE32196-USD",
-            "PIXEL-USD": "PORTAL-USD", "TON-USD": "TON11419-USD",
-        }
-        return _remap.get(yf_sym, yf_sym)
+        # Single source of truth for aliases + dead symbols; "" means the coin
+        # has no Yahoo ticker at all (measured 404), so no request is made.
+        return _normalize_symbol(yf_sym) or ""
     
     def fetch_klines(self, symbol: str, interval: str = "1h", limit: int = 500) -> FailoverResult:
         """
