@@ -113,6 +113,7 @@ class _FakeConn:
         self.statements = []
         self.commits = 0
         self.rollbacks = 0
+        self.closed = False
         self._commit_errors = list(commit_errors or [])
         self._execute_error = execute_error
 
@@ -128,6 +129,9 @@ class _FakeConn:
 
     def rollback(self):
         self.rollbacks += 1
+
+    def close(self):
+        self.closed = True
 
 
 def test_apply_updates_commits_in_batches_not_one_long_transaction():
@@ -174,3 +178,111 @@ def test_apply_updates_with_nothing_priced_never_opens_a_transaction():
 
     assert _apply_updates(conn, []) == 0
     assert conn.commits == 0
+
+
+def test_apply_updates_reconnects_after_a_lost_connection(monkeypatch):
+    """Run 48706558023: after ~10 min of quote fetches the server had dropped the
+    connection, so the first UPDATE died with (2013, 'Lost connection ...')."""
+    import tools.live_pnl_tracker as lpt
+
+    monkeypatch.setattr(lpt.time, "sleep", lambda _s: None)
+    lost = pymysql.err.OperationalError(
+        2013, "Lost connection to MySQL server during query")
+    stale = _FakeConn(commit_errors=[lost])
+    fresh = _FakeConn()
+    opened = []
+
+    def connect():
+        opened.append(True)
+        return fresh
+
+    written = _apply_updates(stale, [(1.0, 0.5, 7)], connect=connect)
+
+    assert written == 1
+    assert opened == [True]
+    assert stale.commits == 1          # failed attempt on the dead connection
+    assert stale.closed is True
+    assert fresh.commits == 1          # the retry landed on the fresh connection
+
+
+def test_rollback_failure_does_not_mask_the_original_error():
+    """The dead connection made conn.rollback() raise InterfaceError(0, ''),
+    which hid the real 2013 in run 48706558023."""
+
+    class _DeadRollbackConn(_FakeConn):
+        def rollback(self):
+            raise pymysql.err.InterfaceError(0, "")
+
+    conn = _DeadRollbackConn(commit_errors=[
+        pymysql.err.OperationalError(2003, "Can't connect to MySQL server")])
+
+    with pytest.raises(pymysql.err.OperationalError) as excinfo:
+        _apply_updates(conn, [(1.0, 0.5, 7)])
+
+    assert excinfo.value.args[0] == 2003
+
+
+class _SelectCursor:
+    def __init__(self, conn):
+        self.conn = conn
+        self._rows = conn.rows
+
+    def execute(self, sql, params=None):
+        self.conn.statements.append((sql, params))
+
+    def fetchall(self):
+        return self._rows
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class _SelectConn(_FakeConn):
+    def __init__(self, rows):
+        super().__init__()
+        self.rows = rows
+        self.closed = False
+
+    def cursor(self):
+        return _SelectCursor(self)
+
+    def close(self):
+        self.closed = True
+
+
+def test_build_uses_a_fresh_connection_after_the_pricing_loop(monkeypatch):
+    """The SELECT connection must not carry into the writes: it sits idle for
+    the whole pricing loop and can be dead by the time the first UPDATE runs."""
+    import tools.live_pnl_tracker as lpt
+
+    pick = {
+        "id": 7, "symbol": "SPY", "asset_class": "ETF", "direction": "LONG",
+        "entry_price": 100.0, "generated_at": datetime(2026, 12, 1, tzinfo=timezone.utc),
+        "suggested_tp": 110.0, "suggested_sl": 95.0, "score": 1.0,
+    }
+    select_conn = _SelectConn([pick])
+    write_conn = _FakeConn()
+    connections = [select_conn, write_conn]
+
+    monkeypatch.setattr(lpt, "_connect", lambda: connections.pop(0))
+    monkeypatch.setattr(lpt, "ensure_columns", lambda conn: None)
+    monkeypatch.setattr(lpt, "fetch_price", lambda symbol, asset_class: (101.0, "test"))
+    monkeypatch.setattr(lpt, "dedupe_open_rows", lambda rows: rows)
+    seen = {}
+
+    def fake_apply(conn, updates, connect=None):
+        seen["conn"] = conn
+        seen["updates"] = updates
+        return len(updates)
+
+    monkeypatch.setattr(lpt, "_apply_updates", fake_apply)
+
+    payload = lpt.build(apply_db=True)
+
+    assert seen["conn"] is write_conn
+    assert seen["updates"] == [(101.0, 1.0, 7)]
+    assert select_conn.closed is True
+    assert payload["n_open"] == 1
