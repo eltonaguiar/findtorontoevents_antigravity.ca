@@ -17,8 +17,8 @@
 | Q6 | orphan-artifact | P2 | 85 |
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
-| Q9 | secret-sprawl | P2 | 16 |
-| Q10 | dead-schedule | P2 | 26 |
+| Q9 | secret-sprawl | P2 | 17 |
+| Q10 | dead-schedule | P2 | 25 |
 | Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
@@ -33,10 +33,9 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Deploy Health Watchdog | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
 | ALPHA ENGINE FAST Tighter TP/SL, Shorter Holds | 90 |
-| Picks-Now Live PnL (hourly) | 90 |
+| DB Sync: findtorontoevents.ca  torontoevent.net | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
@@ -46,6 +45,7 @@ _None._
 | 2hour-challenge | 94 |
 | AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
 | ALPHA ENGINE - ETF Emitter | 94 |
+| ALPHA ENGINE Gainer Capture (15min) | 94 |
 
 ## Advisory findings (P2)
 
@@ -57,7 +57,7 @@ _None._
 - Q1 (repo): 11 workflows share cron minute :14
 - Q1 (repo): 8 workflows share cron minute :15
 - Q1 (repo): 3 workflows share cron minute :16
-- Q1 (repo): 8 workflows share cron minute :17
+- Q1 (repo): 9 workflows share cron minute :17
 - Q1 (repo): 4 workflows share cron minute :18
 - Q1 (repo): 6 workflows share cron minute :19
 - Q1 (repo): 10 workflows share cron minute :2
