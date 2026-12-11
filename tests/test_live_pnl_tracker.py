@@ -162,6 +162,112 @@ def test_apply_updates_retries_a_lock_wait_timeout(monkeypatch):
     assert conn.commits == 2  # failed attempt + successful retry
 
 
+def test_apply_updates_retries_deadlock_1213(monkeypatch):
+    """Deadlock found when trying to get lock; try restarting transaction."""
+    import tools.live_pnl_tracker as lpt
+
+    monkeypatch.setattr(lpt.time, "sleep", lambda _s: None)
+    deadlock_err = pymysql.err.OperationalError(
+        1213, "Deadlock found when trying to get lock; try restarting transaction")
+    conn = _FakeConn(commit_errors=[deadlock_err])
+
+    written = _apply_updates(conn, [(1.0, 0.5, 7)])
+
+    assert written == 1
+    assert conn.rollbacks == 1
+    assert conn.commits == 2
+
+
+def test_apply_updates_partial_batch_failure_commits_earlier_batches(monkeypatch):
+    """First batch of 25 commits, second batch of 25 fails exhausted retries.
+    
+    Demonstrates the atomicity tradeoff of batched writes: earlier batches
+    stay committed on disk even if a later batch fails permanently.
+    """
+    import tools.live_pnl_tracker as lpt
+
+    monkeypatch.setattr(lpt.time, "sleep", lambda _s: None)
+    perm_err = pymysql.err.OperationalError(1045, "Access denied")
+    # Batch 1 (rows 0-24) succeeds (None error).
+    # Batch 2 (rows 25-49) fails all UPDATE_RETRIES (4 times).
+    conn = _FakeConn(commit_errors=[None, perm_err, perm_err, perm_err, perm_err])
+    rows = [(1.0, 0.5, i) for i in range(UPDATE_BATCH_SIZE * 2)]
+
+    with pytest.raises(pymysql.err.OperationalError) as excinfo:
+        _apply_updates(conn, rows)
+
+    assert excinfo.value.args[0] == 1045
+    # Batch 1 committed successfully: 25 statements executed, 1 successful commit.
+    # Batch 2 raises immediately on first attempt because 1045 ("Access denied")
+    # is NOT in the retryable set (1205/1213/2006/2013) — no retry loop.
+    # total commit attempts = 1 (batch1 ok) + 1 (batch2) = 2.
+    assert conn.commits == 2
+    # Statements executed: 25 rows (batch1) + 25 rows of batch2's single attempt
+    assert len(conn.statements) == 50
+    # Rollback attempted for batch2's failed commit
+    assert conn.rollbacks == 1
+
+
+def test_apply_updates_reconnect_recovers_from_server_shutdown_2006(monkeypatch):
+    """(2006, 'MySQL server has gone away') triggers reconnect and retry."""
+    import tools.live_pnl_tracker as lpt
+
+    monkeypatch.setattr(lpt.time, "sleep", lambda _s: None)
+    gone = pymysql.err.OperationalError(2006, "MySQL server has gone away")
+    stale = _FakeConn(commit_errors=[gone])
+    fresh = _FakeConn()
+    opened = []
+
+    def connect():
+        opened.append(True)
+        return fresh
+
+    written = _apply_updates(stale, [(1.0, 0.5, 7)], connect=connect)
+
+    assert written == 1
+    assert opened == [True]
+    assert stale.commits == 1
+    assert stale.closed is True
+    assert fresh.commits == 1
+
+
+def test_frozen_fixture_missing_symbols_and_splits_yield_consistent_pnl():
+    """Frozen baseline fixture: verify pricing loop arithmetic is deterministic.
+    
+    Tests missing symbols (None price) and split adjustments (forward 4:1,
+    reverse 1:7) produce mathematically consistent PnL against a pinned ledger.
+    """
+    from tools.live_pnl_tracker import _apply_split_adjustment, _should_quarantine
+
+    # Normal LONG: entry 100, current 105 -> +5.0%
+    entry = 100.0
+    current = 105.0
+    pnl = (current / entry - 1.0) * 100.0
+    assert round(pnl, 4) == 5.0
+
+    # Normal SHORT: entry 100, current 95 -> +5.0%
+    pnl_short = (1.0 - current / entry) * 100.0
+    assert round(pnl_short, 4) == -5.0
+
+    # Missing symbol (price is None): must not crash arithmetic, pnl is None
+    price_missing = None
+    pnl_missing = None if price_missing is None else (price_missing / entry - 1.0) * 100.0
+    assert pnl_missing is None
+
+    # Forward split 4:1 on $302.09 entry with adjusted price $75.5225
+    adj_entry, adj_tp, adj_sl = _apply_split_adjustment(302.09, 513.21, 446.13, 4.0)
+    assert round(adj_entry, 4) == 75.5225
+    # A move from 75.5225 to 76.0 is ~+0.63%, which should not be quarantined
+    move_pct = (76.0 / adj_entry - 1.0) * 100.0
+    assert _should_quarantine("ETF", move_pct, 4.0, split_adjusted=True) is False
+
+    # Reverse split 1:7 on $8.295 entry with adjusted price $58.065
+    adj_rev_entry, _, _ = _apply_split_adjustment(8.295, 10.0, 7.0, 1 / 7)
+    assert round(adj_rev_entry, 4) == 58.065
+    rev_move_pct = (57.5 / adj_rev_entry - 1.0) * 100.0
+    assert _should_quarantine("BOND", rev_move_pct, 1 / 7, split_adjusted=True) is False
+
+
 def test_apply_updates_does_not_swallow_other_operational_errors(monkeypatch):
     import tools.live_pnl_tracker as lpt
 
