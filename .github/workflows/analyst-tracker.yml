@@ -112,10 +112,14 @@ jobs:
           from db import get_db, export_analyst_json, export_leaderboard_json
           from pathlib import Path
           conn = get_db()
-          export_analyst_json(conn, Path('data/analyst_leaderboard.json'), Path('data/analyst_active_calls.json'))
-          export_leaderboard_json(conn, Path('data/leaderboard.json'))
+          n = conn.execute('SELECT COUNT(*) FROM predictions').fetchone()[0]
+          if n == 0:
+              print('::warning title=analyst-tracker::predictions table is empty - skipping export so committed exports are not overwritten')
+          else:
+              export_analyst_json(conn, Path('data/analyst_leaderboard.json'), Path('data/analyst_active_calls.json'))
+              export_leaderboard_json(conn, Path('data/leaderboard.json'))
           conn.close()
-          print('JSON exports updated')
+          print('JSON exports updated' if n else 'JSON exports skipped: empty predictions table')
           "
 
       - name: Guard against empty/stub exports
