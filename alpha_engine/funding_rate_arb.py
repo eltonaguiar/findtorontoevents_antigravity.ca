@@ -14,7 +14,7 @@ Logic:
   - TP: 2%, SL: 1.5%
 
 Data source: Binance Futures public API (premiumIndex endpoint, no auth needed)
-Failover chain: fapi.binance.com -> Bybit linear tickers (attributed cross-exchange fallback)
+Failover chain: fapi.binance.com -> Bybit linear tickers -> OKX SWAP funding-rate (attributed cross-exchange fallbacks)
 
 Run: python funding_rate_arb.py
 """
@@ -52,6 +52,7 @@ FAPI_BASES = [
 ]
 
 BYBIT_BASES = ["https://api.bybit.com", "https://api.bytick.com"]
+OKX_BASES = ["https://www.okx.com", "https://aws.okx.com"]
 FETCH_FAILED = False  # set when every premiumIndex source failed
 
 SPOT_BASES = [
@@ -149,12 +150,63 @@ def _fetch_premium_index(session: requests.Session) -> list[dict]:
             if rows:
                 print(f"  [INFO] premiumIndex fallback: Bybit {base} ({len(rows)} rows, attributed as bybit_linear)")
                 return rows
+            print(f"  [WARN] Bybit {base} HTTP {resp.status_code} returned 0 fundingRate rows")
         except Exception as exc:
             print(f"  [WARN] Bybit tickers from {base} failed: {exc}")
-    print("::error::All premiumIndex endpoints failed (Binance fapi + Bybit)")
+
+    # Third tier: OKX SWAP funding rates (reachable from GitHub runners), with
+    # mark prices from the bulk mark-price endpoint, normalised to the same row shape.
+    for base in OKX_BASES:
+        try:
+            resp = session.get(f"{base}/api/v5/public/funding-rate",
+                               params={"instId": "ANY"}, timeout=REQUEST_TIMEOUT,
+                               allow_redirects=False)
+            ct = resp.headers.get("Content-Type", "")
+            if resp.status_code in (301, 302, 451, 403, 429):
+                print(f"  [WARN] OKX {base} returned HTTP {resp.status_code}")
+                continue
+            resp.raise_for_status()
+            if "json" not in ct.lower():
+                print(f"  [WARN] OKX {base} non-JSON Content-Type: {ct}")
+                continue
+            body = resp.json()
+            if str(body.get("code")) != "0":
+                print(f"  [WARN] OKX {base} error code {body.get('code')}: {body.get('msg')}")
+                continue
+            marks = {}
+            try:
+                mresp = session.get(f"{base}/api/v5/public/mark-price",
+                                    params={"instType": "SWAP"}, timeout=REQUEST_TIMEOUT,
+                                    allow_redirects=False)
+                if mresp.status_code == 200:
+                    for m in mresp.json().get("data") or []:
+                        marks[m.get("instId")] = m.get("markPx")
+                else:
+                    print(f"  [WARN] OKX {base} mark-price HTTP {mresp.status_code}; markPrice omitted")
+            except Exception as exc:
+                print(f"  [WARN] OKX {base} mark-price failed: {exc}; markPrice omitted")
+            rows = []
+            for t in body.get("data") or []:
+                inst = t.get("instId", "")
+                if not inst.endswith("-USDT-SWAP") or t.get("fundingRate") in (None, ""):
+                    continue
+                rows.append({
+                    "symbol": inst[:-len("-SWAP")].replace("-", ""),
+                    "lastFundingRate": t["fundingRate"],
+                    "markPrice": marks.get(inst),
+                    "nextFundingTime": t.get("nextFundingTime"),
+                    "_provider": "okx_swap",
+                })
+            if rows:
+                print(f"  [INFO] premiumIndex fallback: OKX {base} ({len(rows)} rows, attributed as okx_swap)")
+                return rows
+            print(f"  [WARN] OKX {base} HTTP {resp.status_code} returned 0 USDT-SWAP fundingRate rows")
+        except Exception as exc:
+            print(f"  [WARN] OKX funding-rate from {base} failed: {exc}")
+    print("::error::All premiumIndex endpoints failed (Binance fapi + Bybit + OKX)")
     global FETCH_FAILED
     FETCH_FAILED = True
-    _scan_health.record_data_outage("premiumIndex (Binance fapi + Bybit)")
+    _scan_health.record_data_outage("premiumIndex (Binance fapi + Bybit + OKX)")
     return []
 
 
