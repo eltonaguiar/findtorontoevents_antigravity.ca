@@ -70,11 +70,17 @@ jobs:
           pip install pandas numpy
 
       - name: Run strategy scanner
+        shell: bash
         run: |
+          # pipefail matters: `python ... | tee ...` returns tee's status, so a crash
+          # inside strategy_runner exited 0 and the job went green. It now carries
+          # the python exit code (2 = total market-data failure).
+          set -o pipefail
           python -m trading.strategy_runner \
             --mode ${{ github.event.inputs.mode || 'paper' }} \
             --balance ${{ github.event.inputs.balance || '1000' }} \
-            --once 2>&1 | tee trading/data/last_run.txt
+            --once 2>&1 | tee trading/data/last_run.txt \
+            || { echo "::error::strategy_runner failed -- no scan completed"; exit 1; }
 
       - name: Generate dashboard data
         run: |
@@ -157,16 +163,29 @@ jobs:
           git config --local user.email "bot@findtorontoevents.ca"
           git config --local user.name "AsterDEX Paper Trader"
           git add -f trading/data/positions.db 2>/dev/null || true
-          git add trading/data/dashboard_data.json trading/data/signals_log.json trading/data/last_run.txt 2>/dev/null || true
+          # One pathspec per git add: signals_log.json / last_run.txt are untracked and
+          # ignored, and passing an ignored path makes `git add` abort the WHOLE
+          # invocation -- so the tracked dashboard_data.json was silently never staged
+          # and every run printed "No changes to commit" while the committed
+          # (Pages-mirrored) copy stayed frozen at the last manual commit. The log
+          # files are deliberately left untracked: they change every run and the Pages
+          # mirror does not use them.
+          # stayed frozen at the last manual commit.
+          git add trading/data/dashboard_data.json 2>/dev/null || true
           if git diff --staged --quiet; then
             echo "No changes to commit"
           else
             git commit -m "AsterDEX paper trade: $(date -u +%Y-%m-%dT%H:%M:%SZ) [skip ci]"
-            for i in 1 2 3; do
-              bash .github/scripts/safe_push.sh "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
-              echo "Push attempt $i failed, retrying in 5s..."
-              sleep 5
-            done
+            # 2026-12-11: this used to call safe_push.sh with a mangled
+            # "https://x-access-token:*** <secrets expr> }}.git" URL that cannot
+            # authenticate. The retry loop swallowed every failure and the step still
+            # exited 0, so committed trades would have stayed local while the job
+            # reported success. Bare safe_push.sh uses the checkout credential and its
+            # own retry/backoff; give up loudly when it cannot push.
+            if ! bash .github/scripts/safe_push.sh; then
+              echo "::error::paper-trade data was committed but could NOT be pushed -- the dashboard would serve a frozen portfolio, so this run fails instead of going green"
+              exit 1
+            fi
           fi
 
       - name: Deploy dashboard to FTP
