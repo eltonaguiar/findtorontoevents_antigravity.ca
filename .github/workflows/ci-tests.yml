@@ -212,7 +212,14 @@ jobs:
     env:
       # Coverage is written per shard and merged by the `coverage-ratchet` job, so the
       # ratchet still measures the WHOLE suite rather than one shard's half.
-      COVERAGE_FILE: .coverage.${{ matrix.shard }}
+      #
+      # The interpreter is part of the filename on purpose. Without it every leg wrote
+      # `.coverage.<shard>`, and the ratchet's `merge-multiple` download put the 3.11 and
+      # 3.12 files under the SAME name; `coverage combine` then read a clobbered SQLite
+      # database and died with `sqlite3.DatabaseError: database disk image is malformed`
+      # (main run 48847948127, issue #2182). It fails closed, but it fails on main only,
+      # because pull requests run a single interpreter.
+      COVERAGE_FILE: .coverage.${{ matrix.shard }}.${{ matrix.python-version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -567,7 +574,10 @@ jobs:
         if: needs.test.result == 'success'
         uses: actions/download-artifact@v8
         with:
-          pattern: coverage-data-*
+          # 3.12 only. Combining coverage databases written by different interpreters is
+          # what produced "database disk image is malformed"; the gating leg is 3.12 (see
+          # the matrix), and three shards of it cover the whole suite exactly once.
+          pattern: coverage-data-py3.12-*
           merge-multiple: true
           path: covdata
 
