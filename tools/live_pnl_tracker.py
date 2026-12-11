@@ -158,14 +158,21 @@ def _connect():
     return conn
 
 
-def _apply_updates(conn, updates: list[tuple]) -> int:
-    """Write (price, pnl, id) rows in short transactions, retrying lock waits.
+def _apply_updates(conn, updates: list[tuple], connect=None) -> int:
+    """Write (price, pnl, id) rows in short transactions, retrying transient errors.
 
     Fetching a quote is a network call; doing it inside the write transaction
     kept row locks (and the transaction) open for minutes. Prices are collected
     first, then applied in UPDATE_BATCH_SIZE batches so each transaction lasts
     milliseconds and a 1205/1213 from another writer is retried instead of
     killing the run.
+
+    The pricing loop can also outlive the server's idle timeout: run
+    48706558023 died at the first UPDATE with (2013, 'Lost connection to MySQL
+    server during query') after ~10 minutes of quote fetches, and the rollback
+    in the handler raised InterfaceError(0, '') and masked the real error. A
+    lost connection is now retried with a fresh connection (``connect``), and a
+    rollback that itself fails never replaces the original exception.
     """
     written = 0
     for start in range(0, len(updates), UPDATE_BATCH_SIZE):
@@ -182,9 +189,23 @@ def _apply_updates(conn, updates: list[tuple]) -> int:
                 written += len(batch)
                 break
             except pymysql.err.OperationalError as exc:
-                conn.rollback()
+                try:
+                    conn.rollback()
+                except Exception:  # noqa: BLE001 — a dead connection cannot roll back
+                    pass
                 code = exc.args[0] if exc.args else None
-                if code not in (1205, 1213) or attempt == UPDATE_RETRIES:
+                lost = code in (2006, 2013)
+                if lost and connect is not None and attempt < UPDATE_RETRIES:
+                    log.warning(
+                        "[live_pnl] update batch %d lost the connection (%s); reconnecting",
+                        start // UPDATE_BATCH_SIZE + 1, code)
+                    try:
+                        conn.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    conn = connect()
+                    continue
+                if code not in (1205, 1213, 2006, 2013) or attempt == UPDATE_RETRIES:
                     raise
                 backoff = 5 * attempt
                 log.warning(
@@ -414,11 +435,14 @@ def build(apply_db: bool = False) -> dict:
     # pricing loop that follows is mostly network I/O. Holding it open for
     # minutes is what turned a slow write into a lock-wait timeout.
     conn.commit()
+    # Do not carry this connection through the pricing loop either: ~10 minutes
+    # of idle time is long enough for the server to drop it, which is exactly
+    # how run 48706558023 died (2013 at the first UPDATE). Writes reopen below.
+    conn.close()
 
     print(f"[live_pnl] {len(picks)} unresolved picks to mark "
           f"({n_rows_raw} raw rows, deduped by symbol+direction)")
     if not picks:
-        conn.close()
         return {"generated_at": datetime.now(timezone.utc).isoformat(),
                 "n_rows_raw": n_rows_raw,
                 "n_open": 0, "n_priced": 0, "picks": [],
@@ -524,10 +548,16 @@ def build(apply_db: bool = False) -> dict:
             updates.append((round(price, 4), pnl, p["id"]))
 
     if apply_db:
-        written = _apply_updates(conn, updates)
+        # Fresh connection: the one used for the SELECT has been idle for the
+        # whole pricing loop and may already be dead.
+        conn = _connect()
+        written = _apply_updates(conn, updates, connect=_connect)
         print(f"[live_pnl] wrote {written} current_price/current_pnl_pct rows to DB")
 
-    conn.close()
+    try:
+        conn.close()
+    except Exception:  # noqa: BLE001 — closing an already-dead connection must not fail the run
+        pass
 
     # Summary stats
     pnls = [r["pnl_pct"] for r in results if r["pnl_pct"] is not None]
