@@ -1,10 +1,10 @@
 # FOREX cost - London/NY overlap measurement (20261211)
 
-**Status: `BLOCKED_NO_REPRESENTATIVE_SESSION`** - block reason `INSUFFICIENT_SAMPLES` - generated 2026-12-11T14:12:13.750231+00:00
+**Status: `BLOCKED_NO_REPRESENTATIVE_SESSION`** - block reason `API_UNREACHABLE` - generated 2026-12-11T14:54:13.551250+00:00
 
 - **Endpoint:** `https://api.tiingo.com/tiingo/fx/top` via [`tools/fx_cost_sampler.py`](../../tools/fx_cost_sampler.py)
 - **Session check:** weekday Friday 14:xx UTC inside 13:00-16:00 UTC -> `LONDON_NY_OVERLAP` (in-window: True)
-- **Sampling:** 19 polls, 20.0s apart, target n>=30 plausible quotes per pair
+- **Sampling:** 5 polls, 20.0s apart, target n>=30 plausible quotes per pair
 - **Commission:** `COMMISSION_UNKNOWN` - Tiingo top-of-book exposes bid/ask only; a retail commission cannot be determined from this feed and is NOT assumed zero. Round-trip cost here is SPREAD ONLY.
 - **Strategy verdict:** `BLOCKED_NO_REPRESENTATIVE_SESSION` - no representative session -> no verdict move
 - **Verdict moves by this tool:** none by default - a blocked run changes no verdict; a measured run may write NOT_INVESTABLE or HUMAN_REVIEW_REQUIRED, never INVESTABLE, and never edits the programme tally
@@ -25,23 +25,23 @@
 
 | pair | n | min | p25 | median | p75 | max | mean | sd | distinct spreads | distinct mids | max identical run | median quote age s | verdict | rule |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| eurusd | 14 | 0.093 | 0.185 | 0.185 | 0.278 | 0.370 | 0.212 | 0.085 | 14 | 13 | 1 | 0.7 | **INSUFFICIENT_N** | n=14 < min_samples=30 |
-| gbpusd | 14 | 0.077 | 0.155 | 0.232 | 0.309 | 0.386 | 0.232 | 0.086 | 14 | 14 | 1 | 0.7 | **INSUFFICIENT_N** | n=14 < min_samples=30 |
-| usdjpy | 14 | 0.062 | 0.062 | 0.093 | 0.124 | 0.124 | 0.093 | 0.032 | 14 | 14 | 1 | 0.6 | **INSUFFICIENT_N** | n=14 < min_samples=30 |
-| audusd | 14 | 0.153 | 0.306 | 0.460 | 0.460 | 0.613 | 0.394 | 0.144 | 13 | 10 | 1 | 1.0 | **INSUFFICIENT_N** | n=14 < min_samples=30 |
-| usdcad | 14 | 0.070 | 0.157 | 0.209 | 0.278 | 0.348 | 0.214 | 0.075 | 14 | 14 | 1 | 0.6 | **INSUFFICIENT_N** | n=14 < min_samples=30 |
-| usdchf | 14 | 0.581 | 0.610 | 0.697 | 0.813 | 1.046 | 0.739 | 0.141 | 14 | 14 | 1 | 0.8 | **INSUFFICIENT_N** | n=14 < min_samples=30 |
-| eurgbp | 14 | 0.240 | 0.359 | 0.359 | 0.359 | 0.599 | 0.359 | 0.094 | 12 | 12 | 1 | 0.3 | **INSUFFICIENT_N** | n=14 < min_samples=30 |
-| eurjpy | 14 | 0.230 | 0.359 | 0.459 | 0.517 | 0.574 | 0.443 | 0.104 | 14 | 14 | 1 | 0.6 | **INSUFFICIENT_N** | n=14 < min_samples=30 |
+| eurusd | 0 | - | - | - | - | - | - | - | 0 | 0 | 0 | - | **NO_QUOTE** | n_plausible == 0 |
+| gbpusd | 0 | - | - | - | - | - | - | - | 0 | 0 | 0 | - | **NO_QUOTE** | n_plausible == 0 |
+| usdjpy | 0 | - | - | - | - | - | - | - | 0 | 0 | 0 | - | **NO_QUOTE** | n_plausible == 0 |
+| audusd | 0 | - | - | - | - | - | - | - | 0 | 0 | 0 | - | **NO_QUOTE** | n_plausible == 0 |
+| usdcad | 0 | - | - | - | - | - | - | - | 0 | 0 | 0 | - | **NO_QUOTE** | n_plausible == 0 |
+| usdchf | 0 | - | - | - | - | - | - | - | 0 | 0 | 0 | - | **NO_QUOTE** | n_plausible == 0 |
+| eurgbp | 0 | - | - | - | - | - | - | - | 0 | 0 | 0 | - | **NO_QUOTE** | n_plausible == 0 |
+| eurjpy | 0 | - | - | - | - | - | - | - | 0 | 0 | 0 | - | **NO_QUOTE** | n_plausible == 0 |
 
 ## Aggregate
 
-- verdict counts: `{'INSUFFICIENT_N': 8}`
+- verdict counts: `{'NO_QUOTE': 8}`
 - representative pairs: 0 / 8
 - **decision cost:** None bp
 - USD-major median-of-medians: None bp
 - all representative pairs: median None bp, mean None bp, range None bp
-- all pairs median-of-medians: 0.29555920570974403 bp
+- all pairs median-of-medians: None bp
 
 ## Chained FX mean-reversion re-run
 
@@ -61,6 +61,6 @@
 
 ## Provenance
 
-- raw samples: `reports/cost_measurement_forex/fx_overlap_samples_20261211T1412Z.json`
+- raw samples: `reports/cost_measurement_forex/fx_overlap_samples_20261211T1454Z.json`
 - does not overwrite: reports/cost_measurement_forex/FOREX_COST_20261122.json, reports/cost_measurement_forex/FOREX_COST_20261122.md, reports/cost_measurement_forex/fx_top_of_book_samples.json, reports/cost_measurement_forex/fx_top_of_book_samples_window2.json
 - kept previous artifact: no
