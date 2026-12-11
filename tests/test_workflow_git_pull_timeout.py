@@ -46,20 +46,17 @@ _QUOTED = re.compile(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|`[^`]*`')
 ALLOWED: dict[tuple[str, str], str] = {}
 
 
-def _bash_run_blocks() -> list[tuple[str, str]]:
+def _bash_run_blocks(workflow_catalog) -> list[tuple[str, str]]:
+    """Every bash `run:` scalar, from the shared process-wide parse of the workflows."""
     blocks: list[tuple[str, str]] = []
-    paths = sorted(list(WORKFLOW_DIR.glob("*.yml")) + list(WORKFLOW_DIR.glob("*.yaml")))
-    for path in paths:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8", errors="replace"))
-        if not isinstance(doc, dict):
-            continue
+    for name, doc in workflow_catalog.mappings().items():
 
-        def walk(node) -> None:
+        def walk(node, _name=name) -> None:
             if isinstance(node, dict):
                 shell = str(node.get("shell") or "bash")
                 run = node.get("run")
                 if isinstance(run, str) and "pwsh" not in shell and "powershell" not in shell:
-                    blocks.append((path.name, run))
+                    blocks.append((_name, run))
                 for value in node.values():
                     walk(value)
             elif isinstance(node, list):
@@ -122,19 +119,15 @@ def test_detector_detects_nothing_on_a_line_without_a_pull():
 # --- the repo -------------------------------------------------------------- #
 
 
-def test_every_github_workflow_parses():
-    paths = sorted(list(WORKFLOW_DIR.glob("*.yml")) + list(WORKFLOW_DIR.glob("*.yaml")))
-    assert len(paths) > 300, "workflow glob matched too few files -- check the path"
-    for path in paths:
-        assert isinstance(
-            yaml.safe_load(path.read_text(encoding="utf-8", errors="replace")),
-            dict,
-        ), f"{path.name} is not a mapping"
+def test_every_github_workflow_parses(workflow_catalog):
+    assert len(workflow_catalog) > 300, "workflow glob matched too few files -- check the path"
+    for name, doc in workflow_catalog.documents().items():
+        assert isinstance(doc, dict), f"{name} is not a mapping"
 
 
-def test_no_workflow_runs_an_uncapped_git_pull():
+def test_no_workflow_runs_an_uncapped_git_pull(workflow_catalog):
     offenders: list[str] = []
-    for name, run in _bash_run_blocks():
+    for name, run in _bash_run_blocks(workflow_catalog):
         for lineno, line in uncapped_pulls(run):
             if (name, line) in ALLOWED:
                 continue
@@ -148,9 +141,9 @@ def test_no_workflow_runs_an_uncapped_git_pull():
     )
 
 
-def test_allowlist_entries_are_still_needed():
+def test_allowlist_entries_are_still_needed(workflow_catalog):
     stale = []
-    blocks = _bash_run_blocks()
+    blocks = _bash_run_blocks(workflow_catalog)
     for (name, line), _reason in ALLOWED.items():
         if not any(name == block_name and line in block for block_name, block in blocks):
             stale.append(f"{name}: {line}")

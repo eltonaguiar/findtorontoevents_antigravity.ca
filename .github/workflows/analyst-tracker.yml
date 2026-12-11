@@ -80,9 +80,36 @@ jobs:
             git add -- "${files[@]}"
             echo "staged ${#files[@]} artefact(s): ${files[*]}"
           fi
-          # Persist the sqlite DB across runs: without committing it, state is reset
-          # every run and the leaderboard publishes empty stubs (issue #2118).
-          git add -f predictions/data/predictions.db predictions/data/predictions.db-journal 2>/dev/null || true
+          # Persist the sqlite DB across runs: without committing it, state resets on every
+          # run and the leaderboard publishes empty stubs (issue #2118).
+          #
+          # This line used to be:
+          #   git add -f predictions/data/predictions.db predictions/data/predictions.db-journal 2>/dev/null || true
+          # Two silent defects:
+          #   1. db.py sets `PRAGMA journal_mode=WAL`, so the sidecar files are .db-wal and
+          #      .db-shm. A .db-journal NEVER exists for this database.
+          #   2. git aborts the ENTIRE add when any ONE pathspec is missing (exit 128,
+          #      "fatal: pathspec ... did not match any files"), so nothing was staged - and
+          #      `|| true` swallowed it. `git log -- predictions/data/predictions.db` on main
+          #      is empty: the DB has never been committed, not once.
+          # The WAL is checkpointed into the main file first, so committing only the .db is
+          # complete; .db-wal/.db-shm are transient and must not be committed.
+          if [ -f predictions/data/predictions.db ]; then
+            # One-liner, not a heredoc: a column-0 terminator would END the YAML block
+            # scalar and make the whole workflow unparseable (caught before pushing).
+            python3 -c 'import sqlite3; c = sqlite3.connect("predictions/data/predictions.db"); c.execute("PRAGMA wal_checkpoint(TRUNCATE)"); c.close()'
+            ls -l predictions/data/predictions.db
+            git add -f -- predictions/data/predictions.db
+            if git diff --cached --name-only | grep -qx predictions/data/predictions.db; then
+              echo "staged predictions/data/predictions.db ($(stat -c%s predictions/data/predictions.db) bytes)"
+            else
+              echo "::error title=analyst-db::git add returned 0 but the DB is NOT staged"
+              exit 1
+            fi
+          else
+            echo "::error title=analyst-db::the scraper exported JSON but predictions/data/predictions.db is missing"
+            exit 1
+          fi
           git diff --staged --quiet || git commit -m "Analyst tracker update $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
           bash .github/scripts/safe_push.sh
 
@@ -164,9 +191,35 @@ jobs:
             git add -- "${files[@]}"
             echo "staged ${#files[@]} artefact(s): ${files[*]}"
           fi
-          # Persist the sqlite DB across runs: without committing it, state is reset
-          # every run and the leaderboard publishes empty stubs (issue #2118).
-          git add -f predictions/data/predictions.db predictions/data/predictions.db-journal 2>/dev/null || true
+          # Persist the sqlite DB across runs: without committing it, state resets on every
+          # run and the leaderboard publishes empty stubs (issue #2118).
+          #
+          # This line used to be:
+          #   git add -f predictions/data/predictions.db predictions/data/predictions.db-journal 2>/dev/null || true
+          # Two silent defects:
+          #   1. db.py sets `PRAGMA journal_mode=WAL`, so the sidecar files are .db-wal and
+          #      .db-shm. A .db-journal NEVER exists for this database.
+          #   2. git aborts the ENTIRE add when any ONE pathspec is missing (exit 128,
+          #      "fatal: pathspec ... did not match any files"), so nothing was staged - and
+          #      `|| true` swallowed it. `git log -- predictions/data/predictions.db` on main
+          #      is empty: the DB has never been committed, not once.
+          # The WAL is checkpointed into the main file first, so committing only the .db is
+          # complete; .db-wal/.db-shm are transient and must not be committed.
+          if [ -f predictions/data/predictions.db ]; then
+            # One-liner, not a heredoc: a column-0 terminator would END the YAML block
+            # scalar and make the whole workflow unparseable (caught before pushing).
+            python3 -c 'import sqlite3; c = sqlite3.connect("predictions/data/predictions.db"); c.execute("PRAGMA wal_checkpoint(TRUNCATE)"); c.close()'
+            ls -l predictions/data/predictions.db
+            git add -f -- predictions/data/predictions.db
+            if git diff --cached --name-only | grep -qx predictions/data/predictions.db; then
+              echo "staged predictions/data/predictions.db ($(stat -c%s predictions/data/predictions.db) bytes)"
+            else
+              echo "::error title=analyst-db::git add returned 0 but the DB is NOT staged"
+              exit 1
+            fi
+          else
+            echo "::warning title=analyst-db::no DB on disk; validation will run against an empty database"
+          fi
           git diff --staged --quiet || git commit -m "Analyst validation $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
           bash .github/scripts/safe_push.sh
 

@@ -138,6 +138,21 @@ os.environ.setdefault("YC_REGIME_GATE_ENABLED", "0")
 import pytest as _pytest
 
 
+# ---------------------------------------------------------------------------
+# One parse of .github/workflows per pytest process (2026-12-11)
+# Four modules used to glob and yaml.safe_load the whole directory themselves
+# (~1.0 s per parse, ~425 files), and test_concurrency_queue_policy re-read it
+# inside a loop. This fixture is the single shared view. It is instance-scoped,
+# not a module global: a test that writes workflow files builds a fresh one with
+# `workflow_catalog.fresh()` instead of clearing someone else's cache.
+# See tools/workflow_catalog.py for why that distinction matters.
+@_pytest.fixture(scope="session")
+def workflow_catalog():
+    from tools.workflow_catalog import load_catalog
+
+    return load_catalog()
+
+
 @_pytest.fixture(autouse=True)
 def _restore_audit3_cost_tables():
     try:

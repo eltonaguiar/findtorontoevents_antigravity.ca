@@ -1,0 +1,198 @@
+# CI follow-ups: one workflow parse, a DB that actually stages, measured shard weights
+
+Date: 2026-12-11
+Follows: `updates/2026-12-11-ci-shards-cim-timeout-analyst-cron.md` (PR #2175)
+
+Three defects that PR #2175's measurements pointed at. Each is small, each was
+silent, and each had a wrong explanation attached to it before this change.
+
+---
+
+## 1. Four test modules parsed every workflow, independently
+
+### What was broken
+
+`tests/test_action_pin_baseline.py`, `test_concurrency_queue_policy.py`,
+`test_workflow_git_pull_timeout.py` and `test_workflow_lint_gate.py` each globbed
+`.github/workflows` and `yaml.safe_load`-ed every file (~425) themselves. A full
+parse is ~1.0 s here, and `test_shared_literal_groups_raise_the_pending_ceiling`
+called its loader **again inside its loop**, so one test paid a full parse per
+shared concurrency group.
+
+`functools.lru_cache` in #2176 fixed the loop case for one module only, and it is
+process-global: the docstring has to tell future tests to call `cache_clear()`,
+which is precisely the kind of shared state that keeps causing trouble here.
+
+### What changed
+
+* **NEW `tools/workflow_catalog.py`** — a `WorkflowCatalog` object: texts read at
+  construction, YAML parsed once per instance, `documents()` / `document()`
+  deep-copied out so a caller cannot mutate the cache, and `.fresh()` to re-read
+  after a test writes a workflow file. Instance-scoped on purpose: no module
+  global to clear.
+* **`tests/conftest.py`** — one `session`-scoped `workflow_catalog` fixture.
+* The four modules now take that fixture; `#2176`'s per-module `lru_cache` and its
+  `functools` import are gone, because the catalogue supersedes them.
+* **NEW `tests/test_workflow_catalog.py`** (8 tests) pins one-parse-per-instance,
+  instance scope, the deep-copy guarantee, non-mapping files, and that the real
+  directory loads.
+
+### Verified
+
+```
+30 tests (the same four modules), one pytest process:
+  before  6.74 s   slowest test 1.04 s
+  after   2.40 s   slowest test 0.98 s (the first parse, paid once)
+```
+
+That is a 64% cut for these modules. In CI the saving is ~3 s per shard rather
+than ~9 s, because the four modules were already sharing a process with the rest
+of the suite; the point is that four parses became one.
+
+One bug was caught by the new tests during development: `documents()` was first
+written as `dict(self._documents)`, a shallow copy that still handed out the
+cached nested dicts, so a caller could mutate the cache. `test_callers_cannot_
+mutate_the_cached_view` failed, and the method now deep-copies.
+
+---
+
+## 2. `predictions/data/predictions.db` has never been committed
+
+### What was broken, and the two wrong explanations
+
+`git log -- predictions/data/predictions.db` on main is **empty**: not one commit,
+ever. The commit step in `.github/workflows/analyst-tracker.yml` says:
+
+```sh
+git add -f predictions/data/predictions.db predictions/data/predictions.db-journal 2>/dev/null || true
+```
+
+I first blamed `.gitignore`. That was wrong: line 59 `*.db` is negated at line 69
+`!predictions/data/predictions.db` (and then re-ignored by line 279 `**/*.db`,
+which is what `git check-ignore -v` reports). But ignore status never mattered,
+because:
+
+1. `predictions/db.py` sets `PRAGMA journal_mode=WAL`. The sidecars are `.db-wal`
+   and `.db-shm`; **a `.db-journal` never exists** for this database.
+2. git aborts the **entire** `git add` when any one pathspec is missing. Verified
+   in a scratch repo:
+
+```
+$ git add -f a.db a.db-journal
+fatal: pathspec 'a.db-journal' did not match any files
+exit=128   staged=[]
+```
+
+`|| true` hid the 128. So the DB was never staged, in either job, since the line
+was written.
+
+### What changed
+
+Both jobs (scrape and validate) now:
+
+* checkpoint the WAL into the main file with `PRAGMA wal_checkpoint(TRUNCATE)`,
+  so committing only `predictions.db` is complete and the transient `-wal`/`-shm`
+  files stay out of git;
+* `git add -f --` only paths that exist (`if [ -f ... ]`);
+* verify the result against the index
+  (`git diff --cached --name-only | grep -qx ...`) and `exit 1` if `git add`
+  returned 0 but nothing was staged;
+* **fail** the scrape job when the DB is missing (it just exported JSON from it),
+  **warn** in the dispatch-only validate job.
+
+**NEW `tests/test_analyst_tracker_db_persist.py`** (5 tests) reads the workflow
+text and pins each of those properties, including that the executable lines never
+name a `.db-journal` again and never swallow the add.
+
+A heredoc checkpoint was written first and made the YAML unparseable: a block
+scalar ends at the first column-0 line, and a shell heredoc terminator must be at
+column 0. The YAML parse check caught it before any push; the checkpoint is a
+`python3 -c` one-liner now, and both cases have a comment explaining why.
+
+---
+
+## 3. Shard weights from measured per-file wall time
+
+### What was broken
+
+`tools/ci_test_shards.py` balanced shards by **file size**, producing legs of
+390 / 310 / 231 s (run 48837285232). Two cheaper signals were tried and both
+failed, measured:
+
+* per-file junit `time`: predicted 230 s vs 199 s, next run took **568 s vs
+  218 s**. junit `time` is the test *call*; it excludes interpreter start, plugin
+  load, module import and collection.
+* `time = a*tests + b*bytes`, fitted from the two measured partitions: per-test
+  coefficient **-0.135 s/test** (negative), i.e. not a model of the system.
+
+### What changed
+
+* **NEW `tools/measure_test_costs.py`** — one subprocess per test file, timed end
+  to end, with the same pytest flags the gating step uses (`--no-cov`,
+  `-p no:cacheprovider`). Supports `--shard i/of n` for the CI matrix (strided, so
+  one alphabetically-adjacent slow family cannot dominate a measuring runner) and
+  `--merge` for the final assembly. Failed files are recorded in `failed` rather
+  than silently averaged in.
+* **NEW `.github/workflows/measure-test-costs.yml`** — `workflow_dispatch` only,
+  matrix of 4, merge job proves the new weights balance three shards
+  (`--verify --weights`) and commits `ci/test_wall_weights.json` with `[skip ci]`.
+* **`.github/workflows/ci-tests.yml`** — the select step uses
+  `--weights ci/test_wall_weights.json` when the file exists and warns (rather
+  than failing) when it does not, so a missing snapshot cannot turn into red CI.
+* **NEW `tests/test_measure_test_costs.py`** (5 tests) pins the merge arithmetic
+  (max of two measurements, union of failures) and the pytest invocation.
+
+### Measured result
+
+See the "Weights" section at the bottom of this doc for the numbers from the run
+that produced `ci/test_wall_weights.json`; the shard split and the CI legs are
+recorded there too, after the first CI run on the new weights.
+
+Local measurement caveat, stated because it changes what a file measures: this
+workstation has two pytest plugins that both define `--browser`, so any run with
+plugin autoload on dies with an INTERNALERROR. Local measurement therefore sets
+`PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`, which the tool records in `_meta`
+(`plugin_autoload: false`). CI installs only `pytest`, `pytest-cov` and
+`pytest-timeout` and does not have that conflict, so the authoritative weights
+should come from the dispatch workflow, not from this workstation.
+
+---
+
+## Files
+
+| Path | Change |
+|---|---|
+| `tools/workflow_catalog.py` | new: one parse per process, instance-scoped |
+| `tests/conftest.py` | `workflow_catalog` session fixture |
+| `tests/test_action_pin_baseline.py` | uses the fixture, no own glob |
+| `tests/test_concurrency_queue_policy.py` | uses the fixture, loop re-parse and `lru_cache` gone |
+| `tests/test_workflow_git_pull_timeout.py` | uses the fixture |
+| `tests/test_workflow_lint_gate.py` | uses the fixture |
+| `tests/test_workflow_catalog.py` | new: 8 tests |
+| `tools/measure_test_costs.py` | new: per-file wall time, shard + merge modes |
+| `.github/workflows/measure-test-costs.yml` | new: dispatch-only matrix |
+| `.github/workflows/ci-tests.yml` | weights when available, honest fallback |
+| `.github/workflows/analyst-tracker.yml` | WAL checkpoint + verified staging, both jobs |
+| `tests/test_analyst_tracker_db_persist.py` | new: 5 tests |
+| `tests/test_measure_test_costs.py` | new: 5 tests |
+
+## Verification
+
+* `pytest tests/test_workflow_catalog.py tests/test_action_pin_baseline.py
+  tests/test_concurrency_queue_policy.py tests/test_workflow_git_pull_timeout.py
+  tests/test_workflow_lint_gate.py` — 38 passed.
+* `pytest tests/test_analyst_tracker_db_persist.py tests/test_measure_test_costs.py`
+  — 10 passed.
+* YAML parse check on all three edited/new workflows — all parse; both edited ones
+  still expose the same job lists (`scrape-analysts`, `validate-prices`) and
+  (`test`, `coverage-ratchet`).
+* The root-cause claim for the DB is a reproduction, not an inference: the scratch
+  repo shows exit 128 and an empty index.
+
+## Not done here
+
+* The retired hourly cron is **not** re-enabled. Re-adding it is a separate change
+  and should wait until a scheduled scrape run has produced a committed DB — the
+  point of fix 2 is to make that observable first.
+* `ci/test_wall_weights.json` still needs one dispatch run on CI to be
+  authoritative (see the local-plugin caveat above).

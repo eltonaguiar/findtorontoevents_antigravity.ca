@@ -60,8 +60,8 @@ def config() -> dict:
     return yaml.safe_load(CONFIG.read_text(encoding="utf-8")) or {}
 
 
-def _workflow_files() -> list[Path]:
-    return sorted(WORKFLOW_DIR.glob("*.yml"))
+def _workflow_files(workflow_catalog) -> list[Path]:
+    return [workflow_catalog.path(name) for name in workflow_catalog.names()]
 
 
 def _blocks_with_queue(doc: dict) -> bool:
@@ -85,15 +85,12 @@ def _blocks_with_queue(doc: dict) -> bool:
     return False
 
 
-def _queue_users() -> set[str]:
+def _queue_users(workflow_catalog) -> set[str]:
     """Workflows whose workflow- or job-level `concurrency:` sets `queue`."""
     users: set[str] = set()
-    for path in _workflow_files():
-        doc = yaml.safe_load(path.read_text(encoding="utf-8", errors="replace"))
-        if not isinstance(doc, dict):
-            continue
+    for name, doc in workflow_catalog.mappings().items():
         if _blocks_with_queue(doc):
-            users.add(f".github/workflows/{path.name}")
+            users.add(f".github/workflows/{name}")
     return users
 
 
@@ -144,14 +141,14 @@ def test_the_step_fails_below_a_file_floor(lint_run):
     assert "exit 1" in lint_run
 
 
-def test_the_repo_actually_has_more_files_than_the_floor(lint_run):
+def test_the_repo_actually_has_more_files_than_the_floor(lint_run, workflow_catalog):
     """Mirror of test_workflow_dir_is_actually_scanned for this gate.
 
     If the floor ever exceeds the real workflow count, the gate goes red for
     every commit; if the count collapses, the gate is about to lint nothing.
     """
     floor = int(re.search(r"^\s*MIN_FILES=(\d+)\s*$", lint_run, re.M).group(1))
-    files = _workflow_files()
+    files = _workflow_files(workflow_catalog)
     assert len(files) > floor, (
         f"only {len(files)} workflow files on disk but the gate requires {floor}"
     )
@@ -181,12 +178,13 @@ def test_there_is_no_global_ignore_flag(lint_run):
     )
 
 
-def test_the_exemption_set_equals_the_set_of_queue_users(config):
+def test_the_exemption_set_equals_the_set_of_queue_users(config, workflow_catalog):
     exempted = set((config.get("paths") or {}).keys())
-    assert exempted == _queue_users(), (
+    users = _queue_users(workflow_catalog)
+    assert exempted == users, (
         "the `queue` exemption must name exactly the workflows that use the key.\n"
-        f"  exempted but unused: {sorted(exempted - _queue_users())}\n"
-        f"  uses queue, not exempted: {sorted(_queue_users() - exempted)}"
+        f"  exempted but unused: {sorted(exempted - users)}\n"
+        f"  uses queue, not exempted: {sorted(users - exempted)}"
     )
 
 

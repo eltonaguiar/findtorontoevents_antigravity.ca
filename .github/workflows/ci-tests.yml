@@ -396,12 +396,24 @@ jobs:
         # --verify runs first so a partition that drops or duplicates a file fails here,
         # not as a silently missing test in the results.
         run: |
-          # Partition is byte-balanced and contiguous. Measured-time weights were tried and
-          # withdrawn: junit test time excludes module import/collection, so a leg estimated
-          # at 230 s ran 568 s (run 48834422175). Bytes are a weaker but honest proxy until
-          # per-file wall time is instrumented.
-          python3 tools/ci_test_shards.py --of 3 --verify
-          python3 tools/ci_test_shards.py --shard ${{ matrix.shard }} --of 3 --print > /tmp/shard_files.txt
+          # Partition is contiguous and balanced by measured per-file WALL time when the
+          # weights file exists (ci/test_wall_weights.json, built by
+          # tools/measure_test_costs.py and .github/workflows/measure-test-costs.yml), and by
+          # bytes otherwise.
+          #
+          # History, so nobody re-learns it: byte balance produced 390/310/231 s legs, and
+          # junit `time` weights were WORSE than bytes (predicted 230 s, ran 568 s - junit
+          # excludes module import). The weights file measures one subprocess per test file,
+          # which is the quantity a shard actually pays.
+          WEIGHTS=""
+          if [ -f ci/test_wall_weights.json ]; then
+            WEIGHTS="--weights ci/test_wall_weights.json"
+            echo "using measured per-file wall-time weights (ci/test_wall_weights.json)"
+          else
+            echo "::warning title=ci-shards::no ci/test_wall_weights.json; falling back to byte balance"
+          fi
+          python3 tools/ci_test_shards.py --of 3 --verify $WEIGHTS
+          python3 tools/ci_test_shards.py --shard ${{ matrix.shard }} --of 3 --print $WEIGHTS > /tmp/shard_files.txt
           echo "shard ${{ matrix.shard }}/3 -> $(wc -w < /tmp/shard_files.txt) test file(s)"
 
       - name: Run all tests (gating — known-drift quarantined)
