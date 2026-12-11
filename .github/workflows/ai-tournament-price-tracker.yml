@@ -57,7 +57,10 @@ jobs:
       - name: Fetch prices and resolve picks
         env:
           BINANCE_API_KEY: ${{ secrets.BINANCE_API_KEY }}
-          ALPHA_VANTAGE_KEY: ${{ secrets.ALPHA_VANTAGE_KEY }}
+          # secrets.ALPHA_VANTAGE_KEY does not exist; the repo secret is
+          # ALPHA_VANTAGE_API_KEY. Empty here left the equity Tier-2 failover in
+          # price_tracker.fetch_price_equity() (gated on `if av_key:`) dead.
+          ALPHA_VANTAGE_KEY: ${{ secrets.ALPHA_VANTAGE_API_KEY }}
           FORCE_RESOLVE: ${{ github.event.inputs.force_resolve }}
         run: python tools/ai_tournament/price_tracker.py
 
