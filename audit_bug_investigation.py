@@ -22,14 +22,17 @@ AT_PO_COLS = ['pick_id', 'symbol', 'strategy', 'asset_class', 'status',
 
 def connect():
     from tools.db_env import get_stocks_creds
-    return pymysql.connect(
-        **get_stocks_creds(),
+    # get_stocks_creds() already returns connect_timeout and read_timeout, so passing them
+    # again as keywords raises TypeError (got multiple values for keyword argument).
+    creds = get_stocks_creds()
+    creds.update(
         charset='utf8mb4',
         cursorclass=pymysql.cursors.DictCursor,
         connect_timeout=30,
         read_timeout=120,
         write_timeout=60,
     )
+    return pymysql.connect(**creds)
 
 def run_query(conn, title, sql, params=None, limit=25):
     print(f"\n{'='*100}")

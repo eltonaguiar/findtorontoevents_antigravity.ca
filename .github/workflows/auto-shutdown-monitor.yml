@@ -83,6 +83,9 @@ jobs:
         run: |
           python3 tools/auto_shutdown_monitor.py 2>&1 | tee /tmp/monitor_report.txt
           # Fail CI if any HARD_STOP sources detected (alert operator)
+          # The comment above promised a failing CI check, but this branch only ever emitted a
+          # warning, so a HARD_STOP has never turned this job red. Make the code match the comment.
           if grep -q "HARD_STOP" /tmp/monitor_report.txt; then
-            echo "::warning::HARD_STOP sources detected — review monitor output above"
+            echo "::error title=HARD_STOP::HARD_STOP sources detected - review the monitor output above"
+            exit 1
           fi

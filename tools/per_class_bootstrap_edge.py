@@ -20,7 +20,9 @@ def bootstrap_wr_ci(pnls, n_boot=2000, alpha=0.05, seed=42):
 
 def main():
     from tools.db_env import get_stocks_creds
-    c=pymysql.connect(**get_stocks_creds(), connect_timeout=15)
+    _creds = get_stocks_creds()   # already returns connect_timeout: override, do not re-pass
+    _creds["connect_timeout"] = 15
+    c=pymysql.connect(**_creds)
     with c.cursor(pymysql.cursors.DictCursor) as cur:
         cur.execute("""SELECT asset_class, model_id, persona_id, symbol, direction, pnl_pct, exit_reason
                        FROM tournament_picks WHERE status IN ('WIN','LOSS') AND pnl_pct IS NOT NULL""")
