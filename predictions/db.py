@@ -319,7 +319,12 @@ def backfill_predictors(conn: sqlite3.Connection) -> int:
 def export_analyst_json(conn: sqlite3.Connection, leaderboard_path: Path, active_path: Path) -> None:
     """Export analyst-specific leaderboard and active calls JSON files."""
     sample_predictors = get_sample_predictor_ids(conn)
-    leaders = [r for r in get_analyst_leaderboard(conn) if r.get("predictor_id") not in sample_predictors]
+    # min_picks=0 on purpose: the seeded analyst roster has total_predictions=0 until
+    # a scraped pick is attributed to an analyst id, and the old min_picks=1 made the
+    # export a 124-byte stub no matter how many predictions were scraped (#2118).
+    # Rows carry their real counts (0/0) rather than being dropped.
+    leaders = [r for r in get_analyst_leaderboard(conn, min_picks=0)
+               if r.get("predictor_id") not in sample_predictors]
     active = [
         p for p in get_analyst_active_predictions(conn)
         if p.get("predictor_id") not in sample_predictors and not _is_sample_prediction(p)
