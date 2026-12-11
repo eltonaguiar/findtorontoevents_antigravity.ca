@@ -218,3 +218,60 @@ def test_exclusion_reason_prefers_disabled_over_branch(gha):
     # we cannot prove it is off-main, so it stays visible.
     assert gha.exclusion_reason({"workflow": "W", "event": "push", "branch": None},
                                 {}, "main", True, True) is None
+
+
+def test_newer_success_during_log_collection_is_annotated(gha, monkeypatch):
+    old = _run("CI Tests", 30)
+    newer = {**old, "databaseId": 31, "conclusion": "success",
+             "createdAt": "2026-12-04T04:00:00Z"}
+    _wire(monkeypatch, gha, [old], {})
+    snapshots = iter([[old], [newer, old]])
+    monkeypatch.setattr(gha, "sh", lambda *args, **kwargs: json.dumps(next(snapshots)))
+    report = gha.latest_failing("o/r", 300, False, 1, True)
+    assert report["latest_failing"][0]["recovered_by"]["id"] == 31
+    assert "newer run `31` succeeded" in gha.render_md(report)
+
+
+@pytest.mark.parametrize("newer", [
+    {"conclusion": "failure"},
+    {"conclusion": None},
+    {"conclusion": "success", "headBranch": "feature"},
+    {"conclusion": "success", "workflowDatabaseId": 9999},
+])
+def test_unconfirmed_recovery_is_not_annotated(gha, monkeypatch, newer):
+    old = _run("CI Tests", 30)
+    other = {**old, "databaseId": 31, "createdAt": "2026-12-04T04:00:00Z", **newer}
+    _wire(monkeypatch, gha, [old], {})
+    snapshots = iter([[old], [other, old]])
+    monkeypatch.setattr(gha, "sh", lambda *args, **kwargs: json.dumps(next(snapshots)))
+    report = gha.latest_failing("o/r", 300, False, 1, True)
+    assert "recovered_by" not in report["latest_failing"][0]
+
+
+def test_failed_recheck_does_not_hide_original_failure(gha, monkeypatch):
+    old = _run("CI Tests", 30)
+    _wire(monkeypatch, gha, [old], {})
+    calls = iter([json.dumps([old]), RuntimeError("API unavailable")])
+
+    def sh(*args, **kwargs):
+        result = next(calls)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(gha, "sh", sh)
+    report = gha.latest_failing("o/r", 300, False, 1, True)
+    assert report["latest_failing"][0]["id"] == 30
+    assert "recheck failed" in gha.render_md(report)
+
+
+def test_newer_failure_after_success_is_not_recovered(gha, monkeypatch):
+    old = _run("CI Tests", 30)
+    success = {**old, "databaseId": 31, "conclusion": "success",
+               "createdAt": "2026-12-04T04:00:00Z"}
+    failure = {**old, "databaseId": 32, "createdAt": "2026-12-04T04:01:00Z"}
+    _wire(monkeypatch, gha, [old], {})
+    snapshots = iter([[old], [failure, success, old]])
+    monkeypatch.setattr(gha, "sh", lambda *args, **kwargs: json.dumps(next(snapshots)))
+    report = gha.latest_failing("o/r", 300, False, 1, True)
+    assert "recovered_by" not in report["latest_failing"][0]

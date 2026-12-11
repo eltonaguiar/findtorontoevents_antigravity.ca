@@ -361,11 +361,12 @@ def latest_failing(repo: str, limit: int, save: bool, workers: int,
                    exclude_branch_runs: bool = False,
                    default_branch_override: str | None = None,
                    include_skipped: bool = False) -> dict:
-    runs = json.loads(sh([
+    list_command = [
         "gh", "run", "list", "--repo", repo, "--limit", str(limit),
         "--json", "databaseId,workflowDatabaseId,name,workflowName,"
                   "conclusion,createdAt,event,headBranch,headSha",
-    ]))
+    ]
+    runs = json.loads(sh(list_command))
     # gh returns newest first. Keep every run per workflow so the latest run and the
     # latest COMPLETED run can differ: a workflow still running must not hide the
     # failure of the run before it.
@@ -430,6 +431,29 @@ def latest_failing(repo: str, limit: int, save: bool, workers: int,
         except RuntimeError as exc:
             detailed.append({**t, "error": str(exc), "failed_jobs": []})
 
+    recheck_failed = False
+    if detailed:
+        try:
+            recent = json.loads(sh(list_command))
+            if not isinstance(recent, list):
+                raise ValueError("unexpected run list")
+            completed_by_workflow = {}
+            for run in recent:
+                key = (run.get("workflowDatabaseId"), run.get("headBranch"))
+                if key[0] is not None and key[1] and run.get("conclusion") in DONE:
+                    completed_by_workflow.setdefault(key, run)
+            for entry in detailed:
+                newest = completed_by_workflow.get((entry["workflow_id"], entry["branch"]))
+                if (newest and newest.get("conclusion") == "success"
+                        and newest.get("createdAt") and entry.get("created_at")
+                        and newest["createdAt"] > entry["created_at"]):
+                    entry["recovered_by"] = {
+                        "id": newest["databaseId"],
+                        "created_at": newest["createdAt"],
+                    }
+        except (RuntimeError, ValueError, TypeError, KeyError):
+            recheck_failed = True
+
     # A run whose conclusion is `skipped` is not a failure — it ran and did no
     # work. In this repo that is exactly the shape of the AsterDEX silence
     # (2026-12-06): the cron fired every hour for ~10h and every run concluded
@@ -471,6 +495,7 @@ def latest_failing(repo: str, limit: int, save: bool, workers: int,
         "latest_failing": detailed,
         "latest_skipped": skipped,
         "excluded": excluded,
+        "recheck_failed": recheck_failed,
         "filters": {
             "exclude_disabled": exclude_disabled,
             "exclude_branch_runs": exclude_branch_runs,
@@ -491,7 +516,8 @@ def render_md(report: dict) -> str:
         f"Runs scanned: **{report['runs_scanned']}** · workflows seen: **{report['workflows_seen']}**  ",
         "Latest-run mix: " + ", ".join(f"{k}={v}" for k, v in sorted(report["mix"].items())),
         "",
-        "Each entry below is the **latest** run of that workflow, with the raw job log fetched and the",
+        "Each entry below was the **latest completed** run of that workflow at the initial scan, with the",
+        "raw job log fetched and the",
         "first diagnostic line extracted (specific `::error::` beats a bare exit code).",
         "",
     ]
@@ -506,6 +532,9 @@ def render_md(report: dict) -> str:
         notes.append(f"`push` runs on branches other than `{flt.get('default_branch')}` excluded")
     if notes:
         out.append("Filters: " + "; ".join(notes) + ". Non-live reds are counted below, never silently dropped.")
+        out.append("")
+    if report.get("recheck_failed"):
+        out.append("**Recovery recheck failed:** entries may already have newer successful runs.")
         out.append("")
 
     runs = report.get("latest_failing") or []
@@ -526,7 +555,11 @@ def render_md(report: dict) -> str:
         out.append(f"- run `{r['id']}` · {r['conclusion']} · {r.get('event')} on `{r.get('branch')}` "
                    f"@ `{r.get('sha')}` · {r.get('created_at')}")
         out.append(f"- https://github.com/{report['repo']}/actions/runs/{r['id']}")
-        if r.get("newest_in_progress"):
+        if r.get("recovered_by"):
+            recovery = r["recovered_by"]
+            out.append(f"- _newer run `{recovery['id']}` succeeded at {recovery['created_at']}; "
+                       "this failure was superseded after the initial snapshot_")
+        elif r.get("newest_in_progress"):
             out.append(f"- _newer run `{r['newest_run_id']}` is still in progress; this is the last "
                        f"completed run_")
         elif r.get("newest_run_id") and r["newest_run_id"] != r["id"]:
