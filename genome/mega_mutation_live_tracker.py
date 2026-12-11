@@ -236,16 +236,27 @@ def _macd(closes, fast, slow, signal):
 # Binance API helpers
 # ============================================================================
 def _klines_from_raw(raw: list) -> Optional[dict]:
-    """Convert raw Binance-style kline list to OHLCV dict."""
+    """Convert raw kline rows to an OHLCV dict, **oldest first**.
+
+    Providers disagree on order: Binance returns oldest-first, while the Bybit
+    v5 and KuCoin v1 endpoints used as fallbacks return NEWEST-first. Every
+    consumer in this module indexes from the end (`closes[-1]` is the current
+    bar, `[-2]` the previous one), so order is load-bearing — an unsorted
+    newest-first series silently made `closes[-1]` the OLDEST of the fetched
+    bars, so entries were stale by limit-1 bars (~16 days at 4h/100) and every
+    indicator was computed on a time-reversed series. Sort by open time here,
+    the single conversion point, so no caller has to know the provider.
+    """
     if not raw:
         return None
+    rows = sorted(raw, key=lambda k: int(k[0]))
     return {
-        "open": np.array([float(k[1]) for k in raw]),
-        "high": np.array([float(k[2]) for k in raw]),
-        "low": np.array([float(k[3]) for k in raw]),
-        "close": np.array([float(k[4]) for k in raw]),
-        "volume": np.array([float(k[5]) for k in raw]),
-        "timestamp": [int(k[0]) for k in raw],
+        "open": np.array([float(k[1]) for k in rows]),
+        "high": np.array([float(k[2]) for k in rows]),
+        "low": np.array([float(k[3]) for k in rows]),
+        "close": np.array([float(k[4]) for k in rows]),
+        "volume": np.array([float(k[5]) for k in rows]),
+        "timestamp": [int(k[0]) for k in rows],
     }
 
 
@@ -582,6 +593,15 @@ def generate_picks():
         data = fetch_klines(symbol, "4h", 100)
         if data is None or len(data["close"]) < 60:
             logger.warning(f"  ✗ {symbol}: No data")
+            continue
+
+        # Never record an entry off a stale series: if the newest bar is more
+        # than two 4h bars old, the provider gave us the wrong window (or a
+        # reversed one), and the "entry price" would not be the market price.
+        newest_ms = int(data["timestamp"][-1])
+        age_h = (time.time() - newest_ms / 1000.0) / 3600.0
+        if age_h > 8:
+            logger.warning(f"  ✗ {symbol}: stale bars (newest is {age_h:.1f}h old)")
             continue
 
         sig = check_signal(data, combo["genes"])

@@ -363,5 +363,47 @@ Reproduce:
 
 ```
 python3 tools/mega_mutation_costed_rerun.py            # price-integrity table + costed re-run
+python3 tools/genome_ledger_price_integrity.py         # same test across every genome ledger
+python3 -m pytest tests/test_mega_mutation_kline_order.py -q   # kline ordering regression
 python3 -c "import json;print(json.load(open('genome/data/tournament_results.json'))['config'])"
 ```
+
+### 8.3 Root cause found: the price source, not the fills
+
+`genome/mega_mutation_live_tracker.py` builds every entry from `closes[-1]` of a 100-bar
+fetch. Binance returns oldest-first, but the **Bybit and KuCoin fallbacks return
+newest-first**, and `_klines_from_raw()` copied rows through in provider order. On any run
+where Binance was unreachable, `closes[-1]` was therefore the *oldest* of the 100 bars —
+about 99 bars (~16 days at 4h) stale — and `closes[-2]`, RSI, ATR, MACD, EMA and the
+Bollinger Bands were all computed on a time-reversed series.
+
+Signature: **564 of 1,404 picks (40 %) price at exactly 99 bars before the signal bar**, and
+99.7 % match a real close within 0.2 % at *some* offset (median offset 99). Fixed by sorting
+rows by open time in `_klines_from_raw()` (the single conversion point for all three
+providers) plus an 8-hour staleness guard in `generate_picks()` that skips a symbol rather
+than record an entry off a stale window. 4 regression tests; live and forced-Bybit-path
+checks both now return chronological data with `closes[-1]` equal to the live ticker.
+See `updates/2026-12-11-mega-mutation-stale-price-fix.md`.
+
+### 8.4 Sweep: is any other genome ledger affected?
+
+`tools/genome_ledger_price_integrity.py` runs the same test — recorded `entry_price` vs the
+real 4h close at that timestamp, plus the best-matching bar offset — across every
+price-bearing ledger in `genome/data`. Results in
+`reports/genome_ledger_price_integrity.json`:
+
+| ledger | rows | within 1 % | mean \|dev\| | median offset | verdict |
+|---|---|---|---|---|---|
+| `closed_picks.json` | 1,404 | 1.8 % | 15.9 % | 99 bars | **STALE_99_BARS** |
+| `mega_mutation_picks.json` (tracker state) | 1,404 | 1.8 % | 15.9 % | 99 bars | **STALE_99_BARS** |
+| `mutation_lab_picks.json` | 17 | 76.5 % | 9.56 % | 0 | MINOR_DEVIATION |
+| `pumpwatch_v2_picks.json` | 12 | 83.3 % | 0.53 % | 0 | MINOR_DEVIATION |
+| `signal_engine_mutation_picks.json` | 30 | 100 % | 0.30 % | 0 | OK |
+| `trusted_genome_picks_live.json` | 25 | 100 % | 0.13 % | 0 | OK |
+| `dna_winner_picks.json` | 17 | 100 % | 0.40 % | 0 | OK |
+
+The defect is **confined to the mega-mutation tracker** — its raw state and the exported
+`closed_picks.json` are the same 1,404 rows and carry the same 99-bar offset. Every other
+ledger with enough rows prices correctly, so this was a single-provider-ordering bug, not a
+systemic price-source problem. 16 ledgers hold fewer than 10 rows and were not judged.
+`gp_active_picks.json` (43 rows) has no usable timestamp and could not be checked.
