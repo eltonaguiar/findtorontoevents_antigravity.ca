@@ -25,12 +25,8 @@ CLOSED_STATUSES = ("LOST", "SL_HIT", "TIME_EXIT", "TP_HIT", "EXPIRED",
 
 
 def connect():
-    from tools.db_env import get_stocks_creds
-    return pymysql.connect(
-        **get_stocks_creds(),
-        connect_timeout=15,
-        cursorclass=pymysql.cursors.DictCursor,
-    )
+    from tools.db_env import connect_stocks
+    return connect_stocks(connect_timeout=15, cursorclass=pymysql.cursors.DictCursor)
 
 
 def compute_pnl(row: dict) -> float | None:

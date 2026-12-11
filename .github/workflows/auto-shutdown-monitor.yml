@@ -31,8 +31,16 @@ jobs:
         env:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
         run: |
-          python3 tools/backfill_null_pnl.py 2>&1 | tail -5 || true
-          python3 <<'PYEOF' 2>&1 || true
+          # `|| true` hid a TypeError here for the life of this workflow: the tool passed
+          # connect_timeout twice and never connected, while this step reported success.
+          # Report the failure, do not swallow it, and do not let it block the monitor below.
+          if python3 tools/backfill_null_pnl.py > /tmp/backfill.log 2>&1; then
+            tail -3 /tmp/backfill.log
+          else
+            echo "::warning title=pnl-backfill::backfill_null_pnl.py failed - NULL pnl_pct rows were NOT backfilled"
+            tail -8 /tmp/backfill.log
+          fi
+          python3 <<'PYEOF' 2>&1 | tail -5
           import os
           import pymysql
           conn = pymysql.connect(
@@ -58,6 +66,9 @@ jobs:
         run: |
           python3 tools/auto_shutdown_monitor.py 2>&1 | tee /tmp/monitor_report.txt
           # Fail CI if any HARD_STOP sources detected (alert operator)
+          # The comment promised a failing CI check but only ever emitted a warning, and the
+          # grep reads the report - so a HARD_STOP has never turned this job red.
           if grep -q "HARD_STOP" /tmp/monitor_report.txt; then
-            echo "::warning::HARD_STOP sources detected — review monitor output above"
+            echo "::error title=HARD_STOP::HARD_STOP sources detected - review the monitor output above"
+            exit 1
           fi

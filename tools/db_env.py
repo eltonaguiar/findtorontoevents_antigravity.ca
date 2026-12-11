@@ -140,6 +140,30 @@ def get_stocks_creds(*, raise_on_missing: bool = True) -> dict:
     }
 
 
+def connect_stocks(*, connect_timeout=None, cursorclass=None, **overrides):
+    """pymysql.connect() for the stocks DB, merging overrides instead of re-passing keys.
+
+    2026-12-11 (issue #2123): ``get_stocks_creds()`` already returns ``connect_timeout`` and
+    ``read_timeout``, so the idiom::
+
+        pymysql.connect(**get_stocks_creds(), connect_timeout=15)
+
+    raised ``TypeError: Connection() got multiple values for keyword argument 'connect_timeout'``
+    in four modules. In ``auto-shutdown-monitor`` the step hid it behind ``|| true`` and ``| tail -5``,
+    so the job was green while the NULL-pnl backfill had never connected once. Merge the dict, do not
+    re-pass a key it already contains.
+    """
+    import pymysql
+
+    kwargs = get_stocks_creds()
+    if connect_timeout is not None:
+        kwargs["connect_timeout"] = connect_timeout
+    if cursorclass is not None:
+        kwargs["cursorclass"] = cursorclass
+    kwargs.update(overrides)
+    return pymysql.connect(**kwargs)
+
+
 def get_backtests_creds(*, raise_on_missing: bool = True) -> dict:
     """Build pymysql.connect() kwargs for the ejaguiar1_backtests DB.
 
