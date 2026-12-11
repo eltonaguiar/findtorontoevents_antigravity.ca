@@ -44,6 +44,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Dict, List, Sequence
@@ -86,8 +87,41 @@ def _pytest_command(file: Path, cov_supported: bool = True) -> List[str]:
     return cmd
 
 
+def adjust_for_startup(seconds: float, startup: float) -> float:
+    """Per-file cost minus the one startup a shard pays for all of its files.
+
+    A shard runs ONE pytest process, so interpreter start, plugin load, conftest
+    import and pytest's own collection overhead are paid once per leg, not once
+    per file. Two files of 0.5 s and 0.9 s where 0.4 s is startup are really
+    0.1 s and 0.5 s of work; weighting them 0.5 and 0.9 over-weights the small one
+    by 5x. That is not theory: measured 2026-12-11, a split predicted at
+    363/363/364 ran 336/183/238, because the two light legs were full of files
+    whose measured time was mostly startup.
+    """
+    return round(max(0.0, seconds - startup), 3)
+
+
+def measure_startup(root: Path, cov_supported: bool, timeout: float) -> float:
+    """Time a pytest run over a single trivial test - the fixed cost of a leg."""
+    env = dict(os.environ)
+    env.setdefault("PYTHONDONTWRITEBYTECODE", "1")
+    with tempfile.TemporaryDirectory() as tmp:
+        probe = Path(tmp) / "test_measure_startup_probe.py"
+        probe.write_text("def test_noop(): pass\n", encoding="utf-8")
+        start = time.perf_counter()
+        try:
+            subprocess.run(
+                _pytest_command(probe, cov_supported), cwd=root, env=env,
+                capture_output=True, text=True, timeout=timeout,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return 0.0
+        return round(time.perf_counter() - start, 3)
+
+
 def measure(
-    files: Sequence[Path], root: Path, timeout: float, cov_supported: bool = True
+    files: Sequence[Path], root: Path, timeout: float, cov_supported: bool = True,
+    startup: float = 0.0,
 ) -> tuple[Dict[str, float], Dict[str, str]]:
     env = dict(os.environ)
     env.setdefault("PYTHONDONTWRITEBYTECODE", "1")
@@ -106,7 +140,7 @@ def measure(
             elapsed = timeout
             code = -1
         key = rel.as_posix()
-        measured[key] = round(elapsed, 3)
+        measured[key] = adjust_for_startup(elapsed, startup)
         if code != 0:
             # Keep the reason. A bare exit code is how "every file failed in 0.4 s"
             # stays unexplained: exit 3 is an internal error, exit 4 a usage error
@@ -158,7 +192,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         cov_supported = pytest_supports_no_cov(dict(os.environ))
         if not cov_supported:
             print("note: --no-cov unavailable (pytest-cov not loaded); measuring without it", flush=True)
-        files, failed = measure(selected, root, args.timeout, cov_supported)
+        startup = measure_startup(root, cov_supported, args.timeout)
+        print(f"per-process startup measured at {startup:.2f}s; subtracting it from every file", flush=True)
+        files, failed = measure(selected, root, args.timeout, cov_supported, startup)
         meta = {
             "mode": "measure", "shard": args.shard, "of": args.of,
             "files": len(files), "failed": len(failed), "timeout_s": args.timeout,
@@ -166,6 +202,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             # plugin-provided fixtures are absent and a file can fail to collect.
             "plugin_autoload": os.environ.get("PYTEST_DISABLE_PLUGIN_AUTOLOAD") != "1",
             "no_cov_supported": cov_supported,
+            "startup_s": startup,
         }
 
     payload = {"_meta": meta, "files": dict(sorted(files.items())), "failed": failed}
