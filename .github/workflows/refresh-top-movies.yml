@@ -71,8 +71,17 @@ jobs:
       - name: Trigger MovieShows deploy
         if: steps.changes.outputs.changed == 'true'
         run: |
+          # 2026-12-11: every scheduled run went red here with HTTP 422 "Cannot trigger a
+          # 'workflow_dispatch' on a disabled workflow". The refresh had already committed and pushed
+          # its data at that point, so the run failed for repo state it does not control. A disabled
+          # target is not a failure of this job: name it in a warning and let the run stay green.
           if ! output=$(gh workflow run deploy-movieshows-all.yml 2>&1); then
-            echo "::error::dispatch of deploy-movieshows-all.yml failed (target workflow may be disabled): $output"
+            if printf '%s' "$output" | grep -qi "disabled workflow"; then
+              state=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/deploy-movieshows-all.yml" --jq .state 2>/dev/null || echo unknown)
+              echo "::warning title=movieshows-deploy-skipped::deploy-movieshows-all.yml is '$state', not active - top-movies data was committed, but no MovieShows deploy was triggered. Re-enable that workflow in Actions if the deploy should run."
+              exit 0
+            fi
+            echo "::error::dispatch of deploy-movieshows-all.yml failed: $output"
             exit 1
           fi
           echo "$output"
@@ -85,4 +94,3 @@ jobs:
           git config -f .gitmodules --remove-section submodule.tmp/fte_clone 2>/dev/null || true
           git config -f .gitmodules --remove-section submodule.STOCKSUNIFY 2>/dev/null || true
           git rm --cached tmp/fte_clone 2>/dev/null || true
-
