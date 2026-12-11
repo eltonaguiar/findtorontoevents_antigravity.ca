@@ -93,6 +93,14 @@ def load_weights(path: Path) -> Dict[str, float]:
         return {}
     if not isinstance(raw, dict):
         return {}
+    # Two shapes are accepted:
+    #   {"tests/test_a.py": 1.2, ...}                       (hand-written)
+    #   {"_meta": {...}, "files": {"tests/test_a.py": 1.2}} (tools/measure_test_costs.py)
+    # Accepting only the flat form made the measured weights silently unusable:
+    # the nested file parsed to an empty dict, `weights_for` fell back to bytes and
+    # `--verify` still passed, so the split looked unchanged and nothing complained.
+    if isinstance(raw.get("files"), dict):
+        raw = raw["files"]
     out: Dict[str, float] = {}
     for key, value in raw.items():
         if isinstance(key, str) and isinstance(value, (int, float)) and value >= 0:
@@ -217,6 +225,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="per-file seconds JSON, opt-in (junit time excludes import cost; see docstring)",
     )
     ap.add_argument("--no-weights", action="store_true", help="ignore duration weights (byte balance)")
+    ap.add_argument(
+        "--require-weights",
+        action="store_true",
+        help="fail when --weights yielded no usable entries (the weights file and this tool disagree)",
+    )
     ap.add_argument("--of", type=int, default=2, help="total number of shards (default: 2)")
     ap.add_argument("--shard", type=int, help="1-based shard number to emit")
     ap.add_argument("--print", dest="do_print", action="store_true", help="print the shard's files")
@@ -248,6 +261,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not weights_path.is_absolute():
             weights_path = root / weights_path
         durations = load_weights(weights_path)
+        if not durations:
+            message = (
+                f"--weights {args.weights} yielded no usable per-file entries "
+                f"({len(files)} test files discovered); the split would silently fall back to bytes"
+            )
+            if args.require_weights:
+                print(f"::error title=ci-shards::{message}", file=sys.stderr)
+                return EXIT_USAGE
+            print(f"::warning title=ci-shards::{message}", file=sys.stderr)
+    elif args.require_weights:
+        print("::error title=ci-shards::--require-weights needs --weights <file>", file=sys.stderr)
+        return EXIT_USAGE
     shards = split(files, args.of, root, durations)
 
     if args.verify or args.json:
