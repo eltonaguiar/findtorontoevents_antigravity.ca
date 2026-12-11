@@ -1,0 +1,48 @@
+{
+  "name": "Deploy penny picks backend",
+  "on": {
+    "workflow_dispatch": {},
+    "push": {
+      "branches": [
+        "main"
+      ],
+      "paths": [
+        "findstocks/portfolio2/api/penny_stock_picks.php",
+        "findstocks/portfolio2/penny-stocks.html",
+        "findstocks/portfolio2/stock-nav.js",
+        "tools/deploy_penny_picks.py"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "deploy": {
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 15,
+      "steps": [
+        {
+          "name": "Checkout",
+          "uses": "actions/checkout@v4"
+        },
+        {
+          "name": "Set up Python",
+          "uses": "actions/setup-python@v5",
+          "with": {
+            "python-version": "3.11"
+          }
+        },
+        {
+          "name": "Upload penny picks backend + page",
+          "env": {
+            "FTP_SERVER": "${{ secrets.FTP_HOST }}",
+            "FTP_USER": "${{ secrets.FTP_USERNAME_50WEBS }}",
+            "FTP_PASS": "${{ secrets.FTP_PASSWORD_50WEBS }}"
+          },
+          "run": "set -euo pipefail\npython tools/deploy_penny_picks.py\n"
+        }
+      ]
+    }
+  }
+}
