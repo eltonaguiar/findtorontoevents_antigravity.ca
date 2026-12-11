@@ -1004,20 +1004,23 @@ def run_tournament(symbols: List[str], n_mutations: int = 1000,
         sharpe_std = float(np.std(all_sharpes)) if len(all_sharpes) > 1 else 1.0
         import math as _math
         _euler = 0.5772156649
+        from math import log, sqrt
+        # The multiple-testing count is the number of backtests actually run
+        # (mutations x symbols), not the number of mutation templates: every
+        # (mutation, symbol) cell is an independent shot at a high Sharpe, so
+        # the expected maximum under the null grows with total_backtests.
+        n_trials = max(total_backtests, 2)
+        expected_max = sharpe_std * sqrt(2 * log(n_trials))
         for r in robust_results:
             obs_sharpe = r.get("oos_sharpe", 0)
             n_obs = max(r.get("trades", 10) * 6, 30)  # approx bars per trade
-            # Expected max Sharpe under null (all random)
-            inv_n = 1.0 / max(n_mutations, 1)
-            # Approximation of expected max of n_mutations standard normals
-            from math import log, sqrt
-            expected_max = sharpe_std * sqrt(2 * log(max(n_mutations, 2)))
             se = sqrt((1 + 0.5 * obs_sharpe ** 2) / n_obs) if n_obs > 0 else 1.0
             dsr_stat = (obs_sharpe - expected_max) / se if se > 0 else 0
-            # Simple CDF approximation
+            # Φ(dsr_stat) is the probability that the observed Sharpe really
+            # exceeds the expected maximum under the null (i.e. the DSR).
             dsr_pval = 0.5 * (1 + _math.erf(dsr_stat / sqrt(2)))
             r["dsr_pval"] = round(dsr_pval, 4)
-            r["survives_dsr"] = dsr_pval > 0.50  # lenient threshold for now
+            r["survives_dsr"] = dsr_pval >= 0.95  # Bailey & de Prado: 95%
 
     # 5. Compile output
     output = {

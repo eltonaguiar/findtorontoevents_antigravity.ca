@@ -31,9 +31,9 @@ jobs:
     env:
       DB_PASSWORDS_JSON: ${{ secrets.DB_PASSWORDS_JSON }}
       DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
-      DB_HOST_STOCKS: ${{ secrets.DB_HOST_STOCKS || 'mysql.50webs.com' }}
-      DB_NAME_STOCKS: ${{ secrets.DB_NAME_STOCKS || 'ejaguiar1_stocks' }}
-      DB_USER_STOCKS: ${{ secrets.DB_USER_STOCKS || 'ejaguiar1_stocks' }}
+      DB_HOST_STOCKS: ${{ vars.DB_HOST_STOCKS || 'mysql.50webs.com' }}
+      DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || 'ejaguiar1_stocks' }}
+      DB_USER_STOCKS: ${{ vars.DB_USER_STOCKS || 'ejaguiar1_stocks' }}
     steps:
       - uses: actions/checkout@v7
         with:

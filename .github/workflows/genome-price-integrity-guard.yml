@@ -1,0 +1,74 @@
+name: Genome Price Integrity Guard
+
+# Fails when a ledger in genome/data records entry prices that are not the market
+# price at the row's own timestamp. That defect made closed_picks.json claim
+# +2.51 %/trade on a series that never existed; see
+# updates/2026-12-11-mega-mutation-stale-price-fix.md.
+#
+# Weekly, not monthly, because a broken provider order silently poisons a ledger
+# within one scan cycle, not one month.
+
+on:
+  schedule:
+    - cron: '43 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: genome-price-integrity
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install deps
+        run: python3 -m pip install --quiet pytest
+        # tools/crypto_bars.py is stdlib-only (urllib), so pytest is the whole install.
+
+      - name: Offline guard tests
+        run: |
+          python3 -m pytest \
+            tests/test_mega_mutation_kline_order.py \
+            tests/test_genome_price_integrity.py -q
+
+      # Exit 2 = a ledger not in the baseline holds non-market prices.
+      # Exit 3 = the guard ran blind (no bars fetched); also a failure, because a
+      # green run that never looked at a price is worse than a red one.
+      - name: Price-integrity sweep over genome/data
+        run: |
+          set -o pipefail
+          python3 tools/genome_ledger_price_integrity.py \
+            --dir genome/data \
+            --out reports/genome_ledger_price_integrity.json \
+            --baseline tools/genome_price_integrity_baseline.json \
+            --fail-on-bad 2>&1 | tee sweep.log
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## Genome price integrity"
+            echo '```'
+            cat sweep.log 2>/dev/null || echo "sweep did not run"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: genome-price-integrity
+          path: |
+            reports/genome_ledger_price_integrity.json
+            sweep.log
+          if-no-files-found: ignore
