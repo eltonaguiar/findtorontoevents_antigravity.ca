@@ -33,11 +33,10 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
+| Deploy Health Watchdog | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
 | ALPHA ENGINE FAST Tighter TP/SL, Shorter Holds | 90 |
-| CI Tests | 90 |
-| [torontoevent.net] Rapid Validation Engine | 90 |
-| Workflow lint (actionlint) | 90 |
+| Picks-Now Live PnL (hourly) | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
@@ -46,6 +45,7 @@ _None._
 | Spike Scanner | 91 |
 | 2hour-challenge | 94 |
 | AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
+| ALPHA ENGINE - ETF Emitter | 94 |
 
 ## Advisory findings (P2)
 
