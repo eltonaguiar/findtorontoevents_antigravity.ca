@@ -275,3 +275,33 @@ def test_newer_failure_after_success_is_not_recovered(gha, monkeypatch):
     monkeypatch.setattr(gha, "sh", lambda *args, **kwargs: json.dumps(next(snapshots)))
     report = gha.latest_failing("o/r", 300, False, 1, True)
     assert "recovered_by" not in report["latest_failing"][0]
+
+
+@pytest.mark.parametrize("conclusion", ["neutral", "startup_failure"])
+def test_newer_terminal_result_prevents_stale_recovery(gha, monkeypatch, conclusion):
+    old = _run("CI Tests", 30)
+    success = {**old, "databaseId": 31, "conclusion": "success",
+               "createdAt": "2026-12-04T04:00:00Z"}
+    terminal = {**old, "databaseId": 32, "conclusion": conclusion,
+                "createdAt": "2026-12-04T04:01:00Z"}
+    _wire(monkeypatch, gha, [old], {})
+    snapshots = iter([[old], [terminal, success, old]])
+    monkeypatch.setattr(gha, "sh", lambda *args, **kwargs: json.dumps(next(snapshots)))
+    report = gha.latest_failing("o/r", 300, False, 1, True)
+    assert "recovered_by" not in report["latest_failing"][0]
+
+
+def test_successful_rerun_of_same_run_is_annotated(gha, monkeypatch):
+    old = _run("CI Tests", 30)
+    _wire(monkeypatch, gha, [old], {})
+    snapshots = iter([[old], [{**old, "conclusion": "success"}]])
+    monkeypatch.setattr(gha, "sh", lambda *args, **kwargs: json.dumps(next(snapshots)))
+    report = gha.latest_failing("o/r", 300, False, 1, True)
+    assert report["latest_failing"][0]["recovered_by"]["id"] == 30
+    assert "rerun `30` succeeded" in gha.render_md(report)
+
+
+def test_startup_failure_is_reported(gha, monkeypatch):
+    report, fetched = _report(gha, monkeypatch, [_run("CI Tests", 30, conclusion="startup_failure")], {})
+    assert report["latest_failing"][0]["conclusion"] == "startup_failure"
+    assert fetched == ["CI Tests"]

@@ -375,7 +375,8 @@ def latest_failing(repo: str, limit: int, save: bool, workers: int,
         wf = r.get("workflowName") or r.get("name") or "unknown"
         per_wf.setdefault(wf, []).append(r)
 
-    DONE = {"success", "failure", "cancelled", "timed_out", "skipped", "action_required", "stale"}
+    DONE = {"success", "failure", "cancelled", "timed_out", "skipped",
+            "action_required", "stale", "neutral", "startup_failure"}
     latest: dict[str, dict] = {}
     for wf, rs in per_wf.items():
         newest = rs[0]
@@ -393,7 +394,7 @@ def latest_failing(repo: str, limit: int, save: bool, workers: int,
             "newest_in_progress": (newest.get("conclusion") or "") not in DONE,
         }
 
-    wanted = {"failure", "timed_out"} | ({"cancelled"} if include_cancelled else set())
+    wanted = {"failure", "timed_out", "startup_failure"} | ({"cancelled"} if include_cancelled else set())
     candidates = [v for v in latest.values() if v["conclusion"] in wanted]
     candidates.sort(key=lambda v: v["workflow"].lower())
 
@@ -446,7 +447,8 @@ def latest_failing(repo: str, limit: int, save: bool, workers: int,
                 newest = completed_by_workflow.get((entry["workflow_id"], entry["branch"]))
                 if (newest and newest.get("conclusion") == "success"
                         and newest.get("createdAt") and entry.get("created_at")
-                        and newest["createdAt"] > entry["created_at"]):
+                        and (newest["createdAt"] > entry["created_at"]
+                             or newest.get("databaseId") == entry["id"])):
                     entry["recovered_by"] = {
                         "id": newest["databaseId"],
                         "created_at": newest["createdAt"],
@@ -557,7 +559,8 @@ def render_md(report: dict) -> str:
         out.append(f"- https://github.com/{report['repo']}/actions/runs/{r['id']}")
         if r.get("recovered_by"):
             recovery = r["recovered_by"]
-            out.append(f"- _newer run `{recovery['id']}` succeeded at {recovery['created_at']}; "
+            label = "rerun" if recovery["id"] == r["id"] else "newer run"
+            out.append(f"- _{label} `{recovery['id']}` succeeded (created {recovery['created_at']}); "
                        "this failure was superseded after the initial snapshot_")
         elif r.get("newest_in_progress"):
             out.append(f"- _newer run `{r['newest_run_id']}` is still in progress; this is the last "
