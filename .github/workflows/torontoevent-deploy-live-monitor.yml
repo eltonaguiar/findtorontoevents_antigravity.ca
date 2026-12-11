@@ -247,7 +247,7 @@ jobs:
             curl -T "$file" \
               "ftp://ftps2.50webs.com/findtorontoevents.ca/live-monitor/api/$filename" \
               --user "$FTP_USER:$FTP_PASS" \
-              --ftp-create-dirs --insecure --silent --max-time 30 || echo "  WARNING: failed to upload $filename"
+              --ftp-create-dirs --insecure --silent --max-time 30 || { echo "::warning::deploy upload failed: $filename"; UPLOAD_FAILED="${UPLOAD_FAILED:-} $filename"; }
           done
           echo "=== 50webs: deploy PHP-5.2-safe sports failover stubs (replaces any broken site-wide parse error) ==="
           python3 - <<'PYEOF'
@@ -304,7 +304,7 @@ jobs:
             curl -T "$f" \
               "ftp://ftps2.50webs.com/findtorontoevents.ca/live-monitor/api/$name" \
               --user "$FTP_USER:$FTP_PASS" \
-              --ftp-create-dirs --insecure --silent --max-time 30 || echo "  WARNING: failed to upload $name"
+              --ftp-create-dirs --insecure --silent --max-time 30 || { echo "::warning::deploy upload failed: $name"; UPLOAD_FAILED="${UPLOAD_FAILED:-} $name"; }
           done
           for file in live-monitor/*.html live-monitor/*.js; do
             [ -f "$file" ] || continue
@@ -313,8 +313,12 @@ jobs:
             curl -T "$file" \
               "ftp://ftps2.50webs.com/findtorontoevents.ca/live-monitor/$filename" \
               --user "$FTP_USER:$FTP_PASS" \
-              --ftp-create-dirs --insecure --silent --max-time 30 || echo "  WARNING: failed to upload $filename"
+              --ftp-create-dirs --insecure --silent --max-time 30 || { echo "::warning::deploy upload failed: $filename"; UPLOAD_FAILED="${UPLOAD_FAILED:-} $filename"; }
           done
+          if [ -n "${UPLOAD_FAILED:-}" ]; then
+            echo "::error::deploy upload failed:${UPLOAD_FAILED}"
+            exit 1
+          fi
           echo "=== 50webs deploy complete ==="
 
       - name: Verify endpoints on torontoevent.net
