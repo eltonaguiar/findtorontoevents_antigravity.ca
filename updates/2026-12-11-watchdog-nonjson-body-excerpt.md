@@ -35,6 +35,24 @@ empty body prints `empty body` rather than nothing.
 stays single-line; the excerpt is bounded and names an empty body; control characters
 are dropped. `python3 -m pytest tests/test_deploy_health_watchdog.py -q` → 17 passed.
 
+**The body, identified.** While this was being written, run `48842561816`
+(`[torontoevent.net] Rapid Validation Engine`, 18:00Z) printed what the page is, from a
+different step of a different workflow:
+
+```
+Status response (unparseable): <!DOCTYPE html>
+  <title>One moment, please...</title>
+```
+
+That is the shared host's bot/rate holding page, served to a GitHub-hosted runner while
+the same endpoints answered this reviewer's probes with `{"ok":true,...}` seconds
+earlier. So `challenge_note()` now appends `- host bot/rate interstitial, not the
+endpoint` when that marker is present: the run still fails, because no data came back,
+but the reason says which layer to look at, and the fix is host-side. The same run's FTP
+uploads to that host also timed out three times per file, so the throttle is not limited
+to these two endpoints. Other `torontoevent.net` workflows ran green at 18:09, so it is
+intermittent throttling, not a blanket block.
+
 **Not changed.** The retry budget and the pass/fail rule. Making a per-runner non-JSON
 body a warning would hide a genuinely broken endpoint; the next red now names the body
 instead, which is what was missing to decide that question.
