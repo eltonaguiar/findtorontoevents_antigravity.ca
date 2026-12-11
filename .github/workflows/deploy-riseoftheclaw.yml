@@ -70,7 +70,8 @@ jobs:
     timeout-minutes: 45
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      # attempt 2 is skipped when attempt 1 succeeded, so fall back to its URL.
+      url: ${{ steps.deployment.outputs.page_url || steps.deploy_attempt1.outputs.page_url }}
 
     steps:
       - name: Checkout repository
@@ -701,15 +702,20 @@ jobs:
         with:
           path: '_site'
 
-      # deploy-pages lists this run's artifacts via the Actions API the moment it
-      # starts. The artifact index is eventually consistent: on a large (~47 MB)
-      # site the upload step reports success, then deploy-pages runs one second
-      # later and sees "Found 0 artifact(s)", dying with 'No artifacts named
-      # "github-pages" were found'. This is a visibility race, not a missing
-      # upload. Poll the artifact list (up to ~75s) until the github-pages
-      # artifact is addressable before allowing the single deploy-pages call.
-      # Deliberately no retry step: a second deploy-pages either sees the same
-      # stale index or re-deploys an artifact the first call already consumed.
+      # Measured 2026-12-11 (runs 48573585478, 47681873941, 47610455051,
+      # 47556412786): this step polls the REST Actions API, logs
+      # "attempt 1/15: 1 'github-pages' artifact(s) visible", exits 0 -- and
+      # deploy-pages 0.26-0.45 s later still reports 'Found 0 artifact(s)' and
+      # dies with 'No artifacts named "github-pages" were found'. So the poll
+      # is real but it checks the WRONG index. deploy-pages@v5 does not read the
+      # REST artifact list: src/internal/api-client.js calls
+      # DefaultArtifactClient().listArtifacts(), i.e. the Twirp
+      # ArtifactService index (ACTIONS_RESULTS_URL), and filters by name in JS.
+      # Those are two independent indexes, so no amount of polling the REST
+      # list can prove that deploy-pages will see the artifact.
+      # The poll is kept as a cheap pre-check (it does catch a genuinely absent
+      # upload); the fix for this race is the bounded second deploy attempt
+      # below, which re-queries the Twirp index a minute later.
       - name: Wait for the pages artifact to be addressable
         id: artifact
         env:
@@ -746,6 +752,7 @@ jobs:
             esac
             echo "attempt $i/15: $n 'github-pages' artifact(s) visible"
             if [ "${n:-0}" -ge 1 ]; then
+              echo "REST artifact index reports $n 'github-pages' artifact(s); deploy-pages reads the separate Twirp ArtifactService index, so a deploy failure here is still possible and is retried by the next step"
               echo "artifact is addressable; deploying"
               exit 0
             fi
@@ -754,9 +761,21 @@ jobs:
           echo "::error::no 'github-pages' artifact visible after ~5min; not calling deploy-pages"
           exit 1
 
-      - name: Deploy to GitHub Pages
-        id: deployment
+      # Two attempts, first one non-fatal. deploy-pages' Twirp artifact lookup is
+      # single-shot (error_count/timeout only govern deployment polling, not the
+      # metadata read), so the only way to survive a lagging Twirp index is to
+      # call it again. A second attempt is safe: the dedupe block above leaves
+      # exactly one 'github-pages' artifact, and a failed metadata read never
+      # creates a deployment, so attempt 2 cannot collide on the environment.
+      - name: Deploy to GitHub Pages (attempt 1)
+        id: deploy_attempt1
         if: steps.artifact.outcome == 'success'
+        continue-on-error: true  # silent-ok: retried by attempt 2 below, which is fatal; a persistent failure still reddens the run
+        uses: actions/deploy-pages@v5
+
+      - name: Deploy to GitHub Pages (attempt 2 - retry after artifact-index lag)
+        id: deployment
+        if: steps.artifact.outcome == 'success' && steps.deploy_attempt1.outcome == 'failure'
         uses: actions/deploy-pages@v5
 
       - name: Verify deployment
