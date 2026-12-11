@@ -65,6 +65,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # repo root for
 
 # Import standardized win rate calculation
 from shared import calculate_win_rate
+from alpha_engine.phase_timing import PhaseTimer, timed_phase
 
 from config import (
     DATA_DIR,
@@ -2247,13 +2248,16 @@ def fetch_market_context() -> dict:
 def run_full_cycle() -> dict:
     """Run generation -> validation -> stats -> tweaker. Returns perf dict."""
     print("\n[CYCLE] Running forward validator full cycle...")
-    run_generation()
-    _closed, perf = run_validation()
+    with timed_phase("cycle generation"):
+        run_generation()
+    with timed_phase("cycle validation"):
+        _closed, perf = run_validation()
     if not perf:
         closed = load_closed_picks()
         perf = compute_all_strategy_stats(closed)
     if perf:
-        run_tweaker(perf)
+        with timed_phase("cycle tweak"):
+            run_tweaker(perf)
     return perf
 
 
@@ -3851,6 +3855,7 @@ def print_summary(market_ctx: dict, signals: list[dict], track: dict):
 
 def main():
     start = time.time()
+    phase_timer = PhaseTimer()
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
     # These module-level thresholds may be adjusted by circuit breakers and macro gating.
@@ -3890,6 +3895,7 @@ def main():
                 print(
                     f"\nProduction scanner aborted (circuit breaker HALT) in {elapsed:.1f}s"
                 )
+                phase_timer.mark("startup (halted)")
                 return
 
             # Apply restrictive settings
@@ -3926,6 +3932,7 @@ def main():
                 print(
                     f"\nProduction scanner aborted (circuit breaker) in {elapsed:.1f}s"
                 )
+                phase_timer.mark("startup (halted)")
                 return
             if is_daily_blocked():
                 print(
@@ -4073,10 +4080,14 @@ def main():
         run_whale_scanners()
 
     # 1. Market context
-    market_ctx = fetch_market_context()
+    phase_timer.mark("startup and universe")
+    with timed_phase("market context"):
+        market_ctx = fetch_market_context()
+    phase_timer.mark("market context total")
 
     # 2. Full forward-validator cycle
     perf = run_full_cycle()
+    phase_timer.mark("forward cycle total")
 
     # 2b. Fatal scan health gate (issue #2016): a total market-data outage or a
     #     majority of failed strategies means nothing downstream may act on this
@@ -4841,6 +4852,7 @@ def main():
             print(f"  [FAST REGIME] Enrichment failed (non-fatal): {_fr_err}")
 
     # 4. Enrich with live Binance prices
+    phase_timer.mark("pick loading and pre-enrichment")
     active = enrich_picks(active)
 
     # 4a. Enrich forex/stock picks with yfinance prices (Binance doesn't cover these)
@@ -5185,6 +5197,7 @@ def main():
             print(f"  [ML PERSIST] Write-back failed (non-fatal): {_mlp_err}")
 
     # 5. Assign confidence tiers
+    phase_timer.mark("price and feature enrichment")
     active = assign_tiers(active)
 
     # 6. Build track record
@@ -5682,7 +5695,8 @@ def main():
         _p["macro_short_conf"] = _macro_sc
         _p["macro_size_mult"] = _macro_sm
 
-    active, rejected = apply_quality_gates(active, regime=regime, closed_picks=closed)
+    with timed_phase("quality gates"):
+        active, rejected = apply_quality_gates(active, regime=regime, closed_picks=closed)
     print(f"  [QUALITY GATES] Passed: {len(active)}, Rejected: {len(rejected)}")
     for r in rejected:
         print(
@@ -6823,6 +6837,7 @@ def main():
         print(f"  [PROVENANCE] skipped (non-fatal): {_prov_err}")
 
     # 7. Write premium_signals.json
+    phase_timer.mark("scoring, gates and publication preparation")
     write_premium_signals(market_ctx, active, track)
 
     # 8. Discord alerts (optional)
@@ -6936,6 +6951,7 @@ def main():
         _audit_sync()
     except Exception as _audit_err:
         print(f"  [AUDIT] Sync skipped (non-fatal): {_audit_err}")
+    phase_timer.mark("publication, monitoring and audit sync")
 
 
 def _scan_health_module():
