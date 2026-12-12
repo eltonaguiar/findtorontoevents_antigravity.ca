@@ -34,8 +34,8 @@ _None._
 | ALPHA ENGINE - Live Autonomous Scanner | 78 |
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Copy Trader Forward Test | 90 |
-| QA Market Validation | 90 |
+| DB Sync: findtorontoevents.ca  torontoevent.net | 90 |
+| [torontoevent.net] Rapid Validation Engine | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
