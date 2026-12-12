@@ -118,9 +118,17 @@ _FRESH_MIN = float(os.environ.get("QA_FRESH_MIN", "15"))
 
 # Freshness is asserted, not assumed. A stale picks file silently degrades every
 # comparison into a no-op (or into a drift false-positive), and the gate kept
-# running while the committed artifact went 6 days stale. The tracker writes hourly,
-# so 90 minutes means it has missed at least one cycle.
-_MAX_SNAPSHOT_MIN = float(os.environ.get("QA_MAX_SNAPSHOT_MIN", "90"))
+# running while the committed artifact went 6 days stale. The tracker is scheduled
+# hourly, so this is a "missed several cycles" bound rather than a one-cycle bound.
+#
+# 2026-12-12: raised 90 -> 150 min on measured cadence. Over the 99 intervals between
+# picks_now_live_pnl.json commits from 2026-12-07 to 2026-12-12: p50 60 min, p90 84,
+# p95 120, max 299. A 90-min limit therefore red-flagged ordinary scheduler delay 9
+# times (9.1% of intervals sat at 114-148 min) while the one real multi-hour outage was
+# 294-299 min. 150 keeps that outage red and still catches any gap past two cycles,
+# while no longer failing the gate for the runner's own lag. Observed failure: run
+# 48929496674 failed on a 294-min snapshot (limit 90).
+_MAX_SNAPSHOT_MIN = float(os.environ.get("QA_MAX_SNAPSHOT_MIN", "150"))
 SCALE_DIVERGENCE_PP = {"CRYPTO": 10.0}
 _DEFAULT_SCALE_DIVERGENCE_PP = 5.0
 
