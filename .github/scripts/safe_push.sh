@@ -210,14 +210,20 @@ _run_capped() {
 
 # Shallow checkouts make pull --rebase flaky on high-churn main; deepen once.
 # FIX 2026-05-06: Use DEEPEN_TIMEOUT and fail fast — don't burn runner clock.
-# If deepen times out, exit the script immediately so the workflow fails cleanly
-# (conclusion=failure) rather than getting cancelled (conclusion=cancelled) by GHA.
+# A timed-out deepen leaves the repo SHALLOW, so `pull --rebase` is the operation this
+# script's own message calls impossible; attempting it anyway spends another full
+# GIT_NET_TIMEOUT out of the budget. Measured 2026-12-12 (runs 48926651800, 48927246466):
+# deepen 90s + rebase 90s + merge 90s exhausted the 270s budget, the attempt-2 budget
+# check fired 3s after the rejected push, and MAX_RETRIES=8 never reached a second
+# attempt — two data jobs lost their commit. Skip the rebase when deepen failed.
+_DEEPEN_FAILED=false
 _SHALLOW_FILE="$(git rev-parse --git-dir 2>/dev/null)/shallow"
 if [ -f "$_SHALLOW_FILE" ]; then
     echo "  (shallow repo — deepening history for pull/rebase)"
     if ! _run_capped "${DEEPEN_TIMEOUT}" git fetch --no-recurse-submodules --filter=blob:none --deepen=150 origin "$TARGET_BRANCH"; then
         echo "  FATAL: deepen fetch timed out after ${DEEPEN_TIMEOUT}s — shallow repo cannot rebase"
         echo "  Falling back to merge strategy (preserves commit, no rebase needed)"
+        _DEEPEN_FAILED=true
         git config pull.rebase false 2>/dev/null || true
     fi
 fi
@@ -254,7 +260,14 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     # stopping the rebase. This is the key fix for the race condition — when
     # multiple workflows push to main concurrently, rebase conflicts on data files
     # are now auto-resolved instead of requiring manual resolution that often fails.
-    _run_capped "${GIT_NET_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules -X theirs origin "$TARGET_BRANCH" || {
+    # Skip a rebase already known to be impossible (shallow repo, deepen timed out) so the
+    # budget survives for the merge/replay path and the push itself.
+    if [ "$_DEEPEN_FAILED" = true ]; then
+        echo "Skipping rebase: deepen timed out and the repo is still shallow — going straight to the merge strategy"
+        false
+    else
+        _run_capped "${GIT_NET_TIMEOUT}" git pull --rebase --autostash --no-recurse-submodules -X theirs origin "$TARGET_BRANCH"
+    fi || {
         pull_ok=false
         echo "Rebase failed or timed out, aborting rebase and trying merge strategy..."
         git rebase --abort 2>/dev/null || true
