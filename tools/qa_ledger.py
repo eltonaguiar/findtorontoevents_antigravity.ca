@@ -109,7 +109,7 @@ ACTIONABLE = {"LONG", "SHORT", "BUY", "SELL", "STRONG_BUY", "STRONG_SELL"}
 
 # The external cross-check compares a published snapshot with a LIVE quote. Those are
 # only comparable while the snapshot is fresh: this job is hourly, so it routinely
-# validates a file up to w~60 min old, and 0.5pp of equity drift inside an hour is
+# validates a file up to ~60 min old, and 0.5pp of equity drift inside an hour is
 # ordinary market movement rather than bad data. Inside _FRESH_MIN the tight per-class
 # tolerance applies (which catches a miscomputed PnL); beyond it only a divergence too
 # large for drift to explain is flagged (which catches a wrong symbol or price scale —
@@ -168,7 +168,7 @@ def run() -> int:
         flags.append({"symbol": "-", "asset_class": "SNAPSHOT",
                       "verdict": "STALE_SNAPSHOT",
                       "detail": ("picks snapshot has no parsable generated_at "
-                                 f"(got {d.get('generated_at')!r}; freshness cannot be established")})
+                                 f"(got {d.get('generated_at')!r}); freshness cannot be established")})
     elif age_min > _MAX_SNAPSHOT_MIN:
         flags.append({"symbol": "-", "asset_class": "SNAPSHOT",
                       "verdict": "STALE_SNAPSHOT",
