@@ -882,6 +882,9 @@ class PolymarketClobClient:
             "User-Agent": "AlphaEngine-PM-Signals/1.0",
         })
         self.cache = cache or PMCacheManager()
+        # Ids that upstream reports as gone (HTTP 404/410). Retrying cannot help,
+        # and _get reads this set, so it must exist before the first request.
+        self.gone_markets: set[str] = set()
 
     def _get(self, endpoint: str, params: Optional[Dict[str, Any]] = None) -> Any:
         url = f"{self.BASE}{endpoint}"
