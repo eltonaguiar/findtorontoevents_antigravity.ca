@@ -126,7 +126,25 @@ jobs:
 
           echo " Deployment directory ready"
 
+          # Per-run stamp so Verify can tell this deploy from last run's HTTP 200s
+          # (issue #2196). Uploaded with the data/ glob on both hosts.
+          python - <<'STAMP'
+          import json, os
+          from pathlib import Path
+          dest = Path("deploy_riseoftheclaw/riseoftheclaw/data")
+          dest.mkdir(parents=True, exist_ok=True)
+          payload = {
+              "run_id": os.environ.get("GITHUB_RUN_ID", ""),
+              "sha": os.environ.get("GITHUB_SHA", ""),
+              "run_number": os.environ.get("GITHUB_RUN_NUMBER", ""),
+          }
+          (dest / "deploy_stamp.json").write_text(json.dumps(payload) + "\n", encoding="utf-8")
+          print(" wrote", dest / "deploy_stamp.json", payload)
+          STAMP
+
       - name: Deploy to torontoevent.net via FTP
+        id: deploy_mirror
+        continue-on-error: true
         env:
           FTP_HOST: ${{ secrets.FTPGODADDYHOST_TE_DOTNET }}
           FTP_USER: ${{ secrets.FTPGODADDYUSER }}
@@ -429,10 +447,16 @@ jobs:
 
       - name: Verify deployment
         if: always()
-        # informational health check — a curl timeout must not fail the deploy
-        # (mask removed 2026-12-10: it is now an error when nothing is live)
+        env:
+          PRIMARY_OUTCOME: ${{ steps.deploy_50webs.outcome }}
+          MIRROR_OUTCOME: ${{ steps.deploy_mirror.outcome }}
+        # HTTP 200 is liveness, not freshness (#2196). Fail only when the
+        # primary stamp does not match this run. A mirror FTP timeout is
+        # reported separately and no longer reds a healthy primary.
         run: |
           echo " Checking deployments..."
+          echo "primary_deployed=${PRIMARY_OUTCOME}"
+          echo "mirror_deployed=${MIRROR_OUTCOME}"
           sleep 10
 
           status=$(curl -o /dev/null -s -w "%{http_code}" --max-time 15 "https://torontoevent.net/riseoftheclaw.html?_=${GITHUB_RUN_NUMBER}" || echo "000")
@@ -441,41 +465,42 @@ jobs:
           status2=$(curl -o /dev/null -s -w "%{http_code}" --max-time 15 "https://findtorontoevents.ca/riseoftheclaw.html?_=${GITHUB_RUN_NUMBER}" || echo "000")
           echo "findtorontoevents.ca main: $status2"
 
-          if [ "$status" = "200" ]; then
-            echo " Rise of the Claw live on torontoevent.net!"
-          else
-            echo " torontoevent.net returned $status"
-          fi
-          if [ "$status2" = "200" ]; then
-            echo " Rise of the Claw live on findtorontoevents.ca!"
-          else
-            echo " findtorontoevents.ca returned $status2 (may need time)"
+          stamp_url="https://findtorontoevents.ca/riseoftheclaw/data/deploy_stamp.json?_=${GITHUB_RUN_ID}"
+          stamp=$(curl -fsS --max-time 15 "$stamp_url" || echo "{}")
+          echo "primary_stamp_body=$stamp"
+          stamp_run=$(python -c 'import json,os,sys; d=json.loads(sys.stdin.read() or "{}"); print(d.get("run_id",""))' <<<"$stamp")
+          echo "primary_stamp_run_id=$stamp_run expected=$GITHUB_RUN_ID"
+          if [ "$stamp_run" != "$GITHUB_RUN_ID" ]; then
+            echo "::error title=primary stamp stale::deploy_stamp.json run_id='$stamp_run' != GITHUB_RUN_ID='$GITHUB_RUN_ID' (HTTP 200 on previous files is not a deploy)"
+            exit 1
           fi
 
           echo ""
-          echo " Wired dashboards (torontoevent.net):"
-          ok=0
+          echo " Wired dashboards (torontoevent.net / mirror):"
+          mirror_ok=0
           for page in pair-fingerprints.html unified-dashboard.html goldmine-alerts.html forex-portfolio.html riseoftheclaw/scanner-log.html; do
             pg_status=$(curl -o /dev/null -s -w "%{http_code}" --max-time 10 "https://torontoevent.net/${page}?_=${GITHUB_RUN_NUMBER}" || echo "000")
             echo " ${page}: $pg_status"
-            [ "$pg_status" = "200" ] && ok=$((ok+1))
+            [ "$pg_status" = "200" ] && mirror_ok=$((mirror_ok+1))
           done
 
           echo ""
-          echo " Wired dashboards (findtorontoevents.ca):"
+          echo " Wired dashboards (findtorontoevents.ca / primary):"
+          primary_ok=0
           for page in pair-fingerprints.html unified-dashboard.html goldmine-alerts.html forex-portfolio.html; do
             pg_status=$(curl -o /dev/null -s -w "%{http_code}" --max-time 10 "https://findtorontoevents.ca/${page}?_=${GITHUB_RUN_NUMBER}" || echo "000")
             echo " ${page}: $pg_status"
-            [ "$pg_status" = "200" ] && ok=$((ok+1))
+            [ "$pg_status" = "200" ] && primary_ok=$((primary_ok+1))
           done
-          if [ "${ok:-0}" -eq 0 ]; then
-            echo "::error title=rise of the claw not deployed::0 of the wired dashboards returned 200 on either host"
+          echo "primary_live: $primary_ok/4 dashboards"
+          echo "mirror_live: $mirror_ok/5 dashboards"
+          if [ "${primary_ok:-0}" -eq 0 ]; then
+            echo "::error title=rise of the claw not deployed::0 of the primary dashboards returned 200"
             exit 1
           fi
-          if [ "${ok:-0}" -lt 9 ]; then
-            echo "::warning title=rise of the claw partially live::only $ok of 9 dashboards returned 200"
+          if [ "${mirror_ok:-0}" -lt 5 ]; then
+            echo "::warning title=mirror partially live::mirror_deployed=${MIRROR_OUTCOME} mirror_live=$mirror_ok/5"
           fi
-          echo "live: $ok/9 dashboards"
 
       - name: Summary
         if: always()
