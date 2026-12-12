@@ -38,6 +38,28 @@ ALERT_THRESHOLDS = {
 GRADE_ORDER = {"A": 5, "B": 4, "C": 3, "D": 2, "F": 1}
 
 
+def _resolve_overfit_entry():
+    """Return threshold_overfit_validator's real entry point.
+
+    The module exports ``run_walk_forward_validation``. An older revision of
+    this runner imported ``run_validation`` (then ``main``), neither of which
+    ever existed there, so the overfit module recorded status "error" on every
+    cycle, ``modules_failed`` was never 0, and the runner always exited 1.
+    The legacy names are still accepted so an older copy of the module keeps
+    working.
+    """
+    import threshold_overfit_validator as tov
+
+    for attr in ("run_walk_forward_validation", "run_validation", "main"):
+        func = getattr(tov, attr, None)
+        if callable(func):
+            return func
+    raise ImportError(
+        "threshold_overfit_validator exposes no callable entry point "
+        "(looked for run_walk_forward_validation, run_validation, main)"
+    )
+
+
 def _run_module(name: str, run_func) -> dict:
     """Run a metrics module safely, return result or error."""
     try:
@@ -155,17 +177,9 @@ def run_cycle_metrics() -> dict:
     # 3. Walk-forward overfit validator
     print("\n[3/4] Running walk-forward overfit validation...")
     try:
-        from threshold_overfit_validator import run_validation
         results["overfit_validator"] = _run_module(
-            "overfit_validator", run_validation
+            "overfit_validator", _resolve_overfit_entry()
         )
-    except ImportError:
-        # Module may use different entry point
-        try:
-            from threshold_overfit_validator import main as tov_main
-            results["overfit_validator"] = _run_module("overfit_validator", tov_main)
-        except Exception as e:
-            results["overfit_validator"] = {"status": "error", "error": str(e)}
     except Exception as e:
         results["overfit_validator"] = {"status": "error", "error": str(e)}
 
