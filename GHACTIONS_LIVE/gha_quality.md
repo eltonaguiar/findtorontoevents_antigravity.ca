@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 425 (parse errors: 0)
-- aggregate score: 98.7/100
+- workflows scanned: 426 (parse errors: 0)
+- aggregate score: 99.0/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -35,17 +35,17 @@ _None._
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
 | CI Tests | 90 |
-| Conflict Marker Check | 90 |
-| DB Password Leak Guard | 90 |
-| F821 undefined names | 90 |
-| guard-bare-git-add | 90 |
-| masking-policy-lint | 90 |
-| No stale DB passwords | 90 |
-| panel-filename-guard | 90 |
-| Protected Path Guard | 90 |
-| Quant Auditor (fast PR check) | 90 |
-| Schedule Guard Gate | 90 |
-| Secret Scan (M-043) | 90 |
+| QA Market Validation | 90 |
+| Refresh Top Movies Data | 90 |
+| Audit Impact Tracker | 91 |
+| Claude Code Gainer ML Tracker | 91 |
+| Cross-System Signal Aggregator | 91 |
+| Hourly Master Picks to Discord | 91 |
+| Prediction Market Agents | 91 |
+| Spike Scanner | 91 |
+| 2hour-challenge | 94 |
+| AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
+| ALPHA ENGINE - ETF Emitter | 94 |
 
 ## Advisory findings (P2)
 
