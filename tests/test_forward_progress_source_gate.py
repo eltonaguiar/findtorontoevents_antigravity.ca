@@ -249,11 +249,26 @@ def test_published_page_prints_every_frozen_horizon():
 
 
 def test_main_refuses_to_write_a_page_without_the_horizon(tmp_path, monkeypatch):
-    """A render that drops the marker must publish NOTHING, not a page without it."""
+    """A render that drops the marker must publish NOTHING, not a page without it.
+
+    This drives `main()` end to end, so it must publish from a FIXTURE registry and a
+    FIXTURE artifact: with no `--defs`/`--measured` it read the live
+    docs/strategy_hub/*.json, and then any live state that trips an EARLIER guard
+    (measured 2026-12-12: an open FX leg marked 2026-12-13 against generated_at
+    2026-12-12) refused before the render check and failed the assertion below for a
+    reason that has nothing to do with the horizon marker. The refusal under test is
+    the one raised after `build()`, so the inputs are pinned here instead.
+    """
+    defs, measured = _write(tmp_path, _registry(),
+                            {"generated_at": "2026-12-08T00:00:00Z",
+                             "registered_at": "2026-12-03",
+                             "tests": [_test(trials=1)]})
     out_json = os.path.join(str(tmp_path), "fp.json")
     out_html = os.path.join(str(tmp_path), "fp.html")
     monkeypatch.setattr(HFP, "render", lambda doc: "<html>no deadline here</html>")
     monkeypatch.setattr(sys, "argv", ["hub_forward_progress.py",
+                                      "--defs", defs,
+                                      "--measured", measured,
                                       "--out-json", out_json,
                                       "--out-html", out_html])
     with pytest.raises(SystemExit) as exc:
