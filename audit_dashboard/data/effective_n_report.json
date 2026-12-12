@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-12T03:30:50.297802+00:00",
+  "generated_at": "2026-12-12T04:58:32.061079+00:00",
   "method": "Newey-West-style autocorrelation correction with Bartlett kernel; L = max(1, floor(n^0.25))",
   "config": {
     "min_n": 30,
@@ -7,6 +7,28 @@
     "strategy_filter": null
   },
   "by_strategy": [
+    {
+      "n": 30,
+      "n_eff": 14.12,
+      "deflation_pct": 52.92,
+      "autocorr_lags": [
+        {
+          "lag": 1,
+          "rho": 0.5746,
+          "bartlett_weight": 0.6667
+        },
+        {
+          "lag": 2,
+          "rho": 0.5369,
+          "bartlett_weight": 0.3333
+        }
+      ],
+      "L": 2,
+      "asset_class": "FOREX",
+      "strategy": "forex_zscore_200d_fade",
+      "mean_pnl_pct": -0.2229,
+      "flag": "HIGH_AUTOCORR"
+    },
     {
       "n": 56,
       "n_eff": 41.82,
@@ -32,80 +54,80 @@
   ],
   "by_class": [
     {
-      "n": 31,
-      "n_eff": 24.2,
-      "deflation_pct": 21.94,
+      "n": 33,
+      "n_eff": 25.42,
+      "deflation_pct": 22.96,
       "autocorr_lags": [
         {
           "lag": 1,
-          "rho": 0.1325,
+          "rho": 0.1081,
           "bartlett_weight": 0.6667
         },
         {
           "lag": 2,
-          "rho": 0.1566,
+          "rho": 0.2309,
           "bartlett_weight": 0.3333
         }
       ],
       "L": 2,
       "asset_class": "COMMODITY",
-      "mean_pnl_pct": -0.0372
+      "mean_pnl_pct": -0.0391
     },
     {
-      "n": 371,
-      "n_eff": 301.39,
-      "deflation_pct": 18.76,
+      "n": 373,
+      "n_eff": 298.38,
+      "deflation_pct": 20.0,
       "autocorr_lags": [
         {
           "lag": 1,
-          "rho": 0.1294,
+          "rho": 0.1336,
           "bartlett_weight": 0.8
         },
         {
           "lag": 2,
-          "rho": -0.0719,
+          "rho": -0.0627,
           "bartlett_weight": 0.6
         },
         {
           "lag": 3,
-          "rho": 0.1145,
+          "rho": 0.1154,
           "bartlett_weight": 0.4
         },
         {
           "lag": 4,
-          "rho": 0.0465,
+          "rho": 0.0485,
           "bartlett_weight": 0.2
         }
       ],
       "L": 4,
       "asset_class": "CRYPTO",
-      "mean_pnl_pct": -0.0287
+      "mean_pnl_pct": -0.027
     },
     {
-      "n": 48,
-      "n_eff": 21.99,
-      "deflation_pct": 54.19,
+      "n": 49,
+      "n_eff": 22.36,
+      "deflation_pct": 54.36,
       "autocorr_lags": [
         {
           "lag": 1,
-          "rho": 0.6398,
+          "rho": 0.6436,
           "bartlett_weight": 0.6667
         },
         {
           "lag": 2,
-          "rho": 0.4946,
+          "rho": 0.4995,
           "bartlett_weight": 0.3333
         }
       ],
       "L": 2,
       "asset_class": "FOREX",
-      "mean_pnl_pct": -0.2035
+      "mean_pnl_pct": -0.1995
     }
   ],
   "summary": {
-    "n_strategies_audited": 1,
+    "n_strategies_audited": 2,
     "n_classes_audited": 3,
-    "strategies_high_autocorr": 0,
+    "strategies_high_autocorr": 1,
     "strategies_moderate_autocorr": 1
   },
   "nfa": "Diagnostic only. Does not change any gate. Tier thresholds downstream should consider n_eff alongside raw n for statistical-significance claims."
