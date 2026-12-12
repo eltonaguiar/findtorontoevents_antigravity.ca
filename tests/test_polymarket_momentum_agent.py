@@ -97,7 +97,7 @@ class _FakeUpstream:
         self.raise_error = raise_error
         self.market_params = []
 
-    def __call__(self, url, params=None):
+    def __call__(self, url, params=None, **_kwargs):
         if self.raise_error:
             raise RuntimeError("simulated transport explosion")
         if "/markets" in url:
@@ -202,7 +202,7 @@ def test_scan_momentum_fetch_failure_is_loud(fake_env, capsys):
 def test_swallowed_fetch_error_surfaces_as_error_not_empty(fake_env, capsys):
     fake = _FakeUpstream([], {})
 
-    def failing_fetch(url, params=None):
+    def failing_fetch(url, params=None, **_kwargs):
         polymarket_signals._FETCH_ERRORS.append(f"HTTP 500 fetching {url}: boom")
         return None
 
@@ -229,3 +229,38 @@ def test_calculate_clob_momentum_zero_prob_not_coerced():
     # falsy 0.0 to "current" would zero the momentum and hide the move.
     assert mom["momentum_4h"] == pytest.approx(0.9)
     assert mom["momentum_signal"] == "BULLISH"
+
+
+def test_delisted_market_410_is_not_a_fetch_error(monkeypatch):
+    """CLOB returns 410 Gone for token ids of delisted markets.
+
+    Measured 2026-12-12 (alpha-engine run 48869421598): 20 stale token ids made
+    pm_momentum report `upstream fetch/parse FAILED` and fail the cycle, even
+    though every other market was fine and the 410s are permanent.
+    """
+    import urllib.error
+    import urllib.request
+
+    def gone(_req, timeout=0):
+        raise urllib.error.HTTPError(
+            "https://clob.polymarket.com/prices-history", 410, "Gone", None, None
+        )
+
+    polymarket_signals._FETCH_ERRORS.clear()
+    monkeypatch.setattr(urllib.request, "urlopen", gone)
+
+    assert polymarket_signals.fetch_clob_price_history("4255890554350661695724949176183233033027635903850796430457642328613772591960") == []
+    assert polymarket_signals.consume_fetch_errors() == [], (
+        "a 410 Gone for a delisted token must not be recorded as an upstream failure"
+    )
+
+    # Any other HTTP status is still a real error.
+    def boom(_req, timeout=0):
+        raise urllib.error.HTTPError(
+            "https://clob.polymarket.com/prices-history", 500, "Server Error", None, None
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", boom)
+    assert polymarket_signals.fetch_clob_price_history("1111111111") == []
+    errors = polymarket_signals.consume_fetch_errors()
+    assert len(errors) == 1 and "HTTP 500" in errors[0]

@@ -209,8 +209,19 @@ def consume_fetch_errors() -> list[str]:
     return errors
 
 
-def _fetch_json(url: str, params: dict[str, Any] | None = None) -> Any:
-    """Fetch JSON using stdlib only. Failures are recorded, never raised."""
+def _fetch_json(
+    url: str,
+    params: dict[str, Any] | None = None,
+    tolerate_http: tuple[int, ...] = (),
+) -> Any:
+    """Fetch JSON using stdlib only. Failures are recorded, never raised.
+
+    ``tolerate_http`` lists status codes that mean "the resource is gone"
+    (e.g. 404/410 for a delisted Polymarket token) rather than "the upstream
+    is broken". Those codes return None without being recorded as fetch
+    errors, so a stale market id cannot masquerade as an outage and fail the
+    whole cycle.
+    """
     if params:
         url = f"{url}?{urllib.parse.urlencode(params)}"
     req = urllib.request.Request(
@@ -224,6 +235,12 @@ def _fetch_json(url: str, params: dict[str, Any] | None = None) -> Any:
         with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
+        if exc.code in tolerate_http:
+            logger.info(
+                "HTTP %s fetching %s: %s (resource gone, not counted as an error)",
+                exc.code, url, exc.reason,
+            )
+            return None
         logger.warning("HTTP %s fetching %s: %s", exc.code, url, exc.reason)
         _FETCH_ERRORS.append(f"HTTP {exc.code} fetching {url}: {exc.reason}")
     except urllib.error.URLError as exc:
@@ -518,9 +535,12 @@ def get_probability_signals(markets: list[dict[str, Any]] | None = None) -> list
 def fetch_clob_price_history(token_id: str, fidelity: int = 60) -> list[dict[str, Any]]:
     if not token_id:
         return []
+    # A delisted/closed market answers 404/410 Gone forever; that is a stale
+    # token id in the market list, not an upstream outage.
     result = _fetch_json(
         f"{CLOB_API_BASE}/prices-history",
         {"market": str(token_id), "interval": "all", "fidelity": str(fidelity)},
+        tolerate_http=(404, 410),
     )
     if isinstance(result, dict):
         history = result.get("history")
