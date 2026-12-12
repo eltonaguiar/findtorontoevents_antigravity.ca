@@ -34,8 +34,6 @@ _None._
 | ALPHA ENGINE - Live Autonomous Scanner | 78 |
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| DB Sync: findtorontoevents.ca  torontoevent.net | 90 |
-| [torontoevent.net] Rapid Validation Engine | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
@@ -46,6 +44,8 @@ _None._
 | AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
 | ALPHA ENGINE - ETF Emitter | 94 |
 | ALPHA ENGINE Gainer Capture (15min) | 94 |
+| Commodities Agent | 94 |
+| Deploy Vetted Master-Picks | 94 |
 
 ## Advisory findings (P2)
 
