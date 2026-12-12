@@ -1,10 +1,10 @@
 # FUTURES research P2 — CANDIDATES swarm briefing
 
-You are one of 3 AI engines running P2 of the FUTURES research pipeline. P1 produced 20 raw citations; 8 passed HEAD-check verification and are included verbatim below.
+You are one of 3 AI engines running P2 of the FUTURES research pipeline. P1 produced 20 raw citations; 7 passed HEAD-check verification and are included verbatim below.
 
 Engine vote weights from P1: deepseek 0.0x, xai 0.5x.
 
-## P1 verified citations (8)
+## P1 verified citations (7)
 
 ```json
 {
@@ -23,14 +23,6 @@ Engine vote weights from P1: deepseek 0.0x, xai 0.5x.
       "author": "Bakshi, G., Gao, X., Rossi, A.",
       "year": "2018",
       "claim": "A regime-switching model (expansion vs. recession) applied to commodity futures (energy, metals, agriculture) yields higher risk-adjusted returns than static strategies; the regime-conditional momentum strategy outperforms in expansions, while carry dominates in recessions (1990-2017).",
-      "evidence_strength": "empirical"
-    },
-    {
-      "url": "https://www.nber.org/papers/w22910",
-      "title": "Volatility Targeting for Commodity Futures",
-      "author": "Harvey, C.R., Hoyle, E., Kormendi, R., Rattray, S., Sargaison, D., Van Hemert, O.",
-      "year": "2017",
-      "claim": "Volatility-targeting (constant 10% annualized volatility) applied to commodity futures momentum and carry strategies improves risk-adjusted returns by 30-50% compared to fixed-weight portfolios; backtest from 1985-2016.",
       "evidence_strength": "empirical"
     },
     {

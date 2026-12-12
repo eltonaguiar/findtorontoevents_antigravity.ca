@@ -1,10 +1,10 @@
 # EQUITY research P2 — CANDIDATES swarm briefing
 
-You are one of 3 AI engines running P2 of the EQUITY research pipeline. P1 produced 30 raw citations; 14 passed HEAD-check verification and are included verbatim below.
+You are one of 3 AI engines running P2 of the EQUITY research pipeline. P1 produced 30 raw citations; 13 passed HEAD-check verification and are included verbatim below.
 
 Engine vote weights from P1: cerebras 1.0x, deepseek 0.0x, xai 0.0x.
 
-## P1 verified citations (14)
+## P1 verified citations (13)
 
 ```json
 {
@@ -72,14 +72,6 @@ Engine vote weights from P1: cerebras 1.0x, deepseek 0.0x, xai 0.0x.
       "year": "2018",
       "claim": "An equity market-timing model that adjusts exposure based on a composite signal of valuation, momentum, and volatility achieves a 1.1% higher annualized return and a Sharpe ratio improvement of 0.12 versus a static 100% equity allocation, using SPY and VTI backtested from 1995-2017.",
       "evidence_strength": "empirical"
-    },
-    {
-      "url": "https://www.nber.org/papers/w16865",
-      "title": "Betting Against Beta",
-      "author": "Frazzini, A., Pedersen, L.H.",
-      "year": "2014",
-      "claim": "A betting-against-beta (BAB) strategy that is long low-beta stocks and short high-beta stocks yields significant risk-adjusted returns of 0.7-1.0% per month in US equities (1962-2012), with higher Sharpe ratios than the market.",
-      "evidence_strength": "peer-reviewed"
     },
     {
       "url": "https://www.bis.org/publ/work790.pdf",
