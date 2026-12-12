@@ -626,6 +626,9 @@ class PolymarketGammaClient:
             "User-Agent": "AlphaEngine-PM-Signals/1.0",
         })
         self.cache = cache or PMCacheManager()
+        # Market ids whose upstream answers HTTP 404/410. Those are delisted for good,
+        # so they are recorded instead of being retried and counted as fetch failures.
+        self.gone_markets: set[str] = set()
 
     def _get(self, endpoint: str, params: Optional[Dict[str, Any]] = None) -> Any:
         """Cached GET with retry + exponential backoff."""
@@ -890,6 +893,15 @@ class PolymarketClobClient:
                     logger.warning("Rate limited on CLOB API, sleeping %.1fs", sleep_time)
                     time.sleep(sleep_time)
                     continue
+                if resp.status_code in (404, 410):
+                    # 410 Gone / 404 means the market id no longer exists upstream.
+                    # Retrying cannot help, and counting it as a fetch failure makes a
+                    # delisted market look like an outage (2026-12-12 ALPHA ENGINE red).
+                    key = str((params or {}).get("token_id") or (params or {}).get("market")
+                              or endpoint)
+                    self.gone_markets.add(key)
+                    logger.info("CLOB market gone upstream (HTTP %s): %s", resp.status_code, key)
+                    return None
                 resp.raise_for_status()
                 return resp.json()
             except requests.exceptions.RequestException as exc:
