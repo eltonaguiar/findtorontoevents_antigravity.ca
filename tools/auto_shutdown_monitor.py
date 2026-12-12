@@ -86,9 +86,19 @@ def check_source(cursor, source: str, last_n: int = 100) -> dict:
     last10 = returns[-10:] if len(returns) >= 10 else returns
     last10_wr = sum(1 for r in last10 if r > 0) / len(last10)
 
+    mdd = max_drawdown_pct_of_profits(returns)
+
     verdict = "OK"
     reasons = []
-    if sharpe < 0.5 and n >= 30:
+    # 2026-12-12: HARD_STOP was unreachable. max_drawdown_pct_of_profits() was
+    # defined but never called and mdd_pct_of_profits was hardcoded None, so
+    # check_source() could only return OK / DEMOTE_TO_PAPER / ALERT / NO_DATA.
+    # The workflow's "Fail CI if any HARD_STOP sources detected" grep therefore
+    # could never fire - the strongest gate in this file was dead code.
+    if mdd > 0.20:
+        verdict = "HARD_STOP"
+        reasons.append(f"drawdown={mdd:.0%} of cumulative profits>20%")
+    if sharpe < 0.5 and n >= 30 and verdict != "HARD_STOP":
         verdict = "DEMOTE_TO_PAPER"
         reasons.append(f"rolling_sharpe={sharpe:.2f}<0.5")
     if last10_wr < 0.30 and wr > 0.45 and len(last10) >= 10:
@@ -103,7 +113,7 @@ def check_source(cursor, source: str, last_n: int = 100) -> dict:
         "wr": round(wr, 3),
         "last10_wr": round(last10_wr, 3),
         "rolling_sharpe": round(sharpe, 3),
-        "mdd_pct_of_profits": None,  # TODO: requires position-sizing context
+        "mdd_pct_of_profits": round(mdd, 3),
         "reasons": reasons,
     }
 
