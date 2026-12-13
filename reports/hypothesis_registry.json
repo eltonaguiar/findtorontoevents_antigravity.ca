@@ -7187,6 +7187,71 @@
                 "verdict": "UNTESTED",
                 "reason": "Registered 2026-12-07 for a forward test. No forward observations exist yet."
             }
+        },
+        {
+            "id": "H-323",
+            "asset_class": "EQUITY",
+            "family": "short_horizon_reversal",
+            "strategy_name": "mr_z50_3d_forward",
+            "description": "30-day forward test of liquidity-filtered mean reversion: US common stock, market cap >= $500M, price > $5, 20-day avg dollar volume >= $20M; signal z = (close - 50d VWAP)/50d SD of that deviation, enter LONG at the next open when z <= -2.5 with volume >= 1.5x the 20-day average and no earnings within 10 days; exit at the close of the 3rd trading day. Long-only primary: the short leg is excluded from the kill test because large-cap borrow cost is UNMEASURED. Frozen before any signal was generated.",
+            "test_statistic": "net profit factor over closed round trips, cost 10bp round-trip (most optimistic repo constant)",
+            "acceptance_criteria": {
+                "kill_rule": "KILL if net PF < 1.05 on >= 70 closed trades at 10bp round-trip cost",
+                "min_n_for_verdict": 70,
+                "pf_kill": 1.05,
+                "binding_cost_rt_bp": 10.0,
+                "cost_sensitivity_rt_bp": [
+                    10.0,
+                    50.0,
+                    52.0
+                ],
+                "endpoint": "net_profit_factor",
+                "clock_days": 30,
+                "clock_start": "2026-12-14",
+                "clock_end": "2027-01-13",
+                "last_entry_date": "2027-01-08",
+                "hold_trading_days": 3,
+                "promote_requires": "NOT PROMOTABLE from this clock: 30 days yields at most ~7 independent 3-day windows (~350 trades) against ~800-2000 trades needed for 80% power at a 25-40bp edge. The clock is a refutation instrument; SURVIVE is not a confirmation.",
+                "parameter_change_policy": "changing any frozen threshold while open restarts the clock at n=0 and requires a new id"
+            },
+            "economic_prior": "Intra-week mean reversion in liquid large caps: after a 2.5-sigma close below the 50-day volume-weighted cost basis with volume confirmation, the marginal seller is exhausted and price reverts toward VWAP. Same mechanism family as H-250, different parameters.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-13",
+            "pre_registered_utc": "2026-12-13T22:30:00+00:00",
+            "data_sample_lock": "state/h323/ledger.jsonl rows opening on/after 2026-12-14; ledger empty at filing",
+            "doc": "docs/preregistration/EQUITY_MR3D_FORWARD_2026-12-14.md",
+            "harness": "tools/equity_mr3d_forward.py",
+            "prior_evidence": {
+                "H-250_vwap_cost_basis_reversion_forward": {
+                    "relationship": "same feature family, different parameters (20d VWAP threshold + RSI<40 + 168h stop vs 50d VWAP z <= -2.5 + 3-day hold)",
+                    "measured_win_rate": 0.5385,
+                    "n": 26,
+                    "net_ci_pct": [
+                        -2.2752,
+                        6.094
+                    ],
+                    "alpha_gate_passed": false,
+                    "required_n": 168,
+                    "dsr": 0.0332,
+                    "verdict": "WEAK",
+                    "implication": "the nearest existing trial is below the 64.0% win rate this kill rule requires at best-case cost"
+                },
+                "friction_arithmetic": {
+                    "gross_payoff_b": 0.63,
+                    "required_win_rate_gross_pf_1_05": 0.625,
+                    "required_win_rate_net_10bp_rt": 0.6403,
+                    "required_win_rate_net_50bp_rt": 0.7011,
+                    "required_win_rate_net_52bp_rt": 0.7042,
+                    "note": "cost shrinks winners and inflates losers simultaneously; at the card's own 26bp/side the bar moves from 62.5% to 70.4%"
+                }
+            },
+            "trials": {
+                "family": "short_horizon_reversal_EQUITY",
+                "family_trials_including_this": 6,
+                "trials_adjusted_oos_sharpe_bar": 1.388,
+                "formula": "1.0 + 0.15*log2(N)"
+            },
+            "notes": "Frozen at filing. Kill is evaluated at the MOST OPTIMISTIC cost (10bp RT): if it cannot clear PF 1.05 there, no cost assumption rescues it, so the kill is unarguable. House rule honoured: an unmeasured cost may gate a rejection but may never support a promotion."
         }
     ],
     "fork2_new_signals": [
