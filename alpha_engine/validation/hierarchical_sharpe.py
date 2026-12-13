@@ -53,6 +53,7 @@ CONVERGENCE_MAX_RHAT = 1.01
 CONVERGENCE_MIN_ESS = 100.0
 CONVERGENCE_MAX_DIVERGENCES = 0
 DEFAULT_CHAINS = 4
+SIGMA_OBS_FLOOR = 1e-6
 
 
 def convergence_diagnostics(trace) -> dict:
@@ -292,16 +293,35 @@ def fit_hierarchical_model(
     for a in assets:
         n_i = asset_stats[a]["n"]
         var_i = asset_stats[a]["var"]
-        sigma_obs.append(np.sqrt(var_i / n_i))
+        # A zero variance (an asset with identical returns) would hand the
+        # likelihood sigma=0 and make the fit invalid rather than merely
+        # divergent; floor it at a value far below any real Sharpe scale.
+        sigma_obs.append(max(float(np.sqrt(var_i / n_i)), SIGMA_OBS_FLOOR))
         observed_means.append(asset_stats[a]["mean"])
 
+    # Non-centered parameterisation (issue #2229).
+    #
+    # The centered form -- mu_asset ~ Normal(mu_global, tau_global) -- produces
+    # the classic funnel: when tau_global is small the conditional scale of each
+    # mu_asset collapses toward zero while the prior still allows tau to be
+    # large, so the sampler takes divergences it cannot tune away. Raising
+    # target_accept to 0.99 and chains to 4 shrank the step size but left 4 of 6
+    # strategies divergent (battleground_vwap_1h_mut: 31 divergences).
+    #
+    # Sampling z_asset ~ Normal(0,1) and reconstructing mu_asset as a
+    # Deterministic keeps the prior identical -- mu_asset is still distributed
+    # Normal(mu_global, tau_global) a priori -- while removing the funnel, so
+    # the posterior means the downstream table reports mean the same thing.
     with pm.Model() as model:
         # Hyper-priors (weakly informative)
         mu_global = pm.Normal("mu_global", mu=0.0, sigma=1.0)
         tau_global = pm.HalfCauchy("tau_global", beta=0.5)
 
-        # Asset-specific latent Sharpe
-        mu_asset = pm.Normal("mu_asset", mu=mu_global, sigma=tau_global, shape=n_assets)
+        # Asset-specific latent Sharpe, non-centered
+        z_asset = pm.Normal("z_asset", mu=0.0, sigma=1.0, shape=n_assets)
+        mu_asset = pm.Deterministic(
+            "mu_asset", mu_global + tau_global * z_asset
+        )
 
         # Likelihood
         pm.Normal("obs", mu=mu_asset, sigma=sigma_obs, observed=observed_means)
@@ -335,6 +355,10 @@ def fit_hierarchical_model(
 
     diag = convergence_diagnostics(trace)
     diag["chains"] = int(max(2, int(chains)))
+    # Provenance: which parameterisation produced these numbers. A centered fit
+    # and a non-centered fit answer the same question but are not comparable
+    # convergence-for-convergence, so the artifact has to say which one it is.
+    diag["parameterization"] = "non-centered"
     diag["converged"], diag["reasons"] = assess_convergence(diag)
     return pd.DataFrame(results), diag
 
