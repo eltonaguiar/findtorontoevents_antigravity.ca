@@ -224,6 +224,34 @@ def test_summarise_events_groups_legs_by_event():
     assert set(out[0]["legs"]) == {"H", "A"}
 
 
+def test_budget_exhausted_skips_the_paid_call(monkeypatch):
+    calls = _patch(monkeypatch,
+                   {"basketball_nba": [ev("e1", 5)]},
+                   {"basketball_nba": [odds_event("e1", [pinnacle()])]})
+    rep = cap.capture(["basketball_nba"], "k", now=NOW, look_ahead_minutes=15,
+                      writer_module=w, budget={"used": 450, "limit": 450})
+    assert calls["odds"] == [], "no credit may be spent past the monthly cap"
+    assert rep["sports"][0]["error"] == "monthly_budget_exhausted"
+    assert rep["totals"]["odds_api_credits"] == 0
+
+
+def test_budget_with_headroom_still_spends(monkeypatch):
+    calls = _patch(monkeypatch,
+                   {"basketball_nba": [ev("e1", 5)]},
+                   {"basketball_nba": [odds_event("e1", [pinnacle()])]})
+    rep = cap.capture(["basketball_nba"], "k", now=NOW, look_ahead_minutes=15,
+                      writer_module=w, budget={"used": 10, "limit": 450})
+    assert calls["odds"] == ["basketball_nba"]
+    assert rep["totals"]["odds_api_credits"] == 1
+
+
+def test_credits_by_sport_only_reports_charged_sports():
+    rep = {"sports": [{"sport": "basketball_nba", "credits": 1},
+                      {"sport": "icehockey_nhl", "credits": 0},
+                      {"sport": "americanfootball_nfl"}]}
+    assert cap._credits_by_sport(rep) == [("basketball_nba", 1)]
+
+
 def test_events_endpoint_failure_does_not_abort_the_pass(monkeypatch):
     def boom(sport, api_key, timeout=30):
         raise RuntimeError("network")
