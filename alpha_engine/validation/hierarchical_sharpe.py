@@ -280,13 +280,13 @@ def build_hierarchical_model(
         raise ValueError(
             f"unknown parametrization {parametrization!r}; expected one of {PARAMETRIZATIONS}"
         )
-    if not HAS_PYMC:
-        raise ImportError("PyMC 5+ is required: pip install pymc")
-
     assets = list(asset_stats.keys())
     n_assets = len(assets)
     if n_assets < 2:
         raise ValueError(f"Need >= 2 assets for hierarchical model, got {n_assets}")
+
+    if not HAS_PYMC:
+        raise ImportError("PyMC 5+ is required: pip install pymc")
 
     sigma_obs = []
     observed_means = []
