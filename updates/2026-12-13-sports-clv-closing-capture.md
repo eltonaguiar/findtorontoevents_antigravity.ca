@@ -99,19 +99,44 @@ credits, so the event universe is polled free on every tick; `/odds` is called
 only for a sport that actually has an event inside the window (1 credit). An
 idle tick spends nothing.
 
+Measured: 7 credits for a 11-sport 24-hour probe, 4 credits for a 15-minute tick
+that caught 4 events. A normal slate at a 10-minute cadence is roughly 20–40
+credits/day — over the free tier if left on 24/7. `capture()` therefore takes a
+`budget` of `{used, limit}` (default limit 450) and refuses to make the paid
+call once the month is spent, and every charge is metered into
+`lm_sports_credit_usage`, the same table `sports_odds.php` charges to.
+
+
 ## 3. Verification
 
 | check | result | how |
 |---|---|---|
-| offline tests | **41 passed** | `python -m pytest -q tests/test_sports_clv_writer.py tests/test_pinnacle_closing_capture.py tests/test_sports_clv_freshness.py` |
+| offline tests | **46 passed** | `python -m pytest -q tests/test_sports_clv_writer.py tests/test_pinnacle_closing_capture.py tests/test_sports_clv_freshness.py` |
 | migration applied | `lm_sports_clv_bets` exists, 39 columns | `information_schema.columns` on the live DB |
 | writer round-trip on the real schema | open preserved (2.0000), close updated (1.8500), `clv_pct` = −7.5000, `first_seen` unchanged | two `write_clv_rows` snapshots against a `SELFTEST_…` event id, then deleted |
-| freshness gate on live data | exit **1**, `0 row(s) in the last 25h` | `python live-monitor/sports_clv_freshness.py --hours 25` |
+| freshness gate on live data, before | exit **1**, `0 row(s) in the last 25h` | `python live-monitor/sports_clv_freshness.py --hours 25` |
+| live 24h probe | 18 events in window, **10 with Pinnacle**, 20 legs, 6 `pinnacle_missing`, 2 not-two-way, **7 credits** | `workflow_dispatch`, run 49175098554 |
+| live in-window write | **4 rows**, 2 events, both legs, 14 min before kickoff | `workflow_dispatch`, run 49175343592 |
+| freshness gate on live data, after | exit **0**, `4 row(s) in the last 25h` | same command |
 
 The writer round-trip is the important one: it proves the `ON DUPLICATE KEY`
 statement behaves on the real MyISAM table, not just in a fake cursor. The
 self-test rows were removed afterwards (`SELECT COUNT(*) … WHERE event_id =
 'SELFTEST_clv_writer_20261213'` → 0).
+
+The gate flipping from 1 to 0 across the write is the second important one: a
+check that is always red is as useless as one that can never be red.
+
+Full numbers: `reports/sports_clv_capture_feasibility_2026-12-13.md`.
+
+### A live failure worth keeping
+
+The first dispatch failed on `No module named pytest` — the deps step installed
+only `pymysql`. Fixed in #2241. The second dispatch was cancelled by its own
+`concurrency: cancel-in-progress: true` when a back-to-back dispatch arrived:
+correct behaviour for a time-boxed snapshot, but it means probe dispatches must
+be spaced out.
+
 
 ## 4. Posture
 
