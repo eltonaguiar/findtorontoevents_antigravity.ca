@@ -125,15 +125,17 @@ jobs:
         RESULTS
         
     - name: Export spike picks to audit-readable JSON
-      continue-on-error: true
       run: |
         mkdir -p data
         python3 -c "
-        import json, os, datetime
+        import json, os, sys, datetime
 
         picks = []
         try:
-            if os.path.exists('spike_trading_results.json'):
+            if not os.path.exists('spike_trading_results.json'):
+                print('::error title=live_spike_trading::spike_trading_results.json missing - the trader produced no state this run')
+                sys.exit(1)
+            else:
                 with open('spike_trading_results.json') as f:
                     data = json.load(f)
                 for s in data.get('active_signals', []):
