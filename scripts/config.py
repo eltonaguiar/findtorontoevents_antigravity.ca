@@ -5,7 +5,14 @@ All sensitive values come from environment variables (GitHub Secrets).
 import os
 
 # API endpoints
-API_BASE = os.environ.get('SM_API_BASE', 'https://findtorontoevents.ca/live-monitor/api')
+_DEFAULT_API_BASE = 'https://findtorontoevents.ca/live-monitor/api'
+# 2026-12-13: `os.environ.get(key, default)` does NOT protect against a variable that is set but EMPTY,
+# and GitHub renders a missing secret as an empty string. daily_runs.yml declared
+# `SM_API_BASE: ${{ secrets.SM_API_BASE }}` for a secret that does not exist, so API_BASE became '' and
+# every call died with "Invalid URL '/regime.php?...': No scheme supplied" inside a green job. Treat
+# empty/whitespace as unset so a workflow cannot silently disable the API by naming a missing secret.
+_raw_api_base = (os.environ.get('SM_API_BASE') or '').strip()
+API_BASE = (_raw_api_base or _DEFAULT_API_BASE).rstrip('/')
 # 2026-12-10: this used to default to a literal admin key. A default credential is a credential
 # every reader of this public repo holds, and that literal also appeared in 22 places across
 # .github/workflows/. An empty default makes the failure loud (auth rejected) instead of silent
