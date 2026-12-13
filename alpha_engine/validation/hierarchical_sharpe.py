@@ -64,6 +64,7 @@ CONVERGENCE_MAX_DIVERGENCES = 0
 DEFAULT_CHAINS = 4
 # Non-centred is the default because the centred model funnels (issue #2229).
 # "centred" is kept only to reproduce the pre-#2229 geometry when diagnosing.
+SIGMA_OBS_FLOOR = 1e-6
 DEFAULT_PARAMETRIZATION = "non_centred"
 PARAMETRIZATIONS = ("non_centred", "centred")
 
@@ -293,7 +294,10 @@ def build_hierarchical_model(
     for a in assets:
         n_i = asset_stats[a]["n"]
         var_i = asset_stats[a]["var"]
-        sigma_obs.append(np.sqrt(var_i / n_i))
+        # A zero-variance asset (identical returns, or a single trade) would hand
+        # the likelihood sigma=0 and make the fit invalid rather than merely
+        # divergent. Floor it far below any real Sharpe scale.
+        sigma_obs.append(max(float(np.sqrt(var_i / n_i)), SIGMA_OBS_FLOOR))
         observed_means.append(asset_stats[a]["mean"])
 
     with pm.Model() as model:
