@@ -30,6 +30,18 @@ jobs:
       - name: Install dependencies
         run: pip install pymysql requests
 
+      # The only work step below is gated on vars.DISCORD_ENABLED, which is not a
+      # repository variable, so a scheduled run used to finish green having done
+      # nothing at all (issue #2218). Say so instead of leaving a silent no-op.
+      - name: Report why the tracker is skipped
+        if: ${{ vars.DISCORD_ENABLED != 'true' }}
+        run: |
+          echo "::warning::hoffman_tracker not run: vars.DISCORD_ENABLED is not 'true'."
+          echo "Discord delivery was disabled by owner directive on 2026-12-10 and the"
+          echo "only work step is gated on that flag, so this scheduled run does no work."
+          echo "Set the DISCORD_ENABLED repository variable to re-enable it, or drop the"
+          echo "cron trigger if the strategy is retired."
+
       - name: Post Hoffman tracker report
         if: ${{ vars.DISCORD_ENABLED == 'true' }}
         env:
@@ -40,4 +52,3 @@ jobs:
           DISCORD_WEBHOOK_PAPER_TRADE: ""  # Discord delivery disabled 2026-12-10 (owner directive)
           DISCORD_HEALTH_WEBHOOK: ""  # Discord delivery disabled 2026-12-10 (owner directive)
         run: python -m strategy_health.hoffman_tracker
-
