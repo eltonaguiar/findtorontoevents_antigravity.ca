@@ -34,6 +34,7 @@ _None._
 | ALPHA ENGINE - Live Autonomous Scanner | 78 |
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
+| Deploy Health Watchdog | 87 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
@@ -45,7 +46,6 @@ _None._
 | ALPHA ENGINE - ETF Emitter | 94 |
 | ALPHA ENGINE Gainer Capture (15min) | 94 |
 | Commodities Agent | 94 |
-| Deploy Vetted Master-Picks | 94 |
 
 ## Advisory findings (P2)
 
