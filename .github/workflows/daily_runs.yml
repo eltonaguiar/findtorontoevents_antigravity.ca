@@ -17,7 +17,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      SM_API_BASE: ${{ secrets.SM_API_BASE }}
+      # A missing secret renders as '' and overrides scripts/config.py's default, so name the
+      # fallback here too. Precedent: regime-detector.yml uses the same expression.
+      SM_API_BASE: ${{ secrets.SM_API_BASE || 'https://findtorontoevents.ca/live-monitor/api' }}
       SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
 
     steps:
@@ -40,6 +42,16 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install yfinance numpy hmmlearn requests xgboost pandas arch scipy
+
+      - name: Verify API base is absolute
+        # The five steps below only READ from the API; when the base is empty they catch the error,
+        # print "failed or returned no data" and exit 0, so the job reports success having done
+        # nothing. Fail here instead of producing a green no-op.
+        run: |
+          case "${SM_API_BASE:-}" in
+            http://*|https://*) echo "SM_API_BASE=$SM_API_BASE" ;;
+            *) echo "::error::SM_API_BASE is empty or not absolute (got '${SM_API_BASE:-}'). Every downstream step can only no-op."; exit 1 ;;
+          esac
 
       - name: Run HMM regime
         run: cd scripts && python hmm_regime.py
