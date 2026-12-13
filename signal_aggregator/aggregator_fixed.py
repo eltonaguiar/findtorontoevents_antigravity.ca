@@ -156,7 +156,10 @@ class FixedSignalAggregator:
             try:
                 async with self.session.get(remote_url, timeout=10) as response:
                     if response.status == 200:
-                        data = await response.json()
+                        # raw.githubusercontent.com serves JSON blobs as
+                        # Content-Type: text/plain, which aiohttp's json()
+                        # rejects with ContentTypeError before parsing.
+                        data = await response.json(content_type=None)
                         signals = self._parse_signals(data, system_name)
                         if signals:
                             self._update_system_status(system_name, 'active', len(signals))
