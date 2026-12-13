@@ -38,3 +38,7 @@ start core 4267, graphql 4845, search 30; end core ≈4210, graphql ≈4843. No 
 - db-sync-to-mirror red until #2213 merges and a scheduled run is green; then verify step 6 log.
 - refresh-top-movies needs the owner to re-enable deploy-movieshows-all (or replace the dispatch).
 - wsl-runner-manager MAX_PATH REAL_DEFECT; walkforward-gate / validation-gates non-enforcing; weekly_score_quartile_spread, worldclass-*, winner-pattern-scanner pending validation (32 sheet NEEDS_ACTION rows).
+
+## Addendum (same tick, 14:34Z)
+PR #2213 checks finished during this tick: all 15 check-runs completed success (`coverage ratchet (gating)` was the last), `mergeable=true`, `mergeable_state=clean`, **not merged** (no merge performed by this seat). Review comment posted: https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/pull/2213#issuecomment-7674091602 (verified by REST read-back, 1741 B).
+Verdict: the fix is ready for the owner to merge; the blocker stays NEEDS_ACTION until a scheduled db-sync run is green with a JSON probe result (`All 8 exported databases writable`) post-merge.
