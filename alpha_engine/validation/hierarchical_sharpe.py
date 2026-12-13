@@ -2,8 +2,17 @@
 hierarchical_sharpe.py — Bayesian hierarchical model for cross-asset edge sharing.
 
 Fits a hierarchical Normal-means model across assets within the same strategy family:
-  mu_i ~ Normal(mu_global, tau_global)
+  z_i ~ Normal(0, 1)                         (non-centred)
+  mu_i = mu_global + tau_global * z_i
   observed_mean_i ~ Normal(mu_i, sigma_i / sqrt(N_i))
+
+The asset effects are non-centred on purpose. In the centred form
+(mu_i ~ Normal(mu_global, tau_global)) the geometry is a funnel whenever
+tau_global is small, and NUTS diverges there: with chains=4 and
+target_accept=0.99 the centred model still produced 3/4/4/31 divergent
+transitions on four of six live strategies (run 49148753510, issue #2229).
+Sampling z and reconstructing mu deterministically removes that funnel without
+loosening the convergence gate.
 
 This "borrows strength" across assets so that low-trade symbols get shrunk toward
 the group mean, reducing false-positive edge estimates.
@@ -53,6 +62,10 @@ CONVERGENCE_MAX_RHAT = 1.01
 CONVERGENCE_MIN_ESS = 100.0
 CONVERGENCE_MAX_DIVERGENCES = 0
 DEFAULT_CHAINS = 4
+# Non-centred is the default because the centred model funnels (issue #2229).
+# "centred" is kept only to reproduce the pre-#2229 geometry when diagnosing.
+DEFAULT_PARAMETRIZATION = "non_centred"
+PARAMETRIZATIONS = ("non_centred", "centred")
 
 
 def convergence_diagnostics(trace) -> dict:
@@ -252,38 +265,26 @@ def load_asset_stats(
     return stats, "at_pick_outcomes"
 
 
-def fit_hierarchical_model(
-    asset_stats: dict,
-    draws: int = 3000,
-    tune: int = 2000,
-    target_accept: float = 0.95,
-    target_sharpe: float = 0.0,
-    chains: int = DEFAULT_CHAINS,
+def build_hierarchical_model(
+    asset_stats: dict, parametrization: str = DEFAULT_PARAMETRIZATION
 ) -> tuple:
-    """
-    Fit a hierarchical Bayesian model to per-asset return statistics.
+    """Construct the PyMC model without sampling.
 
-    Parameters
-    ----------
-    asset_stats : dict
-        {symbol: {"n": int, "mean": float, "var": float}}
-    target_sharpe : float
-        Sharpe target for posterior probability calculation.
+    Split out of fit_hierarchical_model so the graph itself is testable: the
+    parametrization is the fix for issue #2229, and a test can assert which
+    nodes exist without paying for a 3000-draw NUTS fit.
 
-    Returns
-    -------
-    (pd.DataFrame, dict)
-        The table has columns asset_id, posterior_mean_sharpe, hdi_lower,
-        hdi_upper, prob_gt_target. The dict carries the sampler diagnostics
-        (chains, divergences, max_rhat, min_ess), a `converged` flag and the
-        `reasons` a fit was rejected. Callers must gate publication on it.
+    Returns (model, assets, sigma_obs, observed_means).
     """
+    if parametrization not in PARAMETRIZATIONS:
+        raise ValueError(
+            f"unknown parametrization {parametrization!r}; expected one of {PARAMETRIZATIONS}"
+        )
     if not HAS_PYMC:
         raise ImportError("PyMC 5+ is required: pip install pymc")
 
     assets = list(asset_stats.keys())
     n_assets = len(assets)
-
     if n_assets < 2:
         raise ValueError(f"Need >= 2 assets for hierarchical model, got {n_assets}")
 
@@ -300,12 +301,58 @@ def fit_hierarchical_model(
         mu_global = pm.Normal("mu_global", mu=0.0, sigma=1.0)
         tau_global = pm.HalfCauchy("tau_global", beta=0.5)
 
-        # Asset-specific latent Sharpe
-        mu_asset = pm.Normal("mu_asset", mu=mu_global, sigma=tau_global, shape=n_assets)
+        # Asset-specific latent Sharpe. Non-centred: the centred form
+        # mu_asset ~ Normal(mu_global, tau_global) is a funnel in tau_global and
+        # NUTS diverges in it even at target_accept=0.99 (issue #2229). Drawing
+        # the standardised effect and reconstructing mu_asset keeps the same
+        # prior but removes the geometry the sampler cannot explore.
+        if parametrization == "centred":
+            mu_asset = pm.Normal("mu_asset", mu=mu_global, sigma=tau_global, shape=n_assets)
+        else:
+            z_asset = pm.Normal("z_asset", mu=0.0, sigma=1.0, shape=n_assets)
+            mu_asset = pm.Deterministic("mu_asset", mu_global + tau_global * z_asset)
 
         # Likelihood
         pm.Normal("obs", mu=mu_asset, sigma=sigma_obs, observed=observed_means)
 
+    return model, assets, sigma_obs, observed_means
+
+
+def fit_hierarchical_model(
+    asset_stats: dict,
+    draws: int = 3000,
+    tune: int = 3000,
+    target_accept: float = 0.99,
+    target_sharpe: float = 0.0,
+    chains: int = DEFAULT_CHAINS,
+    parametrization: str = DEFAULT_PARAMETRIZATION,
+) -> tuple:
+    """
+    Fit a hierarchical Bayesian model to per-asset return statistics.
+
+    Parameters
+    ----------
+    asset_stats : dict
+        {symbol: {"n": int, "mean": float, "var": float}}
+    target_sharpe : float
+        Sharpe target for posterior probability calculation.
+    parametrization : str
+        "non_centred" (default) samples z_asset ~ Normal(0, 1) and sets
+        mu_asset = mu_global + tau_global * z_asset. "centred" reproduces the
+        pre-#2229 funnel geometry and exists only for diagnosis; it is not a
+        supported way to make the gate pass.
+
+    Returns
+    -------
+    (pd.DataFrame, dict)
+        The table has columns asset_id, posterior_mean_sharpe, hdi_lower,
+        hdi_upper, prob_gt_target. The dict carries the sampler diagnostics
+        (chains, divergences, max_rhat, min_ess), a `converged` flag and the
+        `reasons` a fit was rejected. Callers must gate publication on it.
+    """
+    model, assets, _, _ = build_hierarchical_model(asset_stats, parametrization)
+
+    with model:
         # Inference
         # chains=4 is PyMC's own recommendation for R-hat/ESS diagnostics;
         # the previous default (= cores = 2) made the convergence check weaker
@@ -335,6 +382,7 @@ def fit_hierarchical_model(
 
     diag = convergence_diagnostics(trace)
     diag["chains"] = int(max(2, int(chains)))
+    diag["parametrization"] = parametrization
     diag["converged"], diag["reasons"] = assess_convergence(diag)
     return pd.DataFrame(results), diag
 
@@ -537,6 +585,16 @@ def main():
         ),
     )
     parser.add_argument(
+        "--parametrization",
+        choices=list(PARAMETRIZATIONS),
+        default=DEFAULT_PARAMETRIZATION,
+        help=(
+            "Asset-effect parametrization (default non_centred). The centred form"
+            " funnels in tau_global and diverges on live data (issue #2229); use it"
+            " only to reproduce that geometry, never to make a fit pass the gate"
+        ),
+    )
+    parser.add_argument(
         "--allow-unconverged",
         action="store_true",
         help=(
@@ -600,6 +658,7 @@ def main():
         target_accept=args.target_accept,
         target_sharpe=args.target_sharpe,
         chains=args.chains,
+        parametrization=args.parametrization,
     )
 
     diag_line = (
@@ -647,9 +706,17 @@ def main():
                 "assets": len(asset_stats),
                 "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
                 "converged": bool(diagnostics["converged"]),
+                "parametrization": diagnostics.get("parametrization"),
                 "diagnostics": {
                     k: diagnostics.get(k)
-                    for k in ("chains", "divergences", "max_rhat", "min_ess", "reasons")
+                    for k in (
+                        "chains",
+                        "parametrization",
+                        "divergences",
+                        "max_rhat",
+                        "min_ess",
+                        "reasons",
+                    )
                 },
                 "results": results_df.to_dict(orient="records"),
             }

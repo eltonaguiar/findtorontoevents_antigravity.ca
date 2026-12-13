@@ -97,6 +97,10 @@ jobs:
           # here, so the uploaded artifact only ever contains converged posteriors.
           # chains=4 + target_accept=0.99 are explicit because the old 2-chain /
           # 0.95 setup produced 43 and 433 divergent transitions on live data.
+          # Parametrization (issue #2229): the asset effects are non-centred
+          # (mu_asset = mu_global + tau_global * z_asset). The centred form still
+          # diverged 3/4/4/31 times at chains=4 / target_accept=0.99 because of
+          # the tau_global funnel; the gate itself is unchanged.
           ok=0
           total=0
           failed=""
