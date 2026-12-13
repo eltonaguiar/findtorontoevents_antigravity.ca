@@ -17,7 +17,7 @@ concurrency:
 jobs:
   run-bayes:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
@@ -54,6 +54,30 @@ jobs:
           echo "MYSQL_PASSWORD: $p_state"
           echo "MYSQL_HOST: mysql.50webs.com"
 
+      - name: Discover strategies with live per-symbol outcomes
+        env:
+          MYSQL_USER: ${{ secrets.MYSQL_USER }}
+          MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
+          MYSQL_HOST: mysql.50webs.com
+          MYSQL_DB: ${{ secrets.MYSQL_DB }}
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          # The four strategy ids this step used to hard-code (ema_crossover,
+          # bollinger_bounce, crypto_momentum_trend, rsi_mean_reversion) exist in
+          # no outcome table, so no amount of retrying could fit them (issue
+          # #2216). Pick the strategies that actually have resolved per-symbol
+          # picks in at_pick_outcomes instead of a literal list that goes stale.
+          # 6 = every strategy that currently qualifies. A 3000-draw NUTS fit
+          # measures ~3 s in CI (run 49143720931: 16, 9, 18 and 4 assets), so the
+          # cap is headroom for slower days, not a runtime necessity.
+          python -m alpha_engine.validation.live_strategies --limit 6 --verbose > strategies.txt
+          echo "--- strategies with live outcomes ---"
+          cat strategies.txt
+          if [ ! -s strategies.txt ]; then
+            echo "::error::No strategy has live per-symbol outcomes - nothing to fit (issue #2216)"
+            exit 1
+          fi
+
       - name: Run hierarchical Bayesian model
         env:
           MYSQL_USER: ${{ secrets.MYSQL_USER }}
@@ -67,21 +91,26 @@ jobs:
           # does zero work and the "Alert on failure" step below is dead code
           # (issue #2216). Track outcomes, then fail when nothing was fitted.
           ok=0
+          total=0
           failed=""
-          for strategy in ema_crossover bollinger_bounce crypto_momentum_trend rsi_mean_reversion; do
+          mkdir -p bayes_out
+          while IFS= read -r strategy; do
+            [ -z "$strategy" ] && continue
+            total=$((total + 1))
             echo "=== Running Bayesian model for $strategy ==="
             if python -m alpha_engine.validation.hierarchical_sharpe \
               --strategy-id "$strategy" \
-              --test-layer walk_forward \
+              --source pick_outcomes \
               --target-sharpe 0.0 \
-              --draws 3000; then
+              --draws 3000 \
+              --out-json "bayes_out/${strategy}.json"; then
               ok=$((ok + 1))
             else
               failed="$failed $strategy"
               echo "::error::Bayesian model failed for $strategy"
             fi
-          done
-          echo "Strategies with a fitted model: $ok/4"
+          done < strategies.txt
+          echo "Strategies with a fitted model: $ok/$total"
           if [ "$ok" -eq 0 ]; then
             echo "::error::No strategy produced a hierarchical model - failing instead of masking (issue #2216)"
             exit 1
@@ -89,6 +118,14 @@ jobs:
           if [ -n "$failed" ]; then
             echo "::warning::Partial failure, failed strategies:$failed"
           fi
+
+      - name: Upload posterior tables
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: hierarchical-bayes-posteriors
+          path: bayes_out/
+          if-no-files-found: warn
 
       - name: Alert on failure
         if: failure()

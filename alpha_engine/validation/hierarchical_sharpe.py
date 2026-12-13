@@ -23,6 +23,7 @@ import os
 import sys
 import json
 import argparse
+import datetime as dt
 import numpy as np
 import pandas as pd
 
@@ -91,6 +92,99 @@ def load_returns_from_db(strategy_id: str, test_layer: str = "walk_forward") -> 
                 "var": var_r,
             }
     return stats
+
+
+# ---------------------------------------------------------------------------
+# Live source: at_pick_outcomes
+# ---------------------------------------------------------------------------
+# strategy_test_runs has no live producer: its 51 rows were all written inside a
+# 20-second window on 2026-04-03, every one has symbol NULL, and the repository's
+# only writers (scripts/sync_backtests_to_mysql.py, scripts/sync_winners_to_mysql.py)
+# never populate the symbol column and are not called by any workflow. The
+# walk_forward query above therefore cannot return assets, ever (issue #2216).
+#
+# The pick resolver does write a live per-symbol, per-strategy record for every
+# closed paper pick: at_pick_outcomes(symbol, strategy, status, pnl_pct,
+# resolved_at). That table is the real source of realised per-asset returns.
+PICK_OUTCOMES_DAYS = 120
+PICK_OUTCOMES_MIN_TRADES = 20
+
+
+def load_returns_from_pick_outcomes(
+    strategy_id: str,
+    days: int = PICK_OUTCOMES_DAYS,
+    min_trades: int = PICK_OUTCOMES_MIN_TRADES,
+) -> dict:
+    """Load per-symbol realised-return stats from at_pick_outcomes (live source).
+
+    Returns dict of {symbol: {"n": int, "mean": float, "var": float}} where mean
+    and var are in the same unit as pnl_pct (percent). Only symbols with at
+    least `min_trades` resolved outcomes inside the lookback window are kept.
+    """
+    cnx = get_db_connection()
+    cursor = cnx.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            """
+            SELECT symbol,
+                   COUNT(*) AS trades,
+                   AVG(pnl_pct) AS mean_return,
+                   VAR_POP(pnl_pct) AS return_variance
+            FROM at_pick_outcomes
+            WHERE strategy = %s
+              AND status IN ('WON', 'LOST')
+              AND symbol IS NOT NULL AND symbol <> ''
+              AND pnl_pct IS NOT NULL
+              AND resolved_at >= (NOW() - INTERVAL %s DAY)
+            GROUP BY symbol
+            HAVING COUNT(*) >= %s
+            """,
+            (strategy_id, int(days), int(min_trades)),
+        )
+        rows = cursor.fetchall()
+    finally:
+        cursor.close()
+        cnx.close()
+
+    stats = {}
+    for row in rows:
+        mean_r = row.get("mean_return")
+        var_r = row.get("return_variance")
+        if mean_r is None or var_r is None:
+            continue
+        mean_r = float(mean_r)
+        var_r = float(var_r)
+        if var_r <= 0:
+            continue
+        stats[row["symbol"]] = {"n": int(row["trades"]), "mean": mean_r, "var": var_r}
+    return stats
+
+
+def load_asset_stats(
+    strategy_id: str, test_layer: str = "walk_forward", source: str = "auto"
+) -> tuple:
+    """Return (asset_stats, source_used).
+
+    source="test_runs"    - legacy query only (returns empty for every strategy today)
+    source="pick_outcomes" - live per-symbol outcomes only
+    source="auto"          - test_runs first, fall back to at_pick_outcomes when it
+                             yields fewer than 2 assets (the only path that can work)
+    """
+    if source not in ("auto", "test_runs", "pick_outcomes"):
+        raise ValueError(f"unknown source {source!r}")
+
+    if source in ("auto", "test_runs"):
+        stats = load_returns_from_db(strategy_id, test_layer)
+        print(f"  strategy_test_runs: {len(stats)} usable asset(s)")
+        if source == "test_runs" or len(stats) >= 2:
+            return stats, "strategy_test_runs"
+
+    stats = load_returns_from_pick_outcomes(strategy_id)
+    print(
+        f"  at_pick_outcomes: {len(stats)} usable asset(s)"
+        f" (>= {PICK_OUTCOMES_MIN_TRADES} resolved picks per symbol, {PICK_OUTCOMES_DAYS}d)"
+    )
+    return stats, "at_pick_outcomes"
 
 
 def fit_hierarchical_model(
@@ -170,41 +264,79 @@ def fit_hierarchical_model(
 
 
 def write_results_to_db(strategy_id: str, results_df: pd.DataFrame, test_layer: str = "walk_forward"):
-    """Write posterior Sharpe metrics back to strategy_test_runs."""
+    """Write posterior metrics into strategy_test_runs.metadata_json.
+
+    Only columns that exist on the live table are touched. The previous version
+    also set `deflated_sharpe` and `prob_sharpe`, which do not exist on the
+    deployed schema; every call raised MySQL 1054 and the surrounding loop
+    attributed that to a failed model fit (see run 49143720931). Posterior
+    values are the additive part, so they go into metadata_json only.
+
+    Returns the number of rows actually updated. A 0 is normal: no row exists
+    for a strategy that has only ever traded through at_pick_outcomes, and the
+    JSON artifact is the durable output in that case.
+    """
     cnx = get_db_connection()
     cursor = cnx.cursor()
 
+    # Cheap existence probe first: UPDATE ... LIMIT 1 on nothing is a no-op,
+    # but the probe lets the log say "no row" instead of "wrote nothing".
+    cursor.execute(
+        "SELECT COUNT(*) FROM strategy_test_runs"
+        " WHERE strategy_id = %s AND test_layer = %s AND symbol IS NOT NULL",
+        (strategy_id, test_layer),
+    )
+    candidates = cursor.fetchone()[0]
+    if candidates == 0:
+        cursor.close()
+        cnx.close()
+        print(
+            f"  strategy_test_runs has no per-symbol row for strategy_id="
+            f"{strategy_id!r}/test_layer={test_layer!r}; skipping DB write"
+            " (posterior is in the artifact)."
+        )
+        return 0
+
     update_sql = """
         UPDATE strategy_test_runs
-        SET deflated_sharpe = %s,
-            prob_sharpe = %s,
-            metadata_json = JSON_SET(
+        SET metadata_json = JSON_SET(
                 COALESCE(metadata_json, '{}'),
                 '$.posterior_mean_sharpe', %s,
                 '$.hdi_lower', %s,
                 '$.hdi_upper', %s,
+                '$.prob_sharpe', %s,
                 '$.bayesian_model', 'hierarchical_normal_means'
             )
         WHERE strategy_id = %s AND test_layer = %s AND symbol = %s
         ORDER BY created_at DESC LIMIT 1
     """
 
+    updated = 0
     for _, row in results_df.iterrows():
         cursor.execute(update_sql, (
             row["posterior_mean_sharpe"],
-            row["prob_gt_target"],
-            row["posterior_mean_sharpe"],
             row["hdi_lower"],
             row["hdi_upper"],
+            row["prob_gt_target"],
             strategy_id,
             test_layer,
             row["asset_id"],
         ))
+        updated += max(cursor.rowcount, 0)
 
     cnx.commit()
     cursor.close()
     cnx.close()
-    print(f"Updated {len(results_df)} rows in strategy_test_runs.")
+    print(
+        f"Updated {updated}/{len(results_df)} strategy_test_runs row(s) with posterior"
+        f" values in metadata_json (strategy_id={strategy_id!r})."
+    )
+    if updated == 0:
+        print(
+            "  NOTE: candidate rows exist but none matched a fitted symbol; the"
+            " posterior is artifact-only until a producer writes per-symbol rows."
+        )
+    return updated
 
 
 def diagnose_assets(strategy_id: str, test_layer: str) -> str:
@@ -253,6 +385,48 @@ def diagnose_assets(strategy_id: str, test_layer: str) -> str:
             lines.append(f"top strategy_id/test_layer rows: {combos}")
         else:
             lines.append("strategy_test_runs is empty")
+
+        # Live source (see load_returns_from_pick_outcomes). "0 rows in
+        # strategy_test_runs" (no producer) and "0 rows in at_pick_outcomes"
+        # (nothing ever traded this strategy) are different defects and the log
+        # has to say which one it is.
+        try:
+            cursor.execute(
+                "SELECT COUNT(*) AS n FROM at_pick_outcomes WHERE strategy = %s",
+                (strategy_id,),
+            )
+            lines.append(
+                f"at_pick_outcomes rows for strategy={strategy_id!r}: "
+                f"{cursor.fetchone()['n']}"
+            )
+            cursor.execute(
+                "SELECT COUNT(*) AS n FROM ("
+                "  SELECT symbol FROM at_pick_outcomes"
+                "  WHERE strategy = %s AND status IN ('WON','LOST')"
+                "    AND symbol IS NOT NULL AND symbol <> '' AND pnl_pct IS NOT NULL"
+                "    AND resolved_at >= (NOW() - INTERVAL %s DAY)"
+                "  GROUP BY symbol HAVING COUNT(*) >= %s) t",
+                (strategy_id, PICK_OUTCOMES_DAYS, PICK_OUTCOMES_MIN_TRADES),
+            )
+            lines.append(
+                f"at_pick_outcomes symbols with >= {PICK_OUTCOMES_MIN_TRADES} resolved"
+                f" picks in {PICK_OUTCOMES_DAYS}d: {cursor.fetchone()['n']}"
+            )
+            cursor.execute(
+                "SELECT strategy, COUNT(*) AS n FROM at_pick_outcomes"
+                " WHERE status IN ('WON','LOST') GROUP BY strategy"
+                " ORDER BY n DESC LIMIT 5"
+            )
+            top = cursor.fetchall()
+            if top:
+                lines.append(
+                    "top strategies by resolved picks: "
+                    + ", ".join(f"{r['strategy']}={r['n']}" for r in top)
+                )
+        except Exception as exc:  # diagnostics must never mask the real exit
+            lines.append(
+                f"at_pick_outcomes diagnostics unavailable: {type(exc).__name__}: {exc}"
+            )
     finally:
         cursor.close()
         cnx.close()
@@ -265,14 +439,48 @@ def main():
     parser.add_argument("--test-layer", default="walk_forward", help="Test layer to pull data from")
     parser.add_argument("--target-sharpe", type=float, default=0.0, help="Target Sharpe for posterior prob")
     parser.add_argument("--draws", type=int, default=3000, help="MCMC draws")
-    parser.add_argument("--dry-run", action="store_true", help="Print results without writing to DB")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Compatibility alias: skipping the DB write is the default unless --write-db is given",
+    )
+    parser.add_argument(
+        "--write-db",
+        action="store_true",
+        help=(
+            "Also update strategy_test_runs.metadata_json for matching rows."
+            " Off by default: the live table has no rows for these strategies, and"
+            " the previous unconditional write failed on a schema mismatch (1054)"
+        ),
+    )
+    parser.add_argument(
+        "--source",
+        choices=["auto", "test_runs", "pick_outcomes"],
+        default="auto",
+        help=(
+            "Where per-asset return stats come from: strategy_test_runs (no live"
+            " producer), at_pick_outcomes (live resolved picks), or auto = try the"
+            " former then fall back to the latter"
+        ),
+    )
+    parser.add_argument(
+        "--out-json",
+        default=None,
+        help="Also write the posterior table to this JSON path",
+    )
     args = parser.parse_args()
 
-    print(f"Loading data for strategy: {args.strategy_id}")
-    asset_stats = load_returns_from_db(args.strategy_id, args.test_layer)
+    print(f"Loading data for strategy: {args.strategy_id} (source={args.source})")
+    asset_stats, used_source = load_asset_stats(
+        args.strategy_id, args.test_layer, args.source
+    )
+    print(f"  source used: {used_source}")
 
     if len(asset_stats) < 2:
-        print(f"Insufficient assets ({len(asset_stats)}). Need >= 2 for hierarchical model.")
+        print(
+            f"Insufficient assets ({len(asset_stats)}) from {used_source}."
+            " Need >= 2 for hierarchical model."
+        )
         try:
             print(diagnose_assets(args.strategy_id, args.test_layer))
         except Exception as exc:  # diagnostics must never mask the real exit
@@ -294,11 +502,28 @@ def main():
     if len(failing) > 0:
         print(f"Failing assets: {', '.join(failing['asset_id'].tolist())}")
 
-    if not args.dry_run:
+    if args.out_json:
+        out_dir = os.path.dirname(os.path.abspath(args.out_json))
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
+        payload = {
+            "strategy_id": args.strategy_id,
+            "source": used_source,
+            "test_layer": args.test_layer,
+            "target_sharpe": args.target_sharpe,
+            "draws": args.draws,
+            "assets": len(asset_stats),
+            "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "results": results_df.to_dict(orient="records"),
+        }
+        with open(args.out_json, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, indent=2)
+        print(f"Wrote posterior table to {args.out_json}")
+
+    if args.write_db and not args.dry_run:
         write_results_to_db(args.strategy_id, results_df, args.test_layer)
     else:
-        print("(dry run — no DB writes)")
-
+        print("(no DB write — pass --write-db to update strategy_test_runs.metadata_json)")
 
 if __name__ == "__main__":
     main()
