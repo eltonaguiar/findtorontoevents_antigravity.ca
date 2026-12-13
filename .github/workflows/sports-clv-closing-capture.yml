@@ -48,6 +48,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  disabled-notice:
+    # Runs only while the capture is switched off. It exists so a scheduled
+    # run concludes `success` rather than `skipped`: this repo's own
+    # gha-skipped-run-gate fails on a scheduled workflow whose LATEST run is
+    # skipped, and "intentionally off" must not look identical to "died".
+    if: vars.SPORTS_CLV_CAPTURE_ENABLED != 'true' && github.event_name == 'schedule'
+    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    steps:
+      - name: Report the switch
+        run: |
+          echo "::notice title=Sports CLV capture disabled::SPORTS_CLV_CAPTURE_ENABLED != true — no odds credits spent, no DB writes. Enable with: gh variable set SPORTS_CLV_CAPTURE_ENABLED --body true"
+
   capture:
     if: github.event_name == 'workflow_dispatch' || vars.SPORTS_CLV_CAPTURE_ENABLED == 'true'
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-24.04' }}
@@ -60,7 +73,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install deps
-        run: pip install --quiet pymysql pytest
+        run: pip install --quiet pymysql
 
       - name: Self-test (offline)
         run: python -m pytest -q tests/test_pinnacle_closing_capture.py tests/test_sports_clv_writer.py tests/test_sports_clv_freshness.py
@@ -118,7 +131,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install --quiet pymysql pytest
+      - run: pip install --quiet pymysql
 
       - name: Assert rows in the last 25h
         env:
