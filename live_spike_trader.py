@@ -8,6 +8,7 @@ import os
 import json
 import time
 import asyncio
+import signal
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 import pandas as pd
@@ -112,12 +113,61 @@ class AutonomousSpikeTrader:
         self.total_trades = 0
         self.winning_trades = 0
     
+    def load_results(self, filename: str = "spike_trading_results.json"):
+        """Restore prior state so signals and trade counts survive across runs."""
+        if not os.path.exists(filename):
+            return
+        try:
+            with open(filename, 'r') as f:
+                data = json.load(f)
+        except Exception as e:
+            print(f"WARN: could not read {filename}: {e}")
+            return
+
+        def _dt(value):
+            if isinstance(value, datetime):
+                return value
+            if isinstance(value, str):
+                try:
+                    return datetime.fromisoformat(value)
+                except ValueError:
+                    return datetime.utcnow()
+            return datetime.utcnow()
+
+        active = data.get('active_signals') or []
+        history = data.get('signal_history') or []
+        for sig in active:
+            sig['entry_time'] = _dt(sig.get('entry_time'))
+        # signal_history holds the same dicts as active_signals for open trades.
+        # Re-point history entries at the restored active objects so a close
+        # updates both lists, and keep closed history as-is.
+        by_id = {s.get('signal_id'): s for s in active}
+        merged = []
+        for sig in history:
+            sid = sig.get('signal_id')
+            if sid in by_id:
+                merged.append(by_id.pop(sid))
+            else:
+                sig['entry_time'] = _dt(sig.get('entry_time'))
+                if sig.get('exit_time'):
+                    sig['exit_time'] = _dt(sig.get('exit_time'))
+                merged.append(sig)
+        merged.extend(by_id.values())
+
+        self.active_signals = active
+        self.signal_history = merged
+        self.total_trades = int(data.get('total_trades') or 0)
+        self.winning_trades = int(data.get('winning_trades') or 0)
+        print(f"♻️ Restored state: {len(self.active_signals)} active signal(s), "
+              f"{self.total_trades} closed trade(s)")
+
     async def initialize(self):
         """Initialize the trader"""
         # LiveDataFeed now uses shared.binance_api (no session init needed)
         print("✅ Autonomous Spike Trader initialized")
         print(f"💰 Capital: ${self.capital:,.2f}")
         print(f"📊 Monitoring: {', '.join(self.crypto_assets)}")
+        self.load_results()
     
     async def run(self, check_interval: int = 60):
         """Main trading loop"""
@@ -130,6 +180,11 @@ class AutonomousSpikeTrader:
                 await self.scan_all_assets()
                 self.scans_completed += 1
                 await self.check_signal_exits()
+                # Persist after every scan: the workflow stops the process with
+                # SIGTERM at the 14-minute cap, and a hard kill never reaches
+                # main()'s finally: block, so shutdown-only saves produced no
+                # artifact at all (issue #2221).
+                self.save_results()
                 self.print_status()
                 
                 # Fail loud: two full scans with zero successful price fetches means
@@ -142,7 +197,12 @@ class AutonomousSpikeTrader:
                           f"looping until the timeout cap.")
                     raise SystemExit(1)
 
-                await asyncio.sleep(check_interval)
+                # Sleep in small chunks so a SIGTERM flag set by the signal
+                # handler ends the run promptly instead of after a full minute.
+                for _ in range(max(1, int(check_interval))):
+                    if not self.running:
+                        break
+                    await asyncio.sleep(1)
                 
             except SystemExit:
                 raise
@@ -342,7 +402,22 @@ class AutonomousSpikeTrader:
 async def main():
     """Main entry point"""
     trader = AutonomousSpikeTrader(capital=10000.0)
-    
+
+    def _on_sigterm(signum, frame):
+        # `timeout 840` sends SIGTERM; default handling terminates CPython
+        # immediately, skipping main()'s finally: block and losing all state.
+        # Flag the loop instead so it exits normally and shutdown() saves.
+        print(f"\n⚠️ Signal {signum} received - saving state and exiting cleanly")
+        trader.running = False
+
+    for sig_name in ("SIGTERM", "SIGINT"):
+        sig = getattr(signal, sig_name, None)
+        if sig is not None:
+            try:
+                signal.signal(sig, _on_sigterm)
+            except (ValueError, OSError) as e:
+                print(f"WARN: could not install {sig_name} handler: {e}")
+
     try:
         await trader.initialize()
         await trader.run(check_interval=60)  # Check every minute
