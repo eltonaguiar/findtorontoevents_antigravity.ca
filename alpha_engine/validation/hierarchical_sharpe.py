@@ -207,6 +207,58 @@ def write_results_to_db(strategy_id: str, results_df: pd.DataFrame, test_layer: 
     print(f"Updated {len(results_df)} rows in strategy_test_runs.")
 
 
+def diagnose_assets(strategy_id: str, test_layer: str) -> str:
+    """Explain why fewer than 2 usable assets were found (read-only).
+
+    A zero-asset run used to print one line and exit, which made the cause
+    invisible in CI logs (issue #2216). This reports the row counts and the
+    strategy_id/test_layer values that actually exist.
+    """
+    cnx = get_db_connection()
+    cursor = cnx.cursor(dictionary=True)
+    lines = []
+    try:
+        cursor.execute("SELECT COUNT(*) AS n FROM strategy_test_runs")
+        lines.append(f"strategy_test_runs total rows: {cursor.fetchone()['n']}")
+
+        cursor.execute(
+            "SELECT COUNT(*) AS n FROM strategy_test_runs"
+            " WHERE strategy_id = %s AND test_layer = %s",
+            (strategy_id, test_layer),
+        )
+        lines.append(
+            f"rows for strategy_id={strategy_id!r} test_layer={test_layer!r}: "
+            f"{cursor.fetchone()['n']}"
+        )
+
+        cursor.execute(
+            "SELECT COUNT(*) AS n FROM strategy_test_runs"
+            " WHERE strategy_id = %s AND test_layer = %s"
+            " AND symbol IS NOT NULL AND trades >= 20",
+            (strategy_id, test_layer),
+        )
+        lines.append(
+            f"rows passing symbol IS NOT NULL and trades >= 20: {cursor.fetchone()['n']}"
+        )
+
+        cursor.execute(
+            "SELECT strategy_id, test_layer, COUNT(*) AS n FROM strategy_test_runs"
+            " GROUP BY strategy_id, test_layer ORDER BY n DESC LIMIT 10"
+        )
+        rows = cursor.fetchall()
+        if rows:
+            combos = ", ".join(
+                f"{r['strategy_id']}/{r['test_layer']}={r['n']}" for r in rows
+            )
+            lines.append(f"top strategy_id/test_layer rows: {combos}")
+        else:
+            lines.append("strategy_test_runs is empty")
+    finally:
+        cursor.close()
+        cnx.close()
+    return "\n".join(lines)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Hierarchical Bayesian edge sharing")
     parser.add_argument("--strategy-id", required=True, help="Strategy ID to evaluate")
@@ -221,6 +273,10 @@ def main():
 
     if len(asset_stats) < 2:
         print(f"Insufficient assets ({len(asset_stats)}). Need >= 2 for hierarchical model.")
+        try:
+            print(diagnose_assets(args.strategy_id, args.test_layer))
+        except Exception as exc:  # diagnostics must never mask the real exit
+            print(f"Diagnostics unavailable: {type(exc).__name__}: {exc}")
         sys.exit(1)
 
     print(f"Fitting hierarchical model across {len(asset_stats)} assets...")

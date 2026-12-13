@@ -37,6 +37,23 @@ jobs:
       - name: Install dependencies
         run: pip install -r alpha_engine/validation/requirements-bayes.txt
 
+      - name: Preflight - report resolved DB target (no secret values)
+        env:
+          MYSQL_USER: ${{ secrets.MYSQL_USER }}
+          MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
+          MYSQL_DB: ${{ secrets.MYSQL_DB }}
+        run: |
+          # The module falls back to ejaguiar1_stocks when these are empty (see
+          # alpha_engine/validation/hierarchical_sharpe.py:get_db_connection), so a
+          # blank secret is not an error by itself - but it must be visible in the log.
+          if [ -n "$MYSQL_USER" ]; then u_state="set"; else u_state="empty (module default ejaguiar1_stocks applies)"; fi
+          if [ -n "$MYSQL_DB" ]; then d_state="set"; else d_state="empty (module default ejaguiar1_stocks applies)"; fi
+          if [ -n "$MYSQL_PASSWORD" ]; then p_state="set"; else p_state="EMPTY"; fi
+          echo "MYSQL_USER: $u_state"
+          echo "MYSQL_DB: $d_state"
+          echo "MYSQL_PASSWORD: $p_state"
+          echo "MYSQL_HOST: mysql.50webs.com"
+
       - name: Run hierarchical Bayesian model
         env:
           MYSQL_USER: ${{ secrets.MYSQL_USER }}
@@ -45,15 +62,33 @@ jobs:
           MYSQL_DB: ${{ secrets.MYSQL_DB }}
           PYTHONPATH: ${{ github.workspace }}
         run: |
-          # Run for known production/forward-pass strategies
+          # Failure propagation: a strategy that cannot fit a model must not be
+          # downgraded to a warning, otherwise the badge stays green while the job
+          # does zero work and the "Alert on failure" step below is dead code
+          # (issue #2216). Track outcomes, then fail when nothing was fitted.
+          ok=0
+          failed=""
           for strategy in ema_crossover bollinger_bounce crypto_momentum_trend rsi_mean_reversion; do
             echo "=== Running Bayesian model for $strategy ==="
-            python -m alpha_engine.validation.hierarchical_sharpe \
+            if python -m alpha_engine.validation.hierarchical_sharpe \
               --strategy-id "$strategy" \
               --test-layer walk_forward \
               --target-sharpe 0.0 \
-              --draws 3000 || echo "::warning::Bayesian model failed for $strategy"
+              --draws 3000; then
+              ok=$((ok + 1))
+            else
+              failed="$failed $strategy"
+              echo "::error::Bayesian model failed for $strategy"
+            fi
           done
+          echo "Strategies with a fitted model: $ok/4"
+          if [ "$ok" -eq 0 ]; then
+            echo "::error::No strategy produced a hierarchical model - failing instead of masking (issue #2216)"
+            exit 1
+          fi
+          if [ -n "$failed" ]; then
+            echo "::warning::Partial failure, failed strategies:$failed"
+          fi
 
       - name: Alert on failure
         if: failure()
