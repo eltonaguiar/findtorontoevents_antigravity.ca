@@ -21,7 +21,11 @@ name: Sports CLV Closing Capture
 
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    # 10-minute cadence: the close window is 15 minutes wide, so at least one
+    # tick always lands inside it. Nothing runs while the capture is disabled
+    # (both jobs are gated on SPORTS_CLV_CAPTURE_ENABLED), so an idle
+    # schedule costs no runner minutes and no DB queries.
+    - cron: '*/10 * * * *'
   workflow_dispatch:
     inputs:
       look_ahead_minutes:
@@ -102,9 +106,11 @@ jobs:
           retention-days: 14
 
   freshness:
-    # Runs whether or not the capture is enabled, but only *fails* when the
-    # capture is armed: a disabled writer is not a stale pipeline, and a
-    # permanently-red check is how the 86-day silent gap happened in reverse.
+    # Gated on the same switch as the capture: a disabled writer has nothing
+    # to be fresh, and a check that is red while the pipeline is deliberately
+    # off is how a real gate gets ignored. workflow_dispatch always runs it,
+    # so the assertion can be proven on demand.
+    if: github.event_name == 'workflow_dispatch' || vars.SPORTS_CLV_CAPTURE_ENABLED == 'true'
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
@@ -127,8 +133,9 @@ jobs:
           if python3 live-monitor/sports_clv_freshness.py --hours 25 --min-rows 1; then
             exit 0
           fi
-          if [ "${ENABLED:-}" = "true" ]; then
-            echo "::error title=CLV pipeline stale::0 Pinnacle rows in the last 25h"
-            exit 1
+          if [ "${GITHUB_EVENT_NAME}" = "schedule" ] && [ "${ENABLED:-}" != "true" ]; then
+            echo "::warning title=CLV capture disabled::freshness is stale, but the capture is not armed (SPORTS_CLV_CAPTURE_ENABLED != true)"
+            exit 0
           fi
-          echo "::warning title=CLV capture disabled::freshness is stale, but the capture is not armed (SPORTS_CLV_CAPTURE_ENABLED != true)"
+          echo "::error title=CLV pipeline stale::0 Pinnacle rows in the last 25h"
+          exit 1
