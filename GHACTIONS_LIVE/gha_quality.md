@@ -34,8 +34,8 @@ _None._
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| Auto-Shutdown Source Monitor | 90 |
 | DB Sync: findtorontoevents.ca  torontoevent.net | 90 |
+| Hierarchical Bayesian Edge Update | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
