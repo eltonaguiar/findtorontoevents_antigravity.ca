@@ -310,6 +310,7 @@ def capture(sports: Sequence[str], api_key: str, now: Optional[_dt.datetime] = N
         "captured_at_utc": now.strftime("%Y-%m-%d %H:%M:%S"),
         "look_ahead_minutes": look_ahead_minutes,
         "sports": per_sport,
+        "captured_events": _summarise_events(clv_rows),
         "totals": {
             "sports_polled": len(sports),
             "events_in_window": sum(s.get("events_in_window", 0) for s in per_sport),
@@ -323,6 +324,32 @@ def capture(sports: Sequence[str], api_key: str, now: Optional[_dt.datetime] = N
         "clv_rows": clv_rows,
     }
     return report
+
+
+def _summarise_events(clv_rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """One compact record per captured event, with both legs of the close.
+
+    This is the evidence the report needs to stand on its own: without it the
+    artifact says "10 captured" and cannot show a single price.
+    """
+    by_event: Dict[str, Dict[str, Any]] = {}
+    for row in clv_rows:
+        eid = str(row.get("event_id", ""))
+        rec = by_event.setdefault(eid, {
+            "event_id": eid,
+            "sport": row.get("sport", ""),
+            "home_team": row.get("home_team", ""),
+            "away_team": row.get("away_team", ""),
+            "commence_time": row.get("commence_time", ""),
+            "observed_at": row.get("now", ""),
+            "book": row.get("bookmaker_key", SHARP_BOOK),
+            "legs": {},
+        })
+        rec["legs"][str(row.get("outcome_name", ""))] = {
+            "price": row.get("closing_price"),
+            "p_fair": row.get("closing_true_prob"),
+        }
+    return list(by_event.values())
 
 
 class _FallbackWriter:
