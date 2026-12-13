@@ -6,13 +6,26 @@ once written. These tests pin the accept/reject boundary; they are pure Python
 and do not need PyMC, so they run without the Bayes requirements file.
 """
 
+import pytest
+
 from alpha_engine.validation.hierarchical_sharpe import (
     CONVERGENCE_MAX_RHAT,
     CONVERGENCE_MIN_ESS,
     DEFAULT_CHAINS,
+    DEFAULT_PARAMETRIZATION,
+    PARAMETRIZATIONS,
     assess_convergence,
+    build_hierarchical_model,
     convergence_diagnostics,
 )
+
+
+# Two assets with plenty of trades: enough for a model, small enough to build
+# a graph without sampling.
+TWO_ASSETS = {
+    "AAA": {"n": 40, "mean": 0.31, "var": 4.0},
+    "BBB": {"n": 25, "mean": -0.12, "var": 9.0},
+}
 
 
 GOOD = {"divergences": 0, "max_rhat": 1.002, "min_ess": 412.5}
@@ -78,3 +91,62 @@ def test_trace_without_sample_stats_yields_no_measurements():
 
 def test_default_chain_count_matches_pymc_recommendation():
     assert DEFAULT_CHAINS == 4
+
+
+# ---------------------------------------------------------------------------
+# Parametrization (issue #2229)
+# ---------------------------------------------------------------------------
+# The gate from #2226 rejects badly mixed fits, but with the centred model
+# 4/6 live strategies still diverged at chains=4 / target_accept=0.99. The
+# funnel in tau_global is the cause, so the model is sampled non-centre'd.
+# These tests pin the graph shape: a revert to `mu_asset ~ Normal(mu_global,
+# tau_global)` must fail here rather than silently reintroduce the funnel.
+
+
+def test_default_parametrization_is_non_centred():
+    assert DEFAULT_PARAMETRIZATION == "non_centred"
+
+
+def test_centred_is_only_available_for_diagnosis():
+    assert set(PARAMETRIZATIONS) == {"non_centred", "centred"}
+
+
+def test_unknown_parametrization_is_rejected():
+    with pytest.raises(ValueError):
+        build_hierarchical_model(dict(TWO_ASSETS), "partially_centred")
+
+
+def test_single_asset_is_rejected():
+    with pytest.raises(ValueError):
+        build_hierarchical_model({"AAA": TWO_ASSETS["AAA"]})
+
+
+def test_non_centred_model_samples_z_and_derives_mu_asset():
+    pm = pytest.importorskip("pymc")  # graph construction needs PyMC
+
+    model, assets, sigma_obs, observed_means = build_hierarchical_model(
+        dict(TWO_ASSETS)
+    )
+
+    assert assets == ["AAA", "BBB"]
+    assert len(sigma_obs) == 2
+    assert observed_means == [0.31, -0.12]
+
+    # z_asset is the free parameter; mu_asset is rebuilt deterministically from
+    # it, so no funnel remains in the sampled space.
+    assert "z_asset" in model.named_vars
+    deterministics = [d.name for d in model.deterministics]
+    free_names = [rv.name for rv in model.free_RVs]
+    assert "mu_asset" in deterministics
+    assert "mu_asset" not in free_names
+
+
+def test_centred_model_keeps_mu_asset_as_a_free_parameter():
+    pm = pytest.importorskip("pymc")
+
+    model, _, _, _ = build_hierarchical_model(dict(TWO_ASSETS), "centred")
+
+    # This is the pre-#2229 geometry, kept only as a reproduction aid.
+    free_names = [rv.name for rv in model.free_RVs]
+    assert "mu_asset" in free_names
+    assert "z_asset" not in model.named_vars
