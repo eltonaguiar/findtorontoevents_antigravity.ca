@@ -51,11 +51,13 @@ jobs:
         run: |
           # INCIDENT_OVERALL #14 fix (2026-05-31): run from repo root with PYTHONPATH set.
           # Previous `cd alpha_engine` broke `from alpha_engine.risk.vol_target import ...`
-          # added in recent refactor; `|| true` masked the ImportError for 30+ days,
-          # leaving smart_picks.json stale since 2026-04-30.
+          # added in recent refactor; `|| true` (then `|| echo ::warning::`) masked the
+          # ImportError for 30+ days, leaving smart_picks.json stale since 2026-04-30.
+          # Fail closed: a real engine/tracker crash now fails this step so the commit
+          # below cannot land stale/empty smart_picks.json (run steps default to bash -e).
           export PYTHONPATH="${GITHUB_WORKSPACE}:${PYTHONPATH:-}"
-          python alpha_engine/smart_picks_engine.py || echo "::warning::smart_picks_engine failed"
-          python alpha_engine/smart_picks_tracker.py || echo "::warning::smart_picks_tracker failed"
+          python alpha_engine/smart_picks_engine.py
+          python alpha_engine/smart_picks_tracker.py
           # Tripwire: surface staleness so a future regression doesn't go 30 days unnoticed
           if [ -f alpha_engine/data/smart_picks.json ]; then
             GEN=$(python3 -c "import json; print(json.load(open('alpha_engine/data/smart_picks.json')).get('generated_at',''))")
@@ -68,5 +70,6 @@ jobs:
             "Smart picks batch $(date -u '+%Y-%m-%d %H:%M') UTC [skip ci]" \
             alpha_engine/data/smart_picks.json \
             alpha_engine/data/smart_picks_history.json
+
 
 
