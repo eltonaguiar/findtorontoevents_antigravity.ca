@@ -2,9 +2,22 @@
 Sync Walk-Forward Results & Strategy Performance to MySQL
 ==========================================================
 Reads local walk-forward results and closed picks, then syncs to
-strategy_test_runs and strategy_symbol_coverage in ejaguiar1_stocks.
+strategy_symbol_coverage (per strategy x symbol) in ejaguiar1_stocks.
 
-Usage:  python scripts/sync_backtests_to_mysql.py [--dry-run]
+The strategy_test_runs write is RETIRED and off by default. That table is
+strategy-level, not per-symbol: its 51 rows were all written inside 20 seconds
+on 2026-04-03, every one with symbol NULL, and no workflow has called this
+script since. Nothing consumes it any more (hierarchical_sharpe.py was rerouted
+to at_pick_outcomes in #2224), so writing more strategy-level rows into it only
+manufactures rows that look like a live producer exists.
+
+Per-symbol facts belong in strategy_symbol_coverage, which is what this script
+builds from closed picks. Do NOT add `symbol` to the strategy_test_runs INSERT
+to make a consumer's `symbol IS NOT NULL` filter pass: the source rows are
+walk-forward aggregates over all symbols, so the value would be invented.
+
+Usage:  python scripts/sync_backtests_to_mysql.py [--dry-run] [--legacy-test-runs]
+        --legacy-test-runs re-enables the retired strategy_test_runs insert.
 Env:    MYSQL_50WEBS_PASS  (fallback: "stocks")
 """
 
@@ -259,6 +272,7 @@ def sync_symbol_coverage(conn, closed_picks, wf_strategies, dry_run=False):
 # ---------------------------------------------------------------------------
 def main():
     dry_run = "--dry-run" in sys.argv
+    legacy_test_runs = "--legacy-test-runs" in sys.argv
 
     print("=" * 60)
     print("Backtest-to-MySQL Sync")
@@ -278,10 +292,15 @@ def main():
     print()
     conn = _connect(dry_run=dry_run)
 
-    # Sync walk-forward -> strategy_test_runs
-    print("\n--- Syncing walk-forward results -> strategy_test_runs ---")
-    runs_inserted = sync_walkforward(conn, wf_data or {}, dry_run=dry_run)
-    print(f"  => {runs_inserted} test runs inserted/updated")
+    # Sync walk-forward -> strategy_test_runs (retired, see module docstring)
+    if legacy_test_runs:
+        print("\n--- Syncing walk-forward results -> strategy_test_runs (LEGACY) ---")
+        runs_inserted = sync_walkforward(conn, wf_data or {}, dry_run=dry_run)
+        print(f"  => {runs_inserted} test runs inserted/updated")
+    else:
+        runs_inserted = 0
+        print("\n--- strategy_test_runs sync skipped (retired; "
+              "pass --legacy-test-runs to override) ---")
 
     # Sync symbol coverage
     print("\n--- Syncing symbol coverage -> strategy_symbol_coverage ---")
