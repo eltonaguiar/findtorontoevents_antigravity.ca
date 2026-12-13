@@ -291,3 +291,65 @@ def test_cli_screen_refuses_to_overwrite(tmp_path, capsys):
 def test_cli_screen_requires_all_three_args(capsys):
     assert m.main(["x", "--screen", "--as-of", "2026-03-24"]) == 2
     assert "--screen requires" in capsys.readouterr().err
+
+
+# ------------------------------------------------------------------ fetch (yfinance stubbed)
+def _install_fake_yfinance(monkeypatch, symbols, caps):
+    """Install a minimal fake yfinance so the fetch path is tested without network."""
+    import sys as _sys
+    import types
+
+    class _FakeFrame:
+        def __init__(self, pairs, volumes):
+            import pandas as _pd
+            self._close = _pd.Series([v for _, v in pairs],
+                                     index=_pd.to_datetime([d for d, _ in pairs]))
+            self._vol = _pd.Series(volumes, index=self._close.index)
+            self.columns = None
+
+        def __getitem__(self, k):
+            return self._close if k == "Close" else self._vol
+
+    class _FakeDownloaded(dict):
+        @property
+        def columns(self):
+            class _Lv(list):
+                levels = ["ticker", "field"]
+            return _Lv()
+
+    class _FakeTicker:
+        def __init__(self, sym):
+            self.sym = sym
+            self.fast_info = {"marketCap": caps.get(sym)}
+
+    mod = types.ModuleType("yfinance")
+    mod.Ticker = _FakeTicker
+
+    def _download(tickers, **kw):
+        out = _FakeDownloaded()
+        from datetime import date as _d, timedelta as _td
+        base = _d(2026, 9, 1)
+        for t in tickers:
+            closes = [((base + _td(days=i)).isoformat(), 50.0 + i) for i in range(60)]
+            out[t] = _FakeFrame(closes, [1_000_000] * 60)
+        return out
+
+    mod.download = _download
+    monkeypatch.setitem(_sys.modules, "yfinance", mod)
+    return mod
+
+
+def test_fetch_bars_builds_screen_shape(monkeypatch):
+    _install_fake_yfinance(monkeypatch, ["AAA"], {"AAA": 2e9})
+    bars = m.fetch_bars(["AAA"])
+    assert "AAA" in bars
+    assert len(bars["AAA"]["dates"]) == 60
+    assert bars["AAA"]["market_cap"] == 2e9
+    assert len(bars["AAA"]["close"]) == len(bars["AAA"]["volume"]) == len(bars["AAA"]["dates"])
+
+
+def test_fetch_bars_survives_missing_cap(monkeypatch):
+    """A symbol without a cap must come back with 0 (and then be filtered), not abort."""
+    _install_fake_yfinance(monkeypatch, ["AAA"], {})
+    bars = m.fetch_bars(["AAA"])
+    assert bars["AAA"]["market_cap"] == 0.0

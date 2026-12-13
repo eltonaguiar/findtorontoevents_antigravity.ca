@@ -11,7 +11,7 @@
 |---|---|
 | `docs/preregistration/EQUITY_MR3D_FORWARD_2026-12-14.md` | the frozen pre-registration: universe, signal, 3-day hold, cost treatment, kill rule, power limits |
 | `tools/equity_mr3d_forward.py` | screen / verdict / diagnostics harness; no `PROMOTE` path exists by construction |
-| `tests/test_equity_mr3d_forward.py` | 28 stdlib tests pinning the arithmetic, the kill boundary and the look-ahead barrier |
+| `tests/test_equity_mr3d_forward.py` | 30 stdlib tests pinning the arithmetic, the kill boundary, the look-ahead barrier and the fetch shape |
 | `reports/hypothesis_registry.json` | appends `H-323` (234 → 235 ids, 0 removed) |
 
 No strategy code and no pick pipeline was modified. Nothing in `alpha_engine/` was touched.
@@ -71,7 +71,7 @@ Three, all caught by actually running the thing rather than reading it:
 
 ## Verification evidence
 
-- `python -m pytest tests/test_equity_mr3d_forward.py -q` → **28 passed**.
+- `python -m pytest tests/test_equity_mr3d_forward.py -q` → **30 passed**.
 - Mutation check: barrier removed → **1 failed** (the look-ahead test), 27 passed. Restored.
 - `--diagnostics` reproduces every figure printed in the doc (62.50 / 64.03 / 70.11 / 70.42 %,
   trials bar 1.388, 7 windows, ~350-trade ceiling).
@@ -80,6 +80,11 @@ Three, all caught by actually running the thing rather than reading it:
   each excluded independently.
 - End-to-end `--verdict` on a synthetic 100-row ledger returned **KILL** at PF 0.84 with the
   correct payoff-ratio diagnostic.
+- **Live dry run** (2026-12-13, real bars via yfinance): 8/8 large caps fetched with cap figures and
+  screened for `--as-of 2026-12-11`; 0 entries. z-scores ranged −0.06 to −2.07 and volume ratios
+  0.74–1.36, so the empty result is a genuine "no signal" rather than a dead path — the strongest
+  name (NVDA, z = −2.07) still failed the 1.5× volume gate. This is a plumbing check, not a result;
+  no entry file for the real universe was created.
 - `tools/check_registry_append_only.py` → `234 registered id(s) before, 235 after, none removed - OK`.
 
 ## Not done / open

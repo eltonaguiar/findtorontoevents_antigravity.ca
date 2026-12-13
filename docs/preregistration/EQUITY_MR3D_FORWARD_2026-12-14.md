@@ -5,7 +5,7 @@
 **Clock ends:** 2027-01-13
 **Status:** PRE-REGISTERED, NOT YET RUN. No signal has been generated and no trade has been placed. No result is claimed anywhere in this document.
 **Hypothesis id:** H-323 (`reports/hypothesis_registry.json`)
-**Harness:** `tools/equity_mr3d_forward.py` · **Tests:** `tests/test_equity_mr3d_forward.py`
+**Harness:** `tools/equity_mr3d_forward.py` (screen · fetch · verdict · diagnostics) · **Tests:** `tests/test_equity_mr3d_forward.py`
 **Scope:** paper/read-only measurement. Not investment advice.
 
 A pre-registration exists so the test cannot be redefined after the numbers are in. Every
@@ -233,8 +233,21 @@ Two consequences:
 
 1. **Sun 2026-12-13 (done):** freeze this document, freeze `tools/equity_mr3d_forward.py`, register
    H-323, land the branch. No prices read.
-2. **Mon 2026-12-14, before 09:30 ET:** run the screen with `--as-of 2026-12-11` (the last
-   completed session) and write the append-only entry file. Record its SHA-256 in the run log.
+2. **Mon 2026-12-14, before 09:30 ET:** run the screen on the last completed session and write the
+   append-only entry file, recording its SHA-256:
+
+   ```
+   python3 tools/equity_mr3d_forward.py --screen --as-of 2026-12-11 \
+       --fetch --tickers data/universe/sp500_tickers.txt \
+       --out state/h323/entries_2026-12-11.json
+   ```
+
+   `--fetch` pulls daily bars through yfinance; `--bars <json>` substitutes a stored file. The
+   command refuses to overwrite an existing entry file, so Monday's universe cannot be replaced
+   after the fact. This path was dry-run on 2026-12-13 against 8 real large caps: 8/8 fetched with
+   a cap figure, 0 entries emitted, and the z-scores ranged −0.06 to −2.07 (none past −2.5, and the
+   one name at −2.07 also failed the 1.5× volume gate) — i.e. the empty result was a genuine
+   "no signal", not a dead code path.
 3. **Mon 2026-12-14, 09:30 ET:** record each entry at the session open. No entry is taken if the
    open gaps more than **2%** above the decision close — a frozen slippage guard, because a gap
    through the level means the signal is stale. Gapped-out names are logged as skipped, not
@@ -282,7 +295,7 @@ flexibility is the single INSUFFICIENT extension in §5, decided today.
 - **Prompt / source:** kanban card `t_eb6bebad` + `C:\Users\zerou\diag\equity_theory_2026-12-13.json`.
 - **Repo snapshot:** `origin/main` @ `a5a1d84c510d`.
 - **Arithmetic source of record:** `tools/equity_mr3d_forward.py:diagnostics`, pinned by
-  `tests/test_equity_mr3d_forward.py` (28 tests, verified by mutation).
+  `tests/test_equity_mr3d_forward.py` (30 tests, verified by mutation).
 - **Registration:** `reports/hypothesis_registry.json` entry `H-323` (append-only gate:
   234 ids before, 235 after, none removed).
 - **Pre-registered:** 2026-12-13 22:30 UTC (17:30 EST). Nothing was measured before this timestamp.

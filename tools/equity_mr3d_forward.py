@@ -367,6 +367,52 @@ def screen(
 
 
 # --------------------------------------------------------------------------- CLI
+def fetch_bars(
+    tickers: Sequence[str],
+    period: str = "8mo",
+    caps: dict[str, float] | None = None,
+    log=None,
+) -> dict[str, dict[str, Any]]:
+    """Download daily bars and market caps into the shape ``screen()`` expects.
+
+    yfinance is imported lazily so the arithmetic and its tests never need network. A symbol
+    with no cap is returned with ``market_cap: 0`` -- the screen's $500M filter then drops it
+    honestly, and the caller can report how many were dropped for a missing cap rather than
+    for being small.
+    """
+    import yfinance as yf  # deliberate lazy import: keep the arithmetic path offline
+
+    caps = caps or {}
+    raw = yf.download(
+        list(tickers), period=period, interval="1d",
+        auto_adjust=False, group_by="ticker", progress=False, threads=True,
+    )
+    out: dict[str, dict[str, Any]] = {}
+    multi = hasattr(raw.columns, "levels") and len(raw.columns.levels) > 1
+
+    for sym in tickers:
+        try:
+            sub = raw[sym] if multi else raw
+        except (KeyError, IndexError):
+            continue
+        close_series = sub["Close"].dropna()
+        if close_series.empty:
+            continue
+        closes = [float(v) for v in close_series.tolist()]
+        vols = [float(v) for v in sub["Volume"].reindex(close_series.index).fillna(0).tolist()]
+        dates = [d.strftime("%Y-%m-%d") for d in close_series.index]
+        cap = caps.get(sym)
+        if cap is None:
+            try:
+                cap = float(yf.Ticker(sym).fast_info.get("marketCap") or 0.0)
+            except Exception:  # a missing cap must not abort the fetch
+                cap = 0.0
+        out[sym] = {"dates": dates, "close": closes, "volume": vols, "market_cap": cap}
+        if log:
+            log(sym, len(closes), cap)
+    return out
+
+
 def _load_ledger(path: str) -> list[dict[str, Any]]:
     p = Path(path)
     if not p.exists():
@@ -387,6 +433,9 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--as-of", help="decision date, YYYY-MM-DD (a COMPLETED session)")
     ap.add_argument("--bars", help="JSON file: {symbol: {dates,close,volume,market_cap}}")
     ap.add_argument("--earnings", help="optional JSON file: {symbol: [YYYY-MM-DD, ...]}")
+    ap.add_argument("--fetch", action="store_true", help="download bars with yfinance instead of --bars")
+    ap.add_argument("--tickers", help="file with one symbol per line (with --fetch)")
+    ap.add_argument("--caps", help="optional JSON {symbol: market_cap} (with --fetch)")
     ap.add_argument("--out", help="entry file to create; refuses to overwrite")
     ap.add_argument("--ledger")
     ap.add_argument("--cost-rt-bp", type=float, default=BINDING_COST_RT_BP)
@@ -404,15 +453,27 @@ def main(argv: list[str]) -> int:
         return 0
 
     if args.screen:
-        if not (args.as_of and args.bars and args.out):
-            print("--screen requires --as-of, --bars and --out", file=sys.stderr)
+        if not (args.as_of and args.out and (args.bars or (args.fetch and args.tickers))):
+            print("--screen requires --as-of, --out and either --bars or --fetch --tickers",
+                  file=sys.stderr)
             return 2
         out = Path(args.out)
         if out.exists():
             # A re-run must not silently replace Monday's universe with a post-hoc one.
             print(f"refusing to overwrite existing entry file: {out}", file=sys.stderr)
             return 4
-        bars = json.loads(Path(args.bars).read_text(encoding="utf-8"))
+        if args.fetch:
+            tickers = [
+                ln.strip() for ln in Path(args.tickers).read_text(encoding="utf-8").splitlines()
+                if ln.strip() and not ln.strip().startswith("#")
+            ]
+            caps = json.loads(Path(args.caps).read_text(encoding="utf-8")) if args.caps else None
+            bars = fetch_bars(tickers, caps=caps)
+            no_cap = sum(1 for v in bars.values() if not v.get("market_cap"))
+            print(f"fetched {len(bars)}/{len(tickers)} symbols; {no_cap} without a cap figure",
+                  file=sys.stderr)
+        else:
+            bars = json.loads(Path(args.bars).read_text(encoding="utf-8"))
         earnings = (
             json.loads(Path(args.earnings).read_text(encoding="utf-8")) if args.earnings else None
         )
