@@ -359,6 +359,35 @@ def write_bet_rows(conn, rows: Iterable[Dict[str, Any]]) -> int:
     return n
 
 
+
+# --------------------------------------------------------------------------
+# Odds API credit meter (the table the PHP endpoints already use)
+# --------------------------------------------------------------------------
+
+def month_credits_used(conn) -> int:
+    """Credits charged in the current calendar month, per lm_sports_credit_usage."""
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT COALESCE(SUM(credits_used),0) FROM lm_sports_credit_usage "
+        "WHERE request_time >= DATE_FORMAT(NOW(), '%%Y-%%m-01 00:00:00')"
+    )
+    row = cur.fetchone()
+    return int(row[0] or 0) if row else 0
+
+
+def record_credit_use(conn, sport: str, credits: int) -> None:
+    """Write one meter row so the monthly budget survives a restart."""
+    if credits <= 0:
+        return
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO lm_sports_credit_usage (request_time, sport, credits_used) "
+        "VALUES (NOW(), %s, %s)",
+        (sport or "all", int(credits)),
+    )
+    conn.commit()
+
+
 # --------------------------------------------------------------------------
 # CLI
 # --------------------------------------------------------------------------
