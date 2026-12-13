@@ -8,9 +8,17 @@ Compiles all winning strategies (WR>55%, PF>1.5) from:
   - inverse_strategies.py HARDCODED_PASS_MUTATIONS
 
 Writes winners_registry.json and optionally syncs to MySQL
-strategy_test_runs + super_strategy_candidates tables.
+super_strategy_candidates.
 
-Usage:  python scripts/sync_winners_to_mysql.py [--dry-run]
+The strategy_test_runs write is RETIRED and off by default. That table is
+strategy-level, has had no live producer since 2026-04-03 (51 rows, all written
+inside 20 seconds, every one with symbol NULL), and is read by nothing since
+hierarchical_sharpe.py moved to at_pick_outcomes (#2224). The winners in this
+script are strategy-level aggregates, so adding `symbol` to the INSERT would
+invent a per-symbol claim the source cannot support.
+
+Usage:  python scripts/sync_winners_to_mysql.py [--dry-run] [--legacy-test-runs]
+        --legacy-test-runs re-enables the retired strategy_test_runs insert.
 Env:    MYSQL_50WEBS_PASS  (fallback: "stocks")
 """
 
@@ -257,8 +265,9 @@ def _connect(dry_run=False):
     return conn
 
 
-def sync_to_mysql(conn, winners, dry_run=False):
-    """Insert winners into strategy_test_runs and super_strategy_candidates."""
+def sync_to_mysql(conn, winners, dry_run=False, legacy_test_runs=False):
+    """Insert winners into super_strategy_candidates (and, legacy-only,
+    strategy_test_runs — retired, see module docstring)."""
     now = _now()
     test_runs_inserted = 0
     candidates_inserted = 0
@@ -330,8 +339,9 @@ def sync_to_mysql(conn, winners, dry_run=False):
             print(f"  [DRY] test_run + candidate: {w['strategy_id']}")
         else:
             cur = conn.cursor()
-            cur.execute(INSERT_TEST_RUN, test_params)
-            test_runs_inserted += 1
+            if legacy_test_runs:
+                cur.execute(INSERT_TEST_RUN, test_params)
+                test_runs_inserted += 1
             cur.execute(UPSERT_CANDIDATE, candidate_params)
             candidates_inserted += 1
 
@@ -450,7 +460,8 @@ def main():
     # MySQL sync
     print("\n--- MySQL Sync ---")
     conn = _connect(dry_run=dry_run)
-    runs, cands = sync_to_mysql(conn, all_winners, dry_run=dry_run)
+    runs, cands = sync_to_mysql(conn, all_winners, dry_run=dry_run,
+                                legacy_test_runs=("--legacy-test-runs" in sys.argv))
     print(f"  => {runs} test_runs inserted, {cands} super_strategy_candidates upserted")
 
     if conn:
