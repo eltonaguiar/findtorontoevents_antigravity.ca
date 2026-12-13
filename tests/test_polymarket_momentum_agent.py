@@ -104,7 +104,7 @@ class _FakeUpstream:
             self.market_params.append(dict(params or {}))
             return list(self.markets)
         if "/prices-history" in url:
-            token = (params or {}).get("market", "")
+            token = (params or {}).get("tokenId") or (params or {}).get("market", "")
             return self.histories.get(token, {"history": []})
         return None
 
