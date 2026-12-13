@@ -112,11 +112,24 @@ jobs:
           DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
         run: |
           python3 - <<'PYEOF'
-          import os
+          import os, sys
 
-          db_user = os.environ.get('DST_DB_USER', 'admin')
+          db_user = os.environ.get('DST_DB_USER', '')
           db_pass = os.environ.get('DST_DB_PASS', '')
           token   = os.environ.get('DB_SCRIPT_TOKEN', '')
+
+          # Fail fast on a missing required credential: a silent fallback only
+          # guarantees a login the mirror cannot accept (issue #2214 - the mirror
+          # has no 'admin' account, so a wrong user means 1045 on all ten DBs).
+          # Only secret NAMES are printed here, never their values.
+          missing = [name for name, value in (
+              ('TORONTOEVENT_DB_USER', db_user),
+              ('TORONTOEVENT_DB_PASS', db_pass),
+              ('DB_SCRIPT_TOKEN', token),
+          ) if not value]
+          if missing:
+              print("::error::Missing required import credential(s) for the torontoevent.net mirror: " + ", ".join(missing) + ". Nothing was deployed or exported. Set the secret(s) and re-dispatch db-sync-to-mirror.")
+              sys.exit(1)
 
           with open('scripts/db_import_runner.php', 'r') as f:
               content = f.read()
