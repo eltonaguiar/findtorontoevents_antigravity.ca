@@ -90,6 +90,13 @@ jobs:
           # downgraded to a warning, otherwise the badge stays green while the job
           # does zero work and the "Alert on failure" step below is dead code
           # (issue #2216). Track outcomes, then fail when nothing was fitted.
+          #
+          # Convergence gate (issue #2226): hierarchical_sharpe exits 2 and writes
+          # no table when the sampler diagnostics fail (divergences > 0,
+          # max R-hat > 1.01 or min ESS < 100). Those strategies count as failed
+          # here, so the uploaded artifact only ever contains converged posteriors.
+          # chains=4 + target_accept=0.99 are explicit because the old 2-chain /
+          # 0.95 setup produced 43 and 433 divergent transitions on live data.
           ok=0
           total=0
           failed=""
@@ -103,6 +110,8 @@ jobs:
               --source pick_outcomes \
               --target-sharpe 0.0 \
               --draws 3000 \
+              --chains 4 \
+              --target-accept 0.99 \
               --out-json "bayes_out/${strategy}.json"; then
               ok=$((ok + 1))
             else
@@ -110,9 +119,11 @@ jobs:
               echo "::error::Bayesian model failed for $strategy"
             fi
           done < strategies.txt
-          echo "Strategies with a fitted model: $ok/$total"
+          echo "Strategies with a converged fitted model: $ok/$total"
+          published=$(ls -1 bayes_out/*.json 2>/dev/null | wc -l)
+          echo "Converged posterior tables published: $published/$total"
           if [ "$ok" -eq 0 ]; then
-            echo "::error::No strategy produced a hierarchical model - failing instead of masking (issue #2216)"
+            echo "::error::No strategy produced a converged hierarchical model - failing instead of masking (issues #2216, #2226)"
             exit 1
           fi
           if [ -n "$failed" ]; then
@@ -120,6 +131,8 @@ jobs:
           fi
 
       - name: Upload posterior tables
+        # bayes_out/ only receives converged fits; rejected fits are visible as
+        # "Convergence gate: FAILED" lines in the run log (issue #2226).
         if: always()
         uses: actions/upload-artifact@v6
         with:

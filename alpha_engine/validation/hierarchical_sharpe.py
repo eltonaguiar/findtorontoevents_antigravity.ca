@@ -41,6 +41,71 @@ except ImportError:
     HAS_MYSQL = False
 
 
+# ---------------------------------------------------------------------------
+# Convergence gate (issue #2226)
+# ---------------------------------------------------------------------------
+# A posterior table computed from badly mixed chains is indistinguishable from a
+# trustworthy one once it is written: nothing downstream can tell them apart.
+# Every fit is therefore assessed against the standard Stan/PyMC thresholds and
+# rejected before publication when it fails. "Unmeasurable" counts as failed -
+# publishing on the assumption that sampling was fine is exactly the defect.
+CONVERGENCE_MAX_RHAT = 1.01
+CONVERGENCE_MIN_ESS = 100.0
+CONVERGENCE_MAX_DIVERGENCES = 0
+DEFAULT_CHAINS = 4
+
+
+def convergence_diagnostics(trace) -> dict:
+    """Sampler diagnostics for one fitted trace.
+
+    Returns {"divergences", "max_rhat", "min_ess"} with None for anything that
+    could not be measured (the reason is kept in a *_error key).
+    """
+    diag = {"divergences": None, "max_rhat": None, "min_ess": None}
+    try:
+        diverging = np.asarray(trace.sample_stats["diverging"].values)
+        diag["divergences"] = int(diverging.sum())
+    except Exception as exc:
+        diag["divergences_error"] = f"{type(exc).__name__}: {exc}"
+    try:
+        rhat = np.asarray(az.rhat(trace).to_array().values, dtype=float)
+        if rhat.size:
+            diag["max_rhat"] = float(np.nanmax(rhat))
+    except Exception as exc:
+        diag["rhat_error"] = f"{type(exc).__name__}: {exc}"
+    try:
+        ess = np.asarray(az.ess(trace).to_array().values, dtype=float)
+        if ess.size:
+            diag["min_ess"] = float(np.nanmin(ess))
+    except Exception as exc:
+        diag["ess_error"] = f"{type(exc).__name__}: {exc}"
+    return diag
+
+
+def assess_convergence(diag: dict) -> tuple:
+    """Return (converged: bool, reasons: list[str]) for a diagnostics dict."""
+    reasons = []
+    divergences = diag.get("divergences")
+    if divergences is None:
+        reasons.append("divergences unmeasurable")
+    elif divergences > CONVERGENCE_MAX_DIVERGENCES:
+        reasons.append(f"{divergences} divergent transitions after tuning")
+
+    max_rhat = diag.get("max_rhat")
+    if max_rhat is None or not np.isfinite(max_rhat):
+        reasons.append("max R-hat unmeasurable")
+    elif max_rhat > CONVERGENCE_MAX_RHAT:
+        reasons.append(f"max R-hat {max_rhat:.4f} > {CONVERGENCE_MAX_RHAT:g}")
+
+    min_ess = diag.get("min_ess")
+    if min_ess is None or not np.isfinite(min_ess):
+        reasons.append("min ESS unmeasurable")
+    elif min_ess < CONVERGENCE_MIN_ESS:
+        reasons.append(f"min ESS {min_ess:.1f} < {CONVERGENCE_MIN_ESS:g}")
+
+    return (not reasons), reasons
+
+
 def get_db_connection():
     """Create MySQL connection from environment variables.
 
@@ -193,7 +258,8 @@ def fit_hierarchical_model(
     tune: int = 2000,
     target_accept: float = 0.95,
     target_sharpe: float = 0.0,
-) -> pd.DataFrame:
+    chains: int = DEFAULT_CHAINS,
+) -> tuple:
     """
     Fit a hierarchical Bayesian model to per-asset return statistics.
 
@@ -206,8 +272,11 @@ def fit_hierarchical_model(
 
     Returns
     -------
-    pd.DataFrame with columns:
-        asset_id, posterior_mean_sharpe, hdi_lower, hdi_upper, prob_gt_target
+    (pd.DataFrame, dict)
+        The table has columns asset_id, posterior_mean_sharpe, hdi_lower,
+        hdi_upper, prob_gt_target. The dict carries the sampler diagnostics
+        (chains, divergences, max_rhat, min_ess), a `converged` flag and the
+        `reasons` a fit was rejected. Callers must gate publication on it.
     """
     if not HAS_PYMC:
         raise ImportError("PyMC 5+ is required: pip install pymc")
@@ -238,8 +307,12 @@ def fit_hierarchical_model(
         pm.Normal("obs", mu=mu_asset, sigma=sigma_obs, observed=observed_means)
 
         # Inference
+        # chains=4 is PyMC's own recommendation for R-hat/ESS diagnostics;
+        # the previous default (= cores = 2) made the convergence check weaker
+        # than the thresholds it is compared against (issue #2226).
         trace = pm.sample(
             draws=draws, tune=tune, target_accept=target_accept,
+            chains=max(2, int(chains)),
             cores=min(2, os.cpu_count() or 1), random_seed=123,
             progressbar=True,
         )
@@ -260,7 +333,10 @@ def fit_hierarchical_model(
             "prob_gt_target": round(prob_gt, 4),
         })
 
-    return pd.DataFrame(results)
+    diag = convergence_diagnostics(trace)
+    diag["chains"] = int(max(2, int(chains)))
+    diag["converged"], diag["reasons"] = assess_convergence(diag)
+    return pd.DataFrame(results), diag
 
 
 def write_results_to_db(strategy_id: str, results_df: pd.DataFrame, test_layer: str = "walk_forward"):
@@ -440,6 +516,35 @@ def main():
     parser.add_argument("--target-sharpe", type=float, default=0.0, help="Target Sharpe for posterior prob")
     parser.add_argument("--draws", type=int, default=3000, help="MCMC draws")
     parser.add_argument(
+        "--tune", type=int, default=3000, help="Tuning (warm-up) draws per chain"
+    )
+    parser.add_argument(
+        "--chains",
+        type=int,
+        default=DEFAULT_CHAINS,
+        help=(
+            f"Number of chains (default {DEFAULT_CHAINS}; PyMC recommends >= 4 so"
+            " R-hat and ESS are meaningful)"
+        ),
+    )
+    parser.add_argument(
+        "--target-accept",
+        type=float,
+        default=0.99,
+        help=(
+            "NUTS target acceptance rate (default 0.99; the old 0.95 produced"
+            " hundreds of divergent transitions on real data, issue #2226)"
+        ),
+    )
+    parser.add_argument(
+        "--allow-unconverged",
+        action="store_true",
+        help=(
+            "Debug only: write the posterior table even when the sampler"
+            " diagnostics fail. The JSON is then marked converged=false"
+        ),
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Compatibility alias: skipping the DB write is the default unless --write-db is given",
@@ -488,9 +593,26 @@ def main():
         sys.exit(1)
 
     print(f"Fitting hierarchical model across {len(asset_stats)} assets...")
-    results_df = fit_hierarchical_model(
-        asset_stats, draws=args.draws, target_sharpe=args.target_sharpe
+    results_df, diagnostics = fit_hierarchical_model(
+        asset_stats,
+        draws=args.draws,
+        tune=args.tune,
+        target_accept=args.target_accept,
+        target_sharpe=args.target_sharpe,
+        chains=args.chains,
     )
+
+    diag_line = (
+        f"Convergence: chains={diagnostics['chains']}"
+        f" divergences={diagnostics['divergences']}"
+        f" max_rhat={diagnostics['max_rhat']}"
+        f" min_ess={diagnostics['min_ess']}"
+    )
+    print(diag_line)
+    if diagnostics["converged"]:
+        print("Convergence gate: PASSED")
+    else:
+        print("Convergence gate: FAILED - " + "; ".join(diagnostics["reasons"]))
 
     print("\n=== Posterior Sharpe Summary ===")
     print(results_df.to_string(index=False))
@@ -502,28 +624,56 @@ def main():
     if len(failing) > 0:
         print(f"Failing assets: {', '.join(failing['asset_id'].tolist())}")
 
+    publish = diagnostics["converged"] or args.allow_unconverged
     if args.out_json:
-        out_dir = os.path.dirname(os.path.abspath(args.out_json))
-        if out_dir:
-            os.makedirs(out_dir, exist_ok=True)
-        payload = {
-            "strategy_id": args.strategy_id,
-            "source": used_source,
-            "test_layer": args.test_layer,
-            "target_sharpe": args.target_sharpe,
-            "draws": args.draws,
-            "assets": len(asset_stats),
-            "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-            "results": results_df.to_dict(orient="records"),
-        }
-        with open(args.out_json, "w", encoding="utf-8") as fh:
-            json.dump(payload, fh, indent=2)
-        print(f"Wrote posterior table to {args.out_json}")
+        if not publish:
+            print(
+                f"Not writing {args.out_json}: posterior did not converge, so it is"
+                " not published (issue #2226). Re-run with --allow-unconverged for"
+                " debugging only."
+            )
+        else:
+            out_dir = os.path.dirname(os.path.abspath(args.out_json))
+            if out_dir:
+                os.makedirs(out_dir, exist_ok=True)
+            payload = {
+                "strategy_id": args.strategy_id,
+                "source": used_source,
+                "test_layer": args.test_layer,
+                "target_sharpe": args.target_sharpe,
+                "draws": args.draws,
+                "tune": args.tune,
+                "target_accept": args.target_accept,
+                "assets": len(asset_stats),
+                "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "converged": bool(diagnostics["converged"]),
+                "diagnostics": {
+                    k: diagnostics.get(k)
+                    for k in ("chains", "divergences", "max_rhat", "min_ess", "reasons")
+                },
+                "results": results_df.to_dict(orient="records"),
+            }
+            with open(args.out_json, "w", encoding="utf-8") as fh:
+                json.dump(payload, fh, indent=2)
+            print(f"Wrote posterior table to {args.out_json}")
 
     if args.write_db and not args.dry_run:
-        write_results_to_db(args.strategy_id, results_df, args.test_layer)
+        if publish:
+            write_results_to_db(args.strategy_id, results_df, args.test_layer)
+        else:
+            print("(DB write skipped: posterior did not converge)")
     else:
         print("(no DB write — pass --write-db to update strategy_test_runs.metadata_json)")
+
+    if not diagnostics["converged"]:
+        # Exit 2 (not 1) so the workflow log distinguishes "sampler did not
+        # converge" from "could not load/fit data" failures.
+        print(
+            "Unconverged posterior rejected: "
+            + "; ".join(diagnostics["reasons"])
+        )
+        sys.exit(2)
+
 
 if __name__ == "__main__":
     main()
