@@ -185,8 +185,8 @@ def score_statistical_power(closed_picks: list, strategy_perf: dict) -> dict:
     score += wr_pts
 
     # --- Profit factor (20 pts) ---
-    gross_wins = sum(p.get("pnl_pct", 0) for p in closed_picks if p.get("pnl_pct", 0) > 0)
-    gross_losses = abs(sum(p.get("pnl_pct", 0) for p in closed_picks if p.get("pnl_pct", 0) < 0))
+    gross_wins = sum((p.get("pnl_pct") or 0) for p in closed_picks if (p.get("pnl_pct") or 0) > 0)
+    gross_losses = abs(sum((p.get("pnl_pct") or 0) for p in closed_picks if (p.get("pnl_pct") or 0) < 0))
     pf = _safe_div(gross_wins, gross_losses, default=0.0)
     if pf > 1.5:
         pf_pts = 20
@@ -201,7 +201,7 @@ def score_statistical_power(closed_picks: list, strategy_perf: dict) -> dict:
     score += pf_pts
 
     # --- Expectancy (15 pts) ---
-    pnl_values = [p.get("pnl_pct", 0) for p in closed_picks]
+    pnl_values = [(p.get("pnl_pct") or 0) for p in closed_picks]
     expectancy = _safe_div(sum(pnl_values), len(pnl_values)) * 100  # as percentage
     if expectancy > 1.0:
         exp_pts = 15
