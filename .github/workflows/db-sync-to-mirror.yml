@@ -160,31 +160,75 @@ jobs:
           # guardian keeps flagging).
           DBS="ejaguiar1_backtests,ejaguiar1_backups,ejaguiar1_deals,ejaguiar1_events,ejaguiar1_favcreators,ejaguiar1_memecoin,ejaguiar1_news,ejaguiar1_sportsbet,ejaguiar1_stocks,ejaguiar1_tvmoviestrailers"
           REQUIRED_DBS="ejaguiar1_deals,ejaguiar1_events,ejaguiar1_favcreators,ejaguiar1_memecoin,ejaguiar1_news,ejaguiar1_sportsbet,ejaguiar1_stocks,ejaguiar1_tvmoviestrailers"
-          export REQUIRED_DBS
-          RESP=$(mktemp)
-          CODE=$(curl -s -o "$RESP" -w "%{http_code}" -H "User-Agent: GitHub-Actions-DB-Sync/1.0" \
-            "${URL}?token=${DB_SCRIPT_TOKEN}&db=__diag__&dbs=${DBS}")
-          echo "  HTTP status: $CODE"
-          head -c 1600 "$RESP" || true
-          echo ""
-          if [ "$CODE" != "200" ]; then
-            echo "::error::Import-runner permission probe failed (HTTP $CODE). No export was attempted."
-            rm -f "$RESP"
-            exit 1
-          fi
-          python3 - "$RESP" <<'PYEOF'
-          import json, os, sys
-          try:
-              d = json.load(open(sys.argv[1]))
-          except Exception as exc:
-              print(f"::error::Probe response is not JSON: {exc}")
+          export REQUIRED_DBS URL DBS
+          # The mirror host fronts the site with an anti-bot interstitial: an HTTP 200
+          # whose body is "One moment, please..." HTML, not the runner's JSON. Seen on
+          # run 49080065491 (2026-12-13). The old code reported that page as
+          # "Probe response is not JSON", which reads like a runner defect and hides
+          # the fact that no permission result was ever obtained. Retry (the challenge
+          # often clears after a cookie round-trip), then name the cause explicitly.
+          python3 - <<'PYEOF'
+          import http.cookiejar, json, os, sys, time, urllib.error, urllib.request
+
+          url = os.environ['URL']
+          token = os.environ.get('DB_SCRIPT_TOKEN', '')
+          dbs = os.environ.get('DBS', '')
+          required = [r for r in (os.environ.get('REQUIRED_DBS') or '').split(',') if r]
+          req_set = set(required)
+          delay = int(os.environ.get('PROBE_RETRY_DELAY', '15'))
+
+          jar = http.cookiejar.CookieJar()
+          opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+
+          def fetch():
+              req = urllib.request.Request(f"{url}?token={token}&db=__diag__&dbs={dbs}")
+              req.add_header('User-Agent', 'GitHub-Actions-DB-Sync/1.0')
+              req.add_header('Accept', 'application/json')
+              with opener.open(req, timeout=60) as r:
+                  return r.status, r.read().decode('utf-8', 'replace')
+
+          data, status, body, challenged = None, 0, '', False
+          for attempt in range(1, 5):
+              try:
+                  status, body = fetch()
+              except urllib.error.HTTPError as e:
+                  status = e.code
+                  try:
+                      body = e.read().decode('utf-8', 'replace')
+                  except Exception:
+                      body = ''
+              except Exception as e:
+                  status, body = 0, f"transport error: {e}"
+              stripped = body.lstrip()
+              print(f"  attempt {attempt}: HTTP {status}, {len(body)} bytes")
+              if stripped.startswith('{'):
+                  try:
+                      data = json.loads(body)
+                  except Exception as exc:
+                      print(f"  body is not parseable JSON: {exc}")
+                      data = None
+                  if data is not None:
+                      break
+              else:
+                  print("  non-JSON body head: " + stripped[:300].replace("\n", " "))
+                  if 'one moment' in body.lower():
+                      challenged = True
+                      print("  host anti-bot interstitial detected (HTTP 200 HTML challenge)")
+              if attempt < 4:
+                  time.sleep(delay * attempt)
+
+          if data is None:
+              if challenged:
+                  print("::error::Probe was answered by the host's anti-bot challenge page ('One moment, please...') instead of the import runner. HTTP 200 HTML is not a permission result, so no grant change is indicated. Nothing was exported.")
+                  print("::error::Re-run later, or allowlist the GitHub runner / disable the host challenge on this path.")
+              else:
+                  print(f"::error::Probe response is not JSON (last HTTP {status}). Nothing was exported.")
               sys.exit(1)
-          probe = d.get('probe') or []
+
+          probe = data.get('probe') or []
           if not probe:
               print('::error::Probe returned no per-database results. Is the import runner deployed?')
               sys.exit(1)
-          required = [r for r in (os.environ.get('REQUIRED_DBS') or '').split(',') if r]
-          req_set = set(required)
           for p in probe:
               tag = 'required' if p.get('db') in req_set else 'info'
               print(f"  [{tag:8s}] {str(p.get('db')):<26s} writable={p.get('writable')} {p.get('error') or ''}")
@@ -199,7 +243,6 @@ jobs:
               sys.exit(1)
           print(f'All {len(required)} exported databases writable by the import user.')
           PYEOF
-          rm -f "$RESP"
 
       #  Verify export script is accessible 
       - name: Verify export script deployed
