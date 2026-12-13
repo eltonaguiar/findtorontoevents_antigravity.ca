@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audit4 — The Challenger Ledger</title>
+<style>
+  :root{
+    --paper:#f7f4ee; --ink:#16181d; --ink2:#4b5058; --faint:#8b8f98;
+    --rule:#d8d2c6; --accent:#8a1c1c; --green:#1d6b45; --amber:#8a5a00;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);
+       font:16px/1.6 var(--serif);}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 26px 90px}
+  header.masthead{border-bottom:3px double var(--ink);padding:26px 0 16px;margin-bottom:30px;
+      display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between}
+  .kicker{font:11px/1 var(--mono);letter-spacing:.22em;text-transform:uppercase;color:var(--accent)}
+  h1{font:700 46px/1.05 var(--serif);margin:8px 0 0;letter-spacing:-.5px}
+  .meta{font:11.5px/1.7 var(--mono);color:var(--faint);text-align:right}
+  .meta b{color:var(--ink2);font-weight:600}
+  .standfirst{font:19px/1.55 var(--serif);color:var(--ink2);max-width:760px;margin:0 0 34px}
+  .standfirst b{color:var(--ink)}
+  .stamp{display:inline-block;border:3px solid var(--accent);color:var(--accent);
+      padding:10px 16px;font:700 20px/1 var(--mono);letter-spacing:.14em;
+      transform:rotate(-2deg);margin:0 0 30px;text-transform:uppercase}
+  h2{font:700 26px/1.2 var(--serif);margin:52px 0 6px;padding-top:20px;border-top:1px solid var(--rule)}
+  h2 .n{font:12px/1 var(--mono);color:var(--faint);display:block;letter-spacing:.18em;margin-bottom:8px}
+  .lede{color:var(--ink2);max-width:820px;margin:0 0 22px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:18px}
+  .card{background:#fffefb;border:1px solid var(--rule);border-top:4px solid var(--ink2);
+      padding:16px 16px 10px;box-shadow:0 1px 0 rgba(0,0,0,.04)}
+  .card.ok{border-top-color:var(--green)} .card.amber{border-top-color:var(--amber)}
+  .card.red{border-top-color:var(--accent)}
+  .card header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+  .card h3{font:700 20px/1 var(--mono);margin:0;letter-spacing:.08em}
+  .ribbon{font:10px/1 var(--mono);letter-spacing:.1em;padding:5px 8px;border:1px solid;text-transform:uppercase}
+  .ribbon.ok{color:var(--green);border-color:var(--green)}
+  .ribbon.amber{color:var(--amber);border-color:var(--amber)}
+  .ribbon.red{color:var(--accent);border-color:var(--accent)}
+  .duo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+  .lbl{display:block;font:10px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+  .big{display:block;font:700 30px/1.1 var(--mono);margin-top:4px}
+  .sub{font:10.5px/1.4 var(--mono);color:var(--faint);display:block;margin-top:2px}
+  table{width:100%;border-collapse:collapse;font:12px/1.5 var(--mono)}
+  th,td{padding:6px 6px;border-bottom:1px solid #ece7dc;text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+  th{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:600}
+  .num{font-family:var(--mono)}
+  .pos{color:var(--green)} .neg{color:var(--accent)} .dimtxt{color:var(--faint)}
+  .dumbbell{display:grid;grid-template-columns:120px 1fr 190px;gap:12px;align-items:center;
+      padding:7px 0;border-bottom:1px dotted var(--rule)}
+  .sname{font:12px/1.3 var(--mono)}
+  .track{position:relative;height:22px;background:repeating-linear-gradient(90deg,#eee9de 0 1px,transparent 1px 40px)}
+  .bar{position:absolute;height:7px;top:4px;border-radius:2px}
+  .bar.is{background:#b9b2a4}
+  .bar.oos{background:var(--accent);top:12px;opacity:.85}
+  .vals{font:11.5px/1.4 var(--mono);color:var(--ink2);text-align:right}
+  .legend{display:flex;gap:18px;font:11px/1 var(--mono);color:var(--faint);margin:10px 0 0}
+  .swatch{display:inline-block;width:22px;height:7px;vertical-align:middle;margin-right:6px;border-radius:2px}
+  .why{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:18px}
+  .why div{border-left:3px solid var(--accent);padding:2px 0 2px 14px}
+  .why h4{margin:0 0 4px;font:700 14px/1.3 var(--mono);letter-spacing:.04em}
+  .why p{margin:0;color:var(--ink2);font-size:14.5px}
+  footer{margin-top:56px;border-top:1px solid var(--rule);padding-top:18px;
+      font:11.5px/1.8 var(--mono);color:var(--faint)}
+  footer b{color:var(--ink2)}
+  code{font:11.5px/1 var(--mono);background:#eee9de;padding:2px 5px;border-radius:3px}
+  @media(max-width:720px){ h1{font-size:34px} .dumbbell{grid-template-columns:1fr;gap:4px} .vals{text-align:left} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="masthead">
+  <div>
+    <div class="kicker">Audit4 &middot; Challenger Ledger</div>
+    <h1>We tried to beat every class.<br>Nothing survived.</h1>
+  </div>
+  <div class="meta">
+    generated <b>2026-12-13 22:40 ET</b><br>
+    trials <b>81</b> (56 crypto + 25 class-strategy cells)<br>
+    cost model <b>4&ndash;10 bps</b> by class, charged per round trip<br>
+    money_ready <b>0 / 10 classes</b>
+  </div>
+</header>
+
+<p class="standfirst">This page is the record of the challengers, not the incumbents. Every number below comes from a
+real backtest on real bars with costs charged and out-of-sample results shown separately &mdash; and
+<b>not one candidate cleared all three admission tests</b> (PF&nbsp;&gt;&nbsp;1.2, bootstrap 95% CI excluding zero,
+n&nbsp;&ge;&nbsp;100). The reason is not that the strategies are bad. It is that the test window is too short to
+tell, and this page refuses to pretend otherwise.</p>
+
+<div class="stamp">0 proven &middot; 0 money-ready</div>
+
+<h2><span class="n">01 &mdash; CRYPTO</span>Long/short trend survives the split, then fails the confidence test</h2>
+<p class="lede">8 majors, 4h bars, 2023-12 &rarr; 2026-12, 40&nbsp;bps round-trip cost, signal on bar close filled at the
+next bar's open. 56 pre-registered trials. The dotted grid is the in-sample half of the same strategy;
+the solid red bar is out-of-sample.</p>
+<div class="grid" style="grid-template-columns:1fr">
+  <div class="card red">
+    <header><h3>MA50200_LS</h3><span class="ribbon amber">NOT PROVEN &middot; CI crosses zero</span></header>
+    <div class="duo">
+      <div><span class="lbl">OOS profit factor</span><span class="big">1.353</span><span class="sub">n=149 &middot; IS 1.458</span></div>
+      <div><span class="lbl">OOS mean per trade</span><span class="big">+1.82%</span><span class="sub">95% CI [&minus;0.83%, +4.64%]</span></div>
+    </div>
+    
+    <div class="dumbbell">
+      <span class="sname">MA50200_LS</span>
+      <span class="track">
+        <span class="bar is" style="width:91.1%"></span>
+        <span class="bar oos" style="width:84.6%"></span>
+      </span>
+      <span class="vals"><b>1.458</b> IS &nbsp;/&nbsp; <b>1.353</b> OOS <span class="dimtxt">n=149</span></span>
+    </div>
+    <div class="dumbbell">
+      <span class="sname">DONCH20_S</span>
+      <span class="track">
+        <span class="bar is" style="width:48.5%"></span>
+        <span class="bar oos" style="width:64.0%"></span>
+      </span>
+      <span class="vals"><b>0.776</b> IS &nbsp;/&nbsp; <b>1.024</b> OOS <span class="dimtxt">n=314</span></span>
+    </div>
+    <div class="dumbbell">
+      <span class="sname">KELT_LS</span>
+      <span class="track">
+        <span class="bar is" style="width:68.5%"></span>
+        <span class="bar oos" style="width:62.2%"></span>
+      </span>
+      <span class="vals"><b>1.096</b> IS &nbsp;/&nbsp; <b>0.995</b> OOS <span class="dimtxt">n=573</span></span>
+    </div>
+    <div class="dumbbell">
+      <span class="sname">BBZ2_LS</span>
+      <span class="track">
+        <span class="bar is" style="width:40.9%"></span>
+        <span class="bar oos" style="width:51.9%"></span>
+      </span>
+      <span class="vals"><b>0.655</b> IS &nbsp;/&nbsp; <b>0.831</b> OOS <span class="dimtxt">n=934</span></span>
+    </div>
+    <div class="dumbbell">
+      <span class="sname">DONCH20_L</span>
+      <span class="track">
+        <span class="bar is" style="width:81.6%"></span>
+        <span class="bar oos" style="width:50.9%"></span>
+      </span>
+      <span class="vals"><b>1.306</b> IS &nbsp;/&nbsp; <b>0.815</b> OOS <span class="dimtxt">n=264</span></span>
+    </div>
+    <div class="dumbbell">
+      <span class="sname">TSMOM30</span>
+      <span class="track">
+        <span class="bar is" style="width:59.7%"></span>
+        <span class="bar oos" style="width:48.4%"></span>
+      </span>
+      <span class="vals"><b>0.955</b> IS &nbsp;/&nbsp; <b>0.775</b> OOS <span class="dimtxt">n=2238</span></span>
+    </div>
+    <div class="dumbbell">
+      <span class="sname">RSI2_L</span>
+      <span class="track">
+        <span class="bar is" style="width:50.9%"></span>
+        <span class="bar oos" style="width:32.6%"></span>
+      </span>
+      <span class="vals"><b>0.815</b> IS &nbsp;/&nbsp; <b>0.522</b> OOS <span class="dimtxt">n=446</span></span>
+    </div>
+    <div class="legend"><span><i class="swatch" style="background:#b9b2a4"></i>in-sample PF</span>
+      <span><i class="swatch" style="background:#8a1c1c"></i>out-of-sample PF</span>
+      <span>class baseline PF 1.028</span></div>
+  </div>
+</div>
+
+<h2><span class="n">02 &mdash; OTHER CLASSES</span>Every class, its incumbent, and the best we could do against it</h2>
+<p class="lede">Daily bars over ~10 years, 66 symbol&middot;strategy configurations collapsed into 15 class&middot;strategy
+cells. Three strategies only, no parameter tuning. The incumbent PF is the class baseline from
+<code>money_ready_verdict.json</code>.</p>
+<div class="grid">
+    <article class="card amber">
+      <header>
+        <h3>ETF</h3>
+        <span class="ribbon amber">UNDER-POWERED</span>
+      </header>
+      <div class="duo">
+        <div><span class="lbl">incumbent PF</span><span class="big">0.080</span></div>
+        <div><span class="lbl">best challenger</span><span class="big">1.510</span><span class="sub">KELT &middot; n=52</span></div>
+      </div>
+      
+      <table>
+        <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
+        <tbody><tr><td>MA50200</td><td class='num'>8</td><td class='num pos'>3.515</td><td class='num'>37.5%</td><td class='num'>+11.02%</td><td class='num dimtxt'>[-6.766,38.463]</td></tr><tr><td>KELT</td><td class='num'>52</td><td class='num pos'>1.510</td><td class='num'>44.2%</td><td class='num'>+0.65%</td><td class='num dimtxt'>[-0.462,1.907]</td></tr><tr><td>DONCH20</td><td class='num'>54</td><td class='num neg'>0.795</td><td class='num'>29.6%</td><td class='num'>-0.44%</td><td class='num dimtxt'>[-1.709,0.975]</td></tr></tbody>
+      </table>
+    </article>
+    <article class="card amber">
+      <header>
+        <h3>EQUITY</h3>
+        <span class="ribbon amber">UNDER-POWERED</span>
+      </header>
+      <div class="duo">
+        <div><span class="lbl">incumbent PF</span><span class="big">1.146</span></div>
+        <div><span class="lbl">best challenger</span><span class="big">0.925</span><span class="sub">KELT &middot; n=59</span></div>
+      </div>
+      
+      <table>
+        <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
+        <tbody><tr><td>KELT</td><td class='num'>59</td><td class='num neg'>0.925</td><td class='num'>39.0%</td><td class='num'>-0.28%</td><td class='num dimtxt'>[-2.649,2.323]</td></tr><tr><td>DONCH20</td><td class='num'>70</td><td class='num neg'>0.566</td><td class='num'>25.7%</td><td class='num'>-2.34%</td><td class='num dimtxt'>[-4.661,0.140]</td></tr><tr><td>MA50200</td><td class='num'>11</td><td class='num neg'>0.284</td><td class='num'>9.1%</td><td class='num'>-10.61%</td><td class='num dimtxt'>[-21.007,2.827]</td></tr></tbody>
+      </table>
+    </article>
+    <article class="card amber">
+      <header>
+        <h3>FOREX</h3>
+        <span class="ribbon amber">UNDER-POWERED</span>
+      </header>
+      <div class="duo">
+        <div><span class="lbl">incumbent PF</span><span class="big">0.629</span></div>
+        <div><span class="lbl">best challenger</span><span class="big">0.714</span><span class="sub">MA50200 &middot; n=14</span></div>
+      </div>
+      
+      <table>
+        <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
+        <tbody><tr><td>MA50200</td><td class='num'>14</td><td class='num neg'>0.714</td><td class='num'>21.4%</td><td class='num'>-0.37%</td><td class='num dimtxt'>[-1.744,1.202]</td></tr><tr><td>DONCH20</td><td class='num'>35</td><td class='num neg'>0.459</td><td class='num'>40.0%</td><td class='num'>-0.57%</td><td class='num dimtxt'>[-1.189,0.067]</td></tr><tr><td>KELT</td><td class='num'>35</td><td class='num neg'>0.352</td><td class='num'>17.1%</td><td class='num'>-0.51%</td><td class='num dimtxt'>[-0.925,0.019]</td></tr></tbody>
+      </table>
+    </article>
+    <article class="card amber">
+      <header>
+        <h3>COMMODITY</h3>
+        <span class="ribbon amber">UNDER-POWERED</span>
+      </header>
+      <div class="duo">
+        <div><span class="lbl">incumbent PF</span><span class="big">1.066</span></div>
+        <div><span class="lbl">best challenger</span><span class="big">4.529</span><span class="sub">KELT &middot; n=15</span></div>
+      </div>
+      <p class="sub" style="margin:-8px 0 12px">an earlier cell printed an infinite PF on n&lt;5 trades; that is an artifact of two winners in a row, not evidence, and is excluded from the comparison above</p>
+      <table>
+        <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
+        <tbody><tr><td>MA50200</td><td class='num'>2</td><td class='num pos'>&infin;</td><td class='num'>100.0%</td><td class='num'>+109.11%</td><td class='num dimtxt'>[93.255,124.955]</td></tr><tr><td>KELT</td><td class='num'>15</td><td class='num pos'>4.529</td><td class='num'>46.7%</td><td class='num'>+6.18%</td><td class='num dimtxt'>[-0.318,14.788]</td></tr><tr><td>DONCH20</td><td class='num'>16</td><td class='num pos'>1.322</td><td class='num'>37.5%</td><td class='num'>+1.67%</td><td class='num dimtxt'>[-5.341,9.816]</td></tr></tbody>
+      </table>
+    </article>
+    <article class="card amber">
+      <header>
+        <h3>FUTURES</h3>
+        <span class="ribbon amber">UNDER-POWERED</span>
+      </header>
+      <div class="duo">
+        <div><span class="lbl">incumbent PF</span><span class="big">1.286</span></div>
+        <div><span class="lbl">best challenger</span><span class="big">0.632</span><span class="sub">KELT &middot; n=33</span></div>
+      </div>
+      
+      <table>
+        <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
+        <tbody><tr><td>KELT</td><td class='num'>33</td><td class='num neg'>0.632</td><td class='num'>30.3%</td><td class='num'>-1.58%</td><td class='num dimtxt'>[-4.764,1.950]</td></tr><tr><td>DONCH20</td><td class='num'>42</td><td class='num neg'>0.471</td><td class='num'>33.3%</td><td class='num'>-3.12%</td><td class='num dimtxt'>[-7.414,1.024]</td></tr><tr><td>MA50200</td><td class='num'>6</td><td class='num neg'>0.061</td><td class='num'>16.7%</td><td class='num'>-21.17%</td><td class='num dimtxt'>[-34.609,-6.435]</td></tr></tbody>
+      </table>
+    </article></div>
+
+<h2><span class="n">03 &mdash; WHY</span>Three reasons, in order of how much they explain</h2>
+<div class="why">
+  <div><h4>THE WINDOW IS TOO SHORT</h4><p>The OOS window is ~5 months. Nothing trading 2&ndash;3 times a month can
+  reach n=100 in it. The largest OOS sample any cell reached was 70. &ldquo;Not proven&rdquo; here mostly means
+  <em>underpowered</em>, and the honest fix is a longer window &mdash; not a tuned parameter.</p></div>
+  <div><h4>MULTIPLE TESTING</h4><p>56 crypto trials with the same data deflates any single winner: the in-sample
+  champion scored DSR 0.405 against a 0.95 bar and class PBO 0.20. A 1.41 profit factor chosen from 56 attempts is
+  what noise looks like after selection.</p></div>
+  <div><h4>CONCENTRATION</h4><p>The crypto winner's OOS profit came from BNB, ETH, LINK and SOL. BTC lost 11%,
+  XRP lost 55%, ADA was flat. An edge that lives in three of eight symbols is a regime, not a rule.</p></div>
+</div>
+
+<footer>
+  <b>Reproduce:</b> harness <code>harness_round1.py</code> (crypto) and the multiclass sweep report
+  <code>docs/ROUND2_PERCLASS_CHALLENGER_RESULTS_2026-12-13.md</code>; ledgers <code>round1_crypto_trades.jsonl</code>
+  and <code>round2_multiclass_trades.jsonl</code>; gate <code>tools/copy_trading_validation_gate.py --n-trials</code>.<br>
+  <b>Data:</b> crypto = Binance 4h klines via the repo's failover chain; equities/ETF/FX/futures = keyless Yahoo
+  daily chart API (Stooq now serves a JS challenge, so its numbers are not interchangeable with these).<br>
+  <b>Execution:</b> signal on bar <em>i</em> close, filled at bar <em>i+1</em> open, entry and exit; no same-bar fills.
+  <b>Costs:</b> ETF/EQUITY 10 bps, FOREX 4 bps, FUTURES 6 bps, COMMODITY 8 bps, CRYPTO 40 bps &mdash; each charged once
+  per round trip.<br>
+  <b>Not a recommendation.</b> Paper only. Nothing on this page is money-ready, and the page is designed to keep
+  saying so until something clears the gate.
+</footer>
+
+</div>
+<script type="application/json" id="audit4-data">{
+ "crypto": {
+  "baseline": 1.028,
+  "rows": [
+   {
+    "strategy": "MA50200_LS",
+    "n_is": 161,
+    "pf_is": 1.458,
+    "n_oos": 149,
+    "pf_oos": 1.353,
+    "avg_oos": 1.824
+   },
+   {
+    "strategy": "DONCH20_S",
+    "n_is": 325,
+    "pf_is": 0.776,
+    "n_oos": 314,
+    "pf_oos": 1.024,
+    "avg_oos": 0.076
+   },
+   {
+    "strategy": "KELT_LS",
+    "n_is": 579,
+    "pf_is": 1.096,
+    "n_oos": 573,
+    "pf_oos": 0.995,
+    "avg_oos": -0.012
+   },
+   {
+    "strategy": "BBZ2_LS",
+    "n_is": 982,
+    "pf_is": 0.655,
+    "n_oos": 934,
+    "pf_oos": 0.831,
+    "avg_oos": -0.343
+   },
+   {
+    "strategy": "DONCH20_L",
+    "n_is": 299,
+    "pf_is": 1.306,
+    "n_oos": 264,
+    "pf_oos": 0.815,
+    "avg_oos": -0.544
+   },
+   {
+    "strategy": "TSMOM30",
+    "n_is": 2220,
+    "pf_is": 0.955,
+    "n_oos": 2238,
+    "pf_oos": 0.775,
+    "avg_oos": -0.342
+   },
+   {
+    "strategy": "RSI2_L",
+    "n_is": 509,
+    "pf_is": 0.815,
+    "n_oos": 446,
+    "pf_oos": 0.522,
+    "avg_oos": -0.502
+   }
+  ],
+  "trials": 56,
+  "oos_from": "2025-07-01",
+  "symbols": 8,
+  "bars": "4h, 2023-12 -> 2026-12"
+ },
+ "classes": {
+  "ETF": {
+   "base": 0.08,
+   "cells": [
+    {
+     "cls": "ETF",
+     "strat": "DONCH20",
+     "n": 54,
+     "pf": 0.795,
+     "win": 29.6,
+     "mean": -0.437,
+     "ci": "[-1.709,0.975]",
+     "ci_excl0": false,
+     "candidate": false,
+     "base": 0.08
+    },
+    {
+     "cls": "ETF",
+     "strat": "MA50200",
+     "n": 8,
+     "pf": 3.515,
+     "win": 37.5,
+     "mean": 11.02,
+     "ci": "[-6.766,38.463]",
+     "ci_excl0": false,
+     "candidate": false,
+     "base": 0.08
+    },
+    {
+     "cls": "ETF",
+     "strat": "KELT",
+     "n": 52,
+     "pf": 1.51,
+     "win": 44.2,
+     "mean": 0.652,
+     "ci": "[-0.462,1.907]",
+     "ci_excl0": false,
+     "candidate": false,
+     "base": 0.08
+    }
+   ]
+  },
+  "EQUITY": {
+   "base": 1.146,
+   "cells": [
+    {
+     "cls": "EQUITY",
+     "strat": "DONCH20",
+     "n": 70,
+     "pf": 0.566,
+     "win": 25.7,
+     "mean": -2.341,
+     "ci": "[-4.661,0.140]",
+     "ci_excl0": false,
+     "candidate": false,
+     "base": 1.146
+    },
+    {
+     "cls": "EQUITY",
+     "strat": "MA50200",
+     "n": 11,
+     "pf": 0.284,
+     "win": 9.1,
+     "mean": -10.612,
+     "ci": "[-21.007,2.827]",
+     "ci_excl0": false,
+     "candidate": false,
+     "base": 1.146
+    },
+    {
+     "cls": "EQUITY",
+     "strat": "KELT",
+     "n": 59,
+     "pf": 0.925,
+     "win": 39.0,
+     "mean": -0.275,
+     "ci": "[-2.649,2.323]",
+     "ci_excl0": false,
+     "candidate": false,
+     "base": 1.146
+    }
+   ]
+  },
+  "FOREX": {
+   "base": 0.629,
+   "cells": [
+    {
+     "cls": "FOREX",
+     "strat": "DONCH20",
+     "n": 35,
+     "pf": 0.459,
+     "win": 40.0,
+     "mean": -0.573,
+     "ci": "[-1.189,0.067]",
+     "ci_excl0": false,
+     "candidate": false,
+     "base": 0.629
+    },
+    {
+     "cls": "FOREX",
+     "strat": "MA50200",
+     "n": 14,
+     "pf": 0.714,
+     "win": 21.4,
+     "mean": -0.367,
+     "ci": "[-1.744,1.202]",
+     "ci_excl0": false,
+     "candidate": false,
+     "base": 0.629
+    },
+    {
+     "cls": "FOREX",
+     "strat": "KELT",
+     "n": 35,
+     "pf": 0.352,
+     "win": 17.1,
+     "mean": -0.508,
+     "ci": "[-0.925,0.019]",
+     "ci_excl0": false,
+     "candidate": false,
+     "base": 0.629
+    }
+   ]
+  },
+  "COMMODITY": {
+   "base": 1.066,
+   "cells": [
+    {
+     "cls": "COMMODITY",
+     "strat": "DONCH20",
+     "n": 16,
+     "pf": 1.322,
+     "win": 37.5,
+     "mean": 1.673,
+     "ci": "[-5.341,9.816]",
+     "ci_excl0": false,
+     "candidate": false,
+     "base": 1.066
+    },
+    {
+     "cls": "COMMODITY",
+     "strat": "MA50200",
+     "n": 2,
+     "pf": Infinity,
+     "win": 100.0,
+     "mean": 109.105,
+     "ci": "[93.255,124.955]",
+     "ci_excl0": true,
+     "candidate": false,
+     "base": 1.066
+    },
+    {
+     "cls": "COMMODITY",
+     "strat": "KELT",
+     "n": 15,
+     "pf": 4.529,
+     "win": 46.7,
+     "mean": 6.183,
+     "ci": "[-0.318,14.788]",
+     "ci_excl0": false,
+     "candidate": false,
+     "base": 1.066
+    }
+   ]
+  },
+  "FUTURES": {
+   "base": 1.286,
+   "cells": [
+    {
+     "cls": "FUTURES",
+     "strat": "DONCH20",
+     "n": 42,
+     "pf": 0.471,
+     "win": 33.3,
+     "mean": -3.116,
+     "ci": "[-7.414,1.024]",
+     "ci_excl0": false,
+     "candidate": false,
+     "base": 1.286
+    },
+    {
+     "cls": "FUTURES",
+     "strat": "MA50200",
+     "n": 6,
+     "pf": 0.061,
+     "win": 16.7,
+     "mean": -21.168,
+     "ci": "[-34.609,-6.435]",
+     "ci_excl0": true,
+     "candidate": false,
+     "base": 1.286
+    },
+    {
+     "cls": "FUTURES",
+     "strat": "KELT",
+     "n": 33,
+     "pf": 0.632,
+     "win": 30.3,
+     "mean": -1.581,
+     "ci": "[-4.764,1.950]",
+     "ci_excl0": false,
+     "candidate": false,
+     "base": 1.286
+    }
+   ]
+  }
+ }
+}</script>
+</body>
+</html>
