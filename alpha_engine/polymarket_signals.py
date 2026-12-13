@@ -518,14 +518,36 @@ def get_probability_signals(markets: list[dict[str, Any]] | None = None) -> list
 def fetch_clob_price_history(token_id: str, fidelity: int = 60) -> list[dict[str, Any]]:
     if not token_id:
         return []
+    # Polymarket retired CLOB /prices-history (HTTP 410 "CLOB price history has
+    # been retired"). The Data API v2 endpoint replaces it, with different
+    # parameter names (tokenId / bucketSeconds) and a {data:[{timestamp, price}]}
+    # payload. Normalise to the internal {t, p} row shape either way.
     result = _fetch_json(
-        f"{CLOB_API_BASE}/prices-history",
-        {"market": str(token_id), "interval": "all", "fidelity": str(fidelity)},
+        f"{DATA_API_BASE}/v2/prices-history",
+        {
+            "tokenId": str(token_id),
+            "interval": "all",
+            "bucketSeconds": str(max(int(fidelity), 1) * 60),
+        },
     )
     if isinstance(result, dict):
-        history = result.get("history")
-        return history if isinstance(history, list) else []
-    return result if isinstance(result, list) else []
+        rows = result.get("data")
+        if not isinstance(rows, list):
+            rows = result.get("history")  # pre-v2 shape, kept for stubs/tests
+    else:
+        rows = result
+    if not isinstance(rows, list):
+        return []
+    history: list[dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        ts = row.get("t", row.get("timestamp"))
+        price = row.get("p", row.get("price"))
+        if ts is None or price is None:
+            continue
+        history.append({"t": ts, "p": price})
+    return history
 
 
 def calculate_clob_momentum(history: list[dict[str, Any]]) -> dict[str, Any] | None:
