@@ -239,7 +239,18 @@ jobs:
           if bad:
               names = ', '.join(str(p.get('db')) for p in bad)
               print(f"::error::Import user cannot write {len(bad)} of {len(required)} exported databases on torontoevent.net: {names}")
-              print('::error::Grant the import user write access on the mirror server (cPanel / MySQL grants), then re-run. Nothing was exported.')
+              errs = ' '.join(str(p.get('error') or '') for p in bad)
+              auth_fail = '1045' in errs
+              grant_fail = ('1044' in errs) or ('1142' in errs)
+              if auth_fail:
+                  print('::error::MySQL rejected the login itself (SQLSTATE 1045 = authentication, i.e. unknown user, wrong password or host grant). No per-database GRANT change is indicated: fix the credentials the import runner is built with, then re-run. Nothing was exported.')
+                  print('::error::Check secrets.TORONTOEVENT_DB_USER / TORONTOEVENT_DB_PASS against the mirror account (cPanel > MySQL Databases shows the account-prefixed user name). A user that exists but lacks a grant returns 1044/1142, not 1045.')
+                  if grant_fail:
+                      print('::warning::Some databases also returned 1044/1142 (access to database denied): re-check those grants after the credentials are corrected.')
+              elif grant_fail:
+                  print('::error::Grant the import user write access on the mirror server (cPanel / MySQL grants), then re-run. Nothing was exported.')
+              else:
+                  print('::error::At least one exported database is not writable for an unclassified reason; inspect the per-database error lines above. Nothing was exported.')
               sys.exit(1)
           print(f'All {len(required)} exported databases writable by the import user.')
           PYEOF
