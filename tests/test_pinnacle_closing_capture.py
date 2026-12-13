@@ -197,6 +197,33 @@ def test_three_way_market_is_not_captured(monkeypatch):
     assert rep["totals"]["events_captured"] == 0
 
 
+def test_report_carries_both_legs_as_evidence(monkeypatch):
+    _patch(monkeypatch,
+           {"basketball_nba": [ev("e1", 5)]},
+           {"basketball_nba": [odds_event("e1", [pinnacle(1.85, 2.05)])]})
+    rep = cap.capture(["basketball_nba"], "k", now=NOW, look_ahead_minutes=15,
+                      writer_module=w)
+    assert len(rep["captured_events"]) == 1
+    ev_out = rep["captured_events"][0]
+    assert set(ev_out["legs"]) == {"Home", "Away"}
+    assert ev_out["legs"]["Home"]["price"] == 1.85
+    assert ev_out["legs"]["Away"]["price"] == 2.05
+    assert ev_out["book"] == "pinnacle"
+    # fair probabilities must sum to 1 across the two legs
+    assert sum(l["p_fair"] for l in ev_out["legs"].values()) == pytest.approx(1.0)
+
+
+def test_summarise_events_groups_legs_by_event():
+    rows = [
+        {"event_id": "a", "outcome_name": "H", "closing_price": 1.9, "closing_true_prob": 0.52},
+        {"event_id": "a", "outcome_name": "A", "closing_price": 2.0, "closing_true_prob": 0.48},
+        {"event_id": "b", "outcome_name": "H", "closing_price": 1.5, "closing_true_prob": 0.6},
+    ]
+    out = cap._summarise_events(rows)
+    assert len(out) == 2
+    assert set(out[0]["legs"]) == {"H", "A"}
+
+
 def test_events_endpoint_failure_does_not_abort_the_pass(monkeypatch):
     def boom(sport, api_key, timeout=30):
         raise RuntimeError("network")
