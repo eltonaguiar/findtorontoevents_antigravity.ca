@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-13T08:59:12.156347+00:00",
+  "generated_at": "2026-12-13T14:02:43.333310+00:00",
   "method": "Newey-West-style autocorrelation correction with Bartlett kernel; L = max(1, floor(n^0.25))",
   "config": {
     "min_n": 30,
@@ -30,26 +30,53 @@
       "flag": "HIGH_AUTOCORR"
     },
     {
-      "n": 53,
-      "n_eff": 34.47,
-      "deflation_pct": 34.97,
+      "n": 91,
+      "n_eff": 71.78,
+      "deflation_pct": 21.12,
       "autocorr_lags": [
         {
           "lag": 1,
-          "rho": 0.391,
+          "rho": -0.0581,
+          "bartlett_weight": 0.75
+        },
+        {
+          "lag": 2,
+          "rho": 0.2947,
+          "bartlett_weight": 0.5
+        },
+        {
+          "lag": 3,
+          "rho": 0.1203,
+          "bartlett_weight": 0.25
+        }
+      ],
+      "L": 3,
+      "asset_class": "CRYPTO",
+      "strategy": "SCALP",
+      "mean_pnl_pct": -0.1945,
+      "flag": "MODERATE_AUTOCORR"
+    },
+    {
+      "n": 30,
+      "n_eff": 30.0,
+      "deflation_pct": 0.0,
+      "autocorr_lags": [
+        {
+          "lag": 1,
+          "rho": -0.3951,
           "bartlett_weight": 0.6667
         },
         {
           "lag": 2,
-          "rho": 0.0244,
+          "rho": -0.2953,
           "bartlett_weight": 0.3333
         }
       ],
       "L": 2,
       "asset_class": "CRYPTO",
-      "strategy": "SCALP",
-      "mean_pnl_pct": -0.0172,
-      "flag": "HIGH_AUTOCORR"
+      "strategy": "unknown",
+      "mean_pnl_pct": 0.0912,
+      "flag": "OK"
     }
   ],
   "by_class": [
@@ -74,34 +101,34 @@
       "mean_pnl_pct": -0.0334
     },
     {
-      "n": 354,
-      "n_eff": 262.23,
-      "deflation_pct": 25.92,
+      "n": 444,
+      "n_eff": 371.88,
+      "deflation_pct": 16.24,
       "autocorr_lags": [
         {
           "lag": 1,
-          "rho": 0.1835,
+          "rho": 0.1268,
           "bartlett_weight": 0.8
         },
         {
           "lag": 2,
-          "rho": -0.0554,
+          "rho": -0.0337,
           "bartlett_weight": 0.6
         },
         {
           "lag": 3,
-          "rho": 0.1198,
+          "rho": 0.0281,
           "bartlett_weight": 0.4
         },
         {
           "lag": 4,
-          "rho": 0.0674,
+          "rho": 0.0225,
           "bartlett_weight": 0.2
         }
       ],
       "L": 4,
       "asset_class": "CRYPTO",
-      "mean_pnl_pct": -0.0307
+      "mean_pnl_pct": 0.1961
     },
     {
       "n": 52,
@@ -125,10 +152,10 @@
     }
   ],
   "summary": {
-    "n_strategies_audited": 2,
+    "n_strategies_audited": 3,
     "n_classes_audited": 3,
-    "strategies_high_autocorr": 2,
-    "strategies_moderate_autocorr": 0
+    "strategies_high_autocorr": 1,
+    "strategies_moderate_autocorr": 1
   },
   "nfa": "Diagnostic only. Does not change any gate. Tier thresholds downstream should consider n_eff alongside raw n for statistical-significance claims."
 }
