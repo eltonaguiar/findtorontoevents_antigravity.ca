@@ -199,3 +199,46 @@ def test_migrate_applies_the_checked_in_ddl():
                encoding="utf-8").read()
     assert "lm_sports_clv_bets" in ddl
     assert "PRIMARY KEY (`bet_id`)" in ddl
+
+
+# ------------------------------------------------------------ credit meter
+
+class _RowCursor(FakeCursor):
+    def __init__(self, sink, row):
+        super().__init__(sink)
+        self.row = row
+
+    def fetchone(self):
+        return self.row
+
+
+class _RowConn(FakeConn):
+    def __init__(self, row):
+        super().__init__()
+        self.row = row
+
+    def cursor(self):
+        return _RowCursor(self.calls, self.row)
+
+
+def test_month_credits_used_parses_the_sum():
+    conn = _RowConn((37,))
+    assert w.month_credits_used(conn) == 37
+    sql = conn.calls[0][0]
+    assert "lm_sports_credit_usage" in sql
+    assert "DATE_FORMAT" in sql
+
+
+def test_month_credits_used_tolerates_null():
+    assert w.month_credits_used(_RowConn((None,))) == 0
+    assert w.month_credits_used(_RowConn(None)) == 0
+
+
+def test_record_credit_use_skips_zero_and_writes_a_meter_row():
+    conn = FakeConn()
+    w.record_credit_use(conn, "basketball_nba", 0)
+    assert conn.calls == []
+    w.record_credit_use(conn, "basketball_nba", 2)
+    assert "lm_sports_credit_usage" in conn.calls[0][0]
+    assert conn.calls[0][1] == ("basketball_nba", 2)
+    assert conn.commits == 1
