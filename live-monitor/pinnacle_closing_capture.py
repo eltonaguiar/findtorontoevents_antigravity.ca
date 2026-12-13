@@ -232,12 +232,24 @@ def in_window(event: Dict[str, Any], now: _dt.datetime,
 
 def capture(sports: Sequence[str], api_key: str, now: Optional[_dt.datetime] = None,
             look_ahead_minutes: int = 15,
-            writer_module=None) -> Dict[str, Any]:
-    """Run one capture pass. Returns a report dict; never raises on API error."""
+            writer_module=None,
+            budget: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
+    """Run one capture pass. Returns a report dict; never raises on API error.
+
+    `budget` is {"used": n, "limit": m} for the current calendar month. When it
+    is supplied and exhausted, no /odds call is made: the pass degrades to a
+    free probe instead of burning the account's 500-credit allowance.
+    """
     now = now or _dt.datetime.now(_dt.timezone.utc)
     per_sport: List[Dict[str, Any]] = []
     clv_rows: List[Dict[str, Any]] = []
     credits_used = 0
+    credits_by_sport: Dict[str, int] = {}
+
+    def budget_left() -> bool:
+        if not budget:
+            return True
+        return int(budget.get("used", 0)) + credits_used < int(budget.get("limit", 0))
 
     for sport in sports:
         try:
@@ -263,8 +275,16 @@ def capture(sports: Sequence[str], api_key: str, now: Optional[_dt.datetime] = N
             per_sport.append(entry)
             continue
 
+        if not budget_left():
+            entry["error"] = "monthly_budget_exhausted"
+            entry["skipped_events"] = len(window)
+            per_sport.append(entry)
+            continue
+
         payload, headers = fetch_pinnacle_odds(sport, api_key)
         credits_used += 1
+        credits_by_sport[sport] = credits_by_sport.get(sport, 0) + 1
+        entry["credits"] = credits_by_sport[sport]
         if payload is None:
             entry["error"] = "odds_unavailable"
             per_sport.append(entry)
@@ -320,7 +340,8 @@ def capture(sports: Sequence[str], api_key: str, now: Optional[_dt.datetime] = N
             "no_two_way_main_line": sum(s.get("no_two_way_main_line", 0) for s in per_sport),
             "clv_rows": len(clv_rows),
             "odds_api_credits": credits_used,
-        },
+            "budget": budget or None,
+            },
         "clv_rows": clv_rows,
     }
     return report
@@ -377,6 +398,16 @@ class _FallbackWriter:
         }
 
 
+def _credits_by_sport(report: Dict[str, Any]) -> List[tuple]:
+    """[(sport, credits)] from a capture report's per-sport entries."""
+    out = []
+    for entry in report.get("sports", []):
+        n = int(entry.get("credits") or 0)
+        if n:
+            out.append((entry.get("sport", "all"), n))
+    return out
+
+
 def _load_writer():
     here = os.path.dirname(os.path.abspath(__file__))
     if here not in sys.path:
@@ -397,6 +428,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="measure and report; never touch the DB")
     ap.add_argument("--out", metavar="FILE",
                     help="write the capture report JSON here")
+    ap.add_argument("--monthly-budget", type=int, default=450,
+                    help="refuse to spend past this many Odds API credits this "
+                         "month (account cap is 500; default 450 leaves headroom)")
+    ap.add_argument("--no-budget-guard", action="store_true",
+                    help="ignore the credit meter (probes only)")
     ap.add_argument("--now", metavar="ISO8601",
                     help="override 'now' (reproducible probes)")
     args = ap.parse_args(argv)
@@ -410,19 +446,39 @@ def main(argv: Optional[List[str]] = None) -> int:
     now = _parse_iso(args.now) if args.now else _dt.datetime.now(_dt.timezone.utc)
 
     writer = _load_writer()
+
+    # Read the month's spend before spending anything. The meter is the same
+    # table sports_odds.php charges to, so the two writers cannot double-count
+    # or ignore each other.
+    budget = None
+    meter_conn = None
+    if not args.no_budget_guard and os.environ.get("SPORTS_DB_PASS"):
+        try:
+            meter_conn = writer.connect()
+            budget = {"used": writer.month_credits_used(meter_conn),
+                      "limit": args.monthly_budget}
+        except Exception as e:  # never let the meter block a capture that works
+            _log("credit meter unavailable (%s); running unguarded" % e)
+            meter_conn = None
+
     report = capture(sports, api_key, now=now,
                      look_ahead_minutes=args.look_ahead_minutes,
-                     writer_module=writer)
+                     writer_module=writer, budget=budget)
 
     rows = report.pop("clv_rows", [])
     written = 0
     if args.write and rows and not args.report_only:
-        conn = writer.connect()
+        conn = meter_conn or writer.connect()
         try:
             writer.migrate(conn)
             written = writer.write_clv_rows(conn, rows)
+            for sport, n in _credits_by_sport(report):
+                writer.record_credit_use(conn, sport, n)
         finally:
-            conn.close()
+            if conn is not meter_conn:
+                conn.close()
+    if meter_conn is not None:
+        meter_conn.close()
     report["rows_written"] = written
     report["mode"] = "report-only" if args.report_only or not args.write else "write"
 
