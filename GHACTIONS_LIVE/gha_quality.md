@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 428 (parse errors: 0)
-- aggregate score: 99.0/100
+- aggregate score: 99.1/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -18,7 +18,7 @@
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 16 |
-| Q10 | dead-schedule | P2 | 25 |
+| Q10 | dead-schedule | P2 | 26 |
 | Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
@@ -33,11 +33,7 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Deploy Rise of the Claw Dashboard | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| CI Tests | 90 |
-| DB Sync: findtorontoevents.ca  torontoevent.net | 90 |
-| Hierarchical Bayesian Edge Update | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
@@ -46,6 +42,10 @@ _None._
 | Spike Scanner | 91 |
 | 2hour-challenge | 94 |
 | AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
+| ALPHA ENGINE - ETF Emitter | 94 |
+| ALPHA ENGINE Gainer Capture (15min) | 94 |
+| Commodities Agent | 94 |
+| Deploy Vetted Master-Picks | 94 |
 
 ## Advisory findings (P2)
 
