@@ -143,7 +143,7 @@ if ($existing_id) {
     $update_stmt->close();
     
     if (!$result) {
-        echo json_encode(array('ok' => false, 'error' => 'Update failed: ' . $conn->error));
+        echo json_encode(array('ok' => false, 'error' => 'Update failed: ' . ($update_stmt->error ?: $conn->error)));
         exit;
     }
     
@@ -174,7 +174,7 @@ if ($existing_id) {
     $insert_stmt->close();
     
     if (!$result) {
-        echo json_encode(array('ok' => false, 'error' => 'Insert failed: ' . $conn->error));
+        echo json_encode(array('ok' => false, 'error' => 'Insert failed: ' . ($insert_stmt->error ?: $conn->error)));
         exit;
     }
     
