@@ -242,3 +242,21 @@ def test_record_credit_use_skips_zero_and_writes_a_meter_row():
     assert "lm_sports_credit_usage" in conn.calls[0][0]
     assert conn.calls[0][1] == ("basketball_nba", 2)
     assert conn.commits == 1
+
+
+def test_month_credits_used_never_sends_a_format_literal_in_the_sql_text():
+    """Regression: the monthly guard silently read the LIFETIME meter.
+
+    `'%%Y-%%m-01 00:00:00'` with no args is interpolated by nobody, so MySQL
+    saw the literal doubled percent; DATE_FORMAT then returned the string
+    '%Y-%m-01 00:00:00', which coerces to the zero date, so
+    `request_time >= <zero date>` matched every row. Measured 2026-12-14 on
+    lm_sports_credit_usage: shipped query 589, corrected 0, cap 450.
+    The format string is a bound parameter now, so the SQL text carries no
+    '%' except the one placeholder.
+    """
+    conn = _RowConn((0,))
+    assert w.month_credits_used(conn) == 0
+    sql, params = conn.calls[0]
+    assert params == ("%Y-%m-01 00:00:00",)
+    assert "%" not in sql.replace("%s", "")
