@@ -174,3 +174,15 @@ jobs:
               .write();
 
             core.notice(`stale-branch-cleanup mode=${dryRun ? 'dry-run' : 'delete'} candidates=${candidates.length} deleted=${deleted.length}`);
+            // A scheduled event carries no inputs, so dry_run falls back to its
+            // default 'true' and the Monday cron can only ever report. That made
+            // every weekly run green while stale merged branches piled up. Do not
+            // silently no-op: if a scheduled run found real work it could not do,
+            // fail loudly and tell the reader the one command that deletes them.
+            if (context.eventName === 'schedule' && dryRun && candidates.length > 0) {
+              core.setFailed(
+                `Scheduled run is dry-run only: ${candidates.length} merged branch(es) older than ${ageDays}d ` +
+                `were left in place. Scheduled events cannot receive inputs - dispatch this workflow with ` +
+                `dry_run=false (and age_days=${ageDays}) to delete them.`
+              );
+            }
