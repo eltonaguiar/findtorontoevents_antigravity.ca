@@ -52,24 +52,36 @@ jobs:
           FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
         run: |
           if [ -z "${FTP_HOST:-}" ] || [ -z "${FTP_USER:-}" ] || [ -z "${FTP_PASS:-}" ]; then
-            echo "::warning title=audit4::FTP credentials absent — page not deployed"
-            exit 0
+            echo "::error title=audit4::FTP credentials absent — page not deployed"
+            exit 1
           fi
           python3 - <<'PY'
-          import ftplib, os
+          import ftplib, os, sys, time
           host, user, pwd = os.environ["FTP_HOST"], os.environ["FTP_USER"], os.environ["FTP_PASS"]
-          ftp = ftplib.FTP(host, timeout=120)
-          ftp.login(user, pwd)
-          ftp.cwd("findtorontoevents.ca")
-          try:
-              ftp.mkd("audit4")
-          except ftplib.error_perm:
-              pass  # already exists
-          ftp.cwd("audit4")
-          with open("audit_dashboard/audit4.html", "rb") as f:
-              ftp.storbinary("STOR index.html", f)
-          print("uploaded audit_dashboard/audit4.html -> /findtorontoevents.ca/audit4/index.html")
-          ftp.quit()
+          last = None
+          for attempt in range(1, 4):
+              try:
+                  ftp = ftplib.FTP(host, timeout=30)
+                  ftp.login(user, pwd)
+                  ftp.cwd("findtorontoevents.ca")
+                  try:
+                      ftp.mkd("audit4")
+                  except ftplib.error_perm:
+                      pass  # already exists
+                  ftp.cwd("audit4")
+                  with open("audit_dashboard/audit4.html", "rb") as f:
+                      ftp.storbinary("STOR index.html", f)
+                  ftp.quit()
+                  print("uploaded audit_dashboard/audit4.html -> /findtorontoevents.ca/audit4/index.html")
+                  break
+              except Exception as e:
+                  last = e
+                  print(f"FTP attempt {attempt} failed: {e}", file=sys.stderr)
+                  if attempt < 3:
+                      time.sleep(10)
+          else:
+              print(f"::error::FTP deploy failed after 3 attempts: {last}", file=sys.stderr)
+              sys.exit(1)
           PY
 
       - name: Verify the deployed page answers
