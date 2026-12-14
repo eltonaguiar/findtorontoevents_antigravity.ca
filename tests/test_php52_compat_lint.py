@@ -155,3 +155,24 @@ def test_flags_short_ternary_but_not_regex_groups_or_coalesce(tmp_path):
     assert rules.count("short-ternary") == 1, rules
     assert "null-coalesce" in rules, rules
     assert "nullsafe" in rules, rules
+
+
+def test_flags_version_gated_mysqli_methods(tmp_path):
+    """mysqli::begin_transaction() is 5.5+ - the call that 500'd every streamer batch (#2264/#2270).
+
+    A method call parses like ordinary code, so the rule set skipped it; on the 5.2.17
+    host it is "Call to undefined method mysqli::begin_transaction()", a zero-byte 500.
+    commit()/rollback() are 5.0+ and must stay clean, and a mention inside a string is
+    not code.
+    """
+    f = _write(tmp_path, "mt.php", (
+        "<?php\n"
+        "$conn->begin_transaction();\n"
+        "$conn->savepoint('sp1');\n"
+        "$conn->release_savepoint('sp1');\n"
+        "$conn->commit();\n"
+        "$conn->rollback();\n"
+        "$msg = 'no ->begin_transaction() inside a string';\n"
+    ))
+    rules = [x["rule"] for x in lint.check_file(f)]
+    assert rules == ["mysqli-begin-transaction", "mysqli-savepoint", "mysqli-release-savepoint"], rules
