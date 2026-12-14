@@ -261,10 +261,10 @@ cells. Three strategies only, no parameter tuning. The incumbent PF is the class
         <div><span class="lbl">incumbent PF</span><span class="big">1.066</span></div>
         <div><span class="lbl">best challenger</span><span class="big">4.529</span><span class="sub">KELT &middot; n=15</span></div>
       </div>
-      <p class="sub" style="margin:-8px 0 12px">an earlier cell printed an infinite PF on n&lt;5 trades; that is an artifact of two winners in a row, not evidence, and is excluded from the comparison above</p>
+      <p class="sub" style="margin:-8px 0 12px">MA50200 is excluded from the best-challenger comparison above: its infinite PF comes from only two winning trades, not evidence of an edge.</p>
       <table>
         <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
-        <tbody><tr><td>MA50200</td><td class='num'>2</td><td class='num pos'>&infin;</td><td class='num'>100.0%</td><td class='num'>+109.11%</td><td class='num dimtxt'>[93.255,124.955]</td></tr><tr><td>KELT</td><td class='num'>15</td><td class='num pos'>4.529</td><td class='num'>46.7%</td><td class='num'>+6.18%</td><td class='num dimtxt'>[-0.318,14.788]</td></tr><tr><td>DONCH20</td><td class='num'>16</td><td class='num pos'>1.322</td><td class='num'>37.5%</td><td class='num'>+1.67%</td><td class='num dimtxt'>[-5.341,9.816]</td></tr></tbody>
+        <tbody><tr><td>MA50200 (excluded from comparison)</td><td class='num'>2</td><td class='num pos'>&infin;</td><td class='num'>100.0%</td><td class='num'>+109.11%</td><td class='num dimtxt'>[93.255,124.955]</td></tr><tr><td>KELT</td><td class='num'>15</td><td class='num pos'>4.529</td><td class='num'>46.7%</td><td class='num'>+6.18%</td><td class='num dimtxt'>[-0.318,14.788]</td></tr><tr><td>DONCH20</td><td class='num'>16</td><td class='num pos'>1.322</td><td class='num'>37.5%</td><td class='num'>+1.67%</td><td class='num dimtxt'>[-5.341,9.816]</td></tr></tbody>
       </table>
     </article>
     <article class="card amber">
@@ -340,8 +340,8 @@ pre-registered rule (e.g. 12-1 momentum or expense-adjusted return), and score O
 
 <h2><span class="n">06 &mdash; WHY</span>Three reasons, in order of how much they explain</h2>
 <div class="why">
-  <div><h4>THE WINDOW IS TOO SHORT</h4><p>The OOS window is ~5 months. Nothing trading 2&ndash;3 times a month can
-  reach n=100 in it. The largest OOS sample any cell reached was 70. &ldquo;Not proven&rdquo; here mostly means
+  <div><h4>THE WINDOW IS TOO SHORT</h4><p>The non-crypto OOS window is ~5 months. A strategy trading 2&ndash;3 times a month cannot
+  reach n=100 in it. The largest non-crypto challenger cell reached 70 OOS trades. &ldquo;Not proven&rdquo; here mostly means
   <em>underpowered</em>, and the honest fix is a longer window &mdash; not a tuned parameter.</p></div>
   <div><h4>MULTIPLE TESTING</h4><p>56 crypto trials with the same data deflates any single winner: the in-sample
   champion scored DSR 0.405 against a 0.95 bar and class PBO 0.20. A 1.41 profit factor chosen from 56 attempts is
