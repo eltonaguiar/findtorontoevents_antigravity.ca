@@ -18,7 +18,7 @@ except ImportError:
 # Dynamic import of alpha_engine failover (5-source chain)
 _failover_price = None
 try:
-    import importlib, types
+    import importlib.util, types
     _ae_path = Path(__file__).resolve().parent.parent / "alpha_engine" / "api_failover.py"
     if _ae_path.exists():
         spec = importlib.util.spec_from_file_location("api_failover", str(_ae_path))
