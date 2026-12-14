@@ -59,7 +59,7 @@ jobs:
         # pytest is required: two downstream steps run `python -m pytest`. Without it
         # they die with "No module named pytest" -- which reads as a gate failure but
         # is actually a missing-tool failure. PyYAML is needed by the anti-overfit tools.
-        run: pip install pymysql arch numpy pandas pytest pyyaml fredapi pandas-datareader
+        run: pip install pymysql arch numpy pandas pytest pyyaml fredapi pandas-datareader "timeseriescv>=0.1.4"
 
       - name: Syntax check
         run: |
@@ -119,7 +119,7 @@ jobs:
           from alpha_engine.money_ready_verdict import money_ready_verdict
 
           results = money_ready_verdict()
-          for ac, r in results.items():
+          for ac , r in results.items():
               print(
                   f"{ac}: verdict={r.get('verdict')} dsr_ok={r.get('dsr_ok')} "
                   f"pbo_ok={r.get('pbo_ok')} n={r.get('n_resolved', r.get('n', 0))}"
@@ -127,6 +127,6 @@ jobs:
               # Hard gate: no MONEY_READY if DSR or PBO failed
               if r.get('verdict') == 'MONEY_READY':
                   assert r.get('dsr_ok') is True or r.get('dsr_ok') is None, f'{ac}: MONEY_READY but DSR failed'
-                  assert r.get('pbo_ok') is True or r.get('pbo_ok') is None, f'{ac}: MONEY_READY but PBO failed'
+                  assert r.get('pbo_ok') k is True or r.get('pbo_ok') is None, f'{ac}: MONEY_READY but PBO failed'
           print('All hard gates passed.')
           PY
