@@ -365,11 +365,26 @@ def write_bet_rows(conn, rows: Iterable[Dict[str, Any]]) -> int:
 # --------------------------------------------------------------------------
 
 def month_credits_used(conn) -> int:
-    """Credits charged in the current calendar month, per lm_sports_credit_usage."""
+    """Credits charged in the current calendar month, per lm_sports_credit_usage.
+
+    The boundary is computed by the server from its own clock -- the same clock
+    that writes `request_time` -- and the format string travels as a BOUND
+    PARAMETER, never as SQL text.
+
+    That distinction is the bug this replaced. PyMySQL only interpolates when
+    args are supplied, so a doubled percent inside an unparameterised query
+    reached MySQL intact; DATE_FORMAT then returned the format string itself,
+    which compares as the zero date, so every lifetime row matched and the
+    "monthly" guard returned the lifetime total. Measured on
+    lm_sports_credit_usage 2026-12-14: shipped 589, corrected 0, lifetime
+    SUM 589, cap 450. Keeping the literal out of the SQL text leaves nothing
+    to escape, whether or not a caller ever adds parameters.
+    """
     cur = conn.cursor()
     cur.execute(
         "SELECT COALESCE(SUM(credits_used),0) FROM lm_sports_credit_usage "
-        "WHERE request_time >= DATE_FORMAT(NOW(), '%%Y-%%m-01 00:00:00')"
+        "WHERE request_time >= DATE_FORMAT(NOW(), %s)",
+        ("%Y-%m-01 00:00:00",),
     )
     row = cur.fetchone()
     return int(row[0] or 0) if row else 0
