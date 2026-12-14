@@ -120,8 +120,9 @@
   </div>
   <div class="meta">
     <button class="themebtn" id="themebtn" type="button" aria-label="Toggle colour theme">&#9680; theme</button><br>
-    generated <b>2026-12-14 09:45 ET</b><br>
-    trials <b>56</b> crypto + 25 class-strategy cells<br>
+    generated <b>2026-12-14 18:30 ET</b> &middot; static record, no cron<br>
+    snapshot <b>intrabar truth 2026-12-14 13:12Z &middot; money_ready 13:13Z &middot; /audit3 2026-12-13 18:35Z</b><br>
+    trials <b>81</b> (56 crypto + 25 class-strategy cells)<br>
     cost model <b>4&ndash;40 bps</b> by class, charged per round trip<br>
     money_ready <b>0 / 10 classes</b>
   </div>
@@ -133,7 +134,7 @@ real backtest on real bars with costs charged and out-of-sample results shown se
 n&nbsp;&ge;&nbsp;100). The reason is not that the strategies are bad. It is that the test window is too short to
 tell, and this page refuses to pretend otherwise.</p>
 
-<div class="stamp">0 proven &middot; 0 money-ready</div>
+<div class="stamp">0 proven &middot; 0 money-ready &middot; 0 of 6 challenged classes have a surviving challenger &middot; 4 never challenged</div>
 
 <h2><span class="n">01 &mdash; CRYPTO</span>Long/short trend survives the split, then fails the confidence test</h2>
 <p class="lede">8 majors, 4h bars, 2023-12 &rarr; 2026-12, 40&nbsp;bps round-trip cost, signal on bar close filled at the
@@ -352,7 +353,11 @@ pre-registered rule (e.g. 12-1 momentum or expense-adjusted return), and score O
 <footer>
   <b>Reproduce:</b> harness <code>harness_round1.py</code> (crypto) and the multiclass sweep report
   <code>docs/ROUND2_PERCLASS_CHALLENGER_RESULTS_2026-12-13.md</code>; ledgers <code>round1_crypto_trades.jsonl</code>
-  and <code>round2_multiclass_trades.jsonl</code>; gate <code>tools/copy_trading_validation_gate.py --n-trials</code>.<br>
+  and <code>round2_multiclass_trades.jsonl</code>.<br>
+  <b>Admission tests printed on this page</b> (pass/fail of the ribbons): PF &gt; 1.2, bootstrap 95% CI on the OOS mean
+  excluding zero, n &ge; 100. <b>Separate, stricter real-money review gate</b> in the repo
+  (<code>tools/copy_trading_validation_gate.py --n-trials</code>, quoted for reference only): DSR &ge; 0.95, PBO &le; 0.20,
+  PF &ge; 1.30, n &ge; 100, max drawdown &le; 0.35. No candidate on this page passes either bar.<br>
   <b>Sources:</b> <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/audit_dashboard/audit4.html">this page</a> &middot;
   <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/audit_dashboard/data/money_ready_verdict.json">money_ready_verdict.json</a> &middot;
   <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/audit_dashboard/data/audit3_ledger.json">audit3_ledger.json</a> &middot;
