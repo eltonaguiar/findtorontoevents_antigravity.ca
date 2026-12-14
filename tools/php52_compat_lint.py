@@ -109,6 +109,16 @@ RULES: list[tuple[str, str, str, str]] = [
     ("match",              r"\bmatch\s*\(", "8.0", "use switch"),
     ("scalar-type-hint",   r"\bfunction\s+\w+\s*\([^)]*\b(?:int|string|bool|float)\s+\$", "7.0", "drop the type hint"),
     ("return-type",        r"\bfunction\s+\w+\s*\([^)]*\)\s*:\s*\??[A-Za-z_]", "7.0", "drop the return type"),
+    # 2026-12-14 (#2270): version-gated METHODS are their own category. The rule set
+    # covered functions, syntax, constants and declarations but not methods added
+    # after 5.2: mysqli::begin_transaction() is 5.5+, so a call parsed fine at lint
+    # time and then fataled as "Call to undefined method" on the 5.2.17 host - a
+    # zero-byte 500 under display_errors=0 (the whole of #2264's symptom).
+    # savepoint()/release_savepoint() shipped with it and are the same class;
+    # commit()/rollback() are PHP 5.0+ and deliberately not matched.
+    ("mysqli-begin-transaction", r"->\s*begin_transaction\s*\(", "5.5", "use $conn->query('START TRANSACTION')"),
+    ("mysqli-savepoint",         r"->\s*savepoint\s*\(", "5.5", "issue SAVEPOINT via query()"),
+    ("mysqli-release-savepoint", r"->\s*release_savepoint\s*\(", "5.5", "issue RELEASE SAVEPOINT via query()"),
 ]
 
 # http_response_code() is fine once it is guarded, which is how the codebase does it.
