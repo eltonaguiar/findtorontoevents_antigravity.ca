@@ -65,7 +65,7 @@ $results = array();
 $processed = 0;
 $now = date('Y-m-d H:i:s');
 
-$conn->begin_transaction();
+$conn->query('START TRANSACTION');  // PHP 5.2 safe: begin_transaction() is 5.5+ (5.2.17 host -> fatal)
 
 try {
     // Prepare statements for reuse
