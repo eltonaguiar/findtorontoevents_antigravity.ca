@@ -76,12 +76,21 @@ jobs:
       - name: Verify DB connection on torontoevent.net
         run: |
           sleep 3
-          RESULT=$(curl -s --max-time 15 "https://torontoevent.net/fc/api/get_my_creators.php")
-          echo "get_my_creators response (first 200 chars): ${RESULT:0:200}"
-          if echo "$RESULT" | grep -q '"Database not available"'; then
+          CODE=$(curl -s -o /tmp/creators.json -w '%{http_code}' --max-time 15 "https://torontoevent.net/fc/api/get_my_creators.php" || echo 000)
+          echo "get_my_creators HTTP ${CODE}; body (first 200 chars): $(head -c 200 /tmp/creators.json 2>/dev/null)"
+          # An empty 500 body used to print "OK DB connected" and exit 0 -- a dead
+          # database certified green. Require HTTP 200, no error string, and JSON.
+          if [ "$CODE" != "200" ]; then
+            echo "FAIL DB not connecting (HTTP ${CODE})"
+            exit 1
+          fi
+          if grep -q '"Database not available"' /tmp/creators.json; then
             echo "FAIL DB still not connecting"
             exit 1
-          else
-            echo "OK DB connected"
           fi
+          if ! python3 -c 'import json;json.load(open("/tmp/creators.json"))' 2>/dev/null; then
+            echo "FAIL get_my_creators body is not valid JSON"
+            exit 1
+          fi
+          echo "OK DB connected"
 
