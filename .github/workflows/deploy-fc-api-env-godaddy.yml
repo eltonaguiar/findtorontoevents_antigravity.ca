@@ -96,7 +96,11 @@ jobs:
           # {"ok":false,"error":"Access denied ..."} with HTTP 200, so "it parses
           # as JSON" is not proof the DB works. Reject error payloads and require
           # the creators field, or this prints OK again over a dead database.
-          if ! python3 -c 'import json,sys;d=json.load(open("/tmp/creators.json"));sys.exit(1 if (isinstance(d,dict) and (d.get("ok") is False or d.get("error") or "creators" not in d)) else 0)' 2>/dev/null; then
+          # The `ok` test is a truthiness test, not an identity test: status.php
+          # can emit ok:0 or ok:"false" and `d.get("ok") is False` misses both.
+          # A creators field that is present but not a list is rejected too; null
+          # is tolerated because that payload's meaning is the owner's call.
+          if ! python3 -c 'import json,sys;d=json.load(open("/tmp/creators.json"));ok=d.get("ok") if isinstance(d,dict) else None;bad=isinstance(d,dict) and (ok is False or ok in (0,"0","false","False") or bool(d.get("error")) or "creators" not in d or (d.get("creators") is not None and not isinstance(d.get("creators"),list)));sys.exit(1 if bad else 0)' 2>/dev/null; then
             echo "FAIL get_my_creators returned an error payload or no creators field"
             exit 1
           fi
