@@ -310,16 +310,59 @@ jobs:
           done
 
           echo ""
-          echo "=== Database Connection Checks ==="
-          for SITE in "findtorontoevents.ca" "torontoevent.net" "tdotevent.ca"; do
-            RESULT=$(curl -s --max-time 10 "https://$SITE/fc/api/status.php" || echo '{"error":"timeout"}')
-            echo "$SITE: $RESULT"
-          done
-
-          echo ""
-          echo "=== Google Client ID Checks ==="
-          for SITE in "findtorontoevents.ca" "torontoevent.net" "tdotevent.ca"; do
-            RESULT=$(curl -s --max-time 10 "https://$SITE/fc/api/google_client_id.php" || echo '{"error":"timeout"}')
-            echo "$SITE: $RESULT"
-          done
+          python3 - <<'PYEOF'
+          import json, sys, urllib.error, urllib.request
+          
+          SITES = ["findtorontoevents.ca", "torontoevent.net", "tdotevent.ca"]
+          fails = []
+          
+          def get(url):
+              req = urllib.request.Request(url, headers={"User-Agent": "gha-verify"})
+              try:
+                  with urllib.request.urlopen(req, timeout=10) as r:
+                      return r.status, r.read().decode("utf-8", "replace")
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode("utf-8", "replace")
+              except Exception as e:
+                  return 0, f"{type(e).__name__}: {e}"
+          
+          for site in SITES:
+              status, body = get(f"https://{site}/fc/api/status.php")
+              why = None
+              d = None
+              if status != 200:
+                  why = f"HTTP {status}"
+              else:
+                  try:
+                      d = json.loads(body)
+                  except Exception:
+                      why = f"body is not JSON ({body[:80]!r})"
+              if why is None:
+                  if not isinstance(d, dict):
+                      why = "JSON body is not an object"
+                  elif d.get("ok") is not True:
+                      why = f"ok is not true (error: {d.get('error')!r})"
+              print(f"status.php {site}: " + ("OK" if why is None else f"FAIL - {why}"))
+              if why:
+                  fails.append(f"{site} status.php {why}")
+          
+          for site in SITES:
+              status, body = get(f"https://{site}/fc/api/google_client_id.php")
+              cid = ""
+              if status == 200:
+                  try:
+                      cid = (json.loads(body) or {}).get("client_id") or ""
+                  except Exception:
+                      cid = ""
+              print(f"google_client_id.php {site}: " + ("OK" if cid else "FAIL - no client_id"))
+              if not cid:
+                  fails.append(f"{site} google_client_id.php no client_id")
+          
+          if fails:
+              for f in fails:
+                  print(f"::error title=Endpoint verification failed::{f}")
+              print(f"VERIFICATION FAILED ({len(fails)} check(s))")
+              sys.exit(1)
+          print("All endpoint checks passed.")
+          PYEOF
 
