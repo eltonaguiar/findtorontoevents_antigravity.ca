@@ -39,12 +39,17 @@ jobs:
           cur = conn.cursor()
           cur.execute('SELECT id, symbol, entry_price, direction, take_profit, stop_loss FROM simulation_picks WHERE status=\"OPEN\"')
           resolved = 0
+          unresolved = 0
           for r in cur.fetchall():
               pid, sym, entry, d, tp, sl = r[0], r[1], float(r[2] or 0), r[3], float(r[4] or 0), float(r[5] or 0)
               try:
                   t = yfinance.Ticker(sym)
                   hist = t.history(period='14d')
-                  if hist.empty: continue
+                  if hist.empty and sym.endswith('USDT'):
+                      hist = yfinance.Ticker(sym[:-4] + '-USD').history(period='14d')
+                  if hist.empty:
+                      unresolved += 1
+                      continue
                   price = float(hist['Close'].iloc[-1])
                   direction_mult = 1.0 if d == 'LONG' else -1.0
                   pnl = (price - entry) / entry * direction_mult * 100
@@ -54,7 +59,7 @@ jobs:
                   resolved += 1
               except: pass
           conn.commit()
-          print(f'Resolved {resolved} picks')
+          print(f'Resolved {resolved} picks ({unresolved} unresolved)')
           conn.close()
           "
       - name: Update webpage
