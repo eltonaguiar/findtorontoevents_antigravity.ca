@@ -91,6 +91,25 @@
   @media(max-width:720px){ h1{font-size:34px} .dumbbell{grid-template-columns:1fr;gap:4px} .vals{text-align:left} }
 </style>
 </head>
+
+<style>
+  .scrollx{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  table.wide{min-width:720px}
+  table.wide th, table.wide td{padding:7px 8px}
+  .check{color:var(--green);font-weight:700}
+  .mq{color:var(--faint)}
+  .pill{display:inline-block;font:10px/1 var(--mono);letter-spacing:.06em;padding:3px 6px;border:1px solid var(--rule);border-radius:2px;color:var(--ink2);text-transform:uppercase}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:18px}
+  .callout{border:1px solid var(--rule);border-left:4px solid var(--accent);background:var(--card);padding:14px 16px;margin:18px 0}
+  .callout p{margin:0;color:var(--ink2);font-size:15px}
+  .smallnote{font:11.5px/1.7 var(--mono);color:var(--faint);margin-top:8px}
+
+  .grid2 > *{min-width:0}
+  .grid2 table td, .grid2 table th{white-space:normal;word-break:break-word;text-align:left}
+  .grid2 table td:first-child{white-space:nowrap}
+  a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+</style>
+</head>
 <body>
 <div class="wrap">
 
@@ -101,9 +120,9 @@
   </div>
   <div class="meta">
     <button class="themebtn" id="themebtn" type="button" aria-label="Toggle colour theme">&#9680; theme</button><br>
-    generated <b>2026-12-13 22:40 ET</b><br>
-    trials <b>81</b> (56 crypto + 25 class-strategy cells)<br>
-    cost model <b>4&ndash;10 bps</b> by class, charged per round trip<br>
+    generated <b>2026-12-14 09:45 ET</b><br>
+    trials <b>56</b> crypto + 25 class-strategy cells<br>
+    cost model <b>4&ndash;40 bps</b> by class, charged per round trip<br>
     money_ready <b>0 / 10 classes</b>
   </div>
 </header>
@@ -118,8 +137,8 @@ tell, and this page refuses to pretend otherwise.</p>
 
 <h2><span class="n">01 &mdash; CRYPTO</span>Long/short trend survives the split, then fails the confidence test</h2>
 <p class="lede">8 majors, 4h bars, 2023-12 &rarr; 2026-12, 40&nbsp;bps round-trip cost, signal on bar close filled at the
-next bar's open. 56 pre-registered trials. The dotted grid is the in-sample half of the same strategy;
-the solid red bar is out-of-sample.</p>
+next bar's open. 56 pre-registered trials. The grey bar is the in-sample half of the same strategy;
+the red bar is out-of-sample.</p>
 <div class="grid" style="grid-template-columns:1fr">
   <div class="card red">
     <header><h3>MA50200_LS</h3><span class="ribbon amber">NOT PROVEN &middot; CI crosses zero</span></header>
@@ -127,61 +146,39 @@ the solid red bar is out-of-sample.</p>
       <div><span class="lbl">OOS profit factor</span><span class="big">1.353</span><span class="sub">n=149 &middot; IS 1.458</span></div>
       <div><span class="lbl">OOS mean per trade</span><span class="big">+1.82%</span><span class="sub">95% CI [&minus;0.83%, +4.64%]</span></div>
     </div>
-    
     <div class="dumbbell">
       <span class="sname">MA50200_LS</span>
-      <span class="track">
-        <span class="bar is" style="width:91.1%"></span>
-        <span class="bar oos" style="width:84.6%"></span>
-      </span>
+      <span class="track"><span class="bar is" style="width:91.1%"></span><span class="bar oos" style="width:84.6%"></span></span>
       <span class="vals"><b>1.458</b> IS &nbsp;/&nbsp; <b>1.353</b> OOS <span class="dimtxt">n=149</span></span>
     </div>
-    <div class="dumbbell">
+<div class="dumbbell">
       <span class="sname">DONCH20_S</span>
-      <span class="track">
-        <span class="bar is" style="width:48.5%"></span>
-        <span class="bar oos" style="width:64.0%"></span>
-      </span>
+      <span class="track"><span class="bar is" style="width:48.5%"></span><span class="bar oos" style="width:64.0%"></span></span>
       <span class="vals"><b>0.776</b> IS &nbsp;/&nbsp; <b>1.024</b> OOS <span class="dimtxt">n=314</span></span>
     </div>
-    <div class="dumbbell">
+<div class="dumbbell">
       <span class="sname">KELT_LS</span>
-      <span class="track">
-        <span class="bar is" style="width:68.5%"></span>
-        <span class="bar oos" style="width:62.2%"></span>
-      </span>
+      <span class="track"><span class="bar is" style="width:68.5%"></span><span class="bar oos" style="width:62.2%"></span></span>
       <span class="vals"><b>1.096</b> IS &nbsp;/&nbsp; <b>0.995</b> OOS <span class="dimtxt">n=573</span></span>
     </div>
-    <div class="dumbbell">
+<div class="dumbbell">
       <span class="sname">BBZ2_LS</span>
-      <span class="track">
-        <span class="bar is" style="width:40.9%"></span>
-        <span class="bar oos" style="width:51.9%"></span>
-      </span>
+      <span class="track"><span class="bar is" style="width:40.9%"></span><span class="bar oos" style="width:51.9%"></span></span>
       <span class="vals"><b>0.655</b> IS &nbsp;/&nbsp; <b>0.831</b> OOS <span class="dimtxt">n=934</span></span>
     </div>
-    <div class="dumbbell">
+<div class="dumbbell">
       <span class="sname">DONCH20_L</span>
-      <span class="track">
-        <span class="bar is" style="width:81.6%"></span>
-        <span class="bar oos" style="width:50.9%"></span>
-      </span>
+      <span class="track"><span class="bar is" style="width:81.6%"></span><span class="bar oos" style="width:50.9%"></span></span>
       <span class="vals"><b>1.306</b> IS &nbsp;/&nbsp; <b>0.815</b> OOS <span class="dimtxt">n=264</span></span>
     </div>
-    <div class="dumbbell">
+<div class="dumbbell">
       <span class="sname">TSMOM30</span>
-      <span class="track">
-        <span class="bar is" style="width:59.7%"></span>
-        <span class="bar oos" style="width:48.4%"></span>
-      </span>
+      <span class="track"><span class="bar is" style="width:59.7%"></span><span class="bar oos" style="width:48.4%"></span></span>
       <span class="vals"><b>0.955</b> IS &nbsp;/&nbsp; <b>0.775</b> OOS <span class="dimtxt">n=2238</span></span>
     </div>
-    <div class="dumbbell">
+<div class="dumbbell">
       <span class="sname">RSI2_L</span>
-      <span class="track">
-        <span class="bar is" style="width:50.9%"></span>
-        <span class="bar oos" style="width:32.6%"></span>
-      </span>
+      <span class="track"><span class="bar is" style="width:50.9%"></span><span class="bar oos" style="width:32.6%"></span></span>
       <span class="vals"><b>0.815</b> IS &nbsp;/&nbsp; <b>0.522</b> OOS <span class="dimtxt">n=446</span></span>
     </div>
     <div class="legend"><span><i class="swatch" style="background:var(--baris)"></i>in-sample PF</span>
@@ -190,16 +187,39 @@ the solid red bar is out-of-sample.</p>
   </div>
 </div>
 
-<h2><span class="n">02 &mdash; OTHER CLASSES</span>Every class, its incumbent, and the best we could do against it</h2>
-<p class="lede">Daily bars over ~10 years, 66 symbol&middot;strategy configurations collapsed into 15 class&middot;strategy
+<h2><span class="n">02 &mdash; ALL 10 CLASSES</span>What we have, per class, as of today</h2>
+<p class="lede">Every asset class the system declares (the same 10 that <code>money_ready_verdict.json</code> scores).
+<i>n</i>, win rate and PF are the honest intrabar-truth figures (first-touch TP/SL, SL wins ties, no costs inside
+the number). The last two columns are the independent /audit3 ledger, which scores a different, larger
+population. <b>Cheap stocks</b> are not a separate class on any surface; <b>PENNY_STOCK</b> is the nearest one.</p>
+<div class="scrollx">
+<table class="wide">
+  <thead><tr><th>class</th><th>n</th><th>WR</th><th>PF</th><th>verdict</th><th>/audit3 n</th><th>/audit3 PF</th><th>/audit3 verdict</th><th>challenger tested</th></tr></thead>
+  <tbody>
+<tr><td><b>CRYPTO</b></td><td class='num'>3999</td><td class='num'>36.1%</td><td class='num pos'>1.028</td><td>NOT_READY</td><td class='num'>7822</td><td class='num'>0.812</td><td>KILL</td><td>yes</td></tr>
+<tr><td><b>EQUITY</b></td><td class='num'>431</td><td class='num'>57.8%</td><td class='num pos'>1.146</td><td>NOT_READY</td><td class='num'>989</td><td class='num'>1.044</td><td>WEAK</td><td>yes</td></tr>
+<tr><td><b>FUTURES</b></td><td class='num'>103</td><td class='num'>42.7%</td><td class='num pos'>1.333</td><td>NOT_READY</td><td class='num'>5</td><td class='num'>2.380</td><td>INSUFFICIENT_N</td><td>yes</td></tr>
+<tr><td><b>COMMODITY</b></td><td class='num'>255</td><td class='num'>40.4%</td><td class='num pos'>1.066</td><td>NOT_READY</td><td class='num'>16</td><td class='num'>0.231</td><td>INSUFFICIENT_N</td><td>yes</td></tr>
+<tr><td><b>FOREX</b></td><td class='num'>712</td><td class='num'>30.5%</td><td class='num neg'>0.626</td><td>NOT_READY</td><td class='num'>262</td><td class='num'>0.522</td><td>KILL</td><td>yes</td></tr>
+<tr><td><b>ETF</b></td><td class='num'>75</td><td class='num'>6.7%</td><td class='num neg'>0.080</td><td>INSUFFICIENT_DATA</td><td class='num'>599</td><td class='num'>1.013</td><td>WEAK</td><td>yes</td></tr>
+<tr><td><b>BOND</b></td><td class='num'>43</td><td class='num'>7.0%</td><td class='num neg'>0.292</td><td>INSUFFICIENT_DATA</td><td class='num'>37</td><td class='num'>0.578</td><td>KILL</td><td>&mdash;</td></tr>
+<tr><td><b>PENNY_STOCK</b></td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td class='num neg'>&mdash;</td><td>INSUFFICIENT_DATA</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td><b>MEME</b></td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td class='num neg'>&mdash;</td><td>INSUFFICIENT_DATA</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td><b>MUTUAL_FUND</b></td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td class='num neg'>&mdash;</td><td>INSUFFICIENT_DATA</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td>&mdash;</td><td>&mdash;</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="smallnote">Sources: <code>audit_dashboard/data/money_ready_verdict.json</code> (2026-12-14 13:13Z) and
+<code>audit_dashboard/data/audit3_ledger.json</code> (2026-12-13 18:35Z). A dash means the class exists but has no
+resolved rows on that surface.</p>
+
+<h2><span class="n">03 &mdash; OTHER CLASSES</span>Every tested class, its incumbent, and the best we could do against it</h2>
+<p class="lede">Daily bars over ~10 years, 66 symbol&middot;strategy configurations collapsed into class&middot;strategy
 cells. Three strategies only, no parameter tuning. The incumbent PF is the class baseline from
 <code>money_ready_verdict.json</code>.</p>
 <div class="grid">
     <article class="card amber">
-      <header>
-        <h3>ETF</h3>
-        <span class="ribbon amber">UNDER-POWERED</span>
-      </header>
+      <header><h3>ETF</h3><span class="ribbon amber">UNDER-POWERED</span></header>
       <div class="duo">
         <div><span class="lbl">incumbent PF</span><span class="big">0.080</span></div>
         <div><span class="lbl">best challenger</span><span class="big">1.510</span><span class="sub">KELT &middot; n=52</span></div>
@@ -211,10 +231,7 @@ cells. Three strategies only, no parameter tuning. The incumbent PF is the class
       </table>
     </article>
     <article class="card amber">
-      <header>
-        <h3>EQUITY</h3>
-        <span class="ribbon amber">UNDER-POWERED</span>
-      </header>
+      <header><h3>EQUITY</h3><span class="ribbon amber">UNDER-POWERED</span></header>
       <div class="duo">
         <div><span class="lbl">incumbent PF</span><span class="big">1.146</span></div>
         <div><span class="lbl">best challenger</span><span class="big">0.925</span><span class="sub">KELT &middot; n=59</span></div>
@@ -226,10 +243,7 @@ cells. Three strategies only, no parameter tuning. The incumbent PF is the class
       </table>
     </article>
     <article class="card amber">
-      <header>
-        <h3>FOREX</h3>
-        <span class="ribbon amber">UNDER-POWERED</span>
-      </header>
+      <header><h3>FOREX</h3><span class="ribbon amber">UNDER-POWERED</span></header>
       <div class="duo">
         <div><span class="lbl">incumbent PF</span><span class="big">0.629</span></div>
         <div><span class="lbl">best challenger</span><span class="big">0.714</span><span class="sub">MA50200 &middot; n=14</span></div>
@@ -241,10 +255,7 @@ cells. Three strategies only, no parameter tuning. The incumbent PF is the class
       </table>
     </article>
     <article class="card amber">
-      <header>
-        <h3>COMMODITY</h3>
-        <span class="ribbon amber">UNDER-POWERED</span>
-      </header>
+      <header><h3>COMMODITY</h3><span class="ribbon amber">UNDER-POWERED</span></header>
       <div class="duo">
         <div><span class="lbl">incumbent PF</span><span class="big">1.066</span></div>
         <div><span class="lbl">best challenger</span><span class="big">4.529</span><span class="sub">KELT &middot; n=15</span></div>
@@ -256,10 +267,7 @@ cells. Three strategies only, no parameter tuning. The incumbent PF is the class
       </table>
     </article>
     <article class="card amber">
-      <header>
-        <h3>FUTURES</h3>
-        <span class="ribbon amber">UNDER-POWERED</span>
-      </header>
+      <header><h3>FUTURES</h3><span class="ribbon amber">UNDER-POWERED</span></header>
       <div class="duo">
         <div><span class="lbl">incumbent PF</span><span class="big">1.286</span></div>
         <div><span class="lbl">best challenger</span><span class="big">0.632</span><span class="sub">KELT &middot; n=33</span></div>
@@ -271,7 +279,65 @@ cells. Three strategies only, no parameter tuning. The incumbent PF is the class
       </table>
     </article></div>
 
-<h2><span class="n">03 &mdash; WHY</span>Three reasons, in order of how much they explain</h2>
+<h2><span class="n">04 &mdash; COVERAGE CROSS-CHECK</span>Which classes each audit surface actually covers</h2>
+<p class="lede">Same 10 classes, four surfaces. A tick means the surface carries a bucket for that class &mdash;
+not that the class is proven (it is not, anywhere). This is the check that keeps a class from silently
+disappearing between pages.</p>
+<div class="scrollx">
+<table class="wide">
+  <thead><tr><th>class</th><th>/audit</th><th>/audit2 truth</th><th>/audit3 ledger</th><th>/audit2 forward pods</th><th>/audit4 challenger</th></tr></thead>
+  <tbody>
+<tr><td><b>CRYPTO</b></td><td>&check;</td><td>&check;</td><td>&check;</td><td>&check;</td><td>yes</td></tr>
+<tr><td><b>EQUITY</b></td><td>&check;</td><td>&check;</td><td>&check;</td><td>&check;</td><td>yes</td></tr>
+<tr><td><b>FUTURES</b></td><td>&check;</td><td>&check;</td><td>&check;</td><td>&mdash;</td><td>yes</td></tr>
+<tr><td><b>COMMODITY</b></td><td>&check;</td><td>&check;</td><td>&check;</td><td>&mdash;</td><td>yes</td></tr>
+<tr><td><b>FOREX</b></td><td>&check;</td><td>&check;</td><td>&check;</td><td>&mdash;</td><td>yes</td></tr>
+<tr><td><b>ETF</b></td><td>&check;</td><td>&check;</td><td>&check;</td><td>&check;</td><td>yes</td></tr>
+<tr><td><b>BOND</b></td><td>&check;</td><td>&check;</td><td>&check;</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td><b>PENNY_STOCK</b></td><td>&check;</td><td>&check;</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td><b>MEME</b></td><td>&check;</td><td>&check;</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td><b>MUTUAL_FUND</b></td><td>&check;</td><td>&check;</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td></tr>
+  </tbody>
+</table>
+</div>
+<div class="callout"><p><b>What the cross-check shows:</b> /audit and <code>money_ready_verdict</code> declare all 10
+classes, but four of them (BOND, PENNY_STOCK, MEME, MUTUAL_FUND) carry essentially zero resolved rows. /audit3's
+ledger has no bucket at all for MEME, PENNY_STOCK or MUTUAL_FUND &mdash; it scores 7 of 10. audit4 has tested
+6 of 10: crypto (8 majors, round 1+2) and the five daily classes in section 03. <b>BOND, MEME, PENNY_STOCK and
+MUTUAL_FUND have never been challenged by us at all</b> &mdash; that is the honest coverage gap, and it is the
+next round's work.</p></div>
+
+<h2><span class="n">05 &mdash; MUTUAL FUNDS</span>Our mutual-fund work is a screener, not a predictor &mdash; yet</h2>
+<p class="lede">The mutual-fund lane exists on this site, so it belongs in the comparison. It is the one class where
+we do have real work: a hard-gate screener over fund metadata. What it does <b>not</b> yet do is predict
+which fund will perform best &mdash; there are zero resolved picks and no backtest of a ranking.</p>
+<div class="grid2">
+  <div class="card ok">
+    <header><h3>SCREENER &middot; passed</h3><span class="ribbon ok">2/8 funds</span></header>
+    <table>
+      <thead><tr><th>ticker</th><th>fund</th><th>expense</th><th>AUM</th><th></th></tr></thead>
+      <tbody><tr><td><b>FXAIX</b></td><td>Fidelity 500 Index Premium Fund</td><td class='num'>0.015%</td><td class='num'>$400B</td><td class='pos'>PASS</td></tr><tr><td><b>SWTSX</b></td><td>Schwab Total Stock Market Index Fund</td><td class='num'>0.030%</td><td class='num'>$180B</td><td class='pos'>PASS</td></tr></tbody>
+    </table>
+  </div>
+  <div class="card red">
+    <header><h3>SCREENER &middot; failed</h3><span class="ribbon red">6/8 funds</span></header>
+    <table>
+      <thead><tr><th>ticker</th><th>fund</th><th>failed gates</th></tr></thead>
+      <tbody><tr><td><b>VFIAX</b></td><td>Vanguard 500 Index Fund Admiral Shares</td><td class='neg'>min_initial</td></tr><tr><td><b>VTSAX</b></td><td>Vanguard Total Stock Market Index Fund Admiral Shares</td><td class='neg'>min_initial</td></tr><tr><td><b>VBTLX</b></td><td>Vanguard Total Bond Market Index Fund Admiral Shares</td><td class='neg'>min_initial, turnover</td></tr><tr><td><b>VWELX</b></td><td>Vanguard Wellington Fund</td><td class='neg'>expense_ratio, min_initial, tracking_error</td></tr><tr><td><b>VGSLX</b></td><td>Vanguard Real Estate Index Fund Admiral Shares</td><td class='neg'>expense_ratio, min_initial</td></tr><tr><td><b>VTIAX</b></td><td>Vanguard Total International Stock Index Fund Admiral Shares</td><td class='neg'>expense_ratio, min_initial</td></tr></tbody>
+    </table>
+  </div>
+</div>
+<p class="smallnote">Generated 2026-11-15 from <code>alpha_engine/data/mf_screening_results.json</code>.
+Hard gates: expense ratio &le;0.09% index / &le;0.20% active, no load, no 12b-1, min initial &le;$1,000,
+AUM &ge;$1B, turnover &le;20%, tracking error &le;0.25%, track record &ge;10y, NAV freshness &le;24h.</p>
+<div class="callout"><p><b>The comparison, stated plainly:</b> for every other class we have a return measurement
+(n, WR, PF, and a challenger backtest). For mutual funds we have only a <i>quality filter</i> &mdash; two index
+funds pass cheap-and-clean gates, which says nothing about which fund will outperform next year. The honest
+label for the mutual-fund lane is therefore <b>not yet a prediction test</b>: n=0 resolved picks on /audit, no
+bucket on /audit3, no challenger on /audit4. What it would take: price the funds (NAV history), rank them on a
+pre-registered rule (e.g. 12-1 momentum or expense-adjusted return), and score OOS like any other class.</p></div>
+
+<h2><span class="n">06 &mdash; WHY</span>Three reasons, in order of how much they explain</h2>
 <div class="why">
   <div><h4>THE WINDOW IS TOO SHORT</h4><p>The OOS window is ~5 months. Nothing trading 2&ndash;3 times a month can
   reach n=100 in it. The largest OOS sample any cell reached was 70. &ldquo;Not proven&rdquo; here mostly means
@@ -287,6 +353,11 @@ cells. Three strategies only, no parameter tuning. The incumbent PF is the class
   <b>Reproduce:</b> harness <code>harness_round1.py</code> (crypto) and the multiclass sweep report
   <code>docs/ROUND2_PERCLASS_CHALLENGER_RESULTS_2026-12-13.md</code>; ledgers <code>round1_crypto_trades.jsonl</code>
   and <code>round2_multiclass_trades.jsonl</code>; gate <code>tools/copy_trading_validation_gate.py --n-trials</code>.<br>
+  <b>Sources:</b> <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/audit_dashboard/audit4.html">this page</a> &middot;
+  <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/audit_dashboard/data/money_ready_verdict.json">money_ready_verdict.json</a> &middot;
+  <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/audit_dashboard/data/audit3_ledger.json">audit3_ledger.json</a> &middot;
+  <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/alpha_engine/data/mf_screening_results.json">mf_screening_results.json</a> &middot;
+  <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/.github/workflows/audit4-page.yml">deploy workflow + guards</a><br>
   <b>Data:</b> crypto = Binance 4h klines via the repo's failover chain; equities/ETF/FX/futures = keyless Yahoo
   daily chart API (Stooq now serves a JS challenge, so its numbers are not interchangeable with these).<br>
   <b>Execution:</b> signal on bar <em>i</em> close, filled at bar <em>i+1</em> open, entry and exit; no same-bar fills.
@@ -315,279 +386,5 @@ cells. Three strategies only, no parameter tuning. The incumbent PF is the class
   });
 })();
 </script>
-<script type="application/json" id="audit4-data">{
- "crypto": {
-  "baseline": 1.028,
-  "rows": [
-   {
-    "strategy": "MA50200_LS",
-    "n_is": 161,
-    "pf_is": 1.458,
-    "n_oos": 149,
-    "pf_oos": 1.353,
-    "avg_oos": 1.824
-   },
-   {
-    "strategy": "DONCH20_S",
-    "n_is": 325,
-    "pf_is": 0.776,
-    "n_oos": 314,
-    "pf_oos": 1.024,
-    "avg_oos": 0.076
-   },
-   {
-    "strategy": "KELT_LS",
-    "n_is": 579,
-    "pf_is": 1.096,
-    "n_oos": 573,
-    "pf_oos": 0.995,
-    "avg_oos": -0.012
-   },
-   {
-    "strategy": "BBZ2_LS",
-    "n_is": 982,
-    "pf_is": 0.655,
-    "n_oos": 934,
-    "pf_oos": 0.831,
-    "avg_oos": -0.343
-   },
-   {
-    "strategy": "DONCH20_L",
-    "n_is": 299,
-    "pf_is": 1.306,
-    "n_oos": 264,
-    "pf_oos": 0.815,
-    "avg_oos": -0.544
-   },
-   {
-    "strategy": "TSMOM30",
-    "n_is": 2220,
-    "pf_is": 0.955,
-    "n_oos": 2238,
-    "pf_oos": 0.775,
-    "avg_oos": -0.342
-   },
-   {
-    "strategy": "RSI2_L",
-    "n_is": 509,
-    "pf_is": 0.815,
-    "n_oos": 446,
-    "pf_oos": 0.522,
-    "avg_oos": -0.502
-   }
-  ],
-  "trials": 56,
-  "oos_from": "2025-07-01",
-  "symbols": 8,
-  "bars": "4h, 2023-12 -> 2026-12"
- },
- "classes": {
-  "ETF": {
-   "base": 0.08,
-   "cells": [
-    {
-     "cls": "ETF",
-     "strat": "DONCH20",
-     "n": 54,
-     "pf": 0.795,
-     "win": 29.6,
-     "mean": -0.437,
-     "ci": "[-1.709,0.975]",
-     "ci_excl0": false,
-     "candidate": false,
-     "base": 0.08
-    },
-    {
-     "cls": "ETF",
-     "strat": "MA50200",
-     "n": 8,
-     "pf": 3.515,
-     "win": 37.5,
-     "mean": 11.02,
-     "ci": "[-6.766,38.463]",
-     "ci_excl0": false,
-     "candidate": false,
-     "base": 0.08
-    },
-    {
-     "cls": "ETF",
-     "strat": "KELT",
-     "n": 52,
-     "pf": 1.51,
-     "win": 44.2,
-     "mean": 0.652,
-     "ci": "[-0.462,1.907]",
-     "ci_excl0": false,
-     "candidate": false,
-     "base": 0.08
-    }
-   ]
-  },
-  "EQUITY": {
-   "base": 1.146,
-   "cells": [
-    {
-     "cls": "EQUITY",
-     "strat": "DONCH20",
-     "n": 70,
-     "pf": 0.566,
-     "win": 25.7,
-     "mean": -2.341,
-     "ci": "[-4.661,0.140]",
-     "ci_excl0": false,
-     "candidate": false,
-     "base": 1.146
-    },
-    {
-     "cls": "EQUITY",
-     "strat": "MA50200",
-     "n": 11,
-     "pf": 0.284,
-     "win": 9.1,
-     "mean": -10.612,
-     "ci": "[-21.007,2.827]",
-     "ci_excl0": false,
-     "candidate": false,
-     "base": 1.146
-    },
-    {
-     "cls": "EQUITY",
-     "strat": "KELT",
-     "n": 59,
-     "pf": 0.925,
-     "win": 39.0,
-     "mean": -0.275,
-     "ci": "[-2.649,2.323]",
-     "ci_excl0": false,
-     "candidate": false,
-     "base": 1.146
-    }
-   ]
-  },
-  "FOREX": {
-   "base": 0.629,
-   "cells": [
-    {
-     "cls": "FOREX",
-     "strat": "DONCH20",
-     "n": 35,
-     "pf": 0.459,
-     "win": 40.0,
-     "mean": -0.573,
-     "ci": "[-1.189,0.067]",
-     "ci_excl0": false,
-     "candidate": false,
-     "base": 0.629
-    },
-    {
-     "cls": "FOREX",
-     "strat": "MA50200",
-     "n": 14,
-     "pf": 0.714,
-     "win": 21.4,
-     "mean": -0.367,
-     "ci": "[-1.744,1.202]",
-     "ci_excl0": false,
-     "candidate": false,
-     "base": 0.629
-    },
-    {
-     "cls": "FOREX",
-     "strat": "KELT",
-     "n": 35,
-     "pf": 0.352,
-     "win": 17.1,
-     "mean": -0.508,
-     "ci": "[-0.925,0.019]",
-     "ci_excl0": false,
-     "candidate": false,
-     "base": 0.629
-    }
-   ]
-  },
-  "COMMODITY": {
-   "base": 1.066,
-   "cells": [
-    {
-     "cls": "COMMODITY",
-     "strat": "DONCH20",
-     "n": 16,
-     "pf": 1.322,
-     "win": 37.5,
-     "mean": 1.673,
-     "ci": "[-5.341,9.816]",
-     "ci_excl0": false,
-     "candidate": false,
-     "base": 1.066
-    },
-    {
-     "cls": "COMMODITY",
-     "strat": "MA50200",
-     "n": 2,
-     "pf": Infinity,
-     "win": 100.0,
-     "mean": 109.105,
-     "ci": "[93.255,124.955]",
-     "ci_excl0": true,
-     "candidate": false,
-     "base": 1.066
-    },
-    {
-     "cls": "COMMODITY",
-     "strat": "KELT",
-     "n": 15,
-     "pf": 4.529,
-     "win": 46.7,
-     "mean": 6.183,
-     "ci": "[-0.318,14.788]",
-     "ci_excl0": false,
-     "candidate": false,
-     "base": 1.066
-    }
-   ]
-  },
-  "FUTURES": {
-   "base": 1.286,
-   "cells": [
-    {
-     "cls": "FUTURES",
-     "strat": "DONCH20",
-     "n": 42,
-     "pf": 0.471,
-     "win": 33.3,
-     "mean": -3.116,
-     "ci": "[-7.414,1.024]",
-     "ci_excl0": false,
-     "candidate": false,
-     "base": 1.286
-    },
-    {
-     "cls": "FUTURES",
-     "strat": "MA50200",
-     "n": 6,
-     "pf": 0.061,
-     "win": 16.7,
-     "mean": -21.168,
-     "ci": "[-34.609,-6.435]",
-     "ci_excl0": true,
-     "candidate": false,
-     "base": 1.286
-    },
-    {
-     "cls": "FUTURES",
-     "strat": "KELT",
-     "n": 33,
-     "pf": 0.632,
-     "win": 30.3,
-     "mean": -1.581,
-     "ci": "[-4.764,1.950]",
-     "ci_excl0": false,
-     "candidate": false,
-     "base": 1.286
-    }
-   ]
-  }
- }
-}</script>
 </body>
 </html>
