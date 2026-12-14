@@ -22,10 +22,12 @@ name: Sports CLV Closing Capture
 on:
   schedule:
     # 10-minute cadence: the close window is 15 minutes wide, so at least one
-    # tick always lands inside it. Nothing runs while the capture is disabled
+    # tick always lands inside it. Phase-shifted off minute 0 (repo policy:
+    # tools/gha_stagger_minute_zero.py), so no runner is queued at the top of
+    # the hour. Nothing runs while the capture is disabled
     # (both jobs are gated on SPORTS_CLV_CAPTURE_ENABLED), so an idle
     # schedule costs no runner minutes and no DB queries.
-    - cron: '*/10 * * * *'
+    - cron: '2-59/10 * * * *'
   workflow_dispatch:
     inputs:
       look_ahead_minutes:
@@ -66,9 +68,9 @@ jobs:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
 
@@ -111,7 +113,7 @@ jobs:
 
       - name: Upload capture report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: sports-clv-capture
           path: reports/sports_clv_capture_last.json
@@ -127,8 +129,8 @@ jobs:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
       - run: pip install --quiet pymysql
