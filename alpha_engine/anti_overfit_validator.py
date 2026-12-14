@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import math
 import os
+import warnings
 from datetime import datetime, timedelta, timezone
 from typing import Sequence
 
@@ -122,6 +123,15 @@ def cpcv_pbo(
     eval_times = pd.Series(times, index=idx)
 
     if not _TSCV_AVAILABLE:
+        warnings.warn(
+            "cpcv_pbo: `timeseriescv` is not installed; falling back to an "
+            "UNPURGED equal-block split. This under-penalises overfitting and "
+            "must not be reported as a purged-CV PBO. Install it so the gate "
+            "runs combinatorial purged CV: "
+            "`pip install -r requirements-validation.txt` (`timeseriescv>=0.1.4`).",
+            UserWarning,
+            stacklevel=2,
+        )
         # Graceful degradation: equal-block splitter without purging. Good
         # enough for the PBO logit -- folds are still disjoint.
         fold_bounds = np.linspace(0, T, n_folds + 1, dtype=int)
