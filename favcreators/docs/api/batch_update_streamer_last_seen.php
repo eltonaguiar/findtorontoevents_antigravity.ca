@@ -46,7 +46,7 @@ if (!$input || !isset($input['updates']) || !is_array($input['updates'])) {
 }
 
 $updates = $input['updates'];
-$checked_by = isset($input['checked_by']) ? $conn->real_escape_string($input['checked_by']) : 'anonymous';
+$checked_by = isset($input['checked_by']) ? $input['checked_by'] : 'anonymous'; // bound as a parameter below; do not pre-escape
 
 if (count($updates) === 0) {
     echo json_encode(array('ok' => true, 'processed' => 0, 'results' => array()));
@@ -106,11 +106,13 @@ try {
         if ($existing) {
             // Update
             $last_seen = $is_live ? $now : null;
-            $update_stmt->bind_param("sssissssii", 
+            $update_stmt->bind_param("sssisssii", 
                 $creator_name, $username, $account_url, $is_live, 
                 $now, $last_seen, $stream_title, $viewer_count, $existing['id']
             );
-            $update_stmt->execute();
+            if (!$update_stmt->execute()) {
+                throw new Exception('Update failed: ' . $update_stmt->error);
+            }
             $action = 'updated';
             $record_id = $existing['id'];
         } else {
@@ -120,14 +122,18 @@ try {
                 $creator_id, $creator_name, $platform, $username, $account_url,
                 $is_live, $last_seen, $now, $stream_title, $viewer_count, $checked_by
             );
-            $insert_stmt->execute();
+            if (!$insert_stmt->execute()) {
+                throw new Exception('Insert failed: ' . $insert_stmt->error);
+            }
             $action = 'created';
             $record_id = $conn->insert_id;
         }
         
         // Log
-        $log_stmt->bind_param("sssis", $creator_id, $creator_name, $platform, $is_live, $checked_by, $now);
-        $log_stmt->execute();
+        $log_stmt->bind_param("sssiss", $creator_id, $creator_name, $platform, $is_live, $checked_by, $now);
+        if (!$log_stmt->execute()) {
+            throw new Exception('Log insert failed: ' . $log_stmt->error);
+        }
         
         $results[] = array(
             'creator_id' => $creator_id,
@@ -161,7 +167,7 @@ try {
         'log_pruned' => $pruned
     ));
     
-} catch (Exception $e) {
+} catch (Throwable $e) {
     $conn->rollback();
     header('HTTP/1.1 500 Internal Server Error');
     echo json_encode(array('ok' => false, 'error' => 'Batch update failed: ' . $e->getMessage()));
