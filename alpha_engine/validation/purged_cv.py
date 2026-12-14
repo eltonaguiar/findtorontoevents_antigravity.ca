@@ -59,12 +59,26 @@ class PurgedKFoldCV:
 
             test_idx = indices[test_start:test_end]
 
-            # Train = everything NOT in test window (± purge/embargo)
-            purge_start = max(0, test_start - self.purge_days)
-            embargo_end = min(n, test_end + self.embargo_days)
-
+            # Train = everything NOT in test window (± purge/embargo).
+            # purge_days / embargo_days are TIME windows (documented "days"),
+            # not row offsets. Applied positionally they leak on intraday
+            # bars: on 1h data a "5-day" embargo removed only 5 rows, leaving
+            # ~115 bars inside the forbidden window. When `dates` carries
+            # timestamps, purge/embargo by time; otherwise fall back to the
+            # legacy positional offset (1 step == 1 row).
             train_mask = np.ones(n, dtype=bool)
-            train_mask[purge_start:embargo_end] = False
+            train_mask[test_start:test_end] = False
+
+            if isinstance(dates, pd.DatetimeIndex):
+                purge_lb = dates[test_start] - pd.Timedelta(days=self.purge_days)
+                embargo_ub = dates[test_end - 1] + pd.Timedelta(days=self.embargo_days)
+                in_window = (dates >= purge_lb) & (dates <= embargo_ub)
+                train_mask &= ~in_window
+            else:
+                purge_start = max(0, test_start - self.purge_days)
+                embargo_end = min(n, test_end + self.embargo_days)
+                train_mask[purge_start:embargo_end] = False
+
             train_idx = indices[train_mask]
 
             if len(train_idx) > 0 and len(test_idx) > 0:
