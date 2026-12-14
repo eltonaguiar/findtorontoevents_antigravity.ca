@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 428 (parse errors: 0)
-- aggregate score: 99.1/100
+- aggregate score: 99.0/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -34,6 +34,8 @@ _None._
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
+| Check Streamer Live Status | 90 |
+| CI Tests | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
@@ -44,8 +46,6 @@ _None._
 | AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
 | ALPHA ENGINE - ETF Emitter | 94 |
 | ALPHA ENGINE Gainer Capture (15min) | 94 |
-| Commodities Agent | 94 |
-| Deploy Vetted Master-Picks | 94 |
 
 ## Advisory findings (P2)
 
