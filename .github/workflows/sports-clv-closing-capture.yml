@@ -75,7 +75,8 @@ jobs:
           python-version: '3.11'
 
       - name: Install deps
-        run: pip install --quiet pymysql
+        # The self-test runs pytest; the runner image does not ship it.
+        run: pip install --quiet pymysql pytest
 
       - name: Self-test (offline)
         run: python -m pytest -q tests/test_pinnacle_closing_capture.py tests/test_sports_clv_writer.py tests/test_sports_clv_freshness.py
