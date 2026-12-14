@@ -60,13 +60,17 @@ jobs:
           # on-demand the few blobs it needs for the files below.
           fetch-depth: 0
           filter: 'blob:none'
-          # Only the four trees this job reads or writes; everything else stays
+          # Only the trees this job reads or writes; everything else stays
           # out of the working copy (git add of generated files needs --sparse).
+          # .github/scripts is REQUIRED: the commit step runs
+          # .github/scripts/safe_commit_push.sh out of the working tree, and
+          # without it here that step dies with exit 127 before any git work (#2259).
           sparse-checkout: |
             tools
             claims
             updates
             reports
+            .github/scripts
           sparse-checkout-cone-mode: true
 
       - name: Checkout review repo
