@@ -100,8 +100,16 @@ try {
         // Check if exists
         $check_stmt->bind_param("ss", $creator_id, $platform);
         $check_stmt->execute();
-        $check_result = $check_stmt->get_result();
-        $existing = $check_result->fetch_assoc();
+        // PHP 5.2 safe: mysqli_stmt::get_result() needs mysqlnd (5.3+), so use
+        // store_result()/bind_result()/fetch() instead of get_result()->fetch_assoc().
+        $check_stmt->store_result();
+        $existing = null;
+        if ($check_stmt->num_rows > 0) {
+            $check_stmt->bind_result($existing_id, $existing_check_count);
+            $check_stmt->fetch();
+            $existing = array('id' => $existing_id, 'check_count' => $existing_check_count);
+        }
+        $check_stmt->free_result();
         
         if ($existing) {
             // Update
@@ -167,7 +175,7 @@ try {
         'log_pruned' => $pruned
     ));
     
-} catch (Throwable $e) {
+} catch (Exception $e) {  // Throwable is PHP 7.0+; everything thrown here is an Exception
     $conn->rollback();
     header('HTTP/1.1 500 Internal Server Error');
     echo json_encode(array('ok' => false, 'error' => 'Batch update failed: ' . $e->getMessage()));
