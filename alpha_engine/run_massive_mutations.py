@@ -1001,7 +1001,12 @@ def run_evolution():
         log.error("Failed to fetch BTC candles. Cannot proceed.")
         return None
 
-    log.info(f"Data fetched: {sum(1 for v in data_2000.values() if v)} symbols ready")
+    ready_2000 = sum(1 for v in data_2000.values() if v)
+    log.info(f"Data fetched: {ready_2000} symbols ready")
+    if ready_2000 == 0:
+        log.error("No symbol has the 2000-candle tier loaded. "
+                  "Refusing to evolve on empty data (fail closed).")
+        return None
 
     # -- Initialize islands --
     islands: List[List[Genome]] = []
