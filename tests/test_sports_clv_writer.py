@@ -243,6 +243,7 @@ def test_record_credit_use_skips_zero_and_writes_a_meter_row():
     assert conn.calls[0][1] == ("basketball_nba", 2)
     assert conn.commits == 1
 
+
 def test_month_credits_used_never_sends_a_format_literal_in_the_sql_text():
     """Regression: the monthly guard silently read the LIFETIME meter.
 
