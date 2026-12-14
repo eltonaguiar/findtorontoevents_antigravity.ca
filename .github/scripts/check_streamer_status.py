@@ -267,7 +267,8 @@ def main():
             "live": 0,
             "offline": 0,
             "errors": 0,
-            "updated": 0
+            "updated": 0,
+            "update_failures": 0
         }
     }
     
@@ -358,8 +359,12 @@ def main():
                     )
                     if updated:
                         results["summary"]["updated"] += 1
-                except Exception:
-                    pass
+                    else:
+                        results["summary"]["update_failures"] += 1
+                        log_message(f"  Update failed for {update['creator_name']} ({update['platform']})", log_file)
+                except Exception as e:
+                    results["summary"]["update_failures"] += 1
+                    log_message(f"  Update error for {update['creator_name']} ({update['platform']}): {e}", log_file)
     
     # Save results
     with open("streamer_check_results.json", "w") as f:
@@ -372,6 +377,7 @@ def main():
     log_message(f"Offline: {results['summary']['offline']}", log_file)
     log_message(f"Errors: {results['summary']['errors']}", log_file)
     log_message(f"Updated: {results['summary']['updated']}", log_file)
+    log_message(f"Update failures: {results['summary']['update_failures']}", log_file)
     log_message("=" * 60, log_file)
     
     log_file.close()
@@ -379,6 +385,12 @@ def main():
     # Exit with error if all checks failed
     if results["summary"]["errors"] == results["summary"]["total"]:
         print("\nERROR: All streamer checks failed")
+        sys.exit(1)
+
+    # A partial write failure must fail the run: the job's whole purpose is to
+    # write last_seen, so silently exiting 0 here hides lost updates.
+    if results["summary"]["update_failures"] > 0:
+        print(f"\nERROR: {results['summary']['update_failures']} of {results['summary']['total']} streamer status writes failed")
         sys.exit(1)
     
     print(f"\nSuccess: Checked {results['summary']['total']} streamers, {results['summary']['live']} currently live")
