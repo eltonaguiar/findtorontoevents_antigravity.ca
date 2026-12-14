@@ -28,7 +28,7 @@ jobs:
           DB_PASS: ${{ secrets.TORONTOEVENT_DB_PASS }}
           ENV_EXTRAS: ${{ secrets.FC_API_ENV_EXTRAS }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_SECRET_CLIENTID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_SECRET_CLOUD }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_SERCRET_CLOUD }}
         run: |
           python3 - <<'PYEOF'
           import os
@@ -63,7 +63,6 @@ jobs:
           PYEOF
 
           cat > /tmp/lftp_env.script << LFTPEOF
-
           set ftp:ssl-force true
           set ssl:verify-certificate no
           open -u "$DST_USER","$DST_PASS" "$DST_HOST"
