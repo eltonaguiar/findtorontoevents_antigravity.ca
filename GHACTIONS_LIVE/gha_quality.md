@@ -1,6 +1,6 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 426 (parse errors: 0)
+- workflows scanned: 428 (parse errors: 0)
 - aggregate score: 99.0/100
 - blocking violations: 0
 - runtime signals merged: True
@@ -33,7 +33,9 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
+| Deploy Rise of the Claw Dashboard | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
+| CI Tests | 90 |
 | DB Sync: findtorontoevents.ca  torontoevent.net | 90 |
 | Hierarchical Bayesian Edge Update | 90 |
 | Audit Impact Tracker | 91 |
@@ -44,8 +46,6 @@ _None._
 | Spike Scanner | 91 |
 | 2hour-challenge | 94 |
 | AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
-| ALPHA ENGINE - ETF Emitter | 94 |
-| ALPHA ENGINE Gainer Capture (15min) | 94 |
 
 ## Advisory findings (P2)
 
