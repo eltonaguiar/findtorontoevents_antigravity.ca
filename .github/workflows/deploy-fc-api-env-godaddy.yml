@@ -28,7 +28,7 @@ jobs:
           DB_PASS: ${{ secrets.TORONTOEVENT_DB_PASS }}
           ENV_EXTRAS: ${{ secrets.FC_API_ENV_EXTRAS }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_SECRET_CLIENTID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_SERCRET_CLOUD }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_SECRET_CLOUD }}
         run: |
           python3 - <<'PYEOF'
           import os
@@ -63,6 +63,7 @@ jobs:
           PYEOF
 
           cat > /tmp/lftp_env.script << LFTPEOF
+
           set ftp:ssl-force true
           set ssl:verify-certificate no
           open -u "$DST_USER","$DST_PASS" "$DST_HOST"
@@ -90,6 +91,14 @@ jobs:
           fi
           if ! python3 -c 'import json;json.load(open("/tmp/creators.json"))' 2>/dev/null; then
             echo "FAIL get_my_creators body is not valid JSON"
+            exit 1
+          fi
+          # A 200 can still carry an error payload: status.php answers exactly
+          # {"ok":false,"error":"Access denied ..."} with HTTP 200, so "it parses
+          # as JSON" is not proof the DB works. Reject error payloads and require
+          # the creators field, or this prints OK again over a dead database.
+          if ! python3 -c 'import json,sys;d=json.load(open("/tmp/creators.json"));sys.exit(1 if (isinstance(d,dict) and (d.get("ok") is False or d.get("error") or "creators" not in d)) else 0)' 2>/dev/null; then
+            echo "FAIL get_my_creators returned an error payload or no creators field"
             exit 1
           fi
           echo "OK DB connected"
