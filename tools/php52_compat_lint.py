@@ -119,6 +119,12 @@ RULES: list[tuple[str, str, str, str]] = [
     ("mysqli-begin-transaction", r"->\s*begin_transaction\s*\(", "5.5", "use $conn->query('START TRANSACTION')"),
     ("mysqli-savepoint",         r"->\s*savepoint\s*\(", "5.5", "issue SAVEPOINT via query()"),
     ("mysqli-release-savepoint", r"->\s*release_savepoint\s*\(", "5.5", "issue RELEASE SAVEPOINT via query()"),
+    # mysqli_stmt::get_result needs mysqlnd (PHP 5.3+); 5.2 has neither, so the call
+    # is a fatal "undefined method". Use store_result() + bind_result() + fetch().
+    ("mysqli-stmt-get-result", r"->\s*get_result\s*\(", "5.3", "use store_result()/bind_result()"),
+    # Throwable is PHP 7.0+; on 5.2 the catch never matches Exception and the error
+    # escapes uncaught, so the 500 loses its JSON body.
+    ("throwable-catch",    r"\bcatch\s*\(\s*\\?Throwable\b", "7.0", "catch (Exception $e)"),
 ]
 
 # http_response_code() is fine once it is guarded, which is how the codebase does it.

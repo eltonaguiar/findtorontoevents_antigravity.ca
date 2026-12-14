@@ -176,3 +176,33 @@ def test_flags_version_gated_mysqli_methods(tmp_path):
     ))
     rules = [x["rule"] for x in lint.check_file(f)]
     assert rules == ["mysqli-begin-transaction", "mysqli-savepoint", "mysqli-release-savepoint"], rules
+
+
+def test_flags_stmt_get_result_but_not_store_result(tmp_path):
+    """mysqli_stmt::get_result() needs mysqlnd (5.3+) - the next 5.2 fatal after begin_transaction (#2272).
+
+    store_result()/bind_result()/fetch()/free_result() are the 5.2-safe replacement and
+    must stay clean; a mention inside a string is not code.
+    """
+    f = _write(tmp_path, "gr.php", (
+        "<?php\n"
+        "$r = $stmt->get_result();\n"
+        "$stmt->store_result();\n"
+        "$stmt->bind_result($a, $b);\n"
+        "$stmt->fetch();\n"
+        "$stmt->free_result();\n"
+        "$msg = 'no ->get_result() inside a string';\n"
+    ))
+    rules = [x["rule"] for x in lint.check_file(f)]
+    assert rules == ["mysqli-stmt-get-result"], rules
+
+
+def test_flags_throwable_catch_but_not_exception(tmp_path):
+    """catch (Throwable) is 7.0+; on 5.2 the catch never matches Exception and the error escapes."""
+    f = _write(tmp_path, "tc.php", (
+        "<?php\n"
+        "try { do_it(); } catch (Throwable $e) { echo $e->getMessage(); }\n"
+        "try { do_it(); } catch (Exception $e) { echo $e->getMessage(); }\n"
+    ))
+    rules = [x["rule"] for x in lint.check_file(f)]
+    assert rules.count("throwable-catch") == 1, rules
