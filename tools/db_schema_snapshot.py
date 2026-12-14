@@ -230,13 +230,31 @@ def cmd_diff(db_name: str, exit_on_drift: bool = False) -> int:
     if baseline is None:
         return 1
     if not baseline.get("tables"):
-        # Empty baseline — nothing to compare, treat as no drift
+        # Empty baseline — nothing to compare. 2026-12-14 (#2317): --check exited 0
+        # here for 211 nightly runs without ever comparing anything. The gating
+        # mode must fail loudly until someone runs --snapshot and commits it.
+        if exit_on_drift:
+            print(
+                "ERROR: Baseline is empty (tools/data/schema_baseline.json) — nothing "
+                "was compared. Run `python tools/db_schema_snapshot.py --snapshot` "
+                "against the target DB and commit the result.",
+                file=sys.stderr,
+            )
+            return 1
         return 0
 
     print(f"Fetching current schema for '{db_name}' …")
     current_tables = fetch_schema(db_name)
     if current_tables == {} and not os.environ.get("DB_PASS_STOCKS"):
-        # Creds absent — skip gracefully (already warned)
+        # Creds absent — skipped silently. 2026-12-14 (#2317): the gating mode
+        # must not report a clean schema when it never reached the database.
+        if exit_on_drift:
+            print(
+                "ERROR: DB_PASS_STOCKS is not set — cannot fetch the current schema, "
+                "so nothing was compared.",
+                file=sys.stderr,
+            )
+            return 1
         return 0
 
     drift = diff_schemas(baseline["tables"], current_tables)
