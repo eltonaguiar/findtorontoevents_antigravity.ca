@@ -133,3 +133,25 @@ def test_version_gated_constants_and_php7_builtins_are_flagged(tmp_path):
     rules = {f["rule"] for f in lint.check_file(src)}
     assert "version-gated-const" in rules
     assert "php7-builtin" in rules
+
+
+def test_flags_short_ternary_but_not_regex_groups_or_coalesce(tmp_path):
+    """?: is PHP 5.3+ and a whole-file parse error on the 5.2 host (PR #2263 class).
+
+    The rule must fire on a real shorthand ternary in code, and stay silent for the
+    lookalikes that live in regex literals: PCRE non-capturing groups (?:...) and
+    https?:, which the string/comment stripper blanks out before matching.
+    """
+    f = _write(tmp_path, "st.php", (
+        "<?php\n"
+        "$err = ($stmt->error ?: $conn->error);\n"
+        "$fallback = $a ?? $b;\n"
+        "$ns = $obj?->prop;\n"
+        "$pat = '/<meta[^>]+(?:content|name)/i';\n"
+        "if (preg_match('#^https?://#', $u)) { $ok = 1; }\n"
+        "// no short ternary ?: here\n"
+    ))
+    rules = [x["rule"] for x in lint.check_file(f)]
+    assert rules.count("short-ternary") == 1, rules
+    assert "null-coalesce" in rules, rules
+    assert "nullsafe" in rules, rules

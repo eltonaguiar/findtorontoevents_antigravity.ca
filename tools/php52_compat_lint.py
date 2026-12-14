@@ -70,6 +70,14 @@ RULES: list[tuple[str, str, str, str]] = [
     # it is "unexpected '['". Found in production on 2026-11-26.
     ("call-array-deref",   r"\)\s*\[", "5.4", "assign to a variable first"),
     ("array-destructure",  r"\[\s*\$[A-Za-z_]\w*\s*,\s*\$[A-Za-z_]\w*\s*\]\s*=", "7.1", "use list(...)"),
+    # 2026-12-14 (PR #2263 reject): the rule set had no shorthand-ternary check, so a
+    # diff replacing "$conn->error" with "($stmt->error ?: $conn->error)" passed this
+    # gate green even though ?: is PHP 5.3+ and parses as a fatal syntax error on the
+    # 5.2 host. The (?!\?|->) lookahead keeps ?? and ?-> out of this rule so each
+    # construct is reported once under its own version gate. Strings (including
+    # regex literals like (?:...) and https?:) are blanked before matching, so only
+    # an actual operator in code trips it.
+    ("short-ternary",      r"\?(?!\?|->)\s*:", "5.3", "use isset($x) ? $x : $default"),
     ("null-coalesce",      r"\?\?", "7.0", "use isset($x) ? $x : $default"),
     ("spaceship",          r"<=>", "7.0", "compare explicitly"),
     ("arrow-fn",           r"\bfn\s*\(", "7.4", "use a regular function"),
