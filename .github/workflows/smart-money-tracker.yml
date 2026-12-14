@@ -130,14 +130,13 @@ jobs:
         working-directory: scripts
         run: |
           echo "Fetching SEC 13F filings for tracked hedge funds..."
-          python sec_13f_tracker.py || echo "SEC 13F tracker completed with warnings"
+          python sec_13f_tracker.py
 
       - name: Run Insider tracker
         working-directory: scripts
-        continue-on-error: true
         run: |
           echo "Checking insider trading activity..."
-          python insider_tracker.py || echo "Insider tracker completed with warnings"
+          python insider_tracker.py
 
   #  Job 3: Social sentiment (daily, if Reddit credentials exist) 
   social-sentiment:
