@@ -1,0 +1,22 @@
+Row	Section	Subsection	Workstream	Item	Owner	Status	Evidence	Blocker / next
+1	FREEBUFF	Context	Posture	No class is money-ready; alpha sleeve $0	shared	Confirmed	/audit money_ready 0/10; /audit3 0 PROVEN	Hold until one class clears n>=100 + 2x cost
+2	FREEBUFF	Context	Posture	Real-money answer today is index beta + T-bill cash	shared	Confirmed	docs/gameplan_per_asset_class_2026-12-15.md	Buy fees, not forecasts
+3	FREEBUFF	FREEBUFF-CLI	P0 measurement	Picks-now gate: a class below n=100 can no longer supply STRONG_BUY while its intrabar truth fails	buffy	Done	commit 36b5c8827a10; tests/test_picks_now_class_gate.py (26 tests OK)	Published payload not rewritten; next picks-now run applies it
+4	FREEBUFF	FREEBUFF-CLI	P0 measurement	Before/after pick counts on the saved 18:38Z board	buffy	Done	replay: 23 STRONG_BUY/5 WATCH -> 0/28 (ETF 13, BOND 6, FOREX 4)	none
+5	FREEBUFF	FREEBUFF-CLI	P0 measurement	top_edges_per_class: n_proven + gate breakdown so counts agree	buffy	Done	regenerated 01:00Z: EQUITY bonf 89 / proven 88; FOREX 9/0; COMMODITY 0/0	assert n_bonferroni_pass >= n_proven holds
+6	FREEBUFF	FREEBUFF-CLI	P0 measurement	One class vocabulary (MEME -> MEMECOIN, PENNY -> PENNY_STOCK)	buffy	Done	tools/asset_class_canon.py	Read-side only; producers untouched
+7	FREEBUFF	FREEBUFF-CLI	Round 2	BOND first challenger round	buffy	Done	KELT 1.022 n=146 CI [-0.451,0.587] -> fails the bar	Park until total-return rebuild (peer item A3)
+8	FREEBUFF	FREEBUFF-CLI	Round 2	MEMECOIN first challenger round	buffy	Done	KELT 1.545 n=52 CI [-5.041,14.437] -> under-powered (~775 trades)	Park; new hypothesis needs a payer
+9	FREEBUFF	FREEBUFF-CLI	Round 2	PENNY_STOCK first challenger round	buffy	Done	DONCH20 0.795 n=84 CI [-7.192,4.256]; every cell negative at 5 bps	Move to formal NO_TEST
+10	FREEBUFF	FREEBUFF-CLI	Page	/audit4: 3 cards, coverage 10 of 10, gate table, tag-board reconciliation	buffy	Done	live https://findtorontoevents.ca/audit4/ 66,428 bytes, 19 tables	deployed by run 49435702232
+11	FREEBUFF	FREEBUFF-CLI	Page	Card layout fixed to two per row, tables scroll, 5 bps column moved to the note	buffy	Done	scrollWidth 1280 = innerWidth 1280; 390 = 390	UI viewed in screenshots
+12	FREEBUFF	FREEBUFF-CLI	Docs	Fix doc + per-class gameplan committed	buffy	Done	updates/2026-12-15-...md; docs/gameplan_per_asset_class_2026-12-15.md	none
+13	FREEBUFF	FREEBUFF-CLI	Next	ETF M_L252_k8 forward slot with pre-registered promote/kill	buffy	Open	freezes rules; kill if excess CI includes zero after 2 quarters	Wait for forward slot 4 review
+14	FREEBUFF	FREEBUFF-CLI	Next	Wire the fixed gate into the scheduled picks-now run and confirm the next file	buffy	Open	gate code merged; run applies on schedule	Check next picks_now.json timestamp
+15	FREEBUFF	FREEBUFF-CLI	Next	Total-return rebuild for BOND before any second BOND test	buffy	Blocked	price-only series inflate the null	Needs total-return feeds
+16	FREEBUFF	FREEBUFF-CLI	Next	pytest is unusable locally (--browser conflict between conftest plugins)	buffy	Open	unittest works (26 tests)	Fix conftest plugin loading
+17	FREEBUFF	FREEBUFF-CLI	Next	Google Sheet write access for this tab	user	Blocked	no service-account JSON or OAuth token on this host	Provide one, or paste docs/freebuff_tab.tsv
+18	FREEBUFF	FREEBUFF-DESKTOP	Ownership	This subsection is for Freebuff Desktop work only; the rows above are the CLI agent's	buffy (scope note)	Info	CLI work = commits 36b5c8827a10, 7f49d5145118	Desktop agent should add its own rows below
+19	FREEBUFF	FREEBUFF-DESKTOP	Claim slot	Measurement fixes (labels, holdout, gate) on the desktop stream	desktop	Unclaimed	none observed by the CLI agent	Claim or mark not applicable
+20	FREEBUFF	FREEBUFF-DESKTOP	Claim slot	Page and data checks run from the desktop app	desktop	Unclaimed	none observed by the CLI agent	Claim or mark not applicable
+21	FREEBUFF	FREEBUFF-DESKTOP	Claim slot	Any desktop-only tooling or session notes	desktop	Unclaimed	none observed by the CLI agent	Claim or mark not applicable
