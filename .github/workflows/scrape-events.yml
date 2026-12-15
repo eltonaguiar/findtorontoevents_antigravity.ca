@@ -304,10 +304,16 @@ jobs:
           BODY=$(echo "$RESPONSE" | sed '$d')
           echo "HTTP $HTTP_CODE"
           echo "$BODY" | python -m json.tool 2>/dev/null || echo "$BODY"
-          if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 300 ]; then
+          # 2026-12-15: events_sync.php answers HTTP 200 with
+          # {"ok":false,"error":"Database connection failed: Access denied for user
+          # 'ejaguiar1_events'..."} - so the old HTTP-code-only check printed
+          # "Database sync triggered successfully" while nothing was synced.
+          if [ "$HTTP_CODE" -ge 200 ] && [ "$HTTP_CODE" -lt 300 ] \
+             && echo "$BODY" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("ok") is True else 1)' 2>/dev/null; then
             echo "Database sync triggered successfully"
           else
-            echo "::warning::Database sync returned HTTP $HTTP_CODE (non-fatal)"
+            echo "::error::Database sync failed (HTTP $HTTP_CODE): $BODY"
+            exit 1
           fi
 
       # Reset workspace so checkout action's post step doesn't fail with git 128

@@ -44,7 +44,11 @@ set_time_limit(180);
 
 require_once dirname(__FILE__) . '/db_config.php';
 
-$PF_ADMIN_KEY = getenv('ADMIN_API_KEY') !== false ? getenv('ADMIN_API_KEY') : '';
+// 2026-12-15: was getenv() only, which is always empty on 50webs for custom
+// variables - every admin action returned Unauthorized. _lm_cred() also reads
+// $_ENV and the FTP-deployed .env file; db_config.php's $ADMIN_API_KEY covers a
+// key injected at deploy time (see db_config.php).
+$PF_ADMIN_KEY = _lm_cred('ADMIN_API_KEY', isset($ADMIN_API_KEY) ? $ADMIN_API_KEY : '');
 $PF_VERSION   = '1.0.0-CURSORCODE_Feb152026';
 
 // Connect to main stocks DB (has lm_signals, stock_picks, forex data)

@@ -43,7 +43,12 @@ set_time_limit(120);
 
 require_once dirname(__FILE__) . '/db_config.php';
 
-$SS_ADMIN_KEY = ($__ss_admin_key_env = getenv('ADMIN_API_KEY')) !== false ? $__ss_admin_key_env : '';
+// 2026-12-15: was getenv('ADMIN_API_KEY') only. On 50webs getenv() cannot see
+// custom variables (see db_config.php header), so the expected key was always ''
+// and _ss_require_key() denied every admin call regardless of the GH secret.
+// _lm_cred() checks getenv, $_ENV and the FTP-deployed .env file, in that order;
+// db_config.php's $ADMIN_API_KEY covers a key injected at deploy time.
+$SS_ADMIN_KEY = _lm_cred('ADMIN_API_KEY', isset($ADMIN_API_KEY) ? $ADMIN_API_KEY : '');
 $SS_VERSION   = '1.0.0-CURSORCODE_Feb152026';
 
 $conn = new mysqli($servername, $username, $password, $dbname);
