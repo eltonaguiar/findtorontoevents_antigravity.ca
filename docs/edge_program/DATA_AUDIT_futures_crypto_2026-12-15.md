@@ -102,3 +102,15 @@ Sources: COMS retained messages, and the two trackers read via their gviz CSV ex
 - **Data contamination to keep in mind.** The tracker's A1 item reports 26,553 ghost
   rows in the pick store; any DB-derived PnL/WR/PF is inflated until they are cleaned.
   My row counts here come from cache CSVs, so they are unaffected.
+
+## 7. Independent verification (child agent, 2026-12-15)
+
+A separate pi child agent re-ran the read-only checks without seeing this session's reasoning.
+Result: **F1-F6, C1-C3 all VERIFIED, none REFUTED.** Notes from that pass:
+
+- The first run happened in the `audit4-edge-program` worktree and returned F3-F5 and C1 as
+  UNVERIFIABLE - because `data/cache/` exists only in the main worktree. Anyone re-checking
+  must run from `/home/eaguiar2015/findtorontoevents_antigravity.ca`, not from the doc's worktree.
+- F4 nuance: `wc -l` = 1,258 is lines (1,257 data rows + header); the start date 2021-12-06 holds.
+- C1 nuance: the quoted date range is BTC's. ETH starts 2019-11-27 and SOL 2020-09-13.
+- The lowercase CSV header is not a defect: `load()` lowercases columns before matching.
