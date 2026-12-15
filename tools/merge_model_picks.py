@@ -38,6 +38,18 @@ DEFAULT_DEST = REPO_ROOT / "audit_dashboard/data/picks_now.json"
 DEFAULT_SRC = REPO_ROOT / "audit_dashboard/data/picks_now_model_finpredict_v4.json"
 STALENESS_HOURS = 48
 
+# 2026-12-15: the merge used to append model picks verbatim, so a class the
+# intrabar class gate had just demoted could re-enter as STRONG_BUY through this
+# side channel (observed: TLT/SGOV/BND, all BOND, on a class at n=43 wr=7% pf=0.29).
+# Every merged pick now passes the same gate the screener uses.
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+try:
+    from tools.picks_now_intrabar_gate import apply_class_fail_gate, load_class_truth
+except Exception:  # pragma: no cover - fail open, never block the merge
+    apply_class_fail_gate = None
+    load_class_truth = None
+
 
 def _parse_ts(value):
     """Return a timezone-aware datetime or None."""
@@ -110,6 +122,9 @@ def main(argv=None):
     existing = {(p.get("symbol") or "").strip().lower() for p in dest_picks}
     model_picks = model.get("picks") or []
 
+    class_truth = load_class_truth() if load_class_truth else {}
+    gated = 0
+
     merged, skipped = 0, 0
     for p in model_picks:
         sym = (p.get("symbol") or "").strip().lower()
@@ -118,6 +133,20 @@ def main(argv=None):
         if sym in existing:
             skipped += 1
             continue
+        if apply_class_fail_gate:
+            new_dir, reason = apply_class_fail_gate(
+                p.get("direction") or "",
+                p.get("class") or p.get("asset_class") or "",
+                class_truth,
+                p.get("symbol") or "",
+                p.get("direction") or "",
+            )
+            if reason:
+                p["direction"] = new_dir
+                p["intrabar_gate"] = "BLOCKED"
+                p["intrabar_gate_note"] = reason
+                gated += 1
+                print(f"[merge_model_picks] gated {p.get('symbol')}: {reason}")
         dest_picks.append(p)
         existing.add(sym)
         merged += 1
@@ -126,7 +155,7 @@ def main(argv=None):
         # Preserve every other top-level key (incl. generated_at) untouched.
         dest["picks"] = dest_picks
         atomic_write_json(args.dest, dest)
-        print(f"[merge_model_picks] merged {merged} new picks, skipped {skipped} duplicates -> {args.dest}")
+        print(f"[merge_model_picks] merged {merged} new picks ({gated} demoted by the class gate), skipped {skipped} duplicates -> {args.dest}")
     else:
         print(f"[merge_model_picks] merged 0 new picks, skipped {skipped} duplicates (no write needed)")
     return 0
