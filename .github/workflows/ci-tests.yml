@@ -299,7 +299,7 @@ jobs:
 
       - name: Upload cost-basis blocked rows
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: cost-basis-blocked-rows-py${{ matrix.python-version }}
           path: cost_basis_blocked_rows.json
@@ -512,7 +512,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: test-results-py${{ matrix.python-version }}-shard${{ matrix.shard }}
           path: test-results.xml
@@ -520,7 +520,7 @@ jobs:
 
       - name: Upload coverage data (merged by the ratchet job)
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-data-py${{ matrix.python-version }}-shard${{ matrix.shard }}
           # The SAME expression the job's env writes, never a hand-copied name: when
