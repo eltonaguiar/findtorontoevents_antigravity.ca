@@ -436,7 +436,7 @@ verdict: REGRESSION  |  previous: git:HEAD (2026-12-14T12:42:08.702700+00:00)  |
 --- Run complete at 2026-12-15T02:21:04.308605+00:00 ---
 
 **RUN FAILED — panel freshness: a row's latest exit moved backwards. This regen must not be published as a fresh hub; see docs/strategy_hub/panel_freshness.json and the section above.**
-# Strategy Exploration Run — 2026-12-15T12:27:41.924582+00:00
+# Strategy Exploration Run — 2026-12-15T12:57:09.125160+00:00
 
 ## 1. Refreshing cached data
 --- yfinance refresh ---
@@ -580,12 +580,12 @@ OK (exit 0)
 ## 2. Registry measurement
 --- registry_measure.py ---
 $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/registry_measure.py
-  FX-10  FOREX     n=1648 mean=  -0.0397 t= -1.89 pf= 0.88 wr= 48.1
+  FX-10  FOREX     n=1648 mean=  -0.0396 t= -1.89 pf= 0.88 wr= 48.1
   CM-03  COMMODITY n=  27 mean=  16.8104 t=  3.06 pf= 3.89 wr= 66.7
-  CM-05  COMMODITY n= 170 mean=   1.8397 t=  3.31 pf= 1.91 wr= 57.6
+  CM-05  COMMODITY n= 170 mean=   1.8444 t=  3.32 pf= 1.91 wr= 57.6
   CM-07  COMMODITY n=  83 mean=   0.9352 t=  1.09 pf= 1.41 wr= 50.6
-  CM-09  COMMODITY n= 167 mean=   1.2565 t=  0.78 pf= 1.38 wr= 50.3
-  CM-12  COMMODITY n= 602 mean=  -0.5488 t=  -1.1 pf= 0.67 wr= 46.5
+  CM-09  COMMODITY n= 167 mean=   1.2541 t=  0.77 pf= 1.38 wr= 50.3
+  CM-12  COMMODITY n= 602 mean=  -0.5479 t=  -1.1 pf= 0.67 wr= 46.5
   BD-01  BOND      n= 118 mean=     -0.1 t= -0.26 pf= 0.89 wr= 20.3
   BD-03  BOND      n= 117 mean=  -0.3449 t= -1.84 pf= 0.62 wr= 45.3
   BD-05  BOND      n=  48 mean=  -0.8396 t= -1.76 pf= 0.51 wr= 33.3
@@ -594,8 +594,8 @@ $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/registry_measure.py
   BD-09  BOND      n= 108 mean=  -0.2604 t= -1.43 pf= 0.56 wr= 43.5
   MC-08  MEMECOIN  n= 162 mean=   0.8629 t=  0.94 pf= 1.22 wr= 57.4
   MC-09  MEMECOIN  n=   1 mean= -53.2468 t=  None pf=  0.0 wr=  0.0
-  FU-01  FUTURES   n=15183 mean=  -0.0673 t= -3.87 pf= 0.91 wr= 46.3
-  FU-05  FUTURES   n=6496 mean=   0.0832 t=  1.47 pf= 1.11 wr= 47.2
+  FU-01  FUTURES   n=15183 mean=  -0.0673 t= -3.88 pf= 0.91 wr= 46.3
+  FU-05  FUTURES   n=6496 mean=   0.0831 t=  1.47 pf= 1.11 wr= 47.1
   FU-06  FUTURES   n=1818 mean=   0.2096 t=  1.97 pf= 1.14 wr= 52.2
   OP-07  OPTIONS   n=  58 mean=  -1.4569 t= -0.63 pf= 0.79 wr= 39.7
 wrote /home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/research/theory_lab/registry_daily_ledger.json
@@ -623,7 +623,7 @@ $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/strategy_explorer.py
 minervini_trend_template   COMMODITY    860   +0.703   +0.295   -0.085   0.346   True WEAK        
 engulfing_bull             EQUITY      1023   +0.436   +0.108   -0.170   0.331   True WEAK        
 cci_extreme                ETF          571   +0.386   +0.180   -0.080   0.331   True WEAK        
-dual_momentum_12_1         COMMODITY    980   +0.821   +0.293   -0.120   0.276   True WEAK        
+dual_momentum_12_1         COMMODITY    980   +0.822   +0.293   -0.120   0.277   True WEAK        
 connors_rsi2_uptrend       ETF         2085   +0.126   +0.031   -0.080   0.273   True WEAK        
 
 Best hub row per class (gates passed):
@@ -779,7 +779,7 @@ WORST OFFENDERS (top 10: DRIFT by gap, then NO_LEDGER by claim size, then SUBSET
 t basis of the published t: {"clustered": 73, "None": 124, "both": 96, "iid": 3}
 rows whose t_source label disagrees with the basis that reproduced it: 2
 DRIFT rows whose clustered stats are unreproducible because the ledger has no dates: 6
-refreshed manifest snapshot: hub_json 9ab39e470415a3a7, trade_log 227e3c78e0faa420
+refreshed manifest snapshot: hub_json 71cffe4289ff4d18, trade_log cfc2948fcca86da7
 
 CANARY FAILED: 38 DRIFT + 0 NO_LEDGER rows do not reconcile with the hub's own ledger
 FAILED (exit 2)
@@ -851,9 +851,9 @@ Status breakdown: {'ELIMINATED': 98, 'ACCUMULATING': 56, 'BLOCKED_ON_DATA': 35, 
 Class performance:
   CRYPTO     n=17499 mean=  3.7782 t=  4.99
   EQUITY     n=13179 mean=  1.2794 t= 10.73
-  ETF        n=16035 mean=  0.6588 t=  9.15
+  ETF        n=16035 mean=  0.6589 t=  9.15
   FOREX      n=19489 mean= -0.0165 t= -0.59
-  COMMODITY  n= 4243 mean=  0.5937 t=  2.13
+  COMMODITY  n= 4243 mean=   0.594 t=  2.13
   BOND       n= 5975 mean=  0.0534 t=  1.49
   FUTURES    n=24229 mean=  0.0861 t=  2.53
   PENNY      n= 4165 mean=  0.5631 t=  2.78
@@ -861,7 +861,7 @@ Class performance:
   OPTIONS    n= 1235 mean=  0.2175 t=  0.84
 
 ### Data incident — panel freshness (not an off-by-one)
-verdict: REGRESSION  |  previous: git:HEAD (2026-12-14T12:42:08.702700+00:00)  |  current: 2026-12-15T12:51:56.060853+00:00
+verdict: REGRESSION  |  previous: git:HEAD (2026-12-14T12:42:08.702700+00:00)  |  current: 2026-12-15T13:13:20.413457+00:00
 21 closed trade(s) lost, 0 re-dated backwards, 17 re-dated forwards (panel advanced)
   lost by row: CR-08 x21
   CR-08 (row): latest exit 2026-12-08 -> None (row_emptied, n 21 -> 0)
@@ -871,6 +871,6 @@ verdict: REGRESSION  |  previous: git:HEAD (2026-12-14T12:42:08.702700+00:00)  |
   LOST      CR-08 BTCUSDT 2026-07-24..2026-07-31 CONVERGENCE x1
   LOST      CR-08 BTCUSDT 2026-08-01..2026-08-08 CONVERGENCE x1
 
---- Run complete at 2026-12-15T12:52:57.415997+00:00 ---
+--- Run complete at 2026-12-15T13:13:58.830482+00:00 ---
 
 **RUN FAILED — panel freshness: a row's latest exit moved backwards. This regen must not be published as a fresh hub; see docs/strategy_hub/panel_freshness.json and the section above.**
