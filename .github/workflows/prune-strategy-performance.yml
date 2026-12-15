@@ -49,7 +49,13 @@ jobs:
         with:
           update-environment: true
           python-version: '3.11'
-
+      - name: Verify prune target exists
+        run: |
+          target="alpha_engine/data/strategy_performance.json"
+          if [ ! -f "$target" ]; then
+            echo "::error::Prune target $target is absent from this checkout. It is gitignored (.gitignore) and generated on the runner by alpha-engine-live (forward_validator.save_strategy_performance), so it never lands on main. The prune workflow therefore has nothing to prune — a 207-run green no-op. See issue #2316. Un-ignore the path (and commit it) or retire this workflow; until then it must fail honestly rather than report success."
+            exit 1
+          fi
       - name: Run prune script
         env:
           PYTHONPATH: ${{ github.workspace }}
