@@ -58,15 +58,15 @@ SOURCE_HTTP_BASE  = "https://findtorontoevents.ca"
 SOURCE_DATABASES = [
     # (db_name,                      mysql_user,                      mysql_password)
     # Direct MySQL (remote access enabled on mysql.50webs.com):
-    ("ejaguiar1_events",             "ejaguiar1_events",              "0nOj4g4RA%FD9P4c7iq)"),
-    ("ejaguiar1_memecoin",           "ejaguiar1_memecoin",            os.environ.get("MEMECOIN_DB_PASS", "")),
-    ("ejaguiar1_stocks",             "ejaguiar1_stocks",              "stocks"),
+    ("ejaguiar1_events",             "ejaguiar1_events",              "events1234560"),
+    ("ejaguiar1_memecoin",           "ejaguiar1_memecoin",            "memecoin1234560"),
+    ("ejaguiar1_stocks",             "ejaguiar1_stocks",              "stocks1234560"),
     # PHP export fallback (remote MySQL blocked, server-side access only):
-    ("ejaguiar1_sportsbet",          "ejaguiar1_sportsbet",           "eltonsportsbets"),
-    ("ejaguiar1_tvmoviestrailers",   "ejaguiar1_tvmoviestrailers",    "tvmoviestrailers"),
-    ("ejaguiar1_favcreators",        "ejaguiar1_favcreators",         "3ADDzY*stB6Qd#$!l1%IIKYuHVRCCupl"),
-    ("ejaguiar1_deals",              "ejaguiar1_deals",               "deals123"),
-    ("ejaguiar1_news",               "ejaguiar1_news",                "newsnews"),
+    ("ejaguiar1_sportsbet",          "ejaguiar1_sportsbet",           "sportsbet1234560"),
+    ("ejaguiar1_tvmoviestrailers",   "ejaguiar1_tvmoviestrailers",    "tvmoviestrailers1234560"),
+    ("ejaguiar1_favcreators",        "ejaguiar1_favcreators",         "favcreators1234560"),
+    ("ejaguiar1_deals",              "ejaguiar1_deals",               "deals1234560"),
+    ("ejaguiar1_news",               "ejaguiar1_news",                "news1234560"),
 ]
 
 # ── Destination 1: tdotevent.ca FTP backup (same 50webs host) ─────────────────
