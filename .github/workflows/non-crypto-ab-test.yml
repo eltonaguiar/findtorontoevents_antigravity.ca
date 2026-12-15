@@ -2,11 +2,12 @@ name: Non-Crypto A/B Portfolio Tracker
 
 on:
   schedule:
-    # Every 6 hours: 09:30, 15:30 ET (roughly market hours) + 2 off-hours
-    - cron: '1 13 * * 1-5' # 09:30 ET (13:30 UTC)
-    - cron: '14 19 * * 1-5' # 15:30 ET (19:30 UTC)
-    - cron: '14 1 * * 1-5' # 21:30 ET prev day (01:30 UTC) off-hours, skipped by code
-    - cron: '14 7 * * 1-5' # 03:30 ET (07:30 UTC) off-hours, skipped by code
+    # Market-hours snapshots only (NYSE 09:30-16:00 America/New_York).
+    # Off-hours crons (01:14Z, 07:14Z) were removed: the script skipped them
+    # but still rewrote/committed the report. The old 13:01Z cron was 09:01 ET
+    # (pre-open all year).
+    - cron: '14 15 * * 1-5' # 10:14 ET (EST) / 11:14 ET (EDT) - market open year-round
+    - cron: '14 19 * * 1-5' # 14:14 ET (EST) / 15:14 ET (EDT) - market open year-round
   workflow_dispatch:
     inputs:
       force:

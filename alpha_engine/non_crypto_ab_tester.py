@@ -204,30 +204,54 @@ def compute_portfolio_value(
     portfolio: List[Dict[str, Any]],
     prices: Dict[str, float],
     start_capital: float = 10_000.0,
+    shares: Optional[Dict[str, float]] = None,
+    fallback_prices: Optional[Dict[str, float]] = None,
 ) -> Dict[str, Any]:
-    """Compute weighted NAV for a portfolio given current prices.
+    """Compute NAV for a portfolio given current prices.
 
-    Returns dict with nav, holdings breakdown, and missing symbols.
+    When ``shares`` (symbol -> carried share count from the initial allocation)
+    is supplied, NAV = sum(carried_shares * current_price), so the portfolio
+    value moves with the market. When ``shares`` is None, initial share counts
+    are derived from ``start_capital * weight / price`` (first snapshot).
+
+    ``fallback_prices`` (last known quotes) keep the carried position valued
+    when a quote is temporarily missing; such symbols are still reported in
+    ``missing_symbols``.
+
+    Returns dict with nav, holdings breakdown, raw positions, missing symbols.
     """
     holdings: List[Dict[str, Any]] = []
     total_value = 0.0
     missing: List[str] = []
+    carried = bool(shares)
+    positions: Dict[str, float] = {}
 
     for entry in portfolio:
         sym = entry["symbol"]
         weight = entry["weight"]
-        allocation = start_capital * weight
-        price = prices.get(sym, 0.0)
-        if price <= 0:
+        quote = prices.get(sym, 0.0)
+        price = quote if quote > 0 else (fallback_prices or {}).get(sym, 0.0)
+        if quote <= 0:
             missing.append(sym)
-            holdings.append({"symbol": sym, "shares": 0, "value": 0, "weight": weight})
+
+        if carried:
+            sym_shares = float((shares or {}).get(sym, 0.0))
+        else:
+            allocation = start_capital * weight
+            sym_shares = allocation / price if price > 0 else 0.0
+
+        if sym_shares > 0:
+            positions[sym] = sym_shares
+
+        if price <= 0 or sym_shares <= 0:
+            holdings.append({"symbol": sym, "shares": round(sym_shares, 6), "value": 0, "weight": weight})
             continue
-        shares = allocation / price
-        value = shares * price  # == allocation when first computed
+
+        value = sym_shares * price
         total_value += value
         holdings.append({
             "symbol": sym,
-            "shares": round(shares, 6),
+            "shares": round(sym_shares, 6),
             "price": price,
             "value": round(value, 2),
             "weight": weight,
@@ -236,9 +260,42 @@ def compute_portfolio_value(
     return {
         "nav": round(total_value, 2),
         "holdings": holdings,
+        "positions": positions,
         "missing_symbols": missing,
         "capital": start_capital,
     }
+
+
+def _positions_key(key: str) -> str:
+    """History key storing carried share counts for a portfolio arm."""
+    return "positions_a" if key == "portfolio_a" else "positions_b"
+
+
+def _tracked_snapshots(history: Dict[str, Any], key: str) -> List[Dict[str, Any]]:
+    """Snapshots from the point positions started being tracked.
+
+    Legacy history (before share tracking) is a flat 10,000 NAV series that
+    carries no holdings. Those points stay in the file but are excluded from
+    metrics so they do not dilute returns with fake zero-return periods.
+    """
+    snaps = history.get(key, []) or []
+    started = history.get("tracking_started_at")
+    if started:
+        return [s for s in snaps if str(s.get("timestamp", "")) >= str(started)]
+    return snaps
+
+
+def check_nav_variation(history: Optional[Dict[str, Any]] = None) -> Optional[str]:
+    """Fail-loud guard: >5 tracked snapshots with a single NAV value is broken."""
+    history = history if history is not None else _load_history()
+    for key in ("portfolio_a", "portfolio_b"):
+        navs = [s.get("nav") for s in _tracked_snapshots(history, key) if s.get("nav")]
+        if len(navs) > 5 and len(set(navs)) == 1:
+            return (
+                f"{key}: {len(navs)} tracked snapshots all have nav={navs[0]} "
+                "- NAV is not moving (positions not carried?)"
+            )
+    return None
 
 
 def _load_history() -> Dict[str, Any]:
@@ -296,10 +353,10 @@ def compute_metrics(snapshots: List[Dict[str, Any]]) -> Dict[str, Any]:
     wins = sum(1 for r in returns if r > 0)
     win_rate = round(wins / len(returns) * 100, 2) if returns else 0.0
 
-    # Sharpe (annualised assuming 4 snapshots/day × 252 trading days)
+    # Sharpe (annualised assuming 2 market-hours snapshots/day × 252 trading days)
     mean_r = sum(returns) / len(returns)
     std_r = _std(returns)
-    periods_per_year = 4 * 252  # 6-hour intervals
+    periods_per_year = 2 * 252  # two market-hours snapshots per trading day
     sharpe = 0.0
     if std_r > 0:
         sharpe = round((mean_r / std_r) * math.sqrt(periods_per_year), 2)
@@ -358,8 +415,8 @@ def run_ab_comparison(force: bool = False) -> Dict[str, Any]:
     if not force and not _is_market_hours(now_utc):
         print(f"[AB-Tester] Market closed at {now_utc.isoformat()}. Use --force to override.")
         history = _load_history()
-        metrics_a = compute_metrics(history.get("portfolio_a", []))
-        metrics_b = compute_metrics(history.get("portfolio_b", []))
+        metrics_a = compute_metrics(_tracked_snapshots(history, "portfolio_a"))
+        metrics_b = compute_metrics(_tracked_snapshots(history, "portfolio_b"))
         _print_comparison(metrics_a, metrics_b, history)
         return {"status": "market_closed", "metrics_a": metrics_a, "metrics_b": metrics_b}
 
@@ -375,16 +432,35 @@ def run_ab_comparison(force: bool = False) -> Dict[str, Any]:
 
     history = _load_history()
     start_capital = history.get("start_capital", 10_000.0)
-
-    # If this is NOT the first snapshot, recompute NAV based on shares from
-    # the initial allocation (track actual growth, not re-balanced value).
     timestamp = now_utc.isoformat()
+
+    # Carry positions (shares bought at the initial allocation) instead of
+    # re-deriving shares from today's price. Without this, shares * price is
+    # always the initial allocation and NAV is pinned at start_capital.
+    last_prices: Dict[str, float] = {
+        str(k): float(v) for k, v in (history.get("last_prices") or {}).items() if float(v) > 0
+    }
+    last_prices.update({s: float(p) for s, p in prices.items() if p and p > 0})
+
+    if not history.get("positions_a") or not history.get("positions_b"):
+        # Legacy history has no positions (267 flat 10,000 snapshots). Seed
+        # shares at today's quotes and start tracked metrics from here.
+        history["tracking_started_at"] = timestamp
 
     for label, portfolio, key in [
         ("A (Conservative)", PORTFOLIO_A, "portfolio_a"),
         ("B (Aggressive)", PORTFOLIO_B, "portfolio_b"),
     ]:
-        pv = compute_portfolio_value(portfolio, prices, start_capital)
+        pos_key = _positions_key(key)
+        carried = history.get(pos_key) or None
+        pv = compute_portfolio_value(
+            portfolio,
+            prices,
+            start_capital,
+            shares=carried,
+            fallback_prices=last_prices,
+        )
+        history[pos_key] = pv["positions"]
         snapshot = {
             "timestamp": timestamp,
             "nav": pv["nav"],
@@ -392,10 +468,11 @@ def run_ab_comparison(force: bool = False) -> Dict[str, Any]:
         }
         history.setdefault(key, []).append(snapshot)
 
+    history["last_prices"] = last_prices
     _save_history(history)
 
-    metrics_a = compute_metrics(history["portfolio_a"])
-    metrics_b = compute_metrics(history["portfolio_b"])
+    metrics_a = compute_metrics(_tracked_snapshots(history, "portfolio_a"))
+    metrics_b = compute_metrics(_tracked_snapshots(history, "portfolio_b"))
 
     _print_comparison(metrics_a, metrics_b, history)
 
@@ -446,15 +523,15 @@ def _print_comparison(
 def generate_report() -> str:
     """Save a JSON report to data/non_crypto_ab_report.json. Returns path."""
     history = _load_history()
-    metrics_a = compute_metrics(history.get("portfolio_a", []))
-    metrics_b = compute_metrics(history.get("portfolio_b", []))
-
-    snap_a = history.get("portfolio_a", [])
-    snap_b = history.get("portfolio_b", [])
+    snap_a = _tracked_snapshots(history, "portfolio_a")
+    snap_b = _tracked_snapshots(history, "portfolio_b")
+    metrics_a = compute_metrics(snap_a)
+    metrics_b = compute_metrics(snap_b)
 
     report = {
         "generated_at": _dt.datetime.now(_dt.timezone.utc).isoformat(),
         "start_capital": history.get("start_capital", 10_000.0),
+        "tracking_started_at": history.get("tracking_started_at"),
         "portfolio_a": {
             "name": "Conservative",
             "symbols": [e["symbol"] for e in PORTFOLIO_A],
@@ -489,11 +566,18 @@ def generate_report() -> str:
 
 def main() -> None:
     force = "--force" in sys.argv
+    result = run_ab_comparison(force=force)
+    status = result.get("status")
     if "--report" in sys.argv:
-        run_ab_comparison(force=force)
-        generate_report()
-    else:
-        run_ab_comparison(force=force)
+        if status == "ok":
+            generate_report()
+        else:
+            print(f"[AB-Tester] No snapshot appended (status={status}); report not rewritten.")
+    if status == "ok":
+        err = check_nav_variation()
+        if err:
+            print(f"[AB-Tester] ERROR: {err}", file=sys.stderr)
+            sys.exit(1)
 
 
 if __name__ == "__main__":
