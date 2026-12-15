@@ -199,3 +199,28 @@ def test_check_mode_exits_0_on_no_drift(monkeypatch, tmp_path):
         rc = snap.cmd_diff("ejaguiar1_stocks", exit_on_drift=True)
 
     assert rc == 0, "Expected exit code 0 when schemas are identical"
+
+def test_check_mode_fails_loud_on_empty_baseline(monkeypatch, tmp_path):
+    """#2317: an empty baseline used to exit 0 from --check for 211 nightly runs."""
+    baseline_file = tmp_path / "schema_baseline.json"
+    baseline_file.write_text(json.dumps({"generated_at": None, "tables": {}}))
+    monkeypatch.setattr(snap, "BASELINE_PATH", baseline_file)
+
+    assert snap.cmd_diff("ejaguiar1_stocks", exit_on_drift=True) == 1
+    assert snap.cmd_diff("ejaguiar1_stocks", exit_on_drift=False) == 0
+
+
+def test_check_mode_fails_loud_when_credentials_missing(monkeypatch, tmp_path):
+    """#2317: a populated baseline with no DB_PASS_STOCKS also compared nothing."""
+    monkeypatch.delenv("DB_PASS_STOCKS", raising=False)
+    baseline_file = tmp_path / "schema_baseline.json"
+    baseline_data = {
+        "generated_at": "2026-01-01T00:00:00+00:00",
+        "db": "ejaguiar1_stocks",
+        "tables": _tables_from_rows(_SAMPLE_COLUMNS_A),
+    }
+    baseline_file.write_text(json.dumps(baseline_data))
+    monkeypatch.setattr(snap, "BASELINE_PATH", baseline_file)
+
+    assert snap.cmd_diff("ejaguiar1_stocks", exit_on_drift=True) == 1
+    assert snap.cmd_diff("ejaguiar1_stocks", exit_on_drift=False) == 0

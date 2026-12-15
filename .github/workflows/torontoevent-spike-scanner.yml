@@ -17,15 +17,17 @@ jobs:
   scan:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
+    env:
+      SM_ADMIN_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
     steps:
       - name: Trigger Spike Scan
         run: |
-          curl -s "https://torontoevent.net/live-monitor/api/spike_scanner.php?action=scan&key=livetrader2026" || true
+          curl -fsS --max-time 60 "https://torontoevent.net/live-monitor/api/spike_scanner.php?action=scan&key=$SM_ADMIN_KEY"
           echo "Spike scan triggered on torontoevent.net"
 
       - name: Trigger Pattern Build
         run: |
-          curl -s "https://torontoevent.net/live-monitor/api/pair_fingerprint.php?action=build&key=livetrader2026" || true
+          curl -fsS --max-time 60 "https://torontoevent.net/live-monitor/api/pair_fingerprint.php?action=build&key=$SM_ADMIN_KEY"
           echo "Pattern build triggered on torontoevent.net"
 
       - name: Wait for processing

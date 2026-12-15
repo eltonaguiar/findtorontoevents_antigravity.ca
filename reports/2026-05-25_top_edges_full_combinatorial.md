@@ -1,31 +1,30 @@
 # Top Edges — Full Combinatorial Audit (2026-05-25)
 
-Generated: 2026-05-25T04:18:46Z
+Generated: 2026-12-15T01:50:09Z
 Window: last 90d closed picks
 
 ## Criteria
 
-PROVEN = WR_shrunk>=55%, PF>=1.5, n>=20, holdout_pass (PF>=1.2 on both 60/40 chrono splits), Bonferroni-adjusted alpha=0.05/673=7.429e-05. Enumerates all C(7,3)+C(7,4)=70 tag-dim combos across [trust,conf,rr,fam,dir,score_dec,source]; cap top-200 cells per class by n.
+PROVEN = WR_shrunk>=55%, PF>=1.5, n>=20, holdout_pass (PF>=1.2 on both 60/40 chrono splits), Bonferroni-adjusted alpha=0.05/670=7.463e-05. Enumerates all C(7,3)+C(7,4)=70 tag-dim combos across [trust,conf,rr,fam,dir,score_dec,source]; cap top-200 cells per class by n. n_proven_dedup reruns the same enumeration on rows deduped by pick identity (symbol+created_at+direction), alpha=0.05/670=7.463e-05.
 
-- Total cells evaluated (after n>=20 + top-200/class cap): **673**
+- Total cells evaluated (after n>=20 + top-200/class cap): **670**
 - Dim combos enumerated per pick: **70** (C(7,3)+C(7,4))
-- Bonferroni alpha: **7.429e-05**
+- Bonferroni alpha: **7.463e-05**
 
 ## Per-class summary
 
-| Class | n_closed | cells | holdout_pass | bonf_pass | PROVEN (adj) | PROVEN (unadj) | Top edge |
-|-------|----------|-------|--------------|-----------|--------------|----------------|----------|
-| BOND | 12 | 0 | 0 | 0 | 0 | 0 | — |
-| COMMODITY | 1219 | 200 | 64 | 71 | 10 | 10 | conf=C0.60-0.70 & rr=RR1.0-1.5 & source=multi_asset_copytrader (PF 3.274, WR_s 67.52%, n 137) |
-| CRYPTO | 3684 | 200 | 21 | 8 | 0 | 5 | trust=UNK & conf=C<0.60 & rr=RR1.0-1.5 (PF 22.223, WR_s 59.45%, n 345) |
-| EQUITY | 126 | 72 | 30 | 0 | 0 | 0 | — |
-| ETF | 13 | 0 | 0 | 0 | 0 | 0 | — |
-| FOREX | 2519 | 200 | 13 | 0 | 0 | 0 | — |
-| FUTURES | 18 | 0 | 0 | 0 | 0 | 0 | — |
-| INDEX | 2 | 0 | 0 | 0 | 0 | 0 | — |
-| MEME | 49 | 1 | 0 | 0 | 0 | 0 | — |
-| PENNY | 7 | 0 | 0 | 0 | 0 | 0 | — |
-| UNKNOWN | 2 | 0 | 0 | 0 | 0 | 0 | — |
+| Class | n_closed | cells | holdout_pass | bonf_pass | n_proven (all) | proven listed (cap 10) | PROVEN unadj | Top edge |
+|---|---|---|---|---|---|---|---|---|
+| BOND | 32 | 0 | 0 | 0 | 0 | 0 | 0 | — |
+| COMMODITY | 95 | 70 | 27 | 0 | 0 | 0 | 10 | trust=UNK & conf=C0.60-0.70 & fam=mean_reversion (PF 21.235, WR_s 68.89%, n 25) |
+| CRYPTO | 2111 | 200 | 13 | 9 | 8 | 8 | 10 | trust=UNK & conf=C0.75-0.80 & score_dec=S50 (PF 2.552, WR_s 70.16%, n 171) |
+| EQUITY | 248 | 200 | 89 | 89 | 88 | 10 | 10 | trust=UNK & rr=RR>=2.0 & fam=mean_reversion (PF 102.627, WR_s 81.03%, n 38) |
+| ETF | 30 | 0 | 0 | 0 | 0 | 0 | 0 | — |
+| FOREX | 475 | 200 | 19 | 9 | 0 | 0 | 10 | trust=UNK & conf=C>=0.90 & fam=regime (PF 14.711, WR_s 75.0%, n 44) |
+| FUTURES | 19 | 0 | 0 | 0 | 0 | 0 | 0 | — |
+| INDEX | 1 | 0 | 0 | 0 | 0 | 0 | 0 | — |
+| MEMECOIN | 5 | 0 | 0 | 0 | 0 | 0 | 0 | — |
+| UNKNOWN | 1 | 0 | 0 | 0 | 0 | 0 | 0 | — |
 
 ## PROVEN (Bonferroni + holdout) — top 5 per class
 
@@ -33,19 +32,25 @@ PROVEN = WR_shrunk>=55%, PF>=1.5, n>=20, holdout_pass (PF>=1.2 on both 60/40 chr
 _No cells passed all gates._
 
 ### COMMODITY
-| Cell | n | WR | WR_shrunk | PF | train_pf | holdout_pf |
-|------|---|----|-----------|----|----------|------------|
-| conf=C0.60-0.70 & rr=RR1.0-1.5 & source=multi_asset_copytrader | 137 | 70.07% | 67.52% | 3.274 | 24.272 | 2.307 |
-| trust=UNK & conf=C0.60-0.70 & rr=RR1.0-1.5 & source=multi_asset_copytrader | 137 | 70.07% | 67.52% | 3.274 | 24.272 | 2.307 |
-| fam=cot & dir=SHORT & score_dec=S20 | 137 | 74.45% | 71.34% | 3.219 | 13.391 | 2.131 |
-| dir=SHORT & score_dec=S20 & source=multi_asset_cot | 137 | 74.45% | 71.34% | 3.219 | 13.391 | 2.131 |
-| trust=UNK & fam=cot & dir=SHORT & score_dec=S20 | 137 | 74.45% | 71.34% | 3.219 | 13.391 | 2.131 |
+_No cells passed all gates._
 
 ### CRYPTO
-_No cells passed all gates._
+| Cell | n | WR | WR_shrunk | PF | train_pf | holdout_pf |
+|------|---|----|-----------|----|----------|------------|
+| trust=UNK & conf=C0.75-0.80 & score_dec=S50 | 171 | 72.51% | 70.16% | 2.552 | 2.365 | 3.015 |
+| trust=UNK & conf=C0.75-0.80 & dir=LONG | 182 | 66.48% | 64.85% | 1.975 | 1.62 | 8.517 |
+| trust=UNK & conf=C0.75-0.80 & source=alpha_engine | 179 | 66.48% | 64.82% | 1.962 | 1.605 | 8.517 |
+| conf=C0.75-0.80 & dir=LONG & source=alpha_engine | 179 | 66.48% | 64.82% | 1.962 | 1.605 | 8.517 |
+| trust=UNK & conf=C0.75-0.80 & dir=LONG & source=alpha_engine | 179 | 66.48% | 64.82% | 1.962 | 1.605 | 8.517 |
 
 ### EQUITY
-_No cells passed all gates._
+| Cell | n | WR | WR_shrunk | PF | train_pf | holdout_pf |
+|------|---|----|-----------|----|----------|------------|
+| trust=UNK & rr=RR>=2.0 & fam=mean_reversion | 38 | 97.37% | 81.03% | 102.627 | 89.778 | 99.0 |
+| rr=RR>=2.0 & fam=mean_reversion & dir=LONG | 38 | 97.37% | 81.03% | 102.627 | 89.778 | 99.0 |
+| rr=RR>=2.0 & fam=mean_reversion & source=alpha_engine | 38 | 97.37% | 81.03% | 102.627 | 89.778 | 99.0 |
+| trust=UNK & rr=RR>=2.0 & fam=mean_reversion & dir=LONG | 38 | 97.37% | 81.03% | 102.627 | 89.778 | 99.0 |
+| trust=UNK & rr=RR>=2.0 & fam=mean_reversion & source=alpha_engine | 38 | 97.37% | 81.03% | 102.627 | 89.778 | 99.0 |
 
 ### ETF
 _No cells passed all gates._
@@ -59,10 +64,7 @@ _No cells passed all gates._
 ### INDEX
 _No cells passed all gates._
 
-### MEME
-_No cells passed all gates._
-
-### PENNY
+### MEMECOIN
 _No cells passed all gates._
 
 ### UNKNOWN

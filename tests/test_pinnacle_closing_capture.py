@@ -260,3 +260,16 @@ def test_events_endpoint_failure_does_not_abort_the_pass(monkeypatch):
     rep = cap.capture(["basketball_nba"], "k", now=NOW, writer_module=w)
     assert rep["sports"][0]["error"] == "events_unavailable"
     assert rep["totals"]["events_in_window"] == 0
+
+
+def test_default_sports_universe_is_pinnacle_covered_only():
+    """The pre-registered CLV universe must be restricted to sports where
+    Pinnacle has a reliable two-way h2h main line. College basketball
+    (wncaab/ncaab) was observed to return no Pinnacle odds, which made an
+    in-window event trip the fail-loud guard as a false 'capture failure'.
+    """
+    assert cap.DEFAULT_SPORTS == ("basketball_nba", "icehockey_nhl")
+    # regression guard: do not silently re-add college sports
+    banned = {"basketball_wncaab", "basketball_ncaab",
+              "americanfootball_ncaaf"}
+    assert not (banned & set(cap.DEFAULT_SPORTS))

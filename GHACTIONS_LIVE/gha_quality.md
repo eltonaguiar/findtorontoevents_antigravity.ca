@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 428 (parse errors: 0)
-- aggregate score: 99.1/100
+- workflows scanned: 429 (parse errors: 0)
+- aggregate score: 98.7/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -33,19 +33,19 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
+| Deploy Health Watchdog | 87 |
+| Historical Survivor Backtest | 87 |
+| Market Beating System - Crypto & Forex Priority | 87 |
+| Self-Optimizing Trading Bot - Auto-Validates & Tweaks | 87 |
+| Signal Tracking & Validation - Beat the Market | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| Audit Impact Tracker | 91 |
-| Claude Code Gainer ML Tracker | 91 |
-| Cross-System Signal Aggregator | 91 |
-| Hourly Master Picks to Discord | 91 |
-| Prediction Market Agents | 91 |
-| Spike Scanner | 91 |
-| 2hour-challenge | 94 |
-| AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
-| ALPHA ENGINE - ETF Emitter | 94 |
-| ALPHA ENGINE Gainer Capture (15min) | 94 |
-| Commodities Agent | 94 |
-| Deploy Vetted Master-Picks | 94 |
+| Auto-Shutdown Source Monitor | 90 |
+| Autonomous Trading Bot - Runs Automatically Every 4 Hours | 90 |
+| Backfill Missing Audit Trail Sources | 90 |
+| Check Streamer Live Status | 90 |
+| CI Tests | 90 |
+| Goldmine Tracker - Archive & Maintain | 90 |
+| Live Trading Bot | 90 |
 
 ## Advisory findings (P2)
 
@@ -72,7 +72,7 @@ _None._
 - Q1 (repo): 3 workflows share cron minute :28
 - Q1 (repo): 9 workflows share cron minute :29
 - Q1 (repo): 12 workflows share cron minute :3
-- Q1 (repo): 5 workflows share cron minute :30
+- Q1 (repo): 6 workflows share cron minute :30
 - Q1 (repo): 4 workflows share cron minute :31
 - Q1 (repo): 5 workflows share cron minute :32
 - Q1 (repo): 6 workflows share cron minute :33

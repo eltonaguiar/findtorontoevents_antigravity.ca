@@ -2,7 +2,7 @@ name: Audit4 page deploy
 
 # Publishes the challenger ledger (audit_dashboard/audit4.html) to
 # https://findtorontoevents.ca/audit4/ . The page is fully self-contained (its data
-# is embedded as a JSON script block), so there is no data file to keep in sync and
+# is rendered as static tables inside the file), so there is no data file to keep in sync and
 # no fetch path that can 404 — one file, one upload.
 #
 # Deliberately NOT wired to a cron: the page is a fixed record of a specific
@@ -36,13 +36,25 @@ jobs:
           set -euo pipefail
           f=audit_dashboard/audit4.html
           test -s "$f"
-          for marker in 'The Challenger Ledger' 'audit4-data' '0 proven'; do
+          for marker in 'The Challenger Ledger' '0 proven'; do
             grep -q "$marker" "$f" || { echo "::error::missing marker: $marker"; exit 1; }
           done
+          # Since #2295 the page is table-based with no embedded JSON data block.
+          # Require at least one rendered data table instead of the old audit4-data marker.
+          grep -q '<table' "$f" || { echo "::error::page has no rendered data table"; exit 1; }
           # An unescaped infinity would mean a stat leaked through unformatted.
           if grep -qE '>inf<|NaN' "$f"; then
             echo "::error::page contains a raw inf/NaN rendering"; exit 1
           fi
+          # #2352: a raw Python dict repr leaked into the Sources line and pushed the
+          # page to 721 KB while every check above still passed.
+          if grep -q "'schema':" "$f"; then
+            echo "::error::page contains a raw Python dict repr"; exit 1
+          fi
+          if [ "$(wc -c <"$f")" -ge 200000 ]; then
+            echo "::error::page exceeds the 200 KB size ceiling"; exit 1
+          fi
+          grep -qE '/audit3 [0-9]{2}:[0-9]{2}Z' "$f" || { echo "::error::header snapshot date missing (/audit3 HH:MMZ)"; exit 1; }
           echo "page ok: $(wc -c <"$f") bytes"
 
       - name: Deploy to findtorontoevents.ca/audit4/

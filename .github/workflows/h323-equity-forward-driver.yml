@@ -1,0 +1,132 @@
+name: H-323 Equity Forward Driver
+
+# Daily driver for pre-registration H-323 (3-day equity mean-reversion).
+# Refutation instrument only - the harness has no PROMOTE path.
+#
+# The screen must run AFTER the US market close for the decision date. The
+# pre-registered clock opened 2026-12-14; the first decision date is the last
+# completed session before the open (2026-12-11), entries fill at the next
+# session's open. Subsequent days screen the just-completed session.
+#
+# Frozen rule (docs/preregistration/EQUITY_MR3D_FORWARD_2026-12-14.md):
+#   long only, z <= -2.5 vs 50d VWAP, vol >= 1.5x 20d avg,
+#   $500M+ cap, price >= $5, $20M+ ADV, 10d earnings blackout,
+#   kill if net PF < 1.05 at 10bp optimistic RT over >=70 closed trades.
+
+on:
+  schedule:
+    # Weekdays 21:30 UTC = 16:30 EST (after close). Minute 30 avoids the top
+    # of the hour (repo policy: tools/gha_stagger_minute_zero.py).
+    - cron: '30 21 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      as_of:
+        description: 'Decision date YYYY-MM-DD (default: today UTC)'
+        required: false
+        default: ''
+      force:
+        description: 'Re-run even if the entry file exists (overwrites)'
+        required: false
+        default: 'false'
+        type: choice
+        options: ['false', 'true']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: h323-equity-forward
+  cancel-in-progress: false
+
+jobs:
+  screen:
+    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-24.04' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Install deps
+        run: pip install --quiet yfinance pytest
+        # yfinance is the harness's lazy fetch dep; pytest for the offline suite.
+
+      - name: Offline self-test
+        run: python -m pytest -q tests/test_equity_mr3d_forward.py
+
+      - name: Compute decision date
+        id: date
+        run: |
+          AS_OF="${{ github.event.inputs.as_of }}"
+          if [ -z "$AS_OF" ]; then
+            AS_OF=$(date -u +%F)
+          fi
+          echo "as_of=$AS_OF" >> "$GITHUB_OUTPUT"
+          echo "Decision date: $AS_OF"
+
+      - name: Screen
+        id: screen
+        run: |
+          set -euo pipefail
+          ENDIR="state/h323"
+          mkdir -p "$ENDIR"
+          # universe csv -> ONE TICKER PER LINE (include=true). The harness reads
+          # --tickers as one symbol per line; a comma-joined line is read as a
+          # single bogus symbol and silently screens nothing (issue #2344).
+          awk -F, 'NR>1 && $6=="true" {print $1}' config/equity_universe.csv > /tmp/h323_tickers.txt
+          N_TICKERS=$(grep -c . /tmp/h323_tickers.txt || true)
+          N_UNIVERSE=$(awk -F, 'NR>1 && $6=="true"' config/equity_universe.csv | wc -l | tr -d ' ')
+          echo "tickers count: $N_TICKERS"
+          if [ "$N_TICKERS" -ne "$N_UNIVERSE" ] || [ "$N_TICKERS" -eq 0 ]; then
+            echo "::error::ticker file has $N_TICKERS line(s) but the universe lists $N_UNIVERSE include=true symbols"
+            exit 1
+          fi
+          OUT="$ENDIR/entries_${{ steps.date.outputs.as_of }}.json"
+          if [ -f "$OUT" ] && [ "${{ github.event.inputs.force }}" != "true" ]; then
+            echo "Entry file exists: $OUT (skip)"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          RC=0
+          python3 tools/equity_mr3d_forward.py --screen \
+            --as-of "${{ steps.date.outputs.as_of }}" \
+            --out "$OUT" \
+            --fetch --tickers /tmp/h323_tickers.txt \
+            --json > /tmp/h323_screen.out 2> /tmp/h323_screen.err || RC=$?
+          cat /tmp/h323_screen.err >&2 || true
+          if [ "$RC" -ne 0 ]; then
+            echo "::error::equity_mr3d_forward --screen exited $RC"
+            exit 1
+          fi
+          cat /tmp/h323_screen.out
+          FETCH_LINE=$(grep -m1 -E '^fetched [0-9]+/[0-9]+ symbols' /tmp/h323_screen.err || true)
+          N_FETCHED=$(echo "$FETCH_LINE" | sed -n 's/^fetched \([0-9][0-9]*\)\/.*/\1/p')
+          N_ASKED=$(echo "$FETCH_LINE" | sed -n 's/^fetched [0-9][0-9]*\/\([0-9][0-9]*\) .*/\1/p')
+          if [ -z "$N_FETCHED" ] || [ "$N_ASKED" != "$N_TICKERS" ]; then
+            echo "::error::could not read the fetch summary (expected fetched N/$N_TICKERS symbols, got: ${FETCH_LINE:-none})"
+            exit 1
+          fi
+          if [ "$N_FETCHED" -eq 0 ]; then
+            echo "::error::fetched 0/$N_ASKED symbols - refusing to commit an empty screen"
+            exit 1
+          fi
+          if [ "$N_FETCHED" -lt "$N_ASKED" ]; then
+            echo "::warning::fetched $N_FETCHED/$N_ASKED symbols; the screen is over a partial universe"
+          fi
+          echo "exists=false" >> "$GITHUB_OUTPUT"
+      - name: Commit entries
+        if: steps.screen.outputs.exists == 'false'
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          FILES="state/h323/entries_${{ steps.date.outputs.as_of }}.json"
+          git add $FILES
+          git diff --cached --quiet && { echo "no entry change"; exit 0; }
+          git commit -m "[skip ci] H-323 screen ${{ steps.date.outputs.as_of }} $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          bash .github/scripts/safe_push.sh || { echo "::error::safe_push failed"; exit 1; }

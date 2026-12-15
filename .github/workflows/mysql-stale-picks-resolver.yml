@@ -70,12 +70,33 @@ jobs:
             python tools/mysql_stale_picks_resolver.py \
               --dry-run \
               --max-age-days "${MAX_AGE}" \
-              --batch-size "${BATCH}"
+              --batch-size "${BATCH}" 2>&1 | tee "${RUNNER_TEMP}/resolver_dryrun.log"
           else
             python tools/mysql_stale_picks_resolver.py \
               --apply \
               --max-age-days "${MAX_AGE}" \
               --batch-size "${BATCH}"
           fi
+
+      - name: Flag preview-only scheduled runs that still have stale picks to resolve
+        if: github.event_name == 'schedule'
+        run: |
+          # The schedule passes no inputs, so DRY_RUN above defaults to 'true': every
+          # daily 04:25Z run previews stale OPEN picks, writes nothing and exits 0
+          # (#2310). Fail loudly instead of reporting green for work that never happens.
+          python3 - <<'PYEOF'
+          import os
+          import re
+          import sys
+
+          path = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "resolver_dryrun.log")
+          text = open(path, encoding="utf-8", errors="replace").read() if os.path.exists(path) else ""
+          m = re.search(r"Would update (\d+) picks", text)
+          n = int(m.group(1)) if m else 0
+          if n > 0:
+              print("::error title=Stale picks were only previewed::scheduled run is dry-run by default: %d stale OPEN picks would be resolved but nothing was written. Dispatch with dry_run=false to apply, or make the schedule apply (#2310)." % n)
+              sys.exit(1)
+          print("No stale picks to resolve on this scheduled run.")
+          PYEOF
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)

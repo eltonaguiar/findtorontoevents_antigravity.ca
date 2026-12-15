@@ -1,0 +1,178 @@
+{
+  "clusters": [
+    [
+      "ETF-SWEEP-1",
+      "ETF-SWEEP-2",
+      "ETF_MOM_126_3_42_21"
+    ],
+    [
+      "ETF_SECTOR_ROT_63"
+    ],
+    [
+      "HERMES-ETF-MOM63-T3"
+    ]
+  ],
+  "factor_names": [
+    "SPY",
+    "HYG",
+    "TLT",
+    "GLD",
+    "CARRY"
+  ],
+  "flags": [],
+  "gate_pass": true,
+  "independent_trial_count": 3,
+  "min_n": 24,
+  "pairs": [
+    {
+      "a": "ETF-SWEEP-1",
+      "abs_corr_gt_threshold": true,
+      "b": "ETF-SWEEP-2",
+      "corr": 0.8925,
+      "n_months": 239
+    },
+    {
+      "a": "ETF-SWEEP-1",
+      "abs_corr_gt_threshold": true,
+      "b": "ETF_MOM_126_3_42_21",
+      "corr": 0.6342,
+      "n_months": 63
+    },
+    {
+      "a": "ETF-SWEEP-1",
+      "abs_corr_gt_threshold": false,
+      "b": "ETF_SECTOR_ROT_63",
+      "corr": 0.4028,
+      "n_months": 118
+    },
+    {
+      "a": "ETF-SWEEP-1",
+      "abs_corr_gt_threshold": false,
+      "b": "HERMES-ETF-MOM63-T3",
+      "corr": 0.0886,
+      "n_months": 98
+    },
+    {
+      "a": "ETF-SWEEP-2",
+      "abs_corr_gt_threshold": false,
+      "b": "ETF_MOM_126_3_42_21",
+      "corr": 0.5016,
+      "n_months": 63
+    },
+    {
+      "a": "ETF-SWEEP-2",
+      "abs_corr_gt_threshold": false,
+      "b": "ETF_SECTOR_ROT_63",
+      "corr": 0.3475,
+      "n_months": 118
+    },
+    {
+      "a": "ETF-SWEEP-2",
+      "abs_corr_gt_threshold": false,
+      "b": "HERMES-ETF-MOM63-T3",
+      "corr": 0.0087,
+      "n_months": 98
+    },
+    {
+      "a": "ETF_MOM_126_3_42_21",
+      "abs_corr_gt_threshold": false,
+      "b": "ETF_SECTOR_ROT_63",
+      "corr": 0.5872,
+      "n_months": 58
+    },
+    {
+      "a": "ETF_MOM_126_3_42_21",
+      "abs_corr_gt_threshold": false,
+      "b": "HERMES-ETF-MOM63-T3",
+      "corr": 0.114,
+      "n_months": 64
+    },
+    {
+      "a": "ETF_SECTOR_ROT_63",
+      "abs_corr_gt_threshold": false,
+      "b": "HERMES-ETF-MOM63-T3",
+      "corr": -0.2208,
+      "n_months": 85
+    }
+  ],
+  "rule": "R10 correlation guard: factor betas (SPY,HYG,TLT,GLD,CARRY); pairwise |corr|>threshold merges sleeves; correlated trials count once",
+  "sleeves": {
+    "ETF-SWEEP-1": {
+      "alpha_bp": -9.08,
+      "betas": {
+        "CARRY": 0.0104,
+        "GLD": 0.2285,
+        "HYG": -0.2641,
+        "SPY": 0.7774,
+        "TLT": 0.1446
+      },
+      "missing_factors": [],
+      "n_aligned": 255,
+      "periods_total": 255,
+      "r2": 0.7028,
+      "status": "OK"
+    },
+    "ETF-SWEEP-2": {
+      "alpha_bp": -12.68,
+      "betas": {
+        "CARRY": 0.0101,
+        "GLD": 0.2273,
+        "HYG": -0.3103,
+        "SPY": 0.7519,
+        "TLT": 0.1774
+      },
+      "missing_factors": [],
+      "n_aligned": 251,
+      "periods_total": 251,
+      "r2": 0.6759,
+      "status": "OK"
+    },
+    "ETF_MOM_126_3_42_21": {
+      "alpha_bp": -27.13,
+      "betas": {
+        "CARRY": 0.2224,
+        "GLD": 0.2065,
+        "HYG": -0.1209,
+        "SPY": 0.6173,
+        "TLT": -0.0418
+      },
+      "missing_factors": [],
+      "n_aligned": 83,
+      "periods_total": 83,
+      "r2": 0.6148,
+      "status": "OK"
+    },
+    "ETF_SECTOR_ROT_63": {
+      "alpha_bp": -9.2,
+      "betas": {
+        "CARRY": 0.3346,
+        "GLD": 0.0317,
+        "HYG": 0.1882,
+        "SPY": 0.6769,
+        "TLT": 0.0192
+      },
+      "missing_factors": [],
+      "n_aligned": 139,
+      "periods_total": 139,
+      "r2": 0.7125,
+      "status": "OK"
+    },
+    "HERMES-ETF-MOM63-T3": {
+      "alpha_bp": -2.55,
+      "betas": {
+        "CARRY": 0.4072,
+        "GLD": 0.0548,
+        "HYG": 0.4164,
+        "SPY": 0.5402,
+        "TLT": 0.0358
+      },
+      "missing_factors": [],
+      "n_aligned": 99,
+      "periods_total": 99,
+      "r2": 0.7382,
+      "status": "OK"
+    }
+  },
+  "threshold": 0.6,
+  "trials_reported": 5
+}

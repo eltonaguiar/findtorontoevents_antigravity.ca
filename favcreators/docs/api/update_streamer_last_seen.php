@@ -140,10 +140,11 @@ if ($existing_id) {
     }
     
     $result = $update_stmt->execute();
+    $update_stmt_error = $update_stmt->error;
     $update_stmt->close();
     
     if (!$result) {
-        echo json_encode(array('ok' => false, 'error' => 'Update failed: ' . $conn->error));
+        echo json_encode(array('ok' => false, 'error' => 'Update failed: ' . $update_stmt_error));
         exit;
     }
     
@@ -171,10 +172,11 @@ if ($existing_id) {
     }
     
     $result = $insert_stmt->execute();
+    $insert_stmt_error = $insert_stmt->error;
     $insert_stmt->close();
     
     if (!$result) {
-        echo json_encode(array('ok' => false, 'error' => 'Insert failed: ' . $conn->error));
+        echo json_encode(array('ok' => false, 'error' => 'Insert failed: ' . $insert_stmt_error));
         exit;
     }
     

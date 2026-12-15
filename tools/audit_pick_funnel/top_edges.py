@@ -28,6 +28,7 @@ from typing import Any, Dict, List, Optional, Tuple
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from tools.asset_class_canon import canonical_class  # noqa: E402
 from tools.audit_pick_funnel._db import connect_stocks  # noqa: E402
 from tools.audit_pick_funnel.extract_funnel import (  # noqa: E402
     _classify_status, _normalize_class, fetch_picks,
@@ -104,7 +105,10 @@ def profit_factor(pnls: List[float]) -> float:
 
 def expand_pick_tags(p: Dict[str, Any]) -> Dict[str, Any]:
     return {
-        "asset_class": _normalize_class(p.get("category")),
+        # One vocabulary: MEME/MEMECOIN and PENNY*/PENNY_STOCK resolve to the
+        # names the writers and intrabar truth use, so a bucket cannot read empty
+        # only because it is spelled differently.
+        "asset_class": canonical_class(_normalize_class(p.get("category"))),
         "trust": trust_band(p.get("trust_score")),
         "conf": conf_band(float(p["confidence"]) if p.get("confidence") is not None else None),
         "rr": rr_band(p.get("entry_price"), p.get("take_profit"), p.get("stop_loss"), p.get("direction")),
@@ -143,9 +147,38 @@ def _score_cell(wins: int, n: int, pnls: List[float]) -> Dict[str, Any]:
     }
 
 
-def find_top_edges(picks: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], int]:
-    """Returns (per-class results, total cells evaluated across all classes)."""
-    # Group by asset_class, attach an ordering timestamp for holdout split
+def pick_identity(p: Dict[str, Any]) -> Tuple[str, str, str]:
+    """Identity of one underlying pick: symbol + entry timestamp + direction.
+
+    fetch_picks() selects created_at (the signal entry stamp) and no separate
+    entry_time column, so created_at doubles as the entry timestamp. Direction
+    is upper-cased. Rows that differ only by strategy / source_system / score
+    metadata (scanner clones of the same signal) share an identity.
+    """
+    sym = str(p.get("symbol") or "").strip().upper()
+    ts = p.get("created_at")
+    if ts is not None and hasattr(ts, "strftime"):
+        ts = ts.strftime("%Y-%m-%d %H:%M:%S")
+    ts = str(ts or "").strip()
+    direction = str(p.get("direction") or "").strip().upper()
+    return (sym, ts, direction)
+
+
+def _dedupe_by_identity(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """One row per pick identity; lowest trading_picks.id wins (deterministic)."""
+    kept: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
+    ordered = sorted(
+        rows, key=lambda r: (r.get("_row_id") is None, r.get("_row_id") or 0)
+    )
+    for r in ordered:
+        k = r["_id_key"]
+        if k not in kept:
+            kept[k] = r
+    return list(kept.values())
+
+
+def _build_rows_by_class(picks: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+    """Group closed WIN/LOSS picks by asset class and attach identity + order key."""
     by_class: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for p in picks:
         st = _classify_status(p.get("status"))
@@ -157,8 +190,19 @@ def find_top_edges(picks: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], int]:
         # Time-ordering key: prefer closed_at, fall back to created_at
         t = p.get("closed_at") or p.get("created_at")
         tags["_ts"] = t if t is not None else ""
+        tags["_id_key"] = pick_identity(p)
+        tags["_row_id"] = p.get("id")
         by_class[tags["asset_class"]].append(tags)
+    return by_class
 
+
+def _score_population(
+    by_class: Dict[str, List[Dict[str, Any]]]
+) -> Tuple[Dict[str, Any], int, float]:
+    """Enumerate cells and score one population of rows.
+
+    Returns (per-class scored results, total cells evaluated, bonferroni alpha).
+    """
     result: Dict[str, Any] = {}
     total_cells = 0
 
@@ -252,11 +296,14 @@ def find_top_edges(picks: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], int]:
             s["wr_z"] = round(z, 3)
             s["bonferroni_pass"] = bool(z >= z_star)
 
-        proven = [
+        proven_all = [
             s for s in scored
             if s["wr_shrunk_pct"] >= 55 and s["pf"] >= 1.5
             and s["holdout_pass"] and s["bonferroni_pass"]
         ]
+        # Keep names: the shipped list is capped at 10 for display, so its length
+        # is NOT the proven count. n_proven is the count; top_edges_proven is a view.
+        proven = list(proven_all)
         proven.sort(key=lambda x: (x["pf"], x["wr_shrunk_pct"], x["n"]), reverse=True)
 
         proven_unadj = [s for s in scored if s["wr_shrunk_pct"] >= 55 and s["pf"] >= 1.5]
@@ -269,9 +316,26 @@ def find_top_edges(picks: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], int]:
         promising_wr_weak_pf.sort(key=lambda x: x["wr_shrunk_pct"], reverse=True)
         best_pf = sorted(scored, key=lambda x: x["pf"], reverse=True)[:5]
 
+        # Gate breakdown, so a reader can reconcile n_bonferroni_pass with n_proven.
+        # These counts are over the same 674-cell population; they answer different
+        # questions. Bonferroni asks "is this cell's win rate above 50%?". PROVEN asks
+        # the same and also demands PF>=1.5, a Bayesian-shrunk WR>=55% and a holdout
+        # pass. A cell can pass Bonferroni and fail every one of those, which is why
+        # n_bonferroni_pass >= n_proven in every class. Cells are also nested: 674
+        # cuts reuse ~3,000 closed picks, so the counts are not 674 independent tests.
         final[ac] = {
             "n_closed": b["n_closed"],
             "n_cells_evaluated": b["n_cells_evaluated"],
+            "n_proven": len(proven_all),
+            "n_proven_listed": min(len(proven_all), 10),
+            "n_bonferroni_pass_and_holdout_pass": sum(
+                1 for s in scored if s["bonferroni_pass"] and s["holdout_pass"]
+            ),
+            "n_bonferroni_only": sum(
+                1 for s in scored if s["bonferroni_pass"] and not (
+                    s["wr_shrunk_pct"] >= 55 and s["pf"] >= 1.5 and s["holdout_pass"]
+                )
+            ),
             "top_edges_proven": proven[:10],
             "top_edges_proven_unadjusted": proven_unadj[:10],
             "rejected_good_wr_bad_pf": promising_wr_weak_pf[:5],
@@ -280,9 +344,48 @@ def find_top_edges(picks: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], int]:
             "n_bonferroni_pass": sum(1 for s in scored if s["bonferroni_pass"]),
         }
 
+    return final, total_cells, bonf_alpha
+
+
+def find_top_edges(picks: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], int]:
+    """Returns (per-class results, total raw cells evaluated across all classes).
+
+    The raw population is the existing behaviour (every WIN/LOSS row counts).
+    The deduped population collapses rows sharing pick_identity() before the
+    same cell enumeration, so a pick cloned across strategy rows cannot inflate
+    a cell's n. Both counts are kept: n_proven (=n_proven_raw) and n_proven_dedup.
+    """
+    by_class = _build_rows_by_class(picks)
+    final_raw, total_cells, bonf_alpha = _score_population(by_class)
+
+    dedup_by_class = {ac: _dedupe_by_identity(rows) for ac, rows in by_class.items()}
+    final_dedup, total_cells_dedup, bonf_alpha_dedup = _score_population(dedup_by_class)
+
+    final: Dict[str, Any] = {}
+    for ac, raw in final_raw.items():
+        dd = final_dedup.get(ac, {})
+        raw_rows = len(by_class[ac])
+        dedup_rows = len(dedup_by_class[ac])
+        raw["n_proven_raw"] = raw["n_proven"]
+        raw["n_proven_dedup"] = dd.get("n_proven", 0)
+        raw["n_bonferroni_only_raw"] = raw["n_bonferroni_only"]
+        raw["n_bonferroni_only_dedup"] = dd.get("n_bonferroni_only", 0)
+        raw["n_bonferroni_pass_raw"] = raw["n_bonferroni_pass"]
+        raw["n_bonferroni_pass_dedup"] = dd.get("n_bonferroni_pass", 0)
+        raw["n_holdout_pass_raw"] = raw["n_holdout_pass"]
+        raw["n_holdout_pass_dedup"] = dd.get("n_holdout_pass", 0)
+        raw["n_closed_raw"] = raw_rows
+        raw["n_closed_dedup"] = dedup_rows
+        raw["n_duplicate_rows_removed"] = raw_rows - dedup_rows
+        raw["n_cells_evaluated_dedup"] = dd.get("n_cells_evaluated", 0)
+        raw["top_edges_proven_dedup"] = dd.get("top_edges_proven", [])
+        final[ac] = raw
+
     # Stash globals so main() can use them in payload header
     find_top_edges._total_cells = total_cells  # type: ignore[attr-defined]
     find_top_edges._bonf_alpha = bonf_alpha    # type: ignore[attr-defined]
+    find_top_edges._total_cells_dedup = total_cells_dedup          # type: ignore[attr-defined]
+    find_top_edges._bonf_alpha_dedup = bonf_alpha_dedup            # type: ignore[attr-defined]
     return final, total_cells
 
 
@@ -297,19 +400,41 @@ def main() -> int:
 
     edges, total_cells = find_top_edges(picks)
     bonf_alpha = getattr(find_top_edges, "_bonf_alpha", 0.05)
+    total_cells_dedup = getattr(find_top_edges, "_total_cells_dedup", 0)
+    bonf_alpha_dedup = getattr(find_top_edges, "_bonf_alpha_dedup", 0.05)
     criteria = (
         f"PROVEN = WR_shrunk>=55%, PF>=1.5, n>=20, "
         f"holdout_pass (PF>=1.2 on both 60/40 chrono splits), "
         f"Bonferroni-adjusted alpha=0.05/{total_cells}={bonf_alpha:.3e}. "
         f"Enumerates all C(7,3)+C(7,4)=70 tag-dim combos across "
-        f"[trust,conf,rr,fam,dir,score_dec,source]; cap top-200 cells per class by n."
+        f"[trust,conf,rr,fam,dir,score_dec,source]; cap top-200 cells per class by n. "
+        f"n_proven_dedup reruns the same enumeration on rows deduped by pick identity "
+        f"(symbol+created_at+direction), alpha=0.05/{total_cells_dedup}={bonf_alpha_dedup:.3e}."
     )
     payload = {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "window_days": 90,
         "criteria": criteria,
+        "count_fields": (
+            "n_proven = cells passing every gate (WR_shrunk>=55%, PF>=1.5, holdout_pass, "
+            "bonferroni_pass). top_edges_proven is the first 10 of that list, so its "
+            "length is a display cap, not a count. n_bonferroni_pass counts cells whose "
+            "win rate alone clears the corrected bar, and must be >= n_proven: it is the "
+            "weakest of the four gates. Cells are nested (674 cuts of ~3,000 closed "
+            "picks), so none of these counts is a number of independent findings. "
+            "n_proven_raw is the old row-counted value (identical to n_proven); "
+            "n_proven_dedup is the same gate applied after collapsing rows that share "
+            "pick_identity=(symbol, created_at, direction). n_duplicate_rows_removed is "
+            "n_closed_raw - n_closed_dedup."
+        ),
+        "dedupe_identity_key": (
+            "symbol + created_at (entry timestamp) + direction (upper-cased); "
+            "one row per identity kept, lowest trading_picks.id wins"
+        ),
         "n_total_cells_evaluated": total_cells,
         "bonferroni_alpha": bonf_alpha,
+        "n_total_cells_evaluated_dedup": total_cells_dedup,
+        "bonferroni_alpha_dedup": bonf_alpha_dedup,
         "n_dim_combos": len(DIM_COMBOS),
         "by_class": edges,
     }
@@ -335,8 +460,8 @@ def main() -> int:
             "",
             "## Per-class summary",
             "",
-            "| Class | n_closed | cells | holdout_pass | bonf_pass | PROVEN (adj) | PROVEN (unadj) | Top edge |",
-            "|-------|----------|-------|--------------|-----------|--------------|----------------|----------|",
+            "| Class | n_closed | cells | holdout_pass | bonf_pass | n_proven (all) | proven listed (cap 10) | PROVEN unadj | Top edge |",
+            "|---|---|---|---|---|---|---|---|---|",
         ]
         for ac, b in sorted(edges.items()):
             top = b["top_edges_proven"][0] if b["top_edges_proven"] else (
@@ -349,7 +474,8 @@ def main() -> int:
             lines.append(
                 f"| {ac} | {b['n_closed']} | {b['n_cells_evaluated']} | "
                 f"{b['n_holdout_pass']} | {b['n_bonferroni_pass']} | "
-                f"{len(b['top_edges_proven'])} | {len(b['top_edges_proven_unadjusted'])} | {top_str} |"
+                f"{b['n_proven']} | {len(b['top_edges_proven'])} | "
+                f"{len(b['top_edges_proven_unadjusted'])} | {top_str} |"
             )
         lines += ["", "## PROVEN (Bonferroni + holdout) — top 5 per class", ""]
         for ac, b in sorted(edges.items()):

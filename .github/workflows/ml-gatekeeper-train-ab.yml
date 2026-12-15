@@ -117,7 +117,7 @@ jobs:
         env:
           PYTHONUTF8: "1"
           PYTHONPATH: ${{ github.workspace }}
-          ML_GATE_DROP_LEAKAGE: ${{ matrix.arm.drop == 'true' && '1' || '' }}
+          ML_GATE_DROP_LEAKAGE: ${{ matrix.arm.drop == 'true' && '1' || '0' }}
         run: |
           python -m ml_gatekeeper.train_gatekeeper
           ls -la ml_gatekeeper/models/
