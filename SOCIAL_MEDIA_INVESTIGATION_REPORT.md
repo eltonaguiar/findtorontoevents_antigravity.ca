@@ -1,15 +1,19 @@
 # Social Media Algo Trader Investigation Report
 
-## Investigation Status: $(date -u '+%Y-%m-%d %H:%M UTC')
+## Investigation Status: 2026-12-15 15:51 UTC
 
-### Active Investigations
+> **Manual research report.** No automated collector is configured for
+> this workflow. Run it with workflow_dispatch after adding a real,
+> verified trader to `social_traders.json`.
 
-| Platform | Status | Agents Deployed |
-|----------|--------|-----------------|
-| Reddit | Active | r/algotrading, r/quant, r/daytrading |
-| Discord | Active | QuantConnect, Alpaca, TradingView |
-| Twitter/X | Active | #algotrading, #tradingbot |
-| YouTube | Active | Scalping strategies, live trading |
+### Collection Status
+
+| Platform | Status | Where to look |
+|----------|--------|---------------|
+| Reddit | Manual only — no collector | r/algotrading, r/quant, r/daytrading |
+| Discord | Manual only — no collector | QuantConnect, Alpaca, TradingView |
+| Twitter/X | Manual only — no collector | #algotrading, #tradingbot |
+| YouTube | Manual only — no collector | Scalping strategies, live trading |
 
 ### Verification Process
 
@@ -43,5 +47,5 @@
 
 ### Database Status
 
-Check social_traders.json for current verified traders.
-
+`social_traders.json` holds only manually added entries. Check it for
+current verified traders; 0 entries means nothing has been collected.

@@ -5,9 +5,17 @@ Collects and verifies algo traders from Reddit, Discord, Twitter
 """
 
 import json
-from datetime import datetime
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Dict, List, Optional
 from dataclasses import dataclass, asdict
+
+# Legacy hardcoded "example" traders that main() used to insert on every run.
+# They were never collected from any platform and must not be re-created.
+SEED_TRADER_KEYS = frozenset({
+    ("u/AlgoTrader_Pro", "Reddit"),
+    ("@CryptoScalperXYZ", "Twitter"),
+})
 
 @dataclass
 class TraderProfile:
@@ -51,11 +59,13 @@ class SocialMediaTraderDatabase:
     def save_database(self):
         """Save database to file"""
         data = {
-            'last_updated': datetime.now().isoformat(),
+            'last_updated': datetime.now(timezone.utc).isoformat(),
             'total_traders': len(self.traders),
             'verified_count': len([t for t in self.traders if t.verification_status == 'Verified']),
             'suspicious_count': len([t for t in self.traders if t.verification_status == 'Suspicious']),
             'fake_count': len([t for t in self.traders if t.verification_status == 'Fake']),
+            # No live scraper/collector exists; entries are added manually only.
+            'collection_status': 'manual_only_no_live_collector',
             'traders': [t.to_dict() for t in self.traders]
         }
         
@@ -77,6 +87,23 @@ class SocialMediaTraderDatabase:
         
         self.save_database()
     
+    def remove_seed_examples(self) -> int:
+        """Drop the legacy hardcoded example traders from the loaded database.
+
+        Returns the number of entries removed. Saves the database when
+        anything changed so the committed JSON no longer presents fake
+        examples as collected research.
+        """
+        before = len(self.traders)
+        self.traders = [
+            t for t in self.traders
+            if (t.username, t.platform) not in SEED_TRADER_KEYS
+        ]
+        removed = before - len(self.traders)
+        if removed:
+            self.save_database()
+        return removed
+
     def get_verified_traders(self) -> List[TraderProfile]:
         """Get all verified traders"""
         return [t for t in self.traders if t.verification_status == 'Verified']
@@ -95,9 +122,11 @@ class SocialMediaTraderDatabase:
         
         report = []
         report.append("# Social Media Algo Trader Database Report")
-        report.append(f"\n**Generated:** {datetime.now().isoformat()}")
-        report.append(f"\n## Summary Statistics")
+        report.append(f"\n**Generated:** {datetime.now(timezone.utc).isoformat()}")
+        report.append("\n## Summary Statistics")
         report.append(f"- **Total Traders:** {len(self.traders)}")
+        if not self.traders:
+            report.append("- **Collection status:** no live collector configured; 0 entries collected (manual-only database)")
         report.append(f"- **Verified:** {len([t for t in self.traders if t.verification_status == 'Verified'])}")
         report.append(f"- **Suspicious:** {len([t for t in self.traders if t.verification_status == 'Suspicious'])}")
         report.append(f"- **Fake:** {len([t for t in self.traders if t.verification_status == 'Fake'])}")
@@ -111,7 +140,9 @@ class SocialMediaTraderDatabase:
             report.append(f"- **{platform}:** {count} traders ({verified_count} verified)")
         
         # Top verified traders
-        report.append(f"\n## Top Verified Traders")
+        report.append("\n## Top Verified Traders")
+        if not verified:
+            report.append("\n_No verified traders recorded yet._")
         for i, trader in enumerate(verified[:10], 1):
             report.append(f"\n### {i}. {trader.username} ({trader.platform})")
             report.append(f"- **Strategy:** {trader.strategy_type}")
@@ -127,57 +158,30 @@ class SocialMediaTraderDatabase:
         
         return "\n".join(report)
 
-# Example usage
-def main():
-    db = SocialMediaTraderDatabase()
-    
-    # Add example traders (would be populated by agents)
-    example_traders = [
-        TraderProfile(
-            username="u/AlgoTrader_Pro",
-            platform="Reddit",
-            strategy_type="Mean Reversion",
-            assets_traded=["SPY", "QQQ"],
-            posting_frequency="Daily",
-            evidence_quality=85,
-            verification_status="Verified",
-            claimed_returns=0.45,
-            claimed_win_rate=0.62,
-            broker_screenshots=True,
-            video_proof=True,
-            third_party_verified=True,
-            notes="Consistent posting for 18 months, transparent about losses"
-        ),
-        TraderProfile(
-            username="@CryptoScalperXYZ",
-            platform="Twitter",
-            strategy_type="Momentum",
-            assets_traded=["BTC", "ETH", "SOL"],
-            posting_frequency="Multiple daily",
-            evidence_quality=45,
-            verification_status="Suspicious",
-            claimed_returns=2.50,
-            claimed_win_rate=0.85,
-            broker_screenshots=False,
-            video_proof=False,
-            third_party_verified=False,
-            red_flags=["Only posts wins", "Unrealistic returns", "Selling course"],
-            notes="Claims 250% monthly returns, no proof provided"
-        )
-    ]
-    
-    for trader in example_traders:
-        db.add_trader(trader)
-    
-    # Generate report
+def main(db_file: str = "social_traders.json",
+         report_file: str = "SOCIAL_TRADER_REPORT.md") -> int:
+    """Clean legacy seed rows and write an honest report.
+
+    There is no live collector in this repo. This run collects nothing and
+    never fabricates traders; entries are added manually via add_trader().
+    """
+    db = SocialMediaTraderDatabase(db_file=db_file)
+    removed = db.remove_seed_examples()
+    if removed:
+        print(f"Removed {removed} hardcoded example trader(s) from {db_file}")
+    if removed or not Path(db_file).exists():
+        db.save_database()
+
     report = db.generate_report()
     print(report)
-    
-    # Save to file
-    with open("SOCIAL_TRADER_REPORT.md", "w") as f:
+    with open(report_file, "w", encoding="utf-8") as f:
         f.write(report)
-    
-    print(f"\n✅ Database saved with {len(db.traders)} traders")
+
+    if not db.traders:
+        print("\nNo live social-media collector is configured; 0 traders collected. "
+              "This run added no data.")
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
