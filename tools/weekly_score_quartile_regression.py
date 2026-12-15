@@ -26,6 +26,12 @@ def main() -> int:
         action="store_true",
         help="After analyzer, write alpha_engine/data/hf_weekly_audit_report.json",
     )
+    ap.add_argument(
+        "--floor-threshold",
+        type=float,
+        default=None,
+        help="Optional floor: if |spearman| for recent_closed_crypto falls below this, exit non-zero (workflow step fails)",
+    )
     args = ap.parse_args()
 
     script = ROOT / "tools" / "analyze_audit_scores_vs_pnl.py"
@@ -37,6 +43,24 @@ def main() -> int:
         cwd=str(ROOT),
     )
     print("weekly_score_quartile_regression: see tools/data/score_pnl_analysis.json")
+    # Floor check: if --floor-threshold is set, guard the step
+    if args.floor_threshold is not None:
+        import json
+        report_path = Path("tools/data/score_pnl_analysis.json")
+        if report_path.is_file():
+            with open(report_path) as f:
+                data = json.load(f)
+            # best_ic_hint contains ranked spearman correlations
+            best = data.get("best_ic_hint") or {}
+            for entry in best.get("ranked_abs_spearman") or []:
+                spearman_val = abs(entry.get("spearman", 0))
+                if spearman_val < args.floor_threshold:
+                    print(
+                        f"FLOOR CHECK FAILED: |spearman|={spearman_val:.5f} "
+                        f"below threshold {args.floor_threshold:.5f}",
+                        file=sys.stderr,
+                    )
+                    return 1
     if r.returncode != 0:
         return r.returncode
     if args.with_weekly_report:
