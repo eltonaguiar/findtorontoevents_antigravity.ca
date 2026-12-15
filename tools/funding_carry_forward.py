@@ -45,6 +45,7 @@ import json
 import math
 import statistics
 import time
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -143,6 +144,25 @@ def boot_ci_lb(xs: list[float], n: int = 2000, block: int = 5, seed: int = 11) -
     return out[int(0.025 * n)]
 
 
+def _days_since_inception(rows: list[dict], inception: str = INCEPTION) -> int:
+    """Calendar days from inception to the latest observation.
+
+    The holding floor is a fact about elapsed time, not about how many rows a
+    producer managed to write. A backfilled or duplicated series can reach
+    n>=min_n_days without the 60-day hold ever having happened, so the row count
+    alone must never open the gate.
+    """
+    ds = [r["date"] for r in rows if r.get("date")]
+    if not ds:
+        return 0
+    try:
+        last = date.fromisoformat(max(ds))
+        start = date.fromisoformat(inception)
+    except ValueError:
+        return 0
+    return max(0, (last - start).days)
+
+
 def evaluate(rows: list[dict], spec: dict = SPEC) -> dict:
     """Gate + kill criteria. Pure function so it can be tested offline."""
     n = len(rows)
@@ -155,9 +175,16 @@ def evaluate(rows: list[dict], spec: dict = SPEC) -> dict:
         res["worst_day_bp"] = round(min(vals), 2)
         if min(vals) < -400:
             res["triggered"].append("K5")
-    if n < gate["min_n_days"]:
+    # BOTH conditions must hold: enough observations AND enough elapsed hold.
+    span = _days_since_inception(rows, spec["inception"])
+    res["days_since_inception"] = span
+    res["gate_open"] = (n >= gate["min_n_days"] and span >= gate["min_hold_days"])
+    if not res["gate_open"]:
+        res["gate_reason"] = (
+            f"needs n>={gate['min_n_days']} (have {n}) AND "
+            f"{gate['min_hold_days']}d hold (have {span}d)"
+        )
         return res
-    # days since inception, not row count, decides the holding floor
     res["gated"] = False
     ci_lo = boot_ci_lb(vals)
     cost = spec["cost_model"]
@@ -241,8 +268,9 @@ def main() -> None:
     if res["triggered"]:
         print(f"  triggered: {res['triggered']}")
     if res["gated"]:
-        print(f"  GATE: no verdict before n>={SPEC['judgment_gate']['min_n_days']} days "
-              f"and a {SPEC['judgment_gate']['min_hold_days']}-day hold. This is deliberate.")
+        print(f"  GATE: {res.get('gate_reason', 'closed')}. "
+              f"No verdict before n>={SPEC['judgment_gate']['min_n_days']} days AND a "
+              f"{SPEC['judgment_gate']['min_hold_days']}-day hold. This is deliberate.")
 
 
 if __name__ == "__main__":
