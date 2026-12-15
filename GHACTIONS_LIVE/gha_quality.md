@@ -35,7 +35,7 @@ _None._
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
 | Check Streamer Live Status | 90 |
-| CI Tests | 90 |
+| Goldmine Tracker - Archive & Maintain | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |

@@ -28,6 +28,7 @@ from typing import Any, Dict, List, Optional, Tuple
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from tools.asset_class_canon import canonical_class  # noqa: E402
 from tools.audit_pick_funnel._db import connect_stocks  # noqa: E402
 from tools.audit_pick_funnel.extract_funnel import (  # noqa: E402
     _classify_status, _normalize_class, fetch_picks,
@@ -104,7 +105,10 @@ def profit_factor(pnls: List[float]) -> float:
 
 def expand_pick_tags(p: Dict[str, Any]) -> Dict[str, Any]:
     return {
-        "asset_class": _normalize_class(p.get("category")),
+        # One vocabulary: MEME/MEMECOIN and PENNY*/PENNY_STOCK resolve to the
+        # names the writers and intrabar truth use, so a bucket cannot read empty
+        # only because it is spelled differently.
+        "asset_class": canonical_class(_normalize_class(p.get("category"))),
         "trust": trust_band(p.get("trust_score")),
         "conf": conf_band(float(p["confidence"]) if p.get("confidence") is not None else None),
         "rr": rr_band(p.get("entry_price"), p.get("take_profit"), p.get("stop_loss"), p.get("direction")),
@@ -252,11 +256,14 @@ def find_top_edges(picks: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], int]:
             s["wr_z"] = round(z, 3)
             s["bonferroni_pass"] = bool(z >= z_star)
 
-        proven = [
+        proven_all = [
             s for s in scored
             if s["wr_shrunk_pct"] >= 55 and s["pf"] >= 1.5
             and s["holdout_pass"] and s["bonferroni_pass"]
         ]
+        # Keep names: the shipped list is capped at 10 for display, so its length
+        # is NOT the proven count. n_proven is the count; top_edges_proven is a view.
+        proven = list(proven_all)
         proven.sort(key=lambda x: (x["pf"], x["wr_shrunk_pct"], x["n"]), reverse=True)
 
         proven_unadj = [s for s in scored if s["wr_shrunk_pct"] >= 55 and s["pf"] >= 1.5]
@@ -269,9 +276,26 @@ def find_top_edges(picks: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], int]:
         promising_wr_weak_pf.sort(key=lambda x: x["wr_shrunk_pct"], reverse=True)
         best_pf = sorted(scored, key=lambda x: x["pf"], reverse=True)[:5]
 
+        # Gate breakdown, so a reader can reconcile n_bonferroni_pass with n_proven.
+        # These counts are over the same 674-cell population; they answer different
+        # questions. Bonferroni asks "is this cell's win rate above 50%?". PROVEN asks
+        # the same and also demands PF>=1.5, a Bayesian-shrunk WR>=55% and a holdout
+        # pass. A cell can pass Bonferroni and fail every one of those, which is why
+        # n_bonferroni_pass >= n_proven in every class. Cells are also nested: 674
+        # cuts reuse ~3,000 closed picks, so the counts are not 674 independent tests.
         final[ac] = {
             "n_closed": b["n_closed"],
             "n_cells_evaluated": b["n_cells_evaluated"],
+            "n_proven": len(proven_all),
+            "n_proven_listed": min(len(proven_all), 10),
+            "n_bonferroni_pass_and_holdout_pass": sum(
+                1 for s in scored if s["bonferroni_pass"] and s["holdout_pass"]
+            ),
+            "n_bonferroni_only": sum(
+                1 for s in scored if s["bonferroni_pass"] and not (
+                    s["wr_shrunk_pct"] >= 55 and s["pf"] >= 1.5 and s["holdout_pass"]
+                )
+            ),
             "top_edges_proven": proven[:10],
             "top_edges_proven_unadjusted": proven_unadj[:10],
             "rejected_good_wr_bad_pf": promising_wr_weak_pf[:5],
@@ -308,6 +332,14 @@ def main() -> int:
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "window_days": 90,
         "criteria": criteria,
+        "count_fields": (
+            "n_proven = cells passing every gate (WR_shrunk>=55%, PF>=1.5, holdout_pass, "
+            "bonferroni_pass). top_edges_proven is the first 10 of that list, so its "
+            "length is a display cap, not a count. n_bonferroni_pass counts cells whose "
+            "win rate alone clears the corrected bar, and must be >= n_proven: it is the "
+            "weakest of the four gates. Cells are nested (674 cuts of ~3,000 closed "
+            "picks), so none of these counts is a number of independent findings."
+        ),
         "n_total_cells_evaluated": total_cells,
         "bonferroni_alpha": bonf_alpha,
         "n_dim_combos": len(DIM_COMBOS),
@@ -335,8 +367,8 @@ def main() -> int:
             "",
             "## Per-class summary",
             "",
-            "| Class | n_closed | cells | holdout_pass | bonf_pass | PROVEN (adj) | PROVEN (unadj) | Top edge |",
-            "|-------|----------|-------|--------------|-----------|--------------|----------------|----------|",
+            "| Class | n_closed | cells | holdout_pass | bonf_pass | n_proven (all) | proven listed (cap 10) | PROVEN unadj | Top edge |",
+            "|---|---|---|---|---|---|---|---|---|",
         ]
         for ac, b in sorted(edges.items()):
             top = b["top_edges_proven"][0] if b["top_edges_proven"] else (
@@ -349,7 +381,8 @@ def main() -> int:
             lines.append(
                 f"| {ac} | {b['n_closed']} | {b['n_cells_evaluated']} | "
                 f"{b['n_holdout_pass']} | {b['n_bonferroni_pass']} | "
-                f"{len(b['top_edges_proven'])} | {len(b['top_edges_proven_unadjusted'])} | {top_str} |"
+                f"{b['n_proven']} | {len(b['top_edges_proven'])} | "
+                f"{len(b['top_edges_proven_unadjusted'])} | {top_str} |"
             )
         lines += ["", "## PROVEN (Bonferroni + holdout) — top 5 per class", ""]
         for ac, b in sorted(edges.items()):

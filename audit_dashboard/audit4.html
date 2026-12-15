@@ -70,7 +70,7 @@
   th{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:600}
   .num{font-family:var(--mono)}
   .pos{color:var(--green)} .neg{color:var(--accent)} .dimtxt{color:var(--faint)}
-  .dumbbell{display:grid;grid-template-columns:120px 1fr 190px;gap:12px;align-items:center;
+  .dumbbell{display:grid;grid-template-columns:120px 1fr 240px;gap:12px;align-items:center;
       padding:7px 0;border-bottom:1px dotted var(--rule)}
   .sname{font:12px/1.3 var(--mono)}
   .track{position:relative;height:22px;background:repeating-linear-gradient(90deg,var(--row) 0 1px,transparent 1px 40px)}
@@ -89,23 +89,31 @@
   footer b{color:var(--ink2)}
   code{font:11.5px/1 var(--mono);background:var(--wash);padding:2px 5px;border-radius:3px}
   @media(max-width:720px){ h1{font-size:34px} .dumbbell{grid-template-columns:1fr;gap:4px} .vals{text-align:left} }
+  @media(max-width:640px){ .grid{grid-template-columns:1fr} .grid2{display:block} .grid2 .card{margin-bottom:16px}
+      .wrap{padding:0 16px 70px} .dumbbell{grid-template-columns:96px 1fr} .dumbbell .vals{grid-column:1 / -1}
+      .grid2 table td:first-child, .grid2 table th:first-child{white-space:normal}
+      table.wide{min-width:0} th, td{white-space:normal}
+      html, body{overflow-x:hidden} }
 </style>
 </head>
 
 <style>
   .scrollx{overflow-x:auto;-webkit-overflow-scrolling:touch}
-  table.wide{min-width:720px}
+  table.wide{min-width:900px}
   table.wide th, table.wide td{padding:7px 8px}
   .check{color:var(--green);font-weight:700}
-  .mfsub{font:600 18px/1.3 var(--serif);margin:24px 0 6px;letter-spacing:-.2px}
   .mq{color:var(--faint)}
   .pill{display:inline-block;font:10px/1 var(--mono);letter-spacing:.06em;padding:3px 6px;border:1px solid var(--rule);border-radius:2px;color:var(--ink2);text-transform:uppercase}
   .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:18px}
   .callout{border:1px solid var(--rule);border-left:4px solid var(--accent);background:var(--card);padding:14px 16px;margin:18px 0}
   .callout p{margin:0;color:var(--ink2);font-size:15px}
   .smallnote{font:11.5px/1.7 var(--mono);color:var(--faint);margin-top:8px}
-
+  .mfsub{font:700 17px/1.3 var(--serif);margin:28px 0 6px}
+  .est{font:11px/1.6 var(--mono);color:var(--faint);margin:-6px 0 14px}
+  .est b{color:var(--ink2)}
+  .pow{font:10.5px/1.5 var(--mono);color:var(--amber);margin:0 0 10px}
   .grid2 > *{min-width:0}
+  .t7{min-width:620px} .t7 th, .t7 td{white-space:normal}
   .grid2 table td, .grid2 table th{white-space:normal;word-break:break-word;text-align:left}
   .grid2 table td:first-child{white-space:nowrap}
   a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
@@ -121,67 +129,85 @@
   </div>
   <div class="meta">
     <button class="themebtn" id="themebtn" type="button" aria-label="Toggle colour theme">&#9680; theme</button><br>
-    generated <b>2026-12-14 19:50 ET</b> &middot; static record, no cron<br>
-    snapshot <b>intrabar truth 2026-12-14 13:12Z &middot; money_ready 13:13Z &middot; /audit3 2026-12-13 18:35Z &middot; MF H-MF-01 2026-12-14 19:35 ET</b><br>
-    trials <b>81</b> (56 crypto + 25 class-strategy cells)<br>
+    generated <b>2026-12-14 19:35 ET</b> &middot; static record, no cron<br>
+    snapshot <b>intrabar truth 21:01Z &middot; money_ready 21:03Z &middot; /audit3 18:39Z &middot; live picks 23:49Z &middot; MF H-MF-01 19:35 ET &middot; round 2 BOND/MEMECOIN/PENNY_STOCK 01:00Z</b><br>
+    trials <b>90</b> (56 crypto + 25 class-strategy cells + 9 round-2 cells)<br>
     cost model <b>4&ndash;40 bps</b> by class, charged per round trip<br>
-    money_ready <b>0 / 10 classes</b>
+    money_ready <b>0 / 10 classes (canonical list) &middot; 0 / 10 tested here</b>
   </div>
 </header>
 
 <p class="standfirst">This page is the record of the challengers, not the incumbents. Every number below comes from a
 real backtest on real bars with costs charged and out-of-sample results shown separately &mdash; and
 <b>not one candidate cleared all three admission tests</b> (PF&nbsp;&gt;&nbsp;1.2, bootstrap 95% CI excluding zero,
-n&nbsp;&ge;&nbsp;100). The reason is not that the strategies are bad. It is that the test window is too short to
-tell, and this page refuses to pretend otherwise.</p>
+n&nbsp;&ge;&nbsp;100). The pass and fail lines are printed <i>before</i> the numbers, on every table, so you can
+check the claim instead of trusting it. The reason nothing passed is not that the strategies are bad. It is that
+the test window is too short to tell, and this page refuses to pretend otherwise.</p>
 
-<div class="stamp">0 proven &middot; 0 money-ready &middot; 0 of 6 challenged classes have a surviving challenger &middot; 4 never challenged</div>
+<div class="stamp">0 proven &middot; 0 money-ready &middot; 0 of 10 tested classes have a surviving challenger &middot; 0 never challenged</div>
+
+<p class="smallnote">Revision 2026-12-14: every table now prints its estimand and its benchmark; the power needed for
+each verdict is printed next to it; the DSR trial count and formula are printed; the two-trade cell reads
+<i>n/a (n&lt;5)</i> instead of an infinity; in-sample and out-of-sample are merged into one reading with the decay;
+the cost basis is a column instead of a footnote; each class carries the test that would change its verdict; and two
+new sections read the <b>live book</b> and our <b>own wide-universe board</b>; and the mutual-fund prediction test
+H-MF-01, written after this page said the class had none, is merged into &sect;05.</p>
+
+<p class="smallnote">Round 2, added 2026-12-15: <b>BOND, MEMECOIN and PENNY_STOCK</b> had never been challenged,
+so &sect;03 now carries their first challenger round under the same three rules and the same declared bars
+(&sect;03 is 10 of 10). Two defects found while running it are fixed in code, and both are visible on this
+page rather than hidden: the picks-now gate used to accept a class under n=100 as if it had passed (&sect;07),
+and the tag board's <code>top_edges_proven</code> list held at most 10 rows while its Bonferroni count counted
+all of them (&sect;07). One label defect is fixed as a read-side alias: the writers say <b>MEMECOIN</b>, the board
+said <b>MEME</b>, and the class therefore looked unmeasured.</p>
 
 <h2><span class="n">01 &mdash; CRYPTO</span>Long/short trend survives the split, then fails the confidence test</h2>
 <p class="lede">8 majors, 4h bars, 2023-12 &rarr; 2026-12, 40&nbsp;bps round-trip cost, signal on bar close filled at the
 next bar's open. 56 pre-registered trials. The grey bar is the in-sample half of the same strategy;
-the red bar is out-of-sample.</p>
+the red bar is out-of-sample. Read the out-of-sample number first &mdash; that is the one that has to survive.</p>
+<p class="est"><b>estimand</b> per-trade profit factor on out-of-sample trades &middot; <b>benchmark</b> none (class baseline 1.028 shown for reference) &middot; <b>n</b> trades &middot; <b>cost</b> 40&nbsp;bps per round trip</p>
 <div class="grid" style="grid-template-columns:1fr">
   <div class="card red">
     <header><h3>MA50200_LS</h3><span class="ribbon amber">NOT PROVEN &middot; CI crosses zero</span></header>
     <div class="duo">
-      <div><span class="lbl">OOS profit factor</span><span class="big">1.353</span><span class="sub">n=149 &middot; IS 1.458</span></div>
-      <div><span class="lbl">OOS mean per trade</span><span class="big">+1.82%</span><span class="sub">95% CI [&minus;0.83%, +4.64%]</span></div>
+      <div><span class="lbl">OOS profit factor</span><span class="big">1.353</span><span class="sub">n=149 &middot; IS 1.458 &middot; decay 0.105</span></div>
+      <div><span class="lbl">OOS mean per trade</span><span class="big">+1.82%</span><span class="sub">95% CI [&minus;0.83%, +4.64%] &middot; sd 17.0pp</span></div>
     </div>
+    <p class="pow">power: n=149 observed &middot; &asymp;688 OOS trades needed for 80% power at the observed +1.82%/trade (2-sided 5%). The OOS window is ~5 months, so this cell cannot prove its own effect.</p>
     <div class="dumbbell">
       <span class="sname">MA50200_LS</span>
       <span class="track"><span class="bar is" style="width:91.1%"></span><span class="bar oos" style="width:84.6%"></span></span>
-      <span class="vals"><b>1.458</b> IS &nbsp;/&nbsp; <b>1.353</b> OOS <span class="dimtxt">n=149</span></span>
+      <span class="vals">OOS <b>1.353</b> (IS 1.458) <span class="dimtxt">n=149 &middot; decay 0.105</span></span>
     </div>
 <div class="dumbbell">
       <span class="sname">DONCH20_S</span>
       <span class="track"><span class="bar is" style="width:48.5%"></span><span class="bar oos" style="width:64.0%"></span></span>
-      <span class="vals"><b>0.776</b> IS &nbsp;/&nbsp; <b>1.024</b> OOS <span class="dimtxt">n=314</span></span>
+      <span class="vals">OOS <b>1.024</b> (IS 0.776) <span class="dimtxt">n=314 &middot; decay &minus;0.248</span></span>
     </div>
 <div class="dumbbell">
       <span class="sname">KELT_LS</span>
       <span class="track"><span class="bar is" style="width:68.5%"></span><span class="bar oos" style="width:62.2%"></span></span>
-      <span class="vals"><b>1.096</b> IS &nbsp;/&nbsp; <b>0.995</b> OOS <span class="dimtxt">n=573</span></span>
+      <span class="vals">OOS <b>0.995</b> (IS 1.096) <span class="dimtxt">n=573 &middot; decay 0.101</span></span>
     </div>
 <div class="dumbbell">
       <span class="sname">BBZ2_LS</span>
       <span class="track"><span class="bar is" style="width:40.9%"></span><span class="bar oos" style="width:51.9%"></span></span>
-      <span class="vals"><b>0.655</b> IS &nbsp;/&nbsp; <b>0.831</b> OOS <span class="dimtxt">n=934</span></span>
+      <span class="vals">OOS <b>0.831</b> (IS 0.655) <span class="dimtxt">n=934 &middot; decay &minus;0.176</span></span>
     </div>
 <div class="dumbbell">
       <span class="sname">DONCH20_L</span>
       <span class="track"><span class="bar is" style="width:81.6%"></span><span class="bar oos" style="width:50.9%"></span></span>
-      <span class="vals"><b>1.306</b> IS &nbsp;/&nbsp; <b>0.815</b> OOS <span class="dimtxt">n=264</span></span>
+      <span class="vals">OOS <b>0.815</b> (IS 1.306) <span class="dimtxt">n=264 &middot; decay 0.491</span></span>
     </div>
 <div class="dumbbell">
       <span class="sname">TSMOM30</span>
       <span class="track"><span class="bar is" style="width:59.7%"></span><span class="bar oos" style="width:48.4%"></span></span>
-      <span class="vals"><b>0.955</b> IS &nbsp;/&nbsp; <b>0.775</b> OOS <span class="dimtxt">n=2238</span></span>
+      <span class="vals">OOS <b>0.775</b> (IS 0.955) <span class="dimtxt">n=2238 &middot; decay 0.180</span></span>
     </div>
 <div class="dumbbell">
       <span class="sname">RSI2_L</span>
       <span class="track"><span class="bar is" style="width:50.9%"></span><span class="bar oos" style="width:32.6%"></span></span>
-      <span class="vals"><b>0.815</b> IS &nbsp;/&nbsp; <b>0.522</b> OOS <span class="dimtxt">n=446</span></span>
+      <span class="vals">OOS <b>0.522</b> (IS 0.815) <span class="dimtxt">n=446 &middot; decay 0.293</span></span>
     </div>
     <div class="legend"><span><i class="swatch" style="background:var(--baris)"></i>in-sample PF</span>
       <span><i class="swatch" style="background:var(--bradoos)"></i>out-of-sample PF</span>
@@ -192,45 +218,56 @@ the red bar is out-of-sample.</p>
 <h2><span class="n">02 &mdash; ALL 10 CLASSES</span>What we have, per class, as of today</h2>
 <p class="lede">Every asset class the system declares (the same 10 that <code>money_ready_verdict.json</code> scores).
 <i>n</i>, win rate and PF are the honest intrabar-truth figures (first-touch TP/SL, SL wins ties, no costs inside
-the number). The last two columns are the independent /audit3 ledger, which scores a different, larger
-population. <b>Cheap stocks</b> are not a separate class on any surface; <b>PENNY_STOCK</b> is the nearest one.</p>
+the number). The /audit3 columns are the independent ledger, which scores a different, larger
+population <b>net of its own per-class cost</b> &mdash; which is why the two PFs are not comparable and the cost
+column exists. <b>Cheap stocks</b> are not a separate class on any surface; <b>PENNY_STOCK</b> is the nearest one.</p>
+<p class="est"><b>col 2&ndash;4 estimand</b> intrabar-truth first-touch PF, gross of costs &middot; <b>col 6&ndash;9 estimand</b> net PF after the stated per-class cost &middot; <b>benchmark</b> none &middot; <b>n</b> resolved picks &middot; the two populations are different sizes by construction</p>
 <div class="scrollx">
 <table class="wide">
-  <thead><tr><th>class</th><th>n</th><th>WR</th><th>PF</th><th>verdict</th><th>/audit3 n</th><th>/audit3 PF</th><th>/audit3 verdict</th><th>challenger tested</th></tr></thead>
+  <thead><tr><th>class</th><th>n</th><th>WR</th><th>PF</th><th>verdict</th><th>cost</th><th>/audit3 n</th><th>/audit3 PF</th><th>/audit3 cost</th><th>/audit3 verdict</th><th>challenger</th></tr></thead>
   <tbody>
-<tr><td><b>CRYPTO</b></td><td class='num'>3999</td><td class='num'>36.1%</td><td class='num pos'>1.028</td><td>NOT_READY</td><td class='num'>7822</td><td class='num'>0.812</td><td>KILL</td><td>yes</td></tr>
-<tr><td><b>EQUITY</b></td><td class='num'>431</td><td class='num'>57.8%</td><td class='num pos'>1.146</td><td>NOT_READY</td><td class='num'>989</td><td class='num'>1.044</td><td>WEAK</td><td>yes</td></tr>
-<tr><td><b>FUTURES</b></td><td class='num'>103</td><td class='num'>42.7%</td><td class='num pos'>1.333</td><td>NOT_READY</td><td class='num'>5</td><td class='num'>2.380</td><td>INSUFFICIENT_N</td><td>yes</td></tr>
-<tr><td><b>COMMODITY</b></td><td class='num'>255</td><td class='num'>40.4%</td><td class='num pos'>1.066</td><td>NOT_READY</td><td class='num'>16</td><td class='num'>0.231</td><td>INSUFFICIENT_N</td><td>yes</td></tr>
-<tr><td><b>FOREX</b></td><td class='num'>712</td><td class='num'>30.5%</td><td class='num neg'>0.626</td><td>NOT_READY</td><td class='num'>262</td><td class='num'>0.522</td><td>KILL</td><td>yes</td></tr>
-<tr><td><b>ETF</b></td><td class='num'>75</td><td class='num'>6.7%</td><td class='num neg'>0.080</td><td>INSUFFICIENT_DATA</td><td class='num'>599</td><td class='num'>1.013</td><td>WEAK</td><td>yes</td></tr>
-<tr><td><b>BOND</b></td><td class='num'>43</td><td class='num'>7.0%</td><td class='num neg'>0.292</td><td>INSUFFICIENT_DATA</td><td class='num'>37</td><td class='num'>0.578</td><td>KILL</td><td>&mdash;</td></tr>
-<tr><td><b>PENNY_STOCK</b></td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td class='num neg'>&mdash;</td><td>INSUFFICIENT_DATA</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td>&mdash;</td><td>&mdash;</td></tr>
-<tr><td><b>MEME</b></td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td class='num neg'>&mdash;</td><td>INSUFFICIENT_DATA</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td>&mdash;</td><td>&mdash;</td></tr>
-<tr><td><b>MUTUAL_FUND</b></td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td class='num neg'>&mdash;</td><td>INSUFFICIENT_DATA</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td><b>CRYPTO</b></td><td class='num'>4004</td><td class='num'>36.1%</td><td class='num pos'>1.028</td><td>FAIL</td><td class='num'>40bp</td><td class='num'>7948</td><td class='num'>0.814</td><td class='num'>9.8bp</td><td>KILL</td><td>yes</td></tr>
+<tr><td><b>EQUITY</b></td><td class='num'>433</td><td class='num'>58.0%</td><td class='num pos'>1.167</td><td>FAIL</td><td class='num'>10bp</td><td class='num'>996</td><td class='num'>1.041</td><td class='num'>5.1bp</td><td>WEAK</td><td>yes</td></tr>
+<tr><td><b>FUTURES</b></td><td class='num'>103</td><td class='num'>42.7%</td><td class='num pos'>1.333</td><td>FAIL</td><td class='num'>6bp</td><td class='num'>5</td><td class='num'>2.380</td><td class='num'>10.0bp</td><td>INSUFFICIENT_N</td><td>yes</td></tr>
+<tr><td><b>COMMODITY</b></td><td class='num'>255</td><td class='num'>40.4%</td><td class='num pos'>1.066</td><td>FAIL</td><td class='num'>8bp</td><td class='num'>20</td><td class='num'>0.278</td><td class='num'>15.0bp</td><td>WEAK</td><td>yes</td></tr>
+<tr><td><b>FOREX</b></td><td class='num'>712</td><td class='num'>30.5%</td><td class='num neg'>0.627</td><td>FAIL</td><td class='num'>4bp</td><td class='num'>262</td><td class='num'>0.479</td><td class='num'>2.9bp</td><td>KILL</td><td>yes</td></tr>
+<tr><td><b>ETF</b></td><td class='num'>75</td><td class='num'>6.7%</td><td class='num neg'>0.080</td><td>INSUFFICIENT_N</td><td class='num'>10bp</td><td class='num'>599</td><td class='num'>1.013</td><td class='num'>5.1bp</td><td>WEAK</td><td>yes</td></tr>
+<tr><td><b>BOND</b></td><td class='num'>43</td><td class='num'>7.0%</td><td class='num neg'>0.293</td><td>INSUFFICIENT_N</td><td class='num'>5bp</td><td class='num'>37</td><td class='num'>0.578</td><td class='num'>5.2bp</td><td>KILL</td><td>yes (round 2)</td></tr>
+<tr><td><b>MEMECOIN</b> <span class="mq">(alias MEME)</span></td><td class='num'>104</td><td class='num'>28.8%</td><td class='num neg'>0.622</td><td>FAIL</td><td class='num'>40bp</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td>&mdash;</td><td>yes (round 2)</td></tr>
+<tr><td><b>PENNY_STOCK</b></td><td class='num'>4</td><td class='num'>50.0%</td><td class='num neg'>0.178</td><td>INSUFFICIENT_DATA</td><td class='num'>50bp</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td>&mdash;</td><td>yes (round 2)</td></tr>
+<tr><td><b>MUTUAL_FUND</b></td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td>INSUFFICIENT_DATA</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td>&mdash;</td><td>&mdash;</td></tr>
   </tbody>
 </table>
 </div>
-<p class="smallnote">Sources: <code>audit_dashboard/data/money_ready_verdict.json</code> (2026-12-14 13:13Z) and
-<code>audit_dashboard/data/audit3_ledger.json</code> (2026-12-13 18:35Z). A dash means the class exists but has no
-resolved rows on that surface.</p>
+<p class="smallnote">Sources: <code>intrabar_truth_by_class.json</code> (2026-12-14 21:01Z) and
+<code>money_ready_verdict.json</code> (2026-12-14 21:03Z) for n / WR / PF / verdict; <code>audit3_ledger.json</code>
+(2026-12-14 18:39Z) for the ledger columns. A dash means the class exists but has no resolved rows on that surface.
+<b>Fixed 2026-12-15:</b> the MEME row used to show 10 legacy-fallback rows while the honest intrabar file carried
+<b>MEMECOIN</b> with n=104 and PF 0.622. The row now prints the measured bucket and names the alias, because a class
+label that differs between files is how a measured class looks unmeasured. The alias map lives in
+<code>tools/asset_class_canon.py</code> and is applied when the tag board is cut, so no producer's file is rewritten.</p>
 
 <h2><span class="n">03 &mdash; OTHER CLASSES</span>Every tested class, its incumbent, and the best we could do against it</h2>
-<p class="lede">Daily bars over ~10 years, 66 symbol&middot;strategy configurations collapsed into class&middot;strategy
-cells. Three strategies only, no parameter tuning. The incumbent PF is the class baseline from
-<code>money_ready_verdict.json</code>.</p>
-<div class="grid">
+<p class="lede">Daily bars over ~10 years, three strategies per class, no parameter tuning. The first five classes
+below are round 1; the last three are round 2, run 2026-12-15 on the three classes that had never been
+challenged. The incumbent PF is the class baseline from <code>money_ready_verdict.json</code>. The best challenger is
+labelled with the power it would need.</p>
+<p class="est"><b>estimand</b> per-trade profit factor on out-of-sample trades, net of the class cost &middot; <b>benchmark</b> the incumbent class PF, same population &middot; <b>n</b> out-of-sample trades &middot; <b>split</b> 60/40 chronological by entry date, declared in the run header &middot; <b>fill</b> next bar's open &middot; <b>verdict</b> UNDER-POWERED means the sample cannot resolve the effect, not that the effect is zero</p>
+<p class="smallnote">Round 2 also prints a <b>uniform 5 bps</b> cost reading next to the class cost, so a bond cell and a
+meme cell can be compared on one cost assumption. On all three classes the uniform-cost reading does not change a
+verdict: BOND KELT stays 1.022, MEMECOIN KELT 1.545 &rarr; 1.620, PENNY_STOCK DONCH20 0.795 &rarr; 0.840.</p>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(430px,1fr))">
     <article class="card amber">
       <header><h3>ETF</h3><span class="ribbon amber">UNDER-POWERED</span></header>
       <div class="duo">
         <div><span class="lbl">incumbent PF</span><span class="big">0.080</span></div>
         <div><span class="lbl">best challenger</span><span class="big">1.510</span><span class="sub">KELT &middot; n=52</span></div>
       </div>
-      
-      <table>
+      <p class="pow">power: n=52 observed &middot; &asymp;353 OOS trades needed for 80% power at the observed +0.65%/trade. The MA50200 cell (n=8) would need only ~69 trades but its sample is 8.</p>
+      <div class="scrollx"><table>
         <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
         <tbody><tr><td>MA50200</td><td class='num'>8</td><td class='num pos'>3.515</td><td class='num'>37.5%</td><td class='num'>+11.02%</td><td class='num dimtxt'>[-6.766,38.463]</td></tr><tr><td>KELT</td><td class='num'>52</td><td class='num pos'>1.510</td><td class='num'>44.2%</td><td class='num'>+0.65%</td><td class='num dimtxt'>[-0.462,1.907]</td></tr><tr><td>DONCH20</td><td class='num'>54</td><td class='num neg'>0.795</td><td class='num'>29.6%</td><td class='num'>-0.44%</td><td class='num dimtxt'>[-1.709,0.975]</td></tr></tbody>
-      </table>
+      </table></div>
     </article>
     <article class="card amber">
       <header><h3>EQUITY</h3><span class="ribbon amber">UNDER-POWERED</span></header>
@@ -238,11 +275,11 @@ cells. Three strategies only, no parameter tuning. The incumbent PF is the class
         <div><span class="lbl">incumbent PF</span><span class="big">1.146</span></div>
         <div><span class="lbl">best challenger</span><span class="big">0.925</span><span class="sub">KELT &middot; n=59</span></div>
       </div>
-      
-      <table>
+      <p class="pow">power: the best challenger's mean is negative (&minus;0.28%/trade), so no sample size makes it a winner. The question is whether the incumbent is real, not whether this cell is.</p>
+      <div class="scrollx"><table>
         <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
         <tbody><tr><td>KELT</td><td class='num'>59</td><td class='num neg'>0.925</td><td class='num'>39.0%</td><td class='num'>-0.28%</td><td class='num dimtxt'>[-2.649,2.323]</td></tr><tr><td>DONCH20</td><td class='num'>70</td><td class='num neg'>0.566</td><td class='num'>25.7%</td><td class='num'>-2.34%</td><td class='num dimtxt'>[-4.661,0.140]</td></tr><tr><td>MA50200</td><td class='num'>11</td><td class='num neg'>0.284</td><td class='num'>9.1%</td><td class='num'>-10.61%</td><td class='num dimtxt'>[-21.007,2.827]</td></tr></tbody>
-      </table>
+      </table></div>
     </article>
     <article class="card amber">
       <header><h3>FOREX</h3><span class="ribbon amber">UNDER-POWERED</span></header>
@@ -250,23 +287,24 @@ cells. Three strategies only, no parameter tuning. The incumbent PF is the class
         <div><span class="lbl">incumbent PF</span><span class="big">0.629</span></div>
         <div><span class="lbl">best challenger</span><span class="big">0.714</span><span class="sub">MA50200 &middot; n=14</span></div>
       </div>
-      
-      <table>
+      <p class="pow">power: every cell has a negative mean, at n 14&ndash;35. This is not a sample-size problem; the direction is wrong before power matters.</p>
+      <div class="scrollx"><table>
         <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
         <tbody><tr><td>MA50200</td><td class='num'>14</td><td class='num neg'>0.714</td><td class='num'>21.4%</td><td class='num'>-0.37%</td><td class='num dimtxt'>[-1.744,1.202]</td></tr><tr><td>DONCH20</td><td class='num'>35</td><td class='num neg'>0.459</td><td class='num'>40.0%</td><td class='num'>-0.57%</td><td class='num dimtxt'>[-1.189,0.067]</td></tr><tr><td>KELT</td><td class='num'>35</td><td class='num neg'>0.352</td><td class='num'>17.1%</td><td class='num'>-0.51%</td><td class='num dimtxt'>[-0.925,0.019]</td></tr></tbody>
-      </table>
+      </table></div>
     </article>
     <article class="card amber">
       <header><h3>COMMODITY</h3><span class="ribbon amber">UNDER-POWERED</span></header>
       <div class="duo">
         <div><span class="lbl">incumbent PF</span><span class="big">1.066</span></div>
-        <div><span class="lbl">best challenger</span><span class="big">4.529</span><span class="sub">KELT &middot; n=15</span></div>
+        <div><span class="lbl">best scorer</span><span class="big">4.529</span><span class="sub">KELT &middot; n=15</span></div>
       </div>
-      <p class="sub" style="margin:-8px 0 12px">MA50200 is excluded from the best-challenger comparison above: its infinite PF comes from only two winning trades, not evidence of an edge.</p>
-      <table>
+      <p class="pow">power: n=15 observed &middot; &asymp;46 OOS trades needed for 80% power at +6.18%/trade, but a 15-trade mean is not a stable estimate, and the class ignores the futures roll. See &sect;08 for the low-vol result that three lanes now see.</p>
+      <div class="scrollx"><table>
         <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
-        <tbody><tr><td>MA50200 (excluded from comparison)</td><td class='num'>2</td><td class='num pos'>&infin;</td><td class='num'>100.0%</td><td class='num'>+109.11%</td><td class='num dimtxt'>[93.255,124.955]</td></tr><tr><td>KELT</td><td class='num'>15</td><td class='num pos'>4.529</td><td class='num'>46.7%</td><td class='num'>+6.18%</td><td class='num dimtxt'>[-0.318,14.788]</td></tr><tr><td>DONCH20</td><td class='num'>16</td><td class='num pos'>1.322</td><td class='num'>37.5%</td><td class='num'>+1.67%</td><td class='num dimtxt'>[-5.341,9.816]</td></tr></tbody>
-      </table>
+        <tbody><tr><td>MA50200 <span class="dimtxt">(not scored)</span></td><td class='num'>2</td><td class='num dimtxt'>n/a (n&lt;5)</td><td class='num dimtxt'>100.0%</td><td class='num dimtxt'>+109.11%</td><td class='num dimtxt'>[93.255,124.955]</td></tr><tr><td>KELT</td><td class='num'>15</td><td class='num pos'>4.529</td><td class='num'>46.7%</td><td class='num'>+6.18%</td><td class='num dimtxt'>[-0.318,14.788]</td></tr><tr><td>DONCH20</td><td class='num'>16</td><td class='num pos'>1.322</td><td class='num'>37.5%</td><td class='num'>+1.67%</td><td class='num dimtxt'>[-5.341,9.816]</td></tr></tbody>
+      </table></div>
+      <p class="smallnote">MA50200 on COMMODITY is printed as <b>n/a (n&lt;5)</b>, not as a number: two winning trades produce a division by zero. The row is shown so the exclusion can be checked.</p>
     </article>
     <article class="card amber">
       <header><h3>FUTURES</h3><span class="ribbon amber">UNDER-POWERED</span></header>
@@ -274,17 +312,72 @@ cells. Three strategies only, no parameter tuning. The incumbent PF is the class
         <div><span class="lbl">incumbent PF</span><span class="big">1.286</span></div>
         <div><span class="lbl">best challenger</span><span class="big">0.632</span><span class="sub">KELT &middot; n=33</span></div>
       </div>
-      
-      <table>
+      <p class="pow">power: all three cells have negative means at n 6&ndash;42. Our own wide test (&sect;08) also shows the narrow futures edge was its two-instrument universe.</p>
+      <div class="scrollx"><table>
         <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
         <tbody><tr><td>KELT</td><td class='num'>33</td><td class='num neg'>0.632</td><td class='num'>30.3%</td><td class='num'>-1.58%</td><td class='num dimtxt'>[-4.764,1.950]</td></tr><tr><td>DONCH20</td><td class='num'>42</td><td class='num neg'>0.471</td><td class='num'>33.3%</td><td class='num'>-3.12%</td><td class='num dimtxt'>[-7.414,1.024]</td></tr><tr><td>MA50200</td><td class='num'>6</td><td class='num neg'>0.061</td><td class='num'>16.7%</td><td class='num'>-21.17%</td><td class='num dimtxt'>[-34.609,-6.435]</td></tr></tbody>
-      </table>
+      </table></div>
+    </article>
+    <article class="card red">
+      <header><h3>BOND</h3><span class="ribbon red">TESTED &middot; FAILS THE BAR</span></header>
+      <div class="duo">
+        <div><span class="lbl">incumbent PF</span><span class="big">0.293</span></div>
+        <div><span class="lbl">best challenger</span><span class="big">1.022</span><span class="sub">KELT &middot; n=146</span></div>
+      </div>
+      <p class="pow">power: n=146 clears the n&ge;100 bar, so sample size is not the excuse here &mdash; PF 1.022 is under
+the 1.2 PF bar and the 95% CI on the mean spans zero. First BOND round ever run by us.</p>
+      <div class="scrollx"><table>
+        <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
+        <tbody><tr><td>KELT</td><td class='num'>146</td><td class='num pos'>1.022</td><td class='num'>34.9%</td><td class='num'>+0.01%</td><td class='num dimtxt'>[-0.451,0.587]</td></tr><tr><td>DONCH20</td><td class='num'>159</td><td class='num neg'>0.863</td><td class='num'>32.7%</td><td class='num'>-0.09%</td><td class='num dimtxt'>[-0.522,0.450]</td></tr><tr><td>MA50200 <span class="dimtxt">(not scored)</span></td><td class='num'>27</td><td class='num pos'>1.870</td><td class='num'>37.0%</td><td class='num'>+1.06%</td><td class='num dimtxt'>n/a (n&lt;30)</td></tr></tbody>
+      </table></div>
+      <p class="smallnote">8 bond ETFs (TLT, IEF, LQD, HYG, BND, AGG, TIP, MUB), 2016-01-01 &rarr; 2026-12-14,
+828 round trips, 5 bps per round trip. At a uniform 5 bps the cells read the same (1.022 / 0.863), so cost is not
+what decided this verdict. The class is still a KILL on the /audit3 ledger; this round adds the challenger side of
+the record, not a rescue.</p>
+    </article>
+    <article class="card amber">
+      <header><h3>MEMECOIN</h3><span class="ribbon amber">UNDER-POWERED</span></header>
+      <div class="duo">
+        <div><span class="lbl">incumbent PF</span><span class="big">0.622</span></div>
+        <div><span class="lbl">best challenger</span><span class="big">1.545</span><span class="sub">KELT &middot; n=52</span></div>
+      </div>
+      <p class="pow">power: n=52 observed &middot; &asymp;775 OOS trades needed for 80% power at the observed +3.60%/trade.
+The cell cannot prove its own effect, and the CI is wide enough to hold both a winner and a loser.</p>
+      <div class="scrollx"><table>
+        <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
+        <tbody><tr><td>KELT</td><td class='num'>52</td><td class='num pos'>1.545</td><td class='num'>32.7%</td><td class='num'>+3.60%</td><td class='num dimtxt'>[-5.041,14.437]</td></tr><tr><td>DONCH20</td><td class='num'>42</td><td class='num pos'>1.305</td><td class='num'>33.3%</td><td class='num'>+3.22%</td><td class='num dimtxt'>[-10.565,19.394]</td></tr><tr><td>MA50200 <span class="dimtxt">(not scored)</span></td><td class='num'>13</td><td class='num dimtxt'>n/a (n&lt;30)</td><td class='num'>0.0%</td><td class='num'>-34.71%</td><td class='num dimtxt'>n/a (n&lt;30)</td></tr></tbody>
+      </table></div>
+      <p class="smallnote">5 meme pairs (DOGE, SHIB, BONK, WIF, FLOKI &mdash; PEPE-USD has no usable Yahoo series),
+2016-01-01 &rarr; 2026-12-14, 263 round trips, 40 bps. Win rates near 33% with a positive mean is a wide-winner /
+narrow-loser shape, which is why the PF and the mean must be read together on this class. At a uniform 5 bps:
+KELT 1.620, DONCH20 1.346.</p>
+    </article>
+    <article class="card amber">
+      <header><h3>PENNY_STOCK</h3><span class="ribbon amber">UNDER-POWERED &middot; NEGATIVE</span></header>
+      <div class="duo">
+        <div><span class="lbl">incumbent PF</span><span class="big">0.178</span><span class="sub">4 resolved rows</span></div>
+        <div><span class="lbl">best challenger</span><span class="big">0.795</span><span class="sub">DONCH20 &middot; n=84</span></div>
+      </div>
+      <p class="pow">power: every cell has a negative mean at n 78&ndash;84. No sample size makes a negative mean a winner,
+so this class does not need more trades &mdash; it needs a different mechanism, or a formal <b>NO_TEST</b>.</p>
+      <div class="scrollx"><table>
+        <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
+        <tbody><tr><td>DONCH20</td><td class='num'>84</td><td class='num neg'>0.795</td><td class='num'>30.5%</td><td class='num'>-1.81%</td><td class='num dimtxt'>[-7.192,4.256]</td></tr><tr><td>KELT</td><td class='num'>78</td><td class='num neg'>0.692</td><td class='num'>29.8%</td><td class='num'>-2.57%</td><td class='num dimtxt'>[-6.577,1.776]</td></tr><tr><td>MA50200 <span class="dimtxt">(not scored)</span></td><td class='num'>15</td><td class='num dimtxt'>n/a (n&lt;30)</td><td class='num'>25.0%</td><td class='num'>-17.30%</td><td class='num dimtxt'>n/a (n&lt;30)</td></tr></tbody>
+      </table></div>
+      <p class="smallnote">6 names that traded under $5 at run time (SNDL, LCID, GPRO, PLUG, RIG, MARA); NOK ($7.47) and
+SIRI ($31.86) were dropped by the price filter and are listed in the result file. 50 bps per round trip, which is
+still generous for this class &mdash; and the cells are negative even at a uniform 5 bps.</p>
     </article></div>
+<p class="smallnote">One bar of entry delay is the cheapest stress test, and it is brutal on this codebase: on the
+SHIB reversion rule the profit factor fell from <b>2.58 to 0.76</b> when entry moved from the signal bar to the next
+bar. Every number in this section already fills at the next bar's open, which is why these PFs are lower than a naive
+same-bar backtest would print.</p>
 
 <h2><span class="n">04 &mdash; COVERAGE CROSS-CHECK</span>Which classes each audit surface actually covers</h2>
 <p class="lede">Same 10 classes, four surfaces. A tick means the surface carries a bucket for that class &mdash;
 not that the class is proven (it is not, anywhere). This is the check that keeps a class from silently
 disappearing between pages.</p>
+<p class="est"><b>estimand</b> presence of a bucket, nothing else &middot; <b>benchmark</b> none &middot; <b>n</b> classes, not picks &middot; a tick is a coverage claim, never a performance claim</p>
 <div class="scrollx">
 <table class="wide">
   <thead><tr><th>class</th><th>/audit</th><th>/audit2 truth</th><th>/audit3 ledger</th><th>/audit2 forward pods</th><th>/audit4 challenger</th></tr></thead>
@@ -295,25 +388,28 @@ disappearing between pages.</p>
 <tr><td><b>COMMODITY</b></td><td>&check;</td><td>&check;</td><td>&check;</td><td>&mdash;</td><td>yes</td></tr>
 <tr><td><b>FOREX</b></td><td>&check;</td><td>&check;</td><td>&check;</td><td>&mdash;</td><td>yes</td></tr>
 <tr><td><b>ETF</b></td><td>&check;</td><td>&check;</td><td>&check;</td><td>&check;</td><td>yes</td></tr>
-<tr><td><b>BOND</b></td><td>&check;</td><td>&check;</td><td>&check;</td><td>&mdash;</td><td>&mdash;</td></tr>
-<tr><td><b>PENNY_STOCK</b></td><td>&check;</td><td>&check;</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td></tr>
-<tr><td><b>MEME</b></td><td>&check;</td><td>&check;</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td></tr>
-<tr><td><b>MUTUAL_FUND</b></td><td>&check;</td><td>&check;</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td><b>BOND</b></td><td>&check;</td><td>&check;</td><td>&check;</td><td>&mdash;</td><td>yes (round 2)</td></tr>
+<tr><td><b>PENNY_STOCK</b></td><td>&check;</td><td>&check;</td><td>&mdash;</td><td>&mdash;</td><td>yes (round 2)</td></tr>
+<tr><td><b>MEMECOIN</b> <span class="mq">(alias MEME)</span></td><td>&check;</td><td>&check;</td><td>&mdash;</td><td>&mdash;</td><td>yes (round 2)</td></tr>
+<tr><td><b>MUTUAL_FUND</b></td><td>&check;</td><td>&check;</td><td>&mdash;</td><td>&mdash;</td><td>yes (H-MF-01)</td></tr>
   </tbody>
 </table>
 </div>
 <div class="callout"><p><b>What the cross-check shows:</b> /audit and <code>money_ready_verdict</code> declare all 10
-classes, but four of them (BOND, PENNY_STOCK, MEME, MUTUAL_FUND) carry essentially zero resolved rows. /audit3's
-ledger has no bucket at all for MEME, PENNY_STOCK or MUTUAL_FUND &mdash; it scores 7 of 10. audit4 has tested
-6 of 10: crypto (8 majors, round 1+2) and the five daily classes in section 03. <b>BOND, MEME, PENNY_STOCK and
-MUTUAL_FUND have never been challenged by us at all</b> &mdash; that is the honest coverage gap, and it is the
-next round's work.</p></div>
+classes, but four of them (BOND, PENNY_STOCK, MEMECOIN, MUTUAL_FUND) carry few or no resolved rows. /audit3's
+ledger has no bucket at all for MEMECOIN, PENNY_STOCK or MUTUAL_FUND &mdash; it scores 7 of 10. audit4 has now
+tested <b>10 of 10</b>: crypto (8 majors, rounds 1+2), the five daily classes in round 1, BOND / MEMECOIN /
+PENNY_STOCK in round 2 (2026-12-15), and mutual funds (H-MF-01, 2026-12-14). <b>Coverage is not performance:</b>
+all three round-2 classes failed or ran out of sample, so the columns on the right changed and the headline did
+not. The remaining gap is data, not tests: MEMECOIN has 5 closed rows on this board and PENNY_STOCK 4, so their
+rows measure a feed problem as much as a strategy.</p></div>
 
 <h2><span class="n">05 &mdash; MUTUAL FUNDS</span>Our mutual-fund work is a screener, not a predictor &mdash; yet</h2>
 <p class="lede">The mutual-fund lane exists on this site, so it belongs in the comparison. It is the one class where
-we do have real work: a hard-gate screener over fund metadata. What it does <b>not</b> do is predict
-which fund will perform best &mdash; zero resolved picks on /audit. So we wrote the prediction test ourselves: <b>H-MF-01</b>,
-pre-registered before any return was computed.</p>
+we do have real work: a hard-gate screener over fund metadata. What it did <b>not</b> do is predict which fund
+will perform best &mdash; zero resolved picks on /audit. So the prediction test was written and pre-registered
+before any return was computed: <b>H-MF-01</b>, below.</p>
+<p class="est"><b>estimand</b> fund metadata gates (expense, load, minimum, turnover, tracking error, NAV freshness) &middot; <b>benchmark</b> none &mdash; there is no return measurement on this table &middot; <b>n</b> funds, not trades</p>
 <div class="grid2">
   <div class="card ok">
     <header><h3>SCREENER &middot; passed</h3><span class="ribbon ok">2/8 funds</span></header>
@@ -333,21 +429,16 @@ pre-registered before any return was computed.</p>
 <p class="smallnote">Generated 2026-11-15 from <code>alpha_engine/data/mf_screening_results.json</code>.
 Hard gates: expense ratio &le;0.09% index / &le;0.20% active, no load, no 12b-1, min initial &le;$1,000,
 AUM &ge;$1B, turnover &le;20%, tracking error &le;0.25%, track record &ge;10y, NAV freshness &le;24h.</p>
-<div class="callout"><p><b>The comparison, stated plainly:</b> for every other class we have a return measurement
-(n, WR, PF, and a challenger backtest). For mutual funds we have only a <i>quality filter</i> &mdash; two index
-funds pass cheap-and-clean gates, which says nothing about which fund will outperform next year. The mutual-fund lane on /audit and /audit3 is still a
-<i>quality filter</i>, not a prediction: n=0 resolved picks on /audit, no bucket on /audit3. H-MF-01 below is the
-first prediction test we have run for this class.</p></div>
-
 <h3 class="mfsub">H-MF-01 &middot; 12-1 momentum ranking across 28 US mutual funds, monthly (pre-registered 2026-12-14)</h3>
 <p class="lede">Universe: 28 US equity/balanced mutual funds (Vanguard, Fidelity, American Funds, T.&nbsp;Rowe, Dodge&nbsp;&amp;&nbsp;Cox,
 Fairholme, Oakmark, Yacktman) with 11y of Yahoo adjusted NAV; 132 month-ends 2016-12 &rarr; 2026-11. Rule, no tuning:
 at each month-end rank by 12-1 momentum (NAV 1 month ago vs 13 months ago), hold the top-3 equal weight for the next
 month, rebalance monthly, 5&nbsp;bps per side on turnover. IS 2017-01&ndash;2024-12 (96 months), OOS 2025-01&ndash;2026-11
 (23 months). Benchmarks: equal weight of all 28 funds; SPY buy-and-hold.</p>
+<p class="est"><b>estimand</b> mean monthly return and Sharpe of a 12-1 momentum book &middot; <b>benchmark</b> equal weight of the same 28 funds, and SPY buy-and-hold &middot; <b>n</b> 23 out-of-sample months &middot; <b>pass line, declared first</b> OOS bootstrap 95% CI on monthly excess vs equal weight excludes zero, IS sign matches, ahead in &ge;60% of OOS months</p>
 <div class="card amber">
   <header><h3>RANKING &middot; top-3 vs equal weight</h3><span class="ribbon amber">NOT PROVEN &middot; CI crosses zero</span></header>
-  <table>
+  <div class="scrollx"><table>
     <thead><tr><th>strategy</th><th>IS mean / month</th><th>IS Sharpe</th><th>OOS mean / month</th><th>OOS Sharpe</th><th>OOS cum</th><th>OOS excess vs EW (95% CI)</th><th>months ahead</th></tr></thead>
     <tbody>
       <tr><td><b>top-3 momentum</b></td><td class='num'>+1.22%</td><td class='num'>0.86</td><td class='num'>+1.23%</td><td class='num'>0.89</td><td class='num'>+29.3%</td><td class='num'>+0.17% [&minus;0.71, +1.10]</td><td class='num'>43%</td></tr>
@@ -355,41 +446,230 @@ month, rebalance monthly, 5&nbsp;bps per side on turnover. IS 2017-01&ndash;2024
       <tr><td>equal weight, 28 funds</td><td class='num'>+1.12%</td><td class='num'>0.85</td><td class='num'>+1.06%</td><td class='num'>1.09</td><td class='num'>+26.0%</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td></tr>
       <tr><td>SPY buy-and-hold</td><td class='num'>+1.26%</td><td class='num'>0.94</td><td class='num'>+1.12%</td><td class='num'>1.07</td><td class='num'>+27.5%</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td></tr>
     </tbody>
-  </table>
-  <p class="smallnote">Gates (pre-declared): PROVEN only if the OOS bootstrap 95% CI on mean monthly excess vs equal weight excludes zero, IS sign matches, and the strategy is ahead in &ge;60% of OOS months. It is not: CI crosses zero, 43% of months ahead, n=23 monthly observations &mdash; under-powered by construction. Reading: ranking by past 12-1 return did <b>not</b> beat equal weight or buy-and-hold SPY in any statistically distinguishable way. Last month shown (2026-11 picks): YAFFX, FAIRX, FLPSX.<br>
-  Sources: script <code>tools/mf_ranking_test.py</code>, result <code>audit_dashboard/data/mf_ranking_result.json</code>, pre-registration <code>docs/prereg_mf_ranking_2026-12-14.md</code>.</p>
+  </table></div>
+  <p class="smallnote">Result: CI crosses zero, 43% of months ahead, n=23 monthly observations &mdash; under-powered by
+construction. Ranking by past 12-1 return did <b>not</b> beat equal weight or SPY in any statistically distinguishable
+way. Last month shown (2026-11 picks): YAFFX, FAIRX, FLPSX.<br>
+  Sources: script <code>tools/mf_ranking_test.py</code>, result <code>audit_dashboard/data/mf_ranking_result.json</code>,
+  pre-registration <code>docs/prereg_mf_ranking_2026-12-14.md</code>.</p>
 </div>
+<div class="callout"><p><b>The comparison, stated plainly:</b> for every other class we have a return measurement
+(n, WR, PF, and a challenger backtest). For mutual funds the return question is now asked &mdash; H-MF-01 &mdash; and the
+answer is the same as everywhere else: not distinguishable from the basket. The screener still says nothing about
+which fund will outperform next year, and a separate measurement on 2021-11 &rarr; 2026-11 daily returns found every
+index-fund pair indistinguishable (VOO &minus; SPY +0.013 Sharpe, 95% CI [&minus;0.001, +0.028]; VTSAX vs VTI is one
+fund in two share classes). So the fee gap is a <i>contract</i> (7.95 bp/yr, FXAIX vs SPY), not a measured edge: buy
+the cheapest share class because the fee is certain, not because returns proved it. On /audit the class still has
+n=0 resolved picks and /audit3 has no bucket, so this lane stays a <b>selection problem</b>, and no page should count
+it as a tracked prediction until a priced fund pick exists.</p></div>
 
-<h2><span class="n">06 &mdash; WHY</span>Three reasons, in order of how much they explain</h2>
+<h2><span class="n">06 &mdash; WHY</span>Three reasons &mdash; then cost, which decides the rest</h2>
 <div class="why">
   <div><h4>THE WINDOW IS TOO SHORT</h4><p>The non-crypto OOS window is ~5 months. A strategy trading 2&ndash;3 times a month cannot
-  reach n=100 in it. The largest non-crypto challenger cell reached 70 OOS trades. &ldquo;Not proven&rdquo; here mostly means
-  <em>underpowered</em>, and the honest fix is a longer window &mdash; not a tuned parameter.</p></div>
+  reach n=100 in it. The largest non-crypto challenger cell reached 70 OOS trades, against ~353 needed at its own
+  effect size. &ldquo;Not proven&rdquo; here mostly means <em>underpowered</em>, and the honest fix is a longer
+  window &mdash; not a tuned parameter.</p></div>
   <div><h4>MULTIPLE TESTING</h4><p>56 crypto trials with the same data deflates any single winner: the in-sample
-  champion scored DSR 0.405 against a 0.95 bar and class PBO 0.20. A 1.41 profit factor chosen from 56 attempts is
-  what noise looks like after selection.</p></div>
+  champion scored <b>DSR 0.405</b> against a 0.95 bar and class PBO 0.20. <b>N_used_dsr = 56</b> (the number of
+  pre-registered trials in round 1). The formula is printed in the footer so 0.405 can be recomputed. A 1.41 profit
+  factor chosen from 56 attempts is what noise looks like after selection.</p></div>
   <div><h4>CONCENTRATION</h4><p>The crypto winner's OOS profit came from BNB, ETH, LINK and SOL. BTC lost 11%,
-  XRP lost 55%, ADA was flat. An edge that lives in three of eight symbols is a regime, not a rule.</p></div>
+  XRP lost 55%, ADA was flat. An edge that lives in three of eight symbols is a regime, not a rule. The same defect
+  appeared in our own equity board: +0.222 Sharpe on 10 chosen names became +0.002 on 28 names (&sect;08).</p></div>
+</div>
+<div class="callout"><p><b>Cost is a fourth reason, and it is measurable.</b> This page charges ETF/EQUITY 10 bps,
+FOREX 4, FUTURES 6, COMMODITY 8, CRYPTO 40. Our own cost of record is <b>equity 12.07 bps, ETF 6.71, FX 7.53,
+bond ETF 0.61, crypto 20&ndash;52</b>. So this page is <i>cheaper</i> than our own costs on equity and FX and
+inside the range on crypto. A challenger that needs the cheaper cost to clear its bar has not cleared the bar.
+No cell here was re-run at doubled cost because none reached the admission line at single cost; the first cell to
+reach it will be re-run at 2&times; before anything else happens to it.</p></div>
+
+<h2><span class="n">07 &mdash; THE LIVE BOOK</span>What the site is actually saying right now, strategy by strategy</h2>
+<p class="lede">The sections above judge backtests. This one reads the files each surface loads <i>live</i>, at the
+timestamps in the header, and asks the obvious question the other pages do not: if nothing survived, what is the
+system recommending today, and in which classes? Every number here is a count read from the file, not a score.</p>
+<p class="est"><b>estimand</b> counts and status labels only &mdash; no profit factor is measured in this section &middot; <b>benchmark</b> none &middot; <b>n</b> picks, rows or cells, as stated per row &middot; <b>verdict</b> is the label the file itself publishes</p>
+<div class="scrollx">
+<table class="wide t7">
+  <thead><tr><th>surface</th><th>file &amp; time</th><th>what it publishes</th><th>gate</th><th>today</th></tr></thead>
+  <tbody>
+<tr><td><b>/audit</b></td><td>money_ready_verdict.json<br>2026-12-14 21:03Z</td><td>10 classes, sizing allowed</td><td>n, PF, intrabar truth</td><td>0 money-ready &middot; 0 watch</td></tr>
+<tr><td><b>/audit</b> picks-now</td><td>picks_now.json<br>2026-12-14 18:38Z</td><td>325 scored &rarr; 28 shown</td><td>intrabar sym&times;dir WR &ge;50% (n&ge;5); a class whose own intrabar truth fails cannot supply BUY at any n</td><td>published 23 STRONG_BUY &middot; same 28 picks under the fixed gate: <b>0 STRONG_BUY &middot; 28 WATCH</b></td></tr>
+<tr><td><b>/audit</b> live picks</td><td>active_picks.json<br>2026-12-14 23:49Z</td><td>open paper picks with strategy and confidence</td><td>pick freshness and caps</td><td>27 open &middot; 19 long / 8 short &middot; 0 CRYPTO</td></tr>
+<tr><td><b>/audit2</b></td><td>audit2_pods.json<br>2026-11-27</td><td>12 pre-registered pods</td><td>pre-declared min n per pod</td><td>8 observe &middot; 3 declined &middot; 1 post-hoc</td></tr>
+<tr><td><b>/audit2</b> clock</td><td>audit3_ledger.forward_gate<br>2026-12-14 18:39Z</td><td>493 forward observations</td><td>own rows n&ge;100, net PF CI-LB &gt;1 or IR &ge;0.5, benchmark coverage &ge;90%</td><td>0 of 8 pods eligible</td></tr>
+<tr><td><b>/audit3</b></td><td>audit3_ledger.json<br>2026-12-14 18:39Z</td><td>9,867 scored rows in 378 cells</td><td>forward rows only promote</td><td>0 PROVEN &middot; 0 CANDIDATE &middot; 60 WEAK &middot; 7 KILL &middot; 311 insufficient</td></tr>
+<tr><td><b>/audit4</b></td><td>this page</td><td>81 pre-registered trials</td><td>PF&nbsp;&gt;&nbsp;1.2, CI excludes 0, n&nbsp;&ge;&nbsp;100</td><td>0 pass</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3 style="font:700 17px/1.3 var(--serif);margin:26px 0 6px">The top strategies in the live book</h3>
+<p class="est"><b>estimand</b> open-pick count per strategy name &middot; <b>benchmark</b> none &middot; <b>n</b> 27 open picks &middot; confidence is the pick's own field, not a measured win rate</p>
+<div class="scrollx">
+<table class="wide t7">
+  <thead><tr><th>strategy</th><th>open picks</th><th>class</th><th>highest confidence</th><th>measured forward rows?</th></tr></thead>
+  <tbody>
+<tr><td><b>forex_zscore_200d_fade</b></td><td class='num'>8</td><td>FOREX</td><td class='num'>0.777</td><td>no &mdash; class net PF 0.479 (KILL)</td></tr>
+<tr><td><b>cot_positioning</b></td><td class='num'>7</td><td>COMMODITY</td><td class='num'>&mdash;</td><td>no &mdash; COT over-emission was falsified 2026-05-13</td></tr>
+<tr><td><b>cta_commodity_momentum_term</b></td><td class='num'>4</td><td>COMMODITY</td><td class='num'>0.700</td><td>no</td></tr>
+<tr><td><b>commodity_momentum</b></td><td class='num'>2</td><td>COMMODITY</td><td class='num'>0.910</td><td>no</td></tr>
+<tr><td><b>regime_accumulation / mild_bear / strong_bear</b></td><td class='num'>3</td><td>EQUITY</td><td class='num'>0.950</td><td>no</td></tr>
+<tr><td><b>stocks_ema_golden_cross</b></td><td class='num'>1</td><td>EQUITY</td><td class='num'>&mdash;</td><td>no</td></tr>
+<tr><td><b>commodity_term_cot</b></td><td class='num'>1</td><td>COMMODITY</td><td class='num'>&mdash;</td><td>no</td></tr>
+<tr><td><b>agricultural_spread</b></td><td class='num'>1</td><td>COMMODITY</td><td class='num'>0.680</td><td>no</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="smallnote">Read from <code>alpha_engine/data/active_picks.json</code> (latest pick 2026-12-14 23:49Z).
+27 open picks in total: COMMODITY 15, FOREX 8, EQUITY 4, and <b>zero across CRYPTO, ETF, BOND, MEME, PENNY_STOCK and
+MUTUAL_FUND</b>. The five highest-confidence picks are IONQ (EQUITY long, 0.95), SNDL (EQUITY short, 0.95),
+CL=F (COMMODITY short, 0.91), NG=F (COMMODITY long, 0.91) and LCID (EQUITY short, 0.83).</p>
+
+<div class="callout"><p><b>The conflict a reader would have spotted, and the fix.</b> The published picks-now board
+shows <b>23 STRONG_BUY</b>, and 19 of them are <b>ETF (13)</b> or <b>BOND (6)</b> &mdash; the two classes with the
+worst intrabar truth on the site (ETF PF 0.080 at n=75, BOND PF 0.293 at n=43). They passed the gate because it
+blocked a class only at <b>n&nbsp;&ge;&nbsp;100</b>, and both sit below it. The gate now fires on the class's own
+measurement instead: verdict FAIL, or n&ge;20 with WR&lt;40% or PF&lt;1.0. Sample size is no longer an escape from a
+bad number.</p>
+<div class="scrollx" style="margin-top:10px"><table>
+  <thead><tr><th>reading</th><th>STRONG_BUY</th><th>WATCH</th><th>changed labels</th><th>why</th></tr></thead>
+  <tbody>
+<tr><td>published board (18:38Z)</td><td class='num'>23</td><td class='num'>5</td><td class='num'>&mdash;</td><td>gate blocked only at n&ge;100</td></tr>
+<tr><td>same 28 picks, fixed gate</td><td class='num'>0</td><td class='num'>28</td><td class='num'>23</td><td>ETF 13, BOND 6, FOREX 4 demoted</td></tr>
+  </tbody>
+</table></div>
+<p class="smallnote">The replay is read-only (<code>python tools/picks_now_intrabar_gate.py replay</code>); it does not
+rewrite the deployed payload, so the published file keeps its labels until the next picks-now run. Tests:
+<code>tests/test_picks_now_class_gate.py</code>. Nothing here is sized; these are paper labels.</p></div>
+
+<p class="lede" style="margin-top:22px">The one place on the site where a cell is labelled <i>proven</i> is /audit's
+tag-dimension board (<code>top_edges_per_class.json</code>). It is worth reading carefully, because it is not a
+strategy test: it cuts the <b>already-closed</b> picks into 670 subsets by tag (trust, confidence band, direction,
+source, score decile), then asks which subset had a high win rate.</p>
+<p class="est"><b>estimand</b> win rate and PF of a tag subset of closed picks &middot; <b>benchmark</b> none &middot; <b>n</b> closed picks in that subset &middot; <b>correction</b> Bonferroni over 670 cells, &alpha; 7.5e-5 &middot; <b>n_proven</b> cells passing all four gates, <b>listed</b> rows shown (cap 10)</p>
+<div class="scrollx">
+<table class="wide t7">
+  <thead><tr><th>class</th><th>closed picks</th><th>cells cut</th><th>holdout pass</th><th>Bonferroni pass</th><th>n_proven</th><th>listed (cap 10)</th></tr></thead>
+  <tbody>
+<tr><td><b>EQUITY</b></td><td class='num'>247</td><td class='num'>200</td><td class='num'>89</td><td class='num'>89</td><td class='num'>88</td><td class='num'>10</td></tr>
+<tr><td><b>CRYPTO</b></td><td class='num'>2111</td><td class='num'>200</td><td class='num'>13</td><td class='num'>9</td><td class='num'>8</td><td class='num'>8</td></tr>
+<tr><td><b>FOREX</b></td><td class='num'>475</td><td class='num'>200</td><td class='num'>19</td><td class='num'>9</td><td class='num'>0</td><td class='num'>0</td></tr>
+<tr><td><b>COMMODITY</b></td><td class='num'>95</td><td class='num'>70</td><td class='num'>27</td><td class='num'>0</td><td class='num'>0</td><td class='num'>0</td></tr>
+<tr><td><b>MEMECOIN</b></td><td class='num'>5</td><td class='num'>0</td><td class='num'>0</td><td class='num'>0</td><td class='num'>0</td><td class='num'>0</td></tr>
+  </tbody>
+</table>
+</div>
+<div class="callout"><p><b>Why the two numbers disagreed, and what changed.</b> The file used to list 0&ndash;10 rows in
+<code>top_edges_proven</code> while its per-cell flags marked <b>90 of 200 EQUITY cells</b> as passing a Bonferroni bar
+of 7.4e-5. The arithmetic explains it, and the fields now say it: the Bonferroni test asks only <i>is this cell's win
+rate above 50%</i>, while the proven list also demands PF&nbsp;&ge;&nbsp;1.5, a shrunk win rate &ge;55% and a holdout
+pass &mdash; and it was capped at 10 rows, so its length was never a count. The file now carries <b>n_proven</b> (all
+qualifying cells), <b>n_proven_listed</b> (the 10-row view), <b>n_bonferroni_only</b> (passes the win-rate test and
+nothing else) and <b>n_bonferroni_pass_and_holdout_pass</b>. Every class now satisfies
+n_bonferroni_pass&nbsp;&ge;&nbsp;n_proven, and the regenerated board prints EQUITY 89 / 88, FOREX 9 / 0,
+COMMODITY 0 / 0.</p>
+<p><b>Reconciled does not mean proven.</b> 670 cells are cut from ~3,000 closed picks, so the cells are nested and
+reuse the same rows &mdash; 88 passes on 247 equity rows is not 88 independent findings. The top CRYPTO cell
+(<code>conf 0.75&ndash;0.80 &amp; score_dec S50</code>, PF 2.60, n=174) is one slice of a single confidence band, and
+the eight highest-scoring cells are all subsets of that same ~180-row band. It is also a closed-pick backtest with
+<b>no forward rows</b>, so under the site's own doctrine it cannot promote anything. Read it as: the tag board finds
+<i>slices</i>, and a slice of closed picks is not a strategy.</p></div>
+
+<h2><span class="n">08 &mdash; OUR OWN CHALLENGER BOARD</span>The null that can judge a weighting rule</h2>
+<p class="lede">A random-entry null cannot test a rule that never chooses an entry day &mdash; inverse-volatility
+weighting is such a rule. So our own board replaces the entry null with a <b>circular shift of the whole weight
+matrix</b>: 300 shifted books, p = share whose confirm Sharpe is at least the real one. Same 24-month sealed
+holdout, same class cost of record, DSR as the rejection device. This is the comparison the peer page lacks, and
+the peer page's random-entry null is the one we lack.</p>
+<p class="est"><b>estimand</b> Sharpe of a weighting rule on daily bars vs the equal-weight basket of the same names &middot; <b>benchmark</b> the basket, same window &middot; <b>null</b> circular shift of weights, 300 draws &middot; <b>n</b> daily bars, 2008&ndash;2026 by class &middot; <b>BH</b> Benjamini-Hochberg across 8 classes</p>
+<div class="scrollx">
+<table class="wide">
+  <thead><tr><th>class</th><th>rule</th><th>select</th><th>confirm</th><th>basket</th><th>luck bar</th><th>shift p</th><th>DSR</th><th>BH</th><th>verdict</th></tr></thead>
+  <tbody>
+<tr><td><b>COMMODITY</b></td><td>xs_lowvol</td><td class='num'>0.603</td><td class='num pos'>0.877</td><td class='num'>0.273</td><td class='num'>0.759</td><td class='num pos'>0.0033</td><td class='num'>0.877</td><td>yes</td><td>WEAK</td></tr>
+<tr><td><b>EQUITY</b></td><td>ens_all</td><td class='num'>1.172</td><td class='num'>1.210</td><td class='num'>1.208</td><td class='num'>0.820</td><td class='num'>0.2791</td><td class='num'>0.973</td><td>no</td><td>WEAK</td></tr>
+<tr><td><b>ETF</b></td><td>xs_lowvol</td><td class='num'>0.939</td><td class='num'>0.860</td><td class='num'>0.717</td><td class='num'>0.758</td><td class='num'>0.0864</td><td class='num'>0.933</td><td>no</td><td>WEAK</td></tr>
+<tr><td><b>CRYPTO</b></td><td>xs_lowvol</td><td class='num'>0.911</td><td class='num'>0.886</td><td class='num'>0.779</td><td class='num'>1.015</td><td class='num'>0.1362</td><td class='num'>0.842</td><td>no</td><td>NOISE</td></tr>
+<tr><td><b>BOND_ETF</b></td><td>ens_trend6_vol15</td><td class='num'>1.089</td><td class='num'>0.450</td><td class='num'>0.323</td><td class='num'>0.758</td><td class='num'>0.8937</td><td class='num'>0.698</td><td>no</td><td>NOISE</td></tr>
+<tr><td><b>FUTURES</b></td><td>xs_lowvol</td><td class='num'>0.834</td><td class='num'>0.329</td><td class='num'>0.273</td><td class='num'>0.759</td><td class='num'>0.6545</td><td class='num'>0.471</td><td>no</td><td>NOISE</td></tr>
+<tr><td><b>FOREX</b></td><td>xs_lowvol</td><td class='num'>0.112</td><td class='num neg'>&minus;0.178</td><td class='num'>0.228</td><td class='num'>0.747</td><td class='num'>0.8904</td><td class='num'>0.106</td><td>no</td><td>NOISE</td></tr>
+<tr><td><b>MEME</b></td><td>ens_all</td><td class='num'>0.121</td><td class='num'>1.290</td><td class='num'>1.401</td><td class='num'>1.242</td><td class='num'>0.0033</td><td class='num'>0.854</td><td>no</td><td>NOISE</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="smallnote">Runner <code>research/daily_rules_2026-12-13/portfolio_wide.py --cls &lt;class&gt; --seal-months 24 --null-draws 300</code>,
+board <code>results/portfolio_wide/summary.md</code>. Wide universes: 28 equity names, 29 ETFs, 10 commodity futures,
+9 futures contracts, 10 FX pairs, 9 crypto pairs. Zero CANDIDATE: the only two rows that clear the shift null
+(commodity p 0.0033, meme p 0.0033) both fail the DSR bar, at 0.877 and 0.854.</p>
+<div class="callout"><p><b>What this board adds to this page.</b> Three results matter. (1) <b>Equity's edge was
+name selection</b>: +0.222 Sharpe over basket on 10 names became <b>+0.002</b> on 28 names, p 0.279 &mdash; the same
+concentration defect this page reports on crypto, found on our own side. (2) <b>Futures' edge was its universe</b>:
++0.059 over basket on 2 contracts became +0.056 at p 0.65 on 9 contracts &mdash; the same point estimate, with no
+significance left, which is what a two-instrument artifact looks like. (3) <b>One lead survives all three lanes</b>:
+commodity low-vol (this board 0.877 vs 0.273, p 0.0033; Kilo round 4 z 3.15/1.87/3.41 below its 3.69 bar; the
+ar_meas lane z 3.61 below its 3.67 bar). None of the three clears its own multiplicity bar, and a dollar-neutral
+low-vol book gives only +0.291 market-neutral Sharpe on commodity &mdash; so the effect is <b>de-risking, not
+alpha</b>. A lead, not a finding.</p></div>
+
+<h2><span class="n">09 &mdash; FALSIFIERS</span>What would change each verdict</h2>
+<p class="lede">A verdict without a falsifier is an opinion. One line per class: the test that would move it, taken
+from the work that produced the verdict rather than invented here.</p>
+<p class="est"><b>estimand</b> none &mdash; this table carries no measurement &middot; <b>benchmark</b> none &middot; <b>n</b> not applicable &middot; <b>use</b> the next round's work list</p>
+<div class="scrollx">
+<table class="wide">
+  <thead><tr><th>class</th><th>verdict today</th><th>what would change it</th></tr></thead>
+  <tbody>
+<tr><td><b>CRYPTO</b></td><td>NOT PROVEN (OOS PF 1.353, CI crosses 0)</td><td>forward rows to n&ge;100 on one frozen cell, <i>and</i> a second 4h dataset from another venue; ~688 OOS trades needed at the observed effect</td></tr>
+<tr><td><b>EQUITY</b></td><td>UNDER-POWERED (best challenger 0.925 vs 1.146)</td><td>a 5-year confirm window (this page: ~5 months) on a 28-name universe &mdash; the 10-name edge already fell to +0.002</td></tr>
+<tr><td><b>ETF</b></td><td>UNDER-POWERED (1.510 at n=52)</td><td>a 5-year confirm window, and DSR &ge;0.95 (our board: 0.933)</td></tr>
+<tr><td><b>COMMODITY</b></td><td>UNDER-POWERED (KELT 4.529 at n=15)</td><td>a roll series, because these cells ignore the futures roll; and DSR &ge;0.95 on low-vol (board: 0.877)</td></tr>
+<tr><td><b>FUTURES</b></td><td>UNDER-POWERED (best 0.632)</td><td>a 9-contract universe and n&ge;100 &mdash; the narrow edge was ES/NQ only</td></tr>
+<tr><td><b>FOREX</b></td><td>OVER-POWERED FAILURE (every cell negative)</td><td>a different mechanism at lower cost; the wide board is negative in both universes (&minus;0.178 vs 0.228)</td></tr>
+<tr><td><b>BOND</b></td><td>FAILS THE BAR (round 2: best KELT 1.022 at n=146, CI crosses 0)</td><td>total-return series instead of price-only &mdash; coupon is most of bond return, so every BOND null is provisional until that rerun; then n&ge;100 with CI excluding zero at 2&times; cost</td></tr>
+<tr><td><b>MEMECOIN</b></td><td>UNDER-POWERED (round 2: KELT 1.545 at n=52, CI [&minus;5.0, +14.4])</td><td>&asymp;775 OOS trades at the observed effect, or a mechanism that is not a trend rule on 5 pairs; 40 bps must stay charged</td></tr>
+<tr><td><b>PENNY_STOCK</b></td><td>UNDER-POWERED &middot; NEGATIVE (round 2: best 0.795 at n=84)</td><td>a different mechanism, not more rows: every cell is negative at a uniform 5 bps, and illiquidity, halts and rugs are not modelled &mdash; the honest alternative is a formal <b>NO_TEST</b></td></tr>
+<tr><td><b>MUTUAL_FUND</b></td><td>NOT PROVEN (H-MF-01: +0.17% excess, CI [&minus;0.71, +1.10], 43% of months)</td><td>a longer OOS window &mdash; the test has 23 monthly observations and needs years; or a ranking variable that is not past return (fees, flows, turnover)</td></tr>
+  </tbody>
+</table>
 </div>
 
 <footer>
   <b>Reproduce:</b> harness <code>harness_round1.py</code> (crypto) and the multiclass sweep report
-  <code>docs/ROUND2_PERCLASS_CHALLENGER_RESULTS_2026-12-13.md</code>; ledgers <code>round1_crypto_trades.jsonl</code>
-  and <code>round2_multiclass_trades.jsonl</code>.<br>
+  <code>docs/ROUND2_PERCLASS_CHALLENGER_RESULTS_2026-12-13.md</code>; round 2 of this page is
+  <code>tools/audit4_challenger_round2.py</code> &rarr; <code>audit_dashboard/data/audit4_challenger_round2.json</code>
+  (its header prints the split, fill and cost convention); tag board <code>tools/audit_pick_funnel/top_edges.py</code>
+  &rarr; <code>audit_dashboard/data/top_edges_per_class.json</code>; picks-now gate
+  <code>tools/picks_now_intrabar_gate.py</code> (+ <code>replay</code>) &rarr; <code>tests/test_picks_now_class_gate.py</code>;
+  class labels <code>tools/asset_class_canon.py</code>; our board <code>portfolio_wide.py</code>; live book
+  <code>alpha_engine/data/active_picks.json</code> and <code>audit_dashboard/data/picks_now.json</code>.<br>
   <b>Admission tests printed on this page</b> (pass/fail of the ribbons): PF &gt; 1.2, bootstrap 95% CI on the OOS mean
   excluding zero, n &ge; 100. <b>Separate, stricter real-money review gate</b> in the repo
   (<code>tools/copy_trading_validation_gate.py --n-trials</code>, quoted for reference only): DSR &ge; 0.95, PBO &le; 0.20,
   PF &ge; 1.30, n &ge; 100, max drawdown &le; 0.35. No candidate on this page passes either bar.<br>
+  <b>Two formulas printed so the numbers can be checked:</b> DSR uses
+  <code>sr0 = sqrt(1/n)&middot;[(1&minus;&gamma;)&Phi;&#8315;&sup1;(1&minus;1/N) + &gamma;&Phi;&#8315;&sup1;(1&minus;1/(N&middot;e))]</code>
+  with &gamma; = 0.5772 and N = 56, then
+  <code>DSR = &Phi;((sr &minus; sr0)&middot;sqrt(n&minus;1) / sqrt(1 &minus; skew&middot;sr + (kurt&minus;1)/4&middot;sr&sup2;))</code>
+  (per-trade Sharpe, population moments, <code>alpha_engine/dsr_v2.py</code>). Power uses
+  <code>n_req = 7.849&middot;(sd/mean)&sup2;</code>, with sd recovered from the printed 95% CI
+  (<code>sd = CI_width/3.92&middot;sqrt(n)</code>).<br>
   <b>Sources:</b> <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/audit_dashboard/audit4.html">this page</a> &middot;
   <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/audit_dashboard/data/money_ready_verdict.json">money_ready_verdict.json</a> &middot;
   <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/audit_dashboard/data/audit3_ledger.json">audit3_ledger.json</a> &middot;
+  <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/audit_dashboard/data/intrabar_truth_by_class.json">intrabar_truth_by_class.json</a> &middot;
+  <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/audit_dashboard/data/top_edges_per_class.json">top_edges_per_class.json</a> &middot;
+  <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/audit_dashboard/data/picks_now.json">picks_now.json</a> &middot;
+  <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/alpha_engine/data/active_picks.json">active_picks.json</a> &middot;
   <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/alpha_engine/data/mf_screening_results.json">mf_screening_results.json</a> &middot;
+  <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/audit_dashboard/data/mf_ranking_result.json">mf_ranking_result.json</a> &middot;
   <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/.github/workflows/audit4-page.yml">deploy workflow + guards</a><br>
   <b>Data:</b> crypto = Binance 4h klines via the repo's failover chain; equities/ETF/FX/futures = keyless Yahoo
   daily chart API (Stooq now serves a JS challenge, so its numbers are not interchangeable with these).<br>
-  <b>Execution:</b> signal on bar <em>i</em> close, filled at bar <em>i+1</em> open, entry and exit; no same-bar fills.
-  <b>Costs:</b> ETF/EQUITY 10 bps, FOREX 4 bps, FUTURES 6 bps, COMMODITY 8 bps, CRYPTO 40 bps &mdash; each charged once
-  per round trip.<br>
+  <b>Execution:</b> signal on bar <i>i</i> close, filled at bar <i>i+1</i> open, entry and exit; no same-bar fills.
+  <b>Costs:</b> ETF/EQUITY 10 bps, FOREX 4 bps, FUTURES 6 bps, COMMODITY 8 bps, CRYPTO 40 bps, BOND 5 bps,
+  MEMECOIN 40 bps, PENNY_STOCK 50 bps &mdash; each charged once per round trip. Round 2 also prints a uniform 5 bps
+  reading so its cells can be compared across classes on one assumption.<br>
   <b>Not a recommendation.</b> Paper only. Nothing on this page is money-ready, and the page is designed to keep
   saying so until something clears the gate.
 </footer>

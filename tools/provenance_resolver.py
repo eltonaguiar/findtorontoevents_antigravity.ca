@@ -555,12 +555,12 @@ def selftest() -> int:
     return 0
 
 
-def cmd_gate() -> int:
-    """Hard CI gate. Exit 1 only on a condition that is genuinely actionable.
+def gate_problems(st: dict, picks: list[dict], res: list[dict]) -> tuple[list[str], str]:
+    """ONE definition of the provenance gate (shared with tools/weekly_scorecard.py).
 
-    Deliberately tolerant of the two states that mean "not yet measurable", because
-    a gate that fires before there is data gets disabled within a week and then
-    protects nothing:
+    Returns (problems, verdict). Deliberately tolerant of the two states that mean
+    "not yet measurable", because a gate that fires before there is data gets
+    disabled within a week and then protects nothing:
 
       * n_emitted == 0            -> nothing has been emitted yet (pre-merge)
       * n_resolved < MIN_RESOLVED -> too few outcomes to judge pct_forward
@@ -573,28 +573,25 @@ def cmd_gate() -> int:
         exists to catch -- an instrument that measures nothing looks identical to a
         measurement of nothing.
     """
-    st = compute_status()
-    picks = read_jsonl(PICKS)
-    res = read_jsonl(RES)
     problems: list[str] = []
+
+    if st["n_emitted"] == 0:
+        return problems, "PASS (no picks emitted yet -- nothing to measure)"
 
     if not st["resolution_chain_ok"]:
         v = verify_resolutions(RES)
         problems.append(f"resolution chain BROKEN at index {v.get('index')}: "
                         f"{v.get('reason')}")
 
-    if st["n_emitted"] == 0:
-        print("GATE: PASS (no picks emitted yet -- nothing to measure)")
-        return 0
-
     n_res = st["n_resolved"]
     if n_res < MIN_RESOLVED:
-        print(f"GATE: PASS (only {n_res} resolved; need {MIN_RESOLVED} to judge "
-              f"pct_forward)")
-    elif st["pct_forward"] is not None and st["pct_forward"] < PCT_FORWARD_MIN:
-        problems.append(f"pct_forward {st['pct_forward']:.1f}% < {PCT_FORWARD_MIN}% "
-                        f"over {n_res} resolved picks -- picks are not resolving "
-                        f"after creation")
+        verdict = f"PASS (only {n_res} resolved; need {MIN_RESOLVED} to judge pct_forward)"
+    else:
+        verdict = "PASS"
+        if st["pct_forward"] is not None and st["pct_forward"] < PCT_FORWARD_MIN:
+            problems.append(f"pct_forward {st['pct_forward']:.1f}% < {PCT_FORWARD_MIN}% "
+                            f"over {n_res} resolved picks -- picks are not resolving "
+                            f"after creation")
 
     # starved resolver: picks exist and are old, but nothing has been resolved
     done = {r["pick_seq"] for r in res}
@@ -608,6 +605,24 @@ def cmd_gate() -> int:
                             f"{STARVE_GRACE_DAYS}d grace) -- no market data path "
                             f"or a broken symbol map")
 
+    return problems, verdict
+
+
+def cmd_gate() -> int:
+    """Hard CI gate. Exit 1 only on a condition that is genuinely actionable.
+
+    The rules live in gate_problems(); this only prints them.
+    """
+    st = compute_status()
+    picks = read_jsonl(PICKS)
+    res = read_jsonl(RES)
+    problems, verdict = gate_problems(st, picks, res)
+
+    if st["n_emitted"] == 0:
+        print(f"GATE: {verdict}")
+        return 0
+    if st["n_resolved"] < MIN_RESOLVED:
+        print(f"GATE: {verdict}")
     print(json.dumps(st, indent=1))
     if problems:
         for p in problems:
