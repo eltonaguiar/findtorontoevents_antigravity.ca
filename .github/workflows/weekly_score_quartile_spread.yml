@@ -1,5 +1,8 @@
 permissions:
-  contents: read
+  # Was contents: read. The analyzer rewrites the tracked
+  # tools/data/score_pnl_analysis.json, so the refreshed output needs to be
+  # committable (#2339).
+  contents: write
 
 # Weekly guardrail: score ranking signal on recent_closed (top vs bottom quartile WR spread).
 # Uses committed tools/data/score_pnl_analysis.json — refresh via analyze_audit_scores_vs_pnl.py in CI or locally.
@@ -36,10 +39,25 @@ jobs:
           mkdir -p audit_dashboard/data
           curl -fsS --max-time 60 \
             "https://findtorontoevents.ca/audit/data/dashboard_data.json" \
-            -o audit_dashboard/data/dashboard_data.json \
-            || echo "::warning::dashboard_data.json fetch failed — score/PnL analysis may be skipped"
+            -o audit_dashboard/data/dashboard_data.json
 
       - name: Check spread vs floor
+        # Fails (exit 1) when the top-vs-bottom quintile spread is below the
+        # floor, not merely when the analyzer crashes.
         run: python tools/weekly_score_quartile_regression.py
+
+      - name: Commit refreshed score/PnL analysis
+        # #2339: the JSON was written and then discarded. Commit only the
+        # exact output file.
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add tools/data/score_pnl_analysis.json
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "score/pnl analysis: weekly refresh $(date -u +%Y-%m-%d) [skip ci]"
+            bash .github/scripts/safe_push.sh
+          fi
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)

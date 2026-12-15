@@ -44,7 +44,10 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  # Was contents: read. The runner's output (alpha_engine/data/active_picks.json)
+  # is a tracked file, so without write the job could compute picks and then
+  # have nowhere to put them (#2336).
+  contents: write
 
 jobs:
   run-value-screener:
@@ -102,7 +105,6 @@ jobs:
       - name: Run value screener
         id: run_screener
         if: steps.runner_check.outputs.module_exists == 'true'
-        continue-on-error: true
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: python -m alpha_engine.value_screener_runner
@@ -111,9 +113,10 @@ jobs:
         id: locate_picks
         if: always()
         run: |
-          # Try the canonical emit path used by other alpha_engine runners.
-          # Fall back gracefully if the screener has not yet been wired.
+          # The runner's real output is the tracked active_picks.json; the other
+          # candidates are legacy emit paths kept for the dashboard fallback.
           for candidate in \
+            alpha_engine/data/active_picks.json \
             alpha_engine/data/value_screener_picks.json \
             alpha_engine/data/long_term_value_picks.json \
             audit_dashboard/data/value_screener_picks.json; do
@@ -133,16 +136,31 @@ jobs:
         # introduced in PR #436. We still need to know what (if anything) the
         # screener emitted before crashing.
         if: always()
-        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: value_screener_picks_${{ github.run_id }}
           path: |
+            alpha_engine/data/active_picks.json
             alpha_engine/data/value_screener_picks.json
             alpha_engine/data/long_term_value_picks.json
             audit_dashboard/data/value_screener_picks.json
           if-no-files-found: warn
           retention-days: 90
+
+      - name: Commit value screener picks
+        # #2336: the picks were computed and then discarded because nothing
+        # committed them. Commit only the exact file the runner writes.
+        if: steps.run_screener.outcome == 'success'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add alpha_engine/data/active_picks.json
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "value screener: weekly picks $(date -u +%Y-%m-%d) [skip ci]"
+            bash .github/scripts/safe_push.sh
+          fi
 
       - name: Step summary
         if: always()
