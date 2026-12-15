@@ -43,8 +43,8 @@ from alpha_engine.value_screener import ScreenerInput, ValueScreener
 logger = logging.getLogger(__name__)
 
 ACTIVE_PICKS_PATH = Path("alpha_engine/data/active_picks.json")
-VALUE_SCREENER_PICKS_PATH = Path("alpha_engine/data/value_screener_picks.json")
 REPORTS_DIR = Path("reports/value_screener_runs")
+PICKS_PATH = Path("alpha_engine/data/value_screener_picks.json")
 
 # Default universe — S&P 100 baseline. Phase 13 expands to full EDGAR universe.
 DEFAULT_UNIVERSE: list[str] = [
@@ -300,25 +300,33 @@ def write_run_report(
     return report_path
 
 
-def write_value_screener_picks(long_picks: list[dict], short_picks: list[dict],
-                               path: Path = VALUE_SCREENER_PICKS_PATH) -> None:
-    """Write a dedicated value-screener artifact carrying a run provenance stamp.
+def write_picks_json(
+    long_picks: list[dict],
+    short_picks: list[dict],
+    *,
+    picks_path: Path = PICKS_PATH,
+    generated_at: str | None = None,
+) -> Path:
+    """Write the run's emitted picks to the dedicated value_screener_picks.json file.
 
-    This is the file the workflow's locator checks first and the file that gets
-    committed by the workflow's commit step. It always carries a fresh
-    `generated_at`, so a stale committed copy is detectable (see #2336).
+    The workflow's locator/artifact/commit steps read this file. Before this
+    existed, picks were only appended to the shared active_picks.json, which
+    other workflows overwrite within minutes, so the weekly output was lost.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
+    generated_at = generated_at or datetime.now(timezone.utc).isoformat()
     payload = {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
-        "source": "alpha_engine.value_screener_runner",
+        "schema": "value_screener.picks.v1",
+        "generated_at": generated_at,
+        "source": "alpha_engine/value_screener_runner.py",
         "n_long": len(long_picks),
         "n_short": len(short_picks),
-        "picks": long_picks + short_picks,
+        "n_emitted": len(long_picks) + len(short_picks),
+        "picks": list(long_picks) + list(short_picks),
     }
-    path.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
-    logger.info("Wrote %d long / %d short value-screener picks to %s",
-                len(long_picks), len(short_picks), path)
+    picks_path.parent.mkdir(parents=True, exist_ok=True)
+    picks_path.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+    logger.info("Wrote %d picks to %s", payload["n_emitted"], picks_path)
+    return picks_path
 
 
 def run(
@@ -332,6 +340,7 @@ def run(
     price_provider: PriceProvider | None = None,
     market_cap_provider: Callable[[list[str]], dict[str, float | None]] | None = None,
     active_picks_path: Path = ACTIVE_PICKS_PATH,
+    picks_path: Path | None = None,
     dry_run: bool = False,
 ) -> dict[str, int]:
     """Execute one weekly value-screening pass.
@@ -386,10 +395,11 @@ def run(
         new_picks = cleaned + long_picks + short_picks
         save_active_picks(new_picks, full_obj, active_picks_path)
         logger.info("Wrote %d picks to %s", len(new_picks), active_picks_path)
-        # Also write a dedicated value-screener artifact at the canonical path the
-        # workflow's locator/artifact-upload step checks first, so the computed
-        # picks leave the runner instead of being discarded (see #2336).
-        write_value_screener_picks(long_picks, short_picks)
+        # Dedicated output file next to active_picks.json (production default:
+        # alpha_engine/data/value_screener_picks.json) so the workflow can
+        # upload + commit it without racing active_picks.json writers.
+        out_picks = picks_path or (active_picks_path.parent / "value_screener_picks.json")
+        write_picks_json(long_picks, short_picks, picks_path=out_picks)
 
     write_run_report(inputs, long_picks, short_picks)
 
