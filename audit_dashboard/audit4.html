@@ -130,7 +130,7 @@
   <div class="meta">
     <button class="themebtn" id="themebtn" type="button" aria-label="Toggle colour theme">&#9680; theme</button><br>
     generated <b>2026-12-14 19:35 ET</b> &middot; static record, no cron<br>
-    snapshot <b>intrabar truth 21:01Z &middot; money_ready 21:03Z &middot; /audit3 18:39Z &middot; live picks 23:49Z &middot; MF H-MF-01 19:35 ET &middot; round 2 BOND/MEMECOIN/PENNY_STOCK 01:00Z</b><br>
+    snapshot <b>intrabar truth 21:01Z &middot; money_ready 21:03Z &middot; /audit3 00:53Z &middot; live picks 23:49Z &middot; MF H-MF-01 19:35 ET &middot; round 2 BOND/MEMECOIN/PENNY_STOCK 01:00Z</b><br>
     trials <b>90</b> (56 crypto + 25 class-strategy cells + 9 round-2 cells)<br>
     cost model <b>4&ndash;40 bps</b> by class, charged per round trip<br>
     money_ready <b>0 / 10 classes (canonical list) &middot; 0 / 10 tested here</b>
@@ -145,6 +145,9 @@ check the claim instead of trusting it. The reason nothing passed is not that th
 the test window is too short to tell, and this page refuses to pretend otherwise.</p>
 
 <div class="stamp">0 proven &middot; 0 money-ready &middot; 0 of 10 tested classes have a surviving challenger &middot; 0 never challenged</div>
+<!-- AUDIT4-BUILD:BANNER:START -->
+<div class="callout" data-build="audit4-banner"><p><b>Rule &mdash; DSR on excess returns.</b> DSR gates are computed on EXCESS returns versus the benchmark (SPY for ETF candidates; the same-class equal-weight hold / cash for class ledgers), not on raw returns. Raw-return DSR no longer gates (adopted 2026-12-15, task R4). audit3 class DSR bar = <b>0.95</b>. Every reading below is labelled with its population (intrabar / audit3 / policy-clean), its cost, and its 95% CI.</p></div>
+<!-- AUDIT4-BUILD:BANNER:END -->
 
 <p class="smallnote">Revision 2026-12-14: every table now prints its estimand and its benchmark; the power needed for
 each verdict is printed next to it; the DSR trial count and formula are printed; the two-trade cell reads
@@ -226,22 +229,42 @@ column exists. <b>Cheap stocks</b> are not a separate class on any surface; <b>P
 <table class="wide">
   <thead><tr><th>class</th><th>n</th><th>WR</th><th>PF</th><th>verdict</th><th>cost</th><th>/audit3 n</th><th>/audit3 PF</th><th>/audit3 cost</th><th>/audit3 verdict</th><th>challenger</th></tr></thead>
   <tbody>
-<tr><td><b>CRYPTO</b></td><td class='num'>4004</td><td class='num'>36.1%</td><td class='num pos'>1.028</td><td>FAIL</td><td class='num'>40bp</td><td class='num'>7948</td><td class='num'>0.814</td><td class='num'>9.8bp</td><td>KILL</td><td>yes</td></tr>
-<tr><td><b>EQUITY</b></td><td class='num'>433</td><td class='num'>58.0%</td><td class='num pos'>1.167</td><td>FAIL</td><td class='num'>10bp</td><td class='num'>996</td><td class='num'>1.041</td><td class='num'>5.1bp</td><td>WEAK</td><td>yes</td></tr>
+<tr><td><b>CRYPTO</b></td><td class='num'>4004</td><td class='num'>36.1%</td><td class='num pos'>1.028</td><td>FAIL</td><td class='num'>40bp</td><td class='num'>7,903</td><td class='num'>0.815</td><td class='num'>9.8bp</td><td>KILL</td><td>yes</td></tr>
+<tr><td><b>EQUITY</b></td><td class='num'>433</td><td class='num'>58.0%</td><td class='num pos'>1.167</td><td>FAIL</td><td class='num'>10bp</td><td class='num'>1,003</td><td class='num'>1.041</td><td class='num'>5.1bp</td><td>WEAK</td><td>yes</td></tr>
 <tr><td><b>FUTURES</b></td><td class='num'>103</td><td class='num'>42.7%</td><td class='num pos'>1.333</td><td>FAIL</td><td class='num'>6bp</td><td class='num'>5</td><td class='num'>2.380</td><td class='num'>10.0bp</td><td>INSUFFICIENT_N</td><td>yes</td></tr>
 <tr><td><b>COMMODITY</b></td><td class='num'>255</td><td class='num'>40.4%</td><td class='num pos'>1.066</td><td>FAIL</td><td class='num'>8bp</td><td class='num'>20</td><td class='num'>0.278</td><td class='num'>15.0bp</td><td>WEAK</td><td>yes</td></tr>
-<tr><td><b>FOREX</b></td><td class='num'>712</td><td class='num'>30.5%</td><td class='num neg'>0.627</td><td>FAIL</td><td class='num'>4bp</td><td class='num'>262</td><td class='num'>0.479</td><td class='num'>2.9bp</td><td>KILL</td><td>yes</td></tr>
+<tr><td><b>FOREX</b></td><td class='num'>712</td><td class='num'>30.5%</td><td class='num neg'>0.627</td><td>FAIL</td><td class='num'>4bp</td><td class='num'>261</td><td class='num'>0.443</td><td class='num'>2.9bp</td><td>KILL</td><td>yes</td></tr>
 <tr><td><b>ETF</b></td><td class='num'>75</td><td class='num'>6.7%</td><td class='num neg'>0.080</td><td>INSUFFICIENT_N</td><td class='num'>10bp</td><td class='num'>599</td><td class='num'>1.013</td><td class='num'>5.1bp</td><td>WEAK</td><td>yes</td></tr>
 <tr><td><b>BOND</b></td><td class='num'>43</td><td class='num'>7.0%</td><td class='num neg'>0.293</td><td>INSUFFICIENT_N</td><td class='num'>5bp</td><td class='num'>37</td><td class='num'>0.578</td><td class='num'>5.2bp</td><td>KILL</td><td>yes (round 2)</td></tr>
-<tr><td><b>MEMECOIN</b> <span class="mq">(alias MEME)</span></td><td class='num'>104</td><td class='num'>28.8%</td><td class='num neg'>0.622</td><td>FAIL</td><td class='num'>40bp</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td>&mdash;</td><td>yes (round 2)</td></tr>
-<tr><td><b>PENNY_STOCK</b></td><td class='num'>4</td><td class='num'>50.0%</td><td class='num neg'>0.178</td><td>INSUFFICIENT_DATA</td><td class='num'>50bp</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td>&mdash;</td><td>yes (round 2)</td></tr>
-<tr><td><b>MUTUAL_FUND</b></td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td>INSUFFICIENT_DATA</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td>&mdash;</td><td>&mdash;</td></tr>
+<tr><td><b>MEMECOIN</b> <span class="mq">(alias MEME)</span></td><td class='num'>104</td><td class='num'>28.8%</td><td class='num neg'>0.622</td><td>FAIL</td><td class='num'>40bp</td><td class='num'>—</td><td class='num'>—</td><td class='num'>—</td><td>—</td><td>yes (round 2)</td></tr>
+<tr><td><b>PENNY_STOCK</b></td><td class='num'>4</td><td class='num'>50.0%</td><td class='num neg'>0.178</td><td>INSUFFICIENT_DATA</td><td class='num'>50bp</td><td class='num'>—</td><td class='num'>—</td><td class='num'>—</td><td>—</td><td>yes (round 2)</td></tr>
+<tr><td><b>MUTUAL_FUND</b></td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td><td>INSUFFICIENT_DATA</td><td class='num'>&mdash;</td><td class='num'>—</td><td class='num'>—</td><td class='num'>—</td><td>—</td><td>&mdash;</td></tr>
   </tbody>
 </table>
 </div>
-<p class="smallnote">Sources: <code>intrabar_truth_by_class.json</code> (2026-12-14 21:01Z) and
+<!-- AUDIT4-BUILD:S02:START -->
+<p class="est"><b>estimand</b> per-class headline population (audit3 net where the ledger carries the class, else policy-clean, else intrabar) &middot; <b>dsr_excess</b> audit3 ledger <code>dsr_local</code> (excess-return DSR, N=class trials) &middot; <b>benchmark</b> same-class equal-weight hold, alpha with 95% CI &middot; <b>audit3 snapshot</b> 2026-12-15 00:53Z</p>
+<div class="scrollx">
+<table class="wide" data-build="audit3-v1">
+  <thead><tr><th>class</th><th>headline population</th><th>n</th><th>PF</th><th>dsr_excess (audit3 dsr_local)</th><th>verdict</th><th>benchmark: alpha vs hold (95% CI)</th></tr></thead>
+  <tbody>
+<tr><td><b>CRYPTO</b></td><td>audit3</td><td class='num'>7,903</td><td class='num'>0.815</td><td class='num'>0.000 (N=7)</td><td>KILL</td><td>hold net -0.0281%/trade; alpha -0.4369% [-0.7740, -0.1075]</td></tr>
+<tr><td><b>EQUITY</b></td><td>audit3</td><td class='num'>1,003</td><td class='num'>1.041</td><td class='num'>0.185 (N=7)</td><td>WEAK</td><td>hold net -0.0322%/trade; alpha -0.1149% [-0.4794, 0.2382]</td></tr>
+<tr><td><b>FUTURES</b></td><td>audit3</td><td class='num'>5</td><td class='num'>2.380</td><td class='num'>—</td><td>INSUFFICIENT_N</td><td>hold net 0.0000%/trade; alpha 5.0634% [n/a, n/a]</td></tr>
+<tr><td><b>COMMODITY</b></td><td>audit3</td><td class='num'>20</td><td class='num'>0.278</td><td class='num'>0.000 (N=7)</td><td>WEAK</td><td>hold net 0.3467%/trade; alpha -4.0979% [-8.5327, -0.5560]</td></tr>
+<tr><td><b>FOREX</b></td><td>audit3</td><td class='num'>261</td><td class='num'>0.443</td><td class='num'>0.000 (N=7)</td><td>KILL</td><td>hold net -0.0853%/trade; alpha -0.0643% [-0.1406, 0.0135]</td></tr>
+<tr><td><b>ETF</b></td><td>audit3</td><td class='num'>599</td><td class='num'>1.013</td><td class='num'>0.104 (N=7)</td><td>WEAK</td><td>hold net 0.0391%/trade; alpha -0.1027% [-0.2916, 0.0971]</td></tr>
+<tr><td><b>BOND</b></td><td>audit3</td><td class='num'>37</td><td class='num'>0.578</td><td class='num'>0.003 (N=7)</td><td>KILL</td><td>hold net -0.1776%/trade; alpha -0.0788% [-0.3986, 0.2417]</td></tr>
+<tr><td><b>MEMECOIN</b> <span class="mq">(alias MEME)</span></td><td>policy_clean</td><td class='num'>10</td><td class='num'>0.023</td><td class='num'>—</td><td>INSUFFICIENT_DATA</td><td>none in audit3 ledger</td></tr>
+<tr><td><b>PENNY_STOCK</b></td><td>policy_clean</td><td class='num'>4</td><td class='num'>0.178</td><td class='num'>—</td><td>INSUFFICIENT_DATA</td><td>none in audit3 ledger</td></tr>
+<tr><td><b>MUTUAL_FUND</b></td><td>—</td><td class='num'>—</td><td class='num'>—</td><td class='num'>—</td><td>INSUFFICIENT_DATA</td><td>none in audit3 ledger</td></tr>
+  </tbody>
+</table>
+</div>
+<!-- AUDIT4-BUILD:S02:END -->
+<p class="smallnote">Sources: <code>intrabar_truth_by_class.json</code> (2026-12-15 01:26Z) and
 <code>money_ready_verdict.json</code> (2026-12-14 21:03Z) for n / WR / PF / verdict; <code>audit3_ledger.json</code>
-(2026-12-14 18:39Z) for the ledger columns. A dash means the class exists but has no resolved rows on that surface.
+(2026-12-15 00:53Z) for the ledger columns. A dash means the class exists but has no resolved rows on that surface.
 <b>Fixed 2026-12-15:</b> the MEME row used to show 10 legacy-fallback rows while the honest intrabar file carried
 <b>MEMECOIN</b> with n=104 and PF 0.622. The row now prints the measured bucket and names the alias, because a class
 label that differs between files is how a measured class looks unmeasured. The alias map lives in
@@ -634,6 +657,38 @@ from the work that produced the verdict rather than invented here.</p>
 </table>
 </div>
 
+<!-- AUDIT4-BUILD:SECTIONS:START -->
+<h2 data-build="s10"><span class="n">10 &mdash; FORWARD SLOTS</span>Registered paper slots, weekly and monthly</h2>
+<p class="lede">Two pre-registered forward slots are collecting marks. The gate, the mark count and the next mark date come from the OVERALL tracker Section 2 and the slot ledgers (<code>risk_product_forward_etf_xsmom.jsonl</code>); as of 2026-12-15.</p>
+<p class="est"><b>estimand</b> forward paper marks only &middot; <b>benchmark</b> equal-weight hold (slot 4) / cash (slot 5) &middot; <b>n</b> marks elapsed &middot; <b>95% CI</b> reported at the kill review, not yet computable at n=1</p>
+<div class="scrollx">
+<table class="wide" data-build="forward-slots">
+  <thead><tr><th>slot</th><th>name</th><th>cadence</th><th>n marks</th><th>last mark</th><th>next mark</th><th>status</th><th>gate (frozen)</th></tr></thead>
+  <tbody>
+<tr><td class='num'>4</td><td><b>etf_xsmom</b><br><span class='smallnote'>USO, XLE, XOP, XLV, XLP, IYR, EEM, MDY (1/8 each)</span></td><td>weekly</td><td class='num'>1</td><td>2026-12-14</td><td>2026-12-21 04:37 UTC (2026-12-20 23:37 EST)</td><td>NO PROMOTION - backtest gate FAIL: beta-neutral alpha 3.04%/yr t=0.89 (beta 0.84, R2 0.68); excess DSR 0.137 vs hold / 0.051 vs SPY</td><td>PROMOTE only if (a) beats equal-weight hold net of 5 bps one-way, AND (b) beta-neutral alpha vs hold t&gt;2 and top5-vs-bottom5 trailing-252d spread Sharpe&gt;0, AND (c) full-grid DSR on EXCESS returns vs hold and SPY &gt; 0.5, at n&gt;=60 weekly marks. KILL if forward excess-vs-hold 95% CI includes 0 after 2 quarters (&gt;=26 marks), or maxDD converges to hold (|slot DD - hold DD| &lt;= 3pp), or forward CAGR &lt;= hold at n&gt;=60.</td></tr>
+<tr><td class='num'>5</td><td><b>crypto_funding_carry</b><br><span class='smallnote'>BTC/ETH/BNB/XRP equal weight (4 x 1/4)</span></td><td>monthly</td><td class='num'>0</td><td>—</td><td>2027-01-15 (monthly)</td><td>REGISTERED 2026-12-15 (PR #2347); 0 marks elapsed</td><td>PROMOTE only if forward excess-vs-cash mean &gt; 0 and 95% CI excludes 0 after &gt;=12 monthly marks, AND cash-excess DSR at N&gt;=45 stays &gt;=0.95, AND funding income per month &gt;= fees every month. KILL if excess-vs-cash 95% CI includes 0 after 12 months, or trailing 3-mo funding income &lt; fees, or any leg negative funding 2 consecutive months.</td></tr>
+  </tbody>
+</table>
+</div>
+<h2 data-build="s11"><span class="n">11 &mdash; MEASUREMENT STATE</span>What still has to be fixed before a rebuild</h2>
+<p class="lede">The measurement tasks the fleet adopted on 2026-12-15 (OVERALL tracker Section 4, R1&ndash;R6). Until these land, the audit4 page stays a fixed record.</p>
+<p class="est"><b>estimand</b> none &mdash; task state, not a measurement &middot; <b>95% CI</b> not applicable &middot; <b>source</b> OVERALL Section 4 - REVIEW + TASK BOARD 2026-12-15 (sheet 1Cdchwmj3Yu1qZ2cjXZZE2oQnvrY29Q44k7DOeSZmvgY)</p>
+<div class="scrollx">
+<table class="wide" data-build="measurement-state">
+  <thead><tr><th>id</th><th>priority</th><th>task / decision</th><th>owner</th><th>status</th><th>due</th></tr></thead>
+  <tbody>
+<tr><td><b>R1</b></td><td>P0 DECISION</td><td>ONE IS/OOS split: per-class 60/40 by closed_at, purge gap = max hold; stamp in every run header; re-run the OOS table under one config</td><td>Zephyr + gx10</td><td>OPEN</td><td>this week</td></tr>
+<tr><td><b>R2</b></td><td>P0 DECISION</td><td>ONE headline PF + cost model: audit3 canonical net PF; every number states population + cost + split; report 5 bps and 2x measured cost</td><td>dashboard owners</td><td>OPEN</td><td>this week</td></tr>
+<tr><td><b>R3</b></td><td>P0</td><td>Dump closed EQUITY rows from MySQL trading_picks (ejaguiar1_stocks) -&gt; read-only JSONL for row-level replay (id,symbol,direction,strategy,asset_class,status,entry_price,take_profit,stop_loss,pnl_pct,trust_...)</td><td>DB owner</td><td>BLOCKED since 2026-12-14</td><td>replay can run</td></tr>
+<tr><td><b>R4</b></td><td>P0 RULE</td><td>Adopt DSR on EXCESS returns vs benchmark; raw-return DSR no longer gates</td><td>fleet</td><td>ADOPTED 2026-12-15</td><td>all future gates</td></tr>
+<tr><td><b>R5</b></td><td>P1</td><td>Land Zephyr&#x27;s 4 local audit4/2/3 patches (why-empty, sorting, ELI5, refactor) — tested locally, not pushed</td><td>Elton</td><td>OPEN</td><td>review + deploy</td></tr>
+<tr><td><b>R6</b></td><td>P1</td><td>Fleet trial registry: one file (agent, hypothesis, family, N, date) so multiplicity is counted once, not per agent</td><td>fleet</td><td>OPEN</td><td>before next pre-reg</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="smallnote" data-build="rebuild-trigger"><b>Trigger for the real rebuild: A1+A2 land or audit3 makes all 10 classes non-empty.</b> audit3 classes currently non-empty: <b>7 of 10</b> (all 10 non-empty: no).</p>
+<p class="smallnote" data-build="links"><b>Trackers and plan:</b> <a href="https://docs.google.com/spreadsheets/d/1Cdchwmj3Yu1qZ2cjXZZE2oQnvrY29Q44k7DOeSZmvgY/edit">Trading Edge Tracker (OVERALL)</a> &middot; <a href="https://docs.google.com/spreadsheets/d/1S8w3Potz8cQD6HM6o-LswswJOhlAd2TvmcLwTmt3VNY/edit">Per-Asset-Class Plan Tracker</a> &middot; <a href="https://docs.google.com/document/d/1pWIQq6BClI-BFw1FNSfj_NkKNOvxJSguNUzr4wLJPXo/edit">Marginal-Profit Plan (action-plan doc)</a> &middot; <a href="https://findtorontoevents.ca/audit/">/audit/</a> &middot; <a href="https://findtorontoevents.ca/audit3/">/audit3/</a> &middot; <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/audit_dashboard/audit4.html">audit4 page source</a> &middot; <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/blob/main/tools/audit4_build.py">build tool audit4_build.py</a></p>
+<!-- AUDIT4-BUILD:SECTIONS:END -->
 <footer>
   <b>Reproduce:</b> harness <code>harness_round1.py</code> (crypto) and the multiclass sweep report
   <code>docs/ROUND2_PERCLASS_CHALLENGER_RESULTS_2026-12-13.md</code>; round 2 of this page is
