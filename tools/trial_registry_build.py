@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""Fleet trial registry builder (task R6).
+
+One row per tested hypothesis across the fleet so multiplicity is counted once, not per agent.
+Row schema: agent, hypothesis, family, n, dsr, verdict, source (+ raw_verdict, date).
+
+Inputs (docs/trial_registry_inputs/):
+  edge_rounds_registry_2026-12-15.jsonl   snapshot of antigravity_review_Nov192026
+                                          docs/trial_registry.jsonl (hash-chained, 835 rows)
+  edge_rounds_summary_2026-12-15.json     its summary
+  agent_tab_hypotheses_2026-12-15.json    hypothesis-result rows copied from the tracker sheet
+                                          tabs (FREEBUFF / HERMES / OPENMAUSBOT / OPENCODE /
+                                          KILOCODE, gviz CSV 2026-12-15)
+  registered_forward_2026-12-15.json      preregistered forward hypotheses (slots 4, 5, H-MF-01)
+  audit_dashboard/data/audit3_ledger.json tested strategy cells (n >= required_n)
+
+Outputs: docs/TRIAL_REGISTRY.json (every row) + docs/TRIAL_REGISTRY.md (readable tables).
+
+Verdicts use only the canonical taxonomy: PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED /
+INSUFFICIENT_DATA. The source's own word is kept as raw_verdict. Numbers are copied, never
+invented; where a source reported no DSR or no N the cell says "n/a", it is not estimated.
+
+Usage: python tools/trial_registry_build.py [--check]
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import datetime
+import hashlib
+import json
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+INP = os.path.join(ROOT, "docs", "trial_registry_inputs")
+LEDGER = os.path.join(ROOT, "audit_dashboard", "data", "audit3_ledger.json")
+OUT_JSON = os.path.join(ROOT, "docs", "TRIAL_REGISTRY.json")
+OUT_MD = os.path.join(ROOT, "docs", "TRIAL_REGISTRY.md")
+
+TAXONOMY = ["PROVEN", "FORWARD", "NOT_PROVEN", "KILLED", "PARKED", "INSUFFICIENT_DATA"]
+MAP = {
+    "KILL": "KILLED", "KILLED": "KILLED",
+    "UNPROVEN": "NOT_PROVEN", "WEAK": "NOT_PROVEN", "CANDIDATE": "NOT_PROVEN",
+    "NOT_PROVEN": "NOT_PROVEN", "NOT_READY": "NOT_PROVEN",
+    "NOT_RUN": "INSUFFICIENT_DATA", "INSUFFICIENT_N": "INSUFFICIENT_DATA",
+    "INSUFFICIENT_DATA": "INSUFFICIENT_DATA",
+    "PROVEN": "PROVEN", "PROVEN_T2": "PROVEN", "FORWARD": "FORWARD", "PARKED": "PARKED",
+}
+SOURCES = {
+    "audit3_ledger": "audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n)",
+    "agent_tabs": "docs/trial_registry_inputs/agent_tab_hypotheses_2026-12-15.json (tracker tabs)",
+    "registered_forward": "docs/trial_registry_inputs/registered_forward_2026-12-15.json",
+    "edge_rounds": "docs/trial_registry_inputs/edge_rounds_registry_2026-12-15.jsonl "
+                  "(antigravity_review_Nov192026 docs/trial_registry.jsonl)",
+}
+
+
+def tax(raw):
+    if raw is None:
+        return "INSUFFICIENT_DATA"
+    return MAP.get(str(raw).upper(), "NOT_PROVEN")
+
+
+def sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        h.update(fh.read())
+    return h.hexdigest()[:16]
+
+
+def esc(s):
+    return ("" if s is None else str(s)).replace("|", "/").replace("\n", " ").strip()
+
+
+def load_rows():
+    rows = []
+    # 1. audit3 ledger tested cells
+    with open(LEDGER, encoding="utf-8") as fh:
+        L = json.load(fh)
+    # tested = the ledger's own tested set: every cell whose verdict is not INSUFFICIENT_N
+    # (matches audit3_ledger.summary.n_cells_tested)
+    cells = [c for c in L.get("cells", [])
+             if (c.get("n") or 0) > 0
+             and (c.get("raw_verdict") or c.get("verdict")) != "INSUFFICIENT_N"]
+    for c in cells:
+        dsr = c.get("dsr_local")
+        basis = "dsr_local (excess)"
+        if dsr is None:
+            dsr = c.get("dsr")
+            basis = "dsr (raw)"
+        n_tr = c.get("dsr_local_n_trials") if c.get("dsr_local") is not None else c.get("dsr_n_trials")
+        rows.append({
+            "agent": "audit3 ledger (all agents)",
+            "hypothesis": "%s: %s %s" % (c.get("asset_class"), c.get("strategy"), c.get("direction") or ""),
+            "family": "%s:%s" % (c.get("asset_class"), c.get("strategy")),
+            "n": c.get("n"),
+            "dsr": ("%s [%s, N trials %s]" % (round(float(dsr), 4), basis, n_tr)) if dsr is not None else "n/a",
+            "verdict": tax(c.get("raw_verdict") or c.get("verdict")),
+            "raw_verdict": c.get("raw_verdict") or c.get("verdict"),
+            "source": SOURCES["audit3_ledger"],
+            "source_group": "audit3_ledger",
+            "date": (L.get("generated_at") or "")[:10],
+        })
+    ledger_tested = len(cells)
+    # 2. agent-tab hypothesis rows
+    with open(os.path.join(INP, "agent_tab_hypotheses_2026-12-15.json"), encoding="utf-8") as fh:
+        A = json.load(fh)
+    for r in A["rows"]:
+        rows.append({
+            "agent": r["agent"], "hypothesis": r["hypothesis"], "family": r["family"],
+            "n": str(r["n"]), "dsr": str(r["dsr"]), "verdict": tax(r["verdict"]),
+            "raw_verdict": r["verdict"],
+            "source": "%s (tab %s row %s)" % (r["source"], r.get("tab"), r.get("tab_row")),
+            "source_group": "agent_tabs", "date": r.get("date"),
+        })
+    agent_tabs_n = len(A["rows"])
+    # 3. preregistered forward hypotheses
+    with open(os.path.join(INP, "registered_forward_2026-12-15.json"), encoding="utf-8") as fh:
+        G = json.load(fh)
+    for r in G["rows"]:
+        rows.append({
+            "agent": r["agent"], "hypothesis": r["hypothesis"], "family": r["family"],
+            "n": str(r["n"]), "dsr": str(r["dsr"]), "verdict": tax(r["verdict"]),
+            "raw_verdict": r["verdict"], "source": r["source"],
+            "source_group": "registered_forward", "date": G.get("as_of"),
+        })
+    prereg_n = len(G["rows"])
+    # 4. edge-harness trial registry (one row per family+variant)
+    er_path = os.path.join(INP, "edge_rounds_registry_2026-12-15.jsonl")
+    with open(er_path, encoding="utf-8") as fh:
+        er = [json.loads(l) for l in fh if l.strip()]
+    for e in er:
+        rows.append({
+            "agent": "edge-harness round runner",
+            "hypothesis": "%s [%s]" % (e.get("family"), e.get("variant")),
+            "family": e.get("family"),
+            "n": "trials_total %s (round %s)" % (e.get("trials_total"), e.get("round_id")),
+            "dsr": "n/a (not recorded in registry)",
+            "verdict": tax(e.get("verdict")), "raw_verdict": e.get("verdict"),
+            "source": SOURCES["edge_rounds"] + " sha256:" + (e.get("hash") or "")[:16],
+            "source_group": "edge_rounds", "date": (e.get("ts") or "")[:10],
+        })
+    counts = {"ledger_tested_cells": ledger_tested, "agent_tab_rows": agent_tabs_n,
+              "registered_forward_rows": prereg_n, "edge_rounds_rows": len(er)}
+    return rows, counts, L
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true")
+    a = ap.parse_args(argv)
+    rows, counts, L = load_rows()
+    bad = [r for r in rows if r["verdict"] not in TAXONOMY or not r["family"] or not r["hypothesis"]]
+    if bad:
+        print("QA FAIL: %d rows outside taxonomy or missing family/hypothesis" % len(bad), file=sys.stderr)
+        return 2
+    by_verdict = collections.Counter(r["verdict"] for r in rows)
+    by_group = collections.Counter(r["source_group"] for r in rows)
+    inputs_meta = {}
+    for fn in sorted(os.listdir(INP)):
+        p = os.path.join(INP, fn)
+        inputs_meta[fn] = {"sha256_16": sha(p), "bytes": os.path.getsize(p)}
+    inputs_meta["audit3_ledger.json"] = {"sha256_16": sha(LEDGER), "bytes": os.path.getsize(LEDGER),
+                                         "generated_at": L.get("generated_at")}
+    gen = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    out = {
+        "schema": "fleet-trial-registry/v1",
+        "task": "R6 (fleet trial registry; one row per tested hypothesis)",
+        "generated_at_utc": gen,
+        "taxonomy": TAXONOMY,
+        "definition": ("A row is a tested hypothesis as its source reported it. audit3 ledger rows are "
+                       "strategy cells with n >= required_n; agent-tab rows are hypothesis-result rows "
+                       "copied from the tracker tabs; registered rows are preregistered forward slots; "
+                       "edge-harness rows are the hash-chained registry (one row per family+variant). "
+                       "N and DSR are copied verbatim; 'n/a' means the source did not report it."),
+        "sources": SOURCES,
+        "inputs": inputs_meta,
+        "counts": dict(counts, total_rows=len(rows), by_verdict=dict(by_verdict), by_source_group=dict(by_group)),
+        "rows": rows,
+    }
+    if a.check:
+        print("check ok: rows=%d by_source=%s by_verdict=%s" % (len(rows), dict(by_group), dict(by_verdict)))
+        return 0
+    with open(OUT_JSON, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(out, fh, indent=1, sort_keys=True)
+        fh.write("\n")
+
+    # markdown
+    md = []
+    md.append("# Fleet trial registry (R6)")
+    md.append("")
+    md.append("Generated %s from the input snapshots below. Machine-readable full registry: "
+              "`docs/TRIAL_REGISTRY.json` (%d rows). One row = one tested hypothesis, so multiplicity is "
+              "counted once, not per agent." % (gen, len(rows)))
+    md.append("")
+    md.append("Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED / "
+              "INSUFFICIENT_DATA. Each row also keeps `raw_verdict` from its source in the JSON. "
+              "`n/a` means the source did not report that field; nothing is estimated.")
+    md.append("")
+    md.append("## Counts")
+    md.append("")
+    md.append("| source group | rows |")
+    md.append("|---|---:|")
+    for k in ("audit3_ledger", "agent_tabs", "registered_forward", "edge_rounds"):
+        md.append("| %s | %d |" % (k, by_group.get(k, 0)))
+    md.append("| **total** | **%d** |" % len(rows))
+    md.append("")
+    md.append("| verdict | rows |")
+    md.append("|---|---:|")
+    for k in TAXONOMY:
+        md.append("| %s | %d |" % (k, by_verdict.get(k, 0)))
+    md.append("")
+    md.append("Input snapshots (sha256[:16]):")
+    for k, v in inputs_meta.items():
+        md.append("- `%s` %s (%d bytes)" % (k, v["sha256_16"], v["bytes"]))
+    md.append("")
+
+    def table(rs, title, intro):
+        md.append("## " + title)
+        md.append("")
+        md.append(intro)
+        md.append("")
+        md.append("| agent | hypothesis | family | N | DSR | verdict | source |")
+        md.append("|---|---|---|---|---|---|---|")
+        for r in rs:
+            md.append("| %s | %s | %s | %s | %s | %s | %s |" % (
+                esc(r["agent"]), esc(r["hypothesis"]), esc(r["family"]), esc(r["n"]), esc(r["dsr"]),
+                esc(r["verdict"]), esc(r["source"])))
+        md.append("")
+
+    table([r for r in rows if r["source_group"] == "registered_forward"],
+          "Preregistered forward hypotheses",
+          "Written before any forward return. Slots 4 and 5 and H-MF-01. Verdict FORWARD = collecting marks; "
+          "NOT_PROVEN = backtest gate failed, no promotion.")
+    table([r for r in rows if r["source_group"] == "agent_tabs"],
+          "Agent-tab hypotheses",
+          "Hypothesis-result rows copied from the tracker tabs (OPENMAUSBOT, OPENCODE, KILOCODE). "
+          "FREEBUFF and HERMES tabs carried no hypothesis-result rows on 2026-12-15.")
+    table([r for r in rows if r["source_group"] == "audit3_ledger"],
+          "Audit3 ledger tested strategy cells",
+          "The ledger's tested cells (verdict not INSUFFICIENT_N): n = %d of 384 cells in "
+          "audit_dashboard/data/audit3_ledger.json, generated %s. DSR is dsr_local (excess) where present, else dsr (raw); N trials in brackets. "
+          "No cell is PROVEN." % (counts["ledger_tested_cells"], L.get("generated_at")))
+
+    # edge rounds family aggregate
+    fam = collections.defaultdict(lambda: {"rows": 0, "trials": 0, "verdicts": collections.Counter(),
+                                           "rounds": set(), "date": ""})
+    for r in rows:
+        if r["source_group"] != "edge_rounds":
+            continue
+        f = fam[r["family"]]
+        f["rows"] += 1
+        f["verdicts"][r["verdict"]] += 1
+        f["date"] = max(f["date"], r.get("date") or "")
+    # trials and rounds from raw file
+    with open(os.path.join(INP, "edge_rounds_registry_2026-12-15.jsonl"), encoding="utf-8") as fh:
+        for l in fh:
+            if not l.strip():
+                continue
+            e = json.loads(l)
+            fam[e["family"]]["trials"] += int(e.get("trials_total") or 0)
+            fam[e["family"]]["rounds"].add(e.get("round_id"))
+    with open(os.path.join(INP, "edge_rounds_summary_2026-12-15.json"), encoding="utf-8") as fh:
+        ES = json.load(fh)
+    md.append("## Edge-harness rounds (hash-chained trial registry)")
+    md.append("")
+    md.append("Snapshot of antigravity_review_Nov192026 `docs/trial_registry.jsonl` (%d rows, %d families, "
+              "chain_valid=%s, trials_reported=%s). One family per row below; the full per-variant rows "
+              "are in `docs/TRIAL_REGISTRY.json` (source group `edge_rounds`). Verdict column counts use "
+              "the canonical taxonomy (source words: KILL, UNPROVEN, NOT_RUN)." % (
+                  ES.get("rows", len(fam)), len(fam), ES.get("chain_valid"), ES.get("trials_reported")))
+    md.append("")
+    md.append("| family | variants | rounds | N (trials_total) | verdicts | first/last date |")
+    md.append("|---|---:|---:|---:|---|---|")
+    for fname in sorted(fam):
+        f = fam[fname]
+        vtxt = ", ".join("%s %d" % (k, v) for k, v in sorted(f["verdicts"].items()))
+        md.append("| %s | %d | %d | %d | %s | %s |" % (
+            esc(fname), f["rows"], len(f["rounds"]), f["trials"], esc(vtxt), esc(f["date"])))
+    md.append("")
+    md.append("## Notes and limits")
+    md.append("")
+    md.append("- The edge-harness registry records no DSR column, so its DSR cells read `n/a`.")
+    md.append("- audit3 ledger cells and agent-tab rows overlap in the underlying picks; this registry "
+              "counts hypotheses once per source row and does not attempt to de-duplicate hypotheses "
+              "described in both places.")
+    md.append("- Rebuild: `python tools/trial_registry_build.py`.")
+    md.append("")
+    with open(OUT_MD, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n".join(md))
+    print("wrote docs/TRIAL_REGISTRY.json (%d rows) and docs/TRIAL_REGISTRY.md" % len(rows))
+    print("counts:", counts, "verdicts:", dict(by_verdict))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

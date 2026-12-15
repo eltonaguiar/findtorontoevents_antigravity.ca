@@ -1,0 +1,33 @@
+{
+ "as_of": "2026-12-15",
+ "rows": [
+  {
+   "agent": "hermes + API worker (preregistered)",
+   "dsr": "excess-vs-hold 0.137, excess-vs-SPY 0.051 (N=11 trials); raw 0.885 rejected",
+   "family": "ETF-XSMOM-L252-K8",
+   "hypothesis": "etf_xsmom slot 4: long-only top-8 of the frozen 25-ETF universe by trailing 252-day return, weekly rebalance; PROMOTE only if beats EW hold net of 5 bps, beta-neutral alpha t>2, top5-bottom5 spread Sharpe>0, full-grid DSR>0.5 on excess returns at n>=60 marks",
+   "n": "backtest 1999 OOS days; forward marks 1 (2026-12-14)",
+   "source": "docs/PREREG_etf_xsmom_slot_20261214.md; docs/etf_xsmom_gate_checks.json; audit4_forward_slots.json slot 4",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "local worker + hermes (preregistered)",
+   "dsr": "excess-vs-cash DSR 1.0 (N=45 and N=60); excess-vs-BTC-buy-hold 0.0 (not the gate)",
+   "family": "CR-FUNDING-CARRY",
+   "hypothesis": "crypto_funding_carry slot 5: long spot / short perp when trailing 30d mean Binance funding > 0, else cash; 12 liquid symbols, monthly, 5 bps/side both legs",
+   "n": "IS n=47 months; OOS n=35 months; forward marks 0",
+   "source": "docs/PREREG_crypto_funding_carry_2026-12-14.md; docs/review_2026-12-14/crypto_funding_carry_isoos.json",
+   "verdict": "FORWARD"
+  },
+  {
+   "agent": "hermes + API worker (preregistered)",
+   "dsr": "not reported (OOS excess mean +0.17%/mo, 95% CI [-0.71,+1.10], ahead 43% months)",
+   "family": "MF-XSMOM-12-1",
+   "hypothesis": "H-MF-01: rank 28 US mutual funds by 12-1 NAV momentum, hold top-3 equal weight monthly vs EW hold, 5 bps/side",
+   "n": "OOS n=23 months (IS n=96)",
+   "source": "docs/prereg_mf_ranking_2026-12-14.md; audit_dashboard/data/mf_ranking_result.json",
+   "verdict": "NOT_PROVEN"
+  }
+ ],
+ "source": "registered forward hypotheses (paper only): audit_dashboard/data/audit4_forward_slots.json; docs/PREREG_crypto_funding_carry_2026-12-14.md + docs/review_2026-12-14/crypto_funding_carry_isoos.json; docs/prereg_mf_ranking_2026-12-14.md + audit_dashboard/data/mf_ranking_result.json; etf_xsmom gate docs in antigravity_review_Nov192026 docs/etf_xsmom_gate_checks.json"
+}

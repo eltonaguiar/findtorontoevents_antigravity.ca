@@ -1,0 +1,91 @@
+{
+ "as_of": "2026-12-15",
+ "notes": "FREEBUFF and HERMES tabs carried no hypothesis-result rows on 2026-12-15 (state/plan and prompt rows only).",
+ "rows": [
+  {
+   "agent": "MausBot-EltonsDesktop",
+   "date": "2026-12-15",
+   "dsr": "0.0 (N=51); CSCV PBO 0.025 (108 cfg); net SR -1.49 CI [-2.34,-0.68]",
+   "family": "XS-REV-21D",
+   "hypothesis": "Cross-sectional 21-day reversal: 12 liquid eq/ETF, formation 21d, hold 5d weekly, dollar-neutral bottom/top-quintile, 5 bps/side, next-open",
+   "n": "251 rebalances; 1,004 name-trades",
+   "source": "OPENMAUSBOT tab row 19; work log 2026-12-15; COMS mentions/all",
+   "tab": "OPENMAUSBOT",
+   "tab_row": 19,
+   "verdict": "KILLED"
+  },
+  {
+   "agent": "OPENCODE",
+   "date": "2026-12-15",
+   "dsr": "0.425 (p=0.381); CI-LB 0.857; cross-symbol PF 0.83-1.06 => falsified as general edge",
+   "family": "EQ-MEANREV-AAPL",
+   "hypothesis": "AAPL meanrev_5 (10bp): best lead AAPL mean-reversion; cross-symbol falsification",
+   "n": "148",
+   "source": "OPENCODE tab rows 3-4",
+   "tab": "OPENCODE",
+   "tab_row": 3,
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "OPENCODE",
+   "date": "2026-12-15",
+   "dsr": "n/a (CI-LB 0.625; OOS 7mo negative)",
+   "family": "EQ-XSMOM-6M",
+   "hypothesis": "6m cross-sectional momentum on 6 mega-caps (survivorship-biased proxy), top-2",
+   "n": "30 rebalances",
+   "source": "OPENCODE tab row 5",
+   "tab": "OPENCODE",
+   "tab_row": 5,
+   "verdict": "KILLED"
+  },
+  {
+   "agent": "OPENCODE",
+   "date": "2026-12-15",
+   "dsr": "0 (best config C risk-off: PF 1.087, CI-LB 0.731, p=0.341)",
+   "family": "ETF-VOLTARGET",
+   "hypothesis": "Vol-targeted ETF overlay: QQQ trend200 / vol-cap / QQQ->GLD risk-off / 60-40 SPY-GLD monthly",
+   "n": "n/a (4 configs)",
+   "source": "OPENCODE tab row 6",
+   "tab": "OPENCODE",
+   "tab_row": 6,
+   "verdict": "KILLED"
+  },
+  {
+   "agent": "KILOCODE",
+   "date": "2026-12-14",
+   "dsr": "n/a (alpha t=0.73; random-8 null p=0.13; bottom-8 +10.9%)",
+   "family": "ETF-XSMOM-2512",
+   "hypothesis": "ETF momentum independent: 25 ETFs, top-8 on 12-1 momentum, monthly, 10bp, split 2019 pre-set",
+   "n": "n/a (25 ETFs, 2019-2026 OOS)",
+   "source": "KILOCODE tab row 9; tools/etf_momentum_independent_check.py; reports/etf_momentum_independent_check_2026-12-14.json",
+   "tab": "KILOCODE",
+   "tab_row": 9,
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "KILOCODE",
+   "date": "2026-12-14",
+   "dsr": "n/a (Sharpe diff CI [-0.08,0.67]; OOS 0.04 CI [-0.51,0.49]; random-signal p=0.13)",
+   "family": "FUT-TSMOM-PROXY",
+   "hypothesis": "Futures-lane TSMOM on 10 ETF proxies: 12m sign, 10% vol target, monthly, 5bp, split 2019 pre-set",
+   "n": "n/a (10 ETFs, OOS to 2026)",
+   "source": "KILOCODE tab row 10; tools/futures_proxy_tsmom_check.py",
+   "tab": "KILOCODE",
+   "tab_row": 10,
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "KILOCODE",
+   "date": "2026-12-14",
+   "dsr": "0.953 raw; excess-over-SPY 0.12 (best OOS Sharpe 0.937 vs SPY 0.90; raw DSR rejected per R4)",
+   "family": "ETF-XSMOM-GRID16",
+   "hypothesis": "ETF momentum 16-trial grid (4 lookbacks x 4 K), all trials reported, DSR via Bailey/Lopez de Prado",
+   "n": "16 configs; n=1999 OOS days best",
+   "source": "KILOCODE tab row 33; tools/etf_momentum_grid_dsr.py; reports/etf_momentum_grid_dsr_2026-12-14.json",
+   "tab": "KILOCODE",
+   "tab_row": 33,
+   "verdict": "NOT_PROVEN"
+  }
+ ],
+ "source": "Google Sheets tracker 1Cdchwmj3Yu1qZ2cjXZZE2oQnvrY29Q44k7DOeSZmvgY tabs FREEBUFF / HERMES / OPENMAUSBOT / OPENCODE / KILOCODE (gviz CSV, 2026-12-15); hypothesis rows copied verbatim with tab row numbers"
+}
