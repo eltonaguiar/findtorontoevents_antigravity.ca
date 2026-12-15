@@ -51,16 +51,21 @@ def _get_strategy_tier(strategy_id: str) -> str:
     import sqlite3
     db_path = Path(__file__).parent.parent / "battleground" / "data" / "dna_factory.db"
     if not db_path.exists():
+        logger.warning("dna_factory.db not found; tier lookup returns UNKNOWN")
         return "UNKNOWN"
     try:
         conn = sqlite3.connect(str(db_path))
         row = conn.execute(
-            "SELECT current_tier FROM strategy_tiers WHERE strategy_id = ?",
+            "SELECT tier FROM factory_strategies WHERE strategy_id = ?",
             (strategy_id,)
         ).fetchone()
         conn.close()
-        return row[0] if row else "UNKNOWN"
-    except Exception:
+        if row is None:
+            logger.warning("strategy %s not in factory_strategies; tier UNKNOWN", strategy_id)
+            return "UNKNOWN"
+        return row[0]
+    except Exception as e:
+        logger.warning("tier lookup failed for %s: %s; returning UNKNOWN", strategy_id, e)
         return "UNKNOWN"
 
 
@@ -540,7 +545,13 @@ def main():
     if 'error' in result:
         logger.error(result['error'])
         return 1
-    
+
+    # If tier-filter was requested but produced zero picks, fail loudly instead
+    # of staying green with an empty active_picks.json.
+    if args.tier_filter and result['metadata']['total_picks'] == 0:
+        logger.error("tier-filter produced 0 picks — check factory_strategies tier data")
+        return 1
+
     print(f"\nSuccessfully generated {result['metadata']['total_picks']} picks")
     print(f"Regime: {result['metadata']['market_regime']}")
     print(f"Output: {args.output}")

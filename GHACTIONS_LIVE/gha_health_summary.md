@@ -1,83 +1,101 @@
 # GHA Health Summary (R1-R12)
 
-- **Generated:** 2026-12-15T12:48:55.403742+00:00 · repo `eltonaguiar/findtorontoevents_antigravity.ca`
-- **Window:** 2026-12-07T12:48:55.403742+00:00 → 2026-12-15T12:48:55.403742+00:00 (1000 runs scanned, truncated=False; 400 workflows)
-- **API budget:** 75/300 calls used
+- **Generated:** 2026-12-15T16:44:59.750030+00:00 · repo `eltonaguiar/findtorontoevents_antigravity.ca`
+- **Window:** 2026-12-07T16:44:59.750030+00:00 → 2026-12-15T16:44:59.750030+00:00 (1000 runs scanned, truncated=False; 400 workflows)
+- **API budget:** 131/300 calls used
 
 ## 1. BROKEN NOW (action required)
 
 | Workflow | Branch | Last failure (ended) | Age h | Conclusion | Ever passed? |
 |---|---|---|---|---|---|
-| Clean Ledger v2 Rebuild | main | 2026-12-15T12:40:18Z | 0.14 | failure | NEVER (prune candidate if dormant) |
-| GHA Skipped-Run Gate | main | 2026-12-15T12:39:27Z | 0.16 | failure | yes |
-| Self-Optimizing Trading Bot - Auto-Validates & Tweaks | main | 2026-12-15T12:38:57Z | 0.17 | failure | NEVER (prune candidate if dormant) |
-| CI Tests | main | 2026-12-15T12:38:21Z | 0.18 | failure | NEVER (prune candidate if dormant) |
-| 2hour-challenge | main | 2026-12-15T12:38:14Z | 0.18 | failure | NEVER (prune candidate if dormant) |
-| Live Trading Bot - Canada Edition | main | 2026-12-15T12:37:34Z | 0.19 | failure | NEVER (prune candidate if dormant) |
-| Live Trading Bot | main | 2026-12-15T12:37:28Z | 0.19 | failure | NEVER (prune candidate if dormant) |
-| Check Streamer Live Status | main | 2026-12-15T11:56:24Z | 0.88 | failure | NEVER (prune candidate if dormant) |
-| Signal Tracking & Validation - Beat the Market | main | 2026-12-15T11:30:52Z | 1.3 | failure | NEVER (prune candidate if dormant) |
-| Market Beating System - Crypto & Forex Priority | main | 2026-12-15T11:30:08Z | 1.31 | failure | NEVER (prune candidate if dormant) |
+| [torontoevent.net] Run Backtests & Deploy Dashboards | main | 2026-12-15T16:43:01Z | 0.03 | failure | yes |
+| Workflow lint (actionlint) | main | 2026-12-15T16:42:33Z | 0.04 | failure | yes |
+| Deploy FC API Hotfix (3 domains) | main | 2026-12-15T16:41:28Z | 0.06 | failure | NEVER (prune candidate if dormant) |
+| Workflow lint (actionlint) | fix/2318-sec-edgar-fail-on-zero | 2026-12-15T16:39:32Z | 0.09 | failure | NEVER (prune candidate if dormant) |
+| Live Trading Bot | main | 2026-12-15T16:38:09Z | 0.11 | failure | NEVER (prune candidate if dormant) |
+| CI Tests | fix/2300-add-key-to-archive | 2026-12-15T16:11:15Z | 0.56 | failure | NEVER (prune candidate if dormant) |
+| CI Tests | fix/2304 | 2026-12-15T16:04:10Z | 0.68 | failure | NEVER (prune candidate if dormant) |
+| CI Tests | fix/2302 | 2026-12-15T16:03:01Z | 0.7 | failure | NEVER (prune candidate if dormant) |
+| CI Tests | fix/2313 | 2026-12-15T16:02:52Z | 0.7 | failure | NEVER (prune candidate if dormant) |
+| CI Tests | fix/2315 | 2026-12-15T16:01:55Z | 0.72 | failure | NEVER (prune candidate if dormant) |
 
-_(+5 more in JSON)_
+_(+8 more in JSON)_
 
 ## 2. FLAPPING (watch list + failing steps)
 
 _None — no workflow has ≥5 fails in its last 15 runs with a green latest._
 
-**R2 monitor-next-run (34 watching):** auto-watch next 2 occurrences; green ⇒ reclassify FLAPPING, missing ⇒ escalate (scheduler dead).
-- 🧠 Smart Money Intelligence @ fix/gha-scheduled-failures-20261208 — cadence 168.0h, expect resolution by 2026-12-22T17:39:41.735314+00:00
+**R2 monitor-next-run (39 watching):** auto-watch next 2 occurrences; green ⇒ reclassify FLAPPING, missing ⇒ escalate (scheduler dead).
 - H-103 Forward Logger @ fix/forward-trackers-20261209 — cadence 720.0h, expect resolution by 2027-02-07T13:47:26.583608+00:00
 - 📺 News Video Health Check @ fix/forward-trackers-20261209 — cadence 168.0h, expect resolution by 2026-12-23T13:47:26.583608+00:00
 - Penny Skyrocket Detector @ fix/forward-trackers-20261209 — cadence 168.0h, expect resolution by 2026-12-23T13:47:26.583608+00:00
 - 🧠 Smart Money Intelligence @ fix/forward-trackers-20261209 — cadence 168.0h, expect resolution by 2026-12-23T13:47:26.583608+00:00
+- 2hour-challenge @ fix/forward-trackers-20261209 — cadence 168.0h, expect resolution by 2026-12-23T13:47:26.583608+00:00
 
-- resolved: Auto-Shutdown Source Monitor → **escalated_still_broken**
-- resolved: Deploy Health Watchdog → **resolved_flapping**
-- resolved: Backfill Missing Audit Trail Sources → **resolved_flapping**
+- resolved: CI Tests → **resolved_flapping**
+- resolved: CI Tests → **resolved_flapping**
+- resolved: Self-Optimizing Trading Bot - Auto-Validates & Tweaks → **resolved_flapping**
+- resolved: Live Trading Bot - Canada Edition → **resolved_flapping**
+- resolved: Market Beating System - Crypto & Forex Priority → **resolved_flapping**
 
 ## 3. QUEUE HOGS (phantom batches, runner hogs, churn %, volume/fan-in)
 
 - **Phantom queued runs (> 24h, 0 jobs):** 4
-  - run 47899532422 CI queued 2026-12-07T19:12:20Z (age 185.61h) — uncancelable ⇒ GitHub Support batch
-  - run 47899532172 Verification Tests queued 2026-12-07T19:12:20Z (age 185.61h) — uncancelable ⇒ GitHub Support batch
-  - run 47899650191 Swarm State Sync queued 2026-12-07T19:13:26Z (age 185.59h) — uncancelable ⇒ GitHub Support batch
-  - run 47900249436 Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities queued 2026-12-07T19:22:24Z (age 185.44h) — uncancelable ⇒ GitHub Support batch
-- **Runner hogs (in_progress > 2h or > 2x p90):** 0
+  - run 47899532422 CI queued 2026-12-07T19:12:20Z (age 189.54h) — uncancelable ⇒ GitHub Support batch
+  - run 47899532172 Verification Tests queued 2026-12-07T19:12:20Z (age 189.54h) — uncancelable ⇒ GitHub Support batch
+  - run 47899650191 Swarm State Sync queued 2026-12-07T19:13:26Z (age 189.53h) — uncancelable ⇒ GitHub Support batch
+  - run 47900249436 Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities queued 2026-12-07T19:22:24Z (age 189.38h) — uncancelable ⇒ GitHub Support batch
+- **Runner hogs (in_progress > 2h or > 2x p90):** 6
+  - CI Tests — 0.21h running (p90 0.1h)
+  - strategy-hub-db-publish — 0.17h running (p90 0.03h)
+  - Low-Score Winner Tracker — 0.14h running (p90 0.04h)
+  - Smart Picks Tracker — 0.14h running (p90 0.03h)
+  - Meta-Strategy Permutation Engine — 0.14h running (p90 0.06h)
 - **Cancel churn (≥50% cancelled/15, own tick spacing, timeout-shaped excluded):** 0
 - **Timeout kills (R5/R6 `timeout-kill`, excluded from churn):** 1
-  - Audit Impact Tracker — run 49539336937 killed at 607.0s mid-step `Set up Python` — timeout problem, not churn
-- **CANCEL BUCKETS (R7)** — 2 cancelled run(s) examined (2 jobs probes; created_at herds are cron stamps, not cancel evidence):
-  - timeout-shaped: 1 · eviction-shaped: 0 · stack-kill: 0 · pr-close: 0 · external: 1
-  - external residual (1) — the true R7 signal, investigate:
-    - run 49485297661 DB Sync: findtorontoevents.ca  torontoevent.net — cancelled at 2026-12-15T08:03:25Z (branch main)
+  - Backfill Missing Audit Trail Sources — run 49566000751 killed at 1811.0s mid-step `Run backfill for missing sources` — timeout problem, not churn
+- **CANCEL BUCKETS (R7)** — 78 cancelled run(s) examined (30 jobs probes; created_at herds are cron stamps, not cancel evidence):
+  - timeout-shaped: 1 · eviction-shaped: 5 · stack-kill: 53 · pr-close: 0 · external: 19
+  - stack-kill sub-buckets: supersede: 0 · cancel-in-progress: 53 (supersede = 'higher priority waiting request' + newer same/referenced run ≤10m)
+  - external residual (19) — the true R7 signal, investigate:
+    - run 49580799869 Workflow lint (actionlint) — cancelled at 2026-12-15T15:49:05Z (branch fix/2309-non-crypto-ab-test)
+    - run 49580799960 Conflict Marker Check — cancelled at 2026-12-15T15:49:06Z (branch fix/2309-non-crypto-ab-test)
+    - run 49585831001 panel-filename-guard — cancelled at 2026-12-15T16:11:20Z (branch main)
+    - run 49587980054 F821 undefined names — cancelled at 2026-12-15T16:21:00Z (branch main)
+    - run 49587979938 Fix Survival — cancelled at 2026-12-15T16:21:00Z (branch main)
+    - run 49587979918 Literal Secret Ratchet — cancelled at 2026-12-15T16:21:01Z (branch main)
+    - run 49587979912 panel-filename-guard — cancelled at 2026-12-15T16:21:02Z (branch main)
+    - run 49588006855 Schedule Guard Gate — cancelled at 2026-12-15T16:21:49Z (branch main)
+    - run 49586186487 DNA Genome Daily Pipeline — cancelled at 2026-12-15T16:22:57Z (branch main)
+    - run 49588443597 No stale DB passwords — cancelled at 2026-12-15T16:25:05Z (branch main)
 - **workflow_run fan-in chains:** 6
-  - Deploy Competition to Live Site ← 8 upstreams ≈ 4.1 runs/day
-  - [torontoevent.net] Deploy Competition to Live Site ← 4 upstreams ≈ 0.8 runs/day
-  - Deploy Battleground to FTP ← 3 upstreams ≈ 0.9 runs/day
-  - Deploy FindCryptoPairs to FTP ← 1 upstreams ≈ 1.6 runs/day
+  - Deploy Competition to Live Site ← 8 upstreams ≈ 1.8 runs/day
+  - [torontoevent.net] Deploy Competition to Live Site ← 4 upstreams ≈ 0.4 runs/day
+  - Deploy Battleground to FTP ← 3 upstreams ≈ 0.2 runs/day
+  - Deploy FindCryptoPairs to FTP ← 1 upstreams ≈ 0.6 runs/day
   - Deploy findtorontoevents.ca next/events.json ← 1 upstreams ≈ 0.0 runs/day
 
 ## 4. STALE / SKIPPED / PRUNE (trigger-aware verdicts)
 
 - **Perpetual skips (R8):** 1
   - dynamic-alpha-engine — skip ratio None — known always-skipped job: measured 2026-11-16 audit: job if: always false (static config)
-- **Stale-by-cadence (R9):** 40 (45 dispatch-only workflows EXEMPT by design)
+- **Stale-by-cadence (R9):** 40 (44 dispatch-only workflows EXEMPT by design)
   - _schedule-fields (reusable) [unknown] — NEVER RUN with live trigger (unknown) — dead trigger or broken filter
-  - F821 undefined names [daily] — SKIPPED(budget): latest-run probe cap reached
-  - Feature Stability Check (Weekly) [weekly] — SKIPPED(budget): latest-run probe cap reached
-  - Fix Battleground Deployment [daily] — SKIPPED(budget): latest-run probe cap reached
-  - Fix Survival [daily] — SKIPPED(budget): latest-run probe cap reached
-  - Forward Ledger — daily sync [daily] — SKIPPED(budget): latest-run probe cap reached
-  - Full-site JS errors (live) [weekly] — SKIPPED(budget): latest-run probe cap reached
-  - Funding-Rate Archive Collector [daily] — SKIPPED(budget): latest-run probe cap reached
+  - Deploy Alpha Engine Dashboard [daily] — SKIPPED(budget): latest-run probe cap reached
+  - Deploy FavCreators Frontend (/fc/) [daily] — SKIPPED(budget): latest-run probe cap reached
+  - Deploy FriendTracker [daily] — SKIPPED(budget): latest-run probe cap reached
+  - Deploy findtorontoevents.ca next/events.json [daily] — SKIPPED(budget): latest-run probe cap reached
+  - Deploy findtorontoevents.ca core site [daily] — SKIPPED(budget): latest-run probe cap reached
+  - Deploy findtorontoevents.ca integrations page [daily] — SKIPPED(budget): latest-run probe cap reached
+  - Deploy penny picks backend [daily] — SKIPPED(budget): latest-run probe cap reached
 - **Branch-only push waste (R10):** 0
-- **Prune rows (R1: never passed + dormant):** 0
+- **Prune rows (R1: never passed + dormant):** 1
+  - CI Tests @ fix/2336-value-screener-artifact — never passed in window, last failure 9999.0h ago
 
 ## 5. NOT AN ISSUE (recovered) — suppressed count
 
-**2** workflow/branch group(s) had a success complete AFTER their most recent failure — suppressed per triage principle (recovered failures are explicitly filtered so 'green' and 'filtered noise' stay distinguishable).
-- additionally **202** group(s) were plain green (no failure in window).
+**9** workflow/branch group(s) had a success complete AFTER their most recent failure — suppressed per triage principle (recovered failures are explicitly filtered so 'green' and 'filtered noise' stay distinguishable).
+- additionally **402** group(s) were plain green (no failure in window).
 - queue-hog / stale rows above are live issues, NOT included in this suppressed count.
 
 ---

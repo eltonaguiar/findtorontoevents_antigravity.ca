@@ -70,7 +70,11 @@ foreach ($required as $field) {
     }
 }
 
-$creator_id = $conn->real_escape_string($input['creator_id']);
+$creator_id = $input['creator_id'];
+if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/', $creator_id)) {
+    echo json_encode(array('ok' => false, 'error' => 'Invalid creator_id: ' . $creator_id));
+    exit;
+}
 $creator_name = $conn->real_escape_string($input['creator_name']);
 $platform = $conn->real_escape_string($input['platform']);
 $username = $conn->real_escape_string($input['username']);

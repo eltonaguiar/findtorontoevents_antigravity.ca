@@ -55,18 +55,25 @@ SOURCE_HTTP_BASE  = "https://findtorontoevents.ca"
 
 # Each database: (db_name, mysql_user, mysql_password)
 # Password "" = unknown, will use PHP export fallback
+def _db_password(db_name: str, *env_names: str) -> str:
+    """Return a DB password from the environment. Never hardcode secrets."""
+    for name in env_names:
+        value = os.environ.get(name)
+        if value:
+            return value
+    return os.environ.get(f"DB_PASS_{db_name.upper()}", "")
+
+
 SOURCE_DATABASES = [
-    # (db_name,                      mysql_user,                      mysql_password)
-    # Direct MySQL (remote access enabled on mysql.50webs.com):
-    ("ejaguiar1_events",             "ejaguiar1_events",              "0nOj4g4RA%FD9P4c7iq)"),
-    ("ejaguiar1_memecoin",           "ejaguiar1_memecoin",            os.environ.get("MEMECOIN_DB_PASS", "")),
-    ("ejaguiar1_stocks",             "ejaguiar1_stocks",              "stocks"),
-    # PHP export fallback (remote MySQL blocked, server-side access only):
-    ("ejaguiar1_sportsbet",          "ejaguiar1_sportsbet",           "eltonsportsbets"),
-    ("ejaguiar1_tvmoviestrailers",   "ejaguiar1_tvmoviestrailers",    "tvmoviestrailers"),
-    ("ejaguiar1_favcreators",        "ejaguiar1_favcreators",         "3ADDzY*stB6Qd#$!l1%IIKYuHVRCCupl"),
-    ("ejaguiar1_deals",              "ejaguiar1_deals",               "deals123"),
-    ("ejaguiar1_news",               "ejaguiar1_news",                "newsnews"),
+    # (db_name, mysql_user, mysql_password) -- passwords come from env vars only
+    ("ejaguiar1_events", "ejaguiar1_events", _db_password("ejaguiar1_events", "DB_PASS_EVENTS")),
+    ("ejaguiar1_memecoin", "ejaguiar1_memecoin", _db_password("ejaguiar1_memecoin", "MEMECOIN_DB_PASS", "DB_PASS_MEMECOIN")),
+    ("ejaguiar1_stocks", "ejaguiar1_stocks", _db_password("ejaguiar1_stocks", "DB_PASS_STOCKS")),
+    ("ejaguiar1_sportsbet", "ejaguiar1_sportsbet", _db_password("ejaguiar1_sportsbet", "DB_PASS_SPORTSBET")),
+    ("ejaguiar1_tvmoviestrailers", "ejaguiar1_tvmoviestrailers", _db_password("ejaguiar1_tvmoviestrailers", "DB_PASS_TVMOVIESTRAILERS")),
+    ("ejaguiar1_favcreators", "ejaguiar1_favcreators", _db_password("ejaguiar1_favcreators", "DB_PASS_FAVCREATORS")),
+    ("ejaguiar1_deals", "ejaguiar1_deals", _db_password("ejaguiar1_deals", "DB_PASS_DEALS")),
+    ("ejaguiar1_news", "ejaguiar1_news", _db_password("ejaguiar1_news", "DB_PASS_NEWS")),
 ]
 
 # ── Destination 1: tdotevent.ca FTP backup (same 50webs host) ─────────────────
@@ -82,7 +89,7 @@ GODADDY_PORT = 3306
 GODADDY_USER = "admin"
 GODADDY_PASS = os.environ.get(
     "DB_PASS_SERVER_FAVCREATORS",
-    "3ADDzY*stB6Qd#$!l1%IIKYuHVRCCupl"
+    "",
 )
 
 # ── PHP export script (deployed on-the-fly for DBs with no remote MySQL) ───────

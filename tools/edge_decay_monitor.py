@@ -141,9 +141,6 @@ def rolling_edge_report(
             "as_of_utc": now.isoformat() + "Z",
         }
         report[tier] = row
-        # Alert on DECAYING/CRITICAL in ANY tier, including UNTIERED. Before
-        # this, only S/A/B could set alert_any, so UNTIERED:CRITICAL was
-        # reported yet never alerted.
         if status in ("DECAYING", "CRITICAL"):
             alert_any = True
 

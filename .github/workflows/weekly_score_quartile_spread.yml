@@ -44,10 +44,11 @@ jobs:
             -o audit_dashboard/data/dashboard_data.json \
             || echo "::warning::dashboard_data.json fetch failed — score/PnL analysis may be skipped"
 
-      - name: Refresh score vs PnL analysis (report)
-        run: python tools/weekly_score_quartile_regression.py
+      - name: Check spread vs floor
+        run: python tools/weekly_score_quartile_regression.py --floor-threshold 0.10
 
       - name: Commit refreshed analysis JSON
+        if: always()
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
           MAX_TOTAL_SECONDS: "480"

@@ -2,9 +2,9 @@ name: Swarm Pick Review (resolve + weekly + patterns + tournament promotion)
 run-name: "${{ github.workflow }} · ${{ github.event_name }} · ${{ github.sha }}"
 
 on:
-  schedule:
-    # 03:00 UTC daily = 23:00 EST previous day (or 22:00 EDT). Catches NY-close window.
-    - cron: "48 3 * * *"
+  # 2026-12-15: daily cron removed - pick store (audit_dashboard/data/swarm_picks.json)
+  # was decommissioned on main (commit 062ad473) so the run only logged 'No picks in
+  # store.' every day. Keep manual dispatch for on-demand review. See issue #2329.
   workflow_dispatch:
 
 permissions:

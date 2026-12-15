@@ -56,6 +56,12 @@ if (strpos($host, 'findtorontoevents.ca') !== false || file_exists('/home/www/fi
 $FREECRYPTO_API_KEY    = _lm_cred('FREECRYPTO_API_KEY', '');
 $CURRENCYLAYER_API_KEY = _lm_cred('CURRENCY_LAYER_API_KEY', '');
 $FINNHUB_API_KEY       = _lm_cred('FINNHUB_API_KEY', '');
+// 2026-12-15: admin key for the live-monitor write endpoints (spike_scanner,
+// pair_fingerprint, goldmine_tracker, ...). They used getenv() alone, which on
+// 50webs always returns false for custom variables, so every admin call was
+// Unauthorized. _lm_cred() also reads $_ENV and the FTP-deployed .env file, and
+// torontoevent-deploy-live-monitor.yml can inject a literal here at deploy time.
+$ADMIN_API_KEY         = _lm_cred('ADMIN_API_KEY', '');
 
 if (strpos($host, 'findtorontoevents.ca') !== false || file_exists('/home/www/findtorontoevents.ca')) {
     // Sports DB has its own MySQL user on 50webs (ejaguiar1_sportsbet).
