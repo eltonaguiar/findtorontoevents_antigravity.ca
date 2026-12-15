@@ -33,7 +33,7 @@ jobs:
           
           # Step 1: Archive new picks from all source systems
           ARCHIVE=$(curl -sf --max-time 25 \
-            "https://findtorontoevents.ca/live-monitor/api/goldmine_tracker.php?action=archive" \
+            "https://findtorontoevents.ca/live-monitor/api/goldmine_tracker.php?action=archive&key=$SM_ADMIN_KEY" \
             2>&1 || echo '{"ok":false,"error":"timeout or blocked"}')
           echo "Archive response: $ARCHIVE"
 
