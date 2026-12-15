@@ -21,6 +21,11 @@ def build_chain(path, marks):
         ledger.append_mark(path, mark)
 
 
+def _append_many(path, who, n):
+    for i in range(n):
+        ledger.append_mark(path, {"who": who, "i": i})
+
+
 class TestLedger(unittest.TestCase):
 
     def test_valid_chain_verifies(self):
@@ -123,10 +128,70 @@ class TestLedger(unittest.TestCase):
             ])
             with open(path, "a", encoding="utf-8") as f:
                 f.write("this is not json\n")
-            # The immutable implementation surfaces a clean, catchable JSON
-            # decode error on a malformed line rather than an unhandled crash.
-            with self.assertRaises(json.JSONDecodeError):
-                ledger.verify_chain(path)
+            ok, idx, reason = ledger.verify_chain(path)
+            self.assertFalse(ok)
+            self.assertEqual(idx, 1)
+            self.assertIn("malformed", reason)
+            # readers skip the bad line instead of raising
+            self.assertEqual(len(ledger.read_marks(path)), 1)
+
+    def test_torn_last_line_does_not_raise(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "torn.jsonl")
+            build_chain(path, [{"coin": "BTC", "side": "BUY", "price": 115500}])
+            with open(path, "a", encoding="utf-8") as f:
+                f.write('{"coin":"ETH","hash":')
+            ok, idx, reason = ledger.verify_chain(path)
+            self.assertFalse(ok)
+            self.assertEqual(idx, 1)
+            self.assertEqual(len(ledger.read_marks(path)), 1)
+
+    def test_trailing_blank_line_does_not_break_append(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "blank.jsonl")
+            build_chain(path, [{"coin": "BTC", "side": "BUY", "price": 115500}])
+            with open(path, "a", encoding="utf-8") as f:
+                f.write("\n\n")
+            ledger.append_mark(path, {"coin": "ETH", "side": "SELL", "price": 4350})
+            ok, idx, reason = ledger.verify_chain(path)
+            self.assertTrue(ok, reason)
+
+    def test_truncation_is_caught_by_anchor_not_chain(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "trunc.jsonl")
+            anchor = os.path.join(d, "trunc.anchor")
+            build_chain(path, [
+                {"coin": "BTC", "side": "BUY", "price": 115500},
+                {"coin": "ETH", "side": "SELL", "price": 4350},
+                {"coin": "SOL", "side": "BUY", "price": 236},
+            ])
+            ledger.anchor_head(path, anchor)
+            lines = ledger._read_lines(path)
+            del lines[-1]
+            with open(path, "w", encoding="utf-8") as f:
+                for line in lines:
+                    f.write(line + "\n")
+            # the chain alone cannot see a deleted tail
+            self.assertTrue(ledger.verify_chain(path)[0])
+            ok, reason = ledger.verify_anchor(path, anchor)
+            self.assertFalse(ok)
+            self.assertIn("truncated", reason)
+
+    def test_concurrent_appends_form_one_chain(self):
+        import multiprocessing as mp
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "conc.jsonl")
+            ctx = mp.get_context("fork")
+            procs = [ctx.Process(target=_append_many, args=(path, who, 5))
+                     for who in ("a", "b")]
+            for p in procs:
+                p.start()
+            for p in procs:
+                p.join(60)
+            self.assertTrue(all(p.exitcode == 0 for p in procs))
+            ok, idx, reason = ledger.verify_chain(path)
+            self.assertTrue(ok, reason)
+            self.assertEqual(len(ledger.read_marks(path)), 10)
 
     def test_read_marks_is_idempotent(self):
         with tempfile.TemporaryDirectory() as d:
