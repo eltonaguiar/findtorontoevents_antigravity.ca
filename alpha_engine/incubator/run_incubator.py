@@ -67,6 +67,9 @@ def run_pipeline(
     print("\n[STEP 1] Extracting seed strategies from audit DB...")
     seeds = extract_seeds(top_n=30, min_closed_picks=min_seeds)
     print(f"  Found {len(seeds)} seed strategies")
+    if len(seeds) == 0:
+        print("::error::No seed strategies found from audit DB. The pipeline cannot proceed without seeds. See issue #2302.")
+        sys.exit(1)
 
     if len(seeds) > 0:
         # Map seeds to archetypes for targeted permutation
