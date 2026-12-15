@@ -72,26 +72,53 @@ jobs:
       - name: Screen
         id: screen
         run: |
-          set -uo pipefail
+          set -euo pipefail
           ENDIR="state/h323"
           mkdir -p "$ENDIR"
-          # universe csv -> comma-separated ticker list (include=true)
-          TICKERS=$(awk -F, 'NR>1 && $6=="true" {printf "%s,", $1}' config/equity_universe.csv | sed 's/,$//')
-          echo "tickers count: $(echo $TICKERS | tr ',' '\n' | wc -l)"
+          # universe csv -> ONE TICKER PER LINE (include=true). The harness reads
+          # --tickers as one symbol per line; a comma-joined line is read as a
+          # single bogus symbol and silently screens nothing (issue #2344).
+          awk -F, 'NR>1 && $6=="true" {print $1}' config/equity_universe.csv > /tmp/h323_tickers.txt
+          N_TICKERS=$(grep -c . /tmp/h323_tickers.txt || true)
+          N_UNIVERSE=$(awk -F, 'NR>1 && $6=="true"' config/equity_universe.csv | wc -l | tr -d ' ')
+          echo "tickers count: $N_TICKERS"
+          if [ "$N_TICKERS" -ne "$N_UNIVERSE" ] || [ "$N_TICKERS" -eq 0 ]; then
+            echo "::error::ticker file has $N_TICKERS line(s) but the universe lists $N_UNIVERSE include=true symbols"
+            exit 1
+          fi
           OUT="$ENDIR/entries_${{ steps.date.outputs.as_of }}.json"
           if [ -f "$OUT" ] && [ "${{ github.event.inputs.force }}" != "true" ]; then
             echo "Entry file exists: $OUT (skip)"
             echo "exists=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          echo "$TICKERS" > /tmp/h323_tickers.txt
+          RC=0
           python3 tools/equity_mr3d_forward.py --screen \
-            --as-of ${{ steps.date.outputs.as_of }} \
+            --as-of "${{ steps.date.outputs.as_of }}" \
             --out "$OUT" \
             --fetch --tickers /tmp/h323_tickers.txt \
-            --json
+            --json > /tmp/h323_screen.out 2> /tmp/h323_screen.err || RC=$?
+          cat /tmp/h323_screen.err >&2 || true
+          if [ "$RC" -ne 0 ]; then
+            echo "::error::equity_mr3d_forward --screen exited $RC"
+            exit 1
+          fi
+          cat /tmp/h323_screen.out
+          FETCH_LINE=$(grep -m1 -E '^fetched [0-9]+/[0-9]+ symbols' /tmp/h323_screen.err || true)
+          N_FETCHED=$(echo "$FETCH_LINE" | sed -n 's/^fetched \([0-9][0-9]*\)\/.*/\1/p')
+          N_ASKED=$(echo "$FETCH_LINE" | sed -n 's/^fetched [0-9][0-9]*\/\([0-9][0-9]*\) .*/\1/p')
+          if [ -z "$N_FETCHED" ] || [ "$N_ASKED" != "$N_TICKERS" ]; then
+            echo "::error::could not read the fetch summary (expected fetched N/$N_TICKERS symbols, got: ${FETCH_LINE:-none})"
+            exit 1
+          fi
+          if [ "$N_FETCHED" -eq 0 ]; then
+            echo "::error::fetched 0/$N_ASKED symbols - refusing to commit an empty screen"
+            exit 1
+          fi
+          if [ "$N_FETCHED" -lt "$N_ASKED" ]; then
+            echo "::warning::fetched $N_FETCHED/$N_ASKED symbols; the screen is over a partial universe"
+          fi
           echo "exists=false" >> "$GITHUB_OUTPUT"
-
       - name: Commit entries
         if: steps.screen.outputs.exists == 'false'
         run: |
