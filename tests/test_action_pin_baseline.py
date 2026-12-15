@@ -37,7 +37,7 @@ MIN_MAJOR: dict[str, int] = {
     "actions/github-script": 9,       # 6 uses  (raised 2026-12-08: #1598 moved the fleet to v9)
     "actions/setup-node": 7,          # 8 uses
     "actions/setup-python": 7,        # 379 uses
-    "actions/upload-artifact": 6,     # 63 uses
+    "actions/upload-artifact": 7,     # 70 uses
     "actions/upload-pages-artifact": 5,  # 1 use
 }
 
