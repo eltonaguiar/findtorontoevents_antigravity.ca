@@ -26,7 +26,12 @@ require_once dirname(__FILE__) . '/goldmine_schema.php';
 
 $action = isset($_GET['action']) ? $_GET['action'] : 'dashboard';
 $key    = isset($_GET['key'])    ? $_GET['key']    : '';
-$_admin_key_expected = getenv('ADMIN_API_KEY');
+// 2026-12-15: getenv() alone is always empty on 50webs for custom variables, so
+// $admin was always false and archive/update_outcomes/check_health returned
+// Unauthorized no matter what the workflow sent. _lm_cred() also reads $_ENV and
+// the FTP-deployed .env file; db_config.php's $ADMIN_API_KEY covers a key
+// injected at deploy time.
+$_admin_key_expected = _lm_cred('ADMIN_API_KEY', isset($ADMIN_API_KEY) ? $ADMIN_API_KEY : '');
 $admin  = ($_admin_key_expected !== false && $_admin_key_expected !== '' && $key === $_admin_key_expected);
 $now    = date('Y-m-d H:i:s');
 $today  = date('Y-m-d');

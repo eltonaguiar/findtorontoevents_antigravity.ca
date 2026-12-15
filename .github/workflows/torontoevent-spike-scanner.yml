@@ -22,13 +22,21 @@ jobs:
     steps:
       - name: Trigger Spike Scan
         run: |
-          curl -fsS --max-time 60 "https://torontoevent.net/live-monitor/api/spike_scanner.php?action=scan&key=$SM_ADMIN_KEY"
-          echo "Spike scan triggered on torontoevent.net"
+          RESP=$(curl -sS --max-time 60 "https://torontoevent.net/live-monitor/api/spike_scanner.php?action=scan&key=$SM_ADMIN_KEY")
+          echo "spike_scan: $RESP"
+          if ! printf '%s' "$RESP" | grep -q '"ok":true'; then
+            echo "::error::Spike scan rejected or failed (body above). Reconcile secrets.LIVE_MONITOR_KEY with the server-side key. Ref #2324."
+            exit 1
+          fi
 
       - name: Trigger Pattern Build
         run: |
-          curl -fsS --max-time 60 "https://torontoevent.net/live-monitor/api/pair_fingerprint.php?action=build&key=$SM_ADMIN_KEY"
-          echo "Pattern build triggered on torontoevent.net"
+          RESP=$(curl -sS --max-time 60 "https://torontoevent.net/live-monitor/api/pair_fingerprint.php?action=build&key=$SM_ADMIN_KEY")
+          echo "pattern_build: $RESP"
+          if ! printf '%s' "$RESP" | grep -q '"ok":true'; then
+            echo "::error::Pattern build rejected or failed (body above). Reconcile secrets.LIVE_MONITOR_KEY with the server-side key. Ref #2324."
+            exit 1
+          fi
 
       - name: Wait for processing
         run: sleep 30
