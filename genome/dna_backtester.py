@@ -978,7 +978,7 @@ if __name__ == "__main__":
     all_results = []
 
     for symbol, df in data_dict.items():
-        print(f"\n[INFO] Backtesting {len(strategies_to_test)} strategies on {symbol}...")
+        print(f"\n[INFO] Backtesting {min(len(strategies_to_test), 50)} strategies on {symbol}...")
         for strat in strategies_to_test[:50]:  # Limit to 50 per symbol to avoid timeout
             try:
                 result = backtester.run_backtest(strat, df, symbol)
