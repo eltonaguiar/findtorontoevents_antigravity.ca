@@ -71,7 +71,8 @@ def fetch_klines(pair: str, interval: str = "1h", limit: int = 300) -> pd.DataFr
         df.set_index("timestamp", inplace=True)
         df.dropna(inplace=True)
         return df
-    except Exception:
+    except Exception as e:
+        print(f"WARNING: {pair}: {e}")
         return None
 
 
@@ -532,6 +533,10 @@ def main():
         time.sleep(0.15)
 
     print(f"\nFetched {len(data)}/{len(SYMBOLS)} symbols\n")
+
+    if len(data) == 0:
+        print("WARNING: Fetched 0/21 symbols — no data fetched, exiting")
+        sys.exit(1)
 
     # Run strategies
     all_picks = []
