@@ -145,7 +145,8 @@ def fetch_klines(symbol, interval="1h", limit=KLINE_LIMIT):
             for col in ("Open", "High", "Low", "Close", "Volume"):
                 df[col] = df[col].astype(float)
             return df
-        except Exception:
+        except Exception as e:
+            print(f"    [WARN] {base} kline fetch failed for {symbol}: {e}")
             continue
     return None
 
@@ -387,7 +388,8 @@ def main():
     tickers = fetch_24h_tickers()
     if not tickers:
         print("  FATAL: No ticker data. Aborting.")
-        return
+        print("::error::Momentum scalp scanner: 0 tickers fetched from all mirrors — failing red instead of green-lieging (GH#2306)")
+        sys.exit(1)
 
     print(f"  Found {len(tickers)} USDT pairs with >${MIN_VOLUME_USD/1e6:.0f}M volume")
 
@@ -441,6 +443,11 @@ def main():
                       f"@ {pick['entry_price']} conf={pick['confidence']:.2f} "
                       f"(24h: {t['change_24h']:+.1f}%)")
 
+    # Fail red if every symbol we asked for came back with no usable klines
+    fetched_ok = len(symbol_data)
+    if scan_symbols and fetched_ok == 0:
+        print(f"::error::Momentum scalp scanner: {len(scan_symbols)} symbols requested but 0 fetched — aborting, no green-lie (GH#2306)")
+        sys.exit(1)
     # Sort by confidence
     all_picks.sort(key=lambda p: p["confidence"], reverse=True)
 
