@@ -817,6 +817,15 @@ def deploy_files_only(files: list[str]) -> None:
 if __name__ == "__main__":
     import sys
 
+    KNOWN_FLAGS = {
+        "--files",
+        "--audit-only",
+        "--favcreators-only",
+        "--main-index-only",
+        "--live-monitor-only",
+        "--updates-only",
+    }
+
     if "--files" in sys.argv:
         idx = sys.argv.index("--files")
         files = [a for a in sys.argv[idx + 1:] if not a.startswith("--")]
@@ -835,4 +844,14 @@ if __name__ == "__main__":
     elif "--updates-only" in sys.argv:
         deploy_updates_only()
     else:
+        # Guard against the #2330 failure mode: an unrecognised flag used to
+        # fall through here and run the FULL-SITE deploy, which is what made
+        # every taste-profile-scan run re-upload the whole site. Fail loudly
+        # instead of silently doing the most expensive thing possible.
+        unknown = [a for a in sys.argv[1:] if a.startswith("--") and a not in KNOWN_FLAGS]
+        if unknown:
+            print(f"Unknown option(s): {' '.join(unknown)}")
+            print(f"Known options: {' '.join(sorted(KNOWN_FLAGS))}")
+            print("Refusing to run a full-site deploy for an unrecognised flag.")
+            raise SystemExit(2)
         main()
