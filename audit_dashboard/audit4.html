@@ -256,7 +256,7 @@ labelled with the power it would need.</p>
 <p class="smallnote">Round 2 also prints a <b>uniform 5 bps</b> cost reading next to the class cost, so a bond cell and a
 meme cell can be compared on one cost assumption. On all three classes the uniform-cost reading does not change a
 verdict: BOND KELT stays 1.022, MEMECOIN KELT 1.545 &rarr; 1.620, PENNY_STOCK DONCH20 0.795 &rarr; 0.840.</p>
-<div class="grid">
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(430px,1fr))">
     <article class="card amber">
       <header><h3>ETF</h3><span class="ribbon amber">UNDER-POWERED</span></header>
       <div class="duo">
@@ -264,10 +264,10 @@ verdict: BOND KELT stays 1.022, MEMECOIN KELT 1.545 &rarr; 1.620, PENNY_STOCK DO
         <div><span class="lbl">best challenger</span><span class="big">1.510</span><span class="sub">KELT &middot; n=52</span></div>
       </div>
       <p class="pow">power: n=52 observed &middot; &asymp;353 OOS trades needed for 80% power at the observed +0.65%/trade. The MA50200 cell (n=8) would need only ~69 trades but its sample is 8.</p>
-      <table>
+      <div class="scrollx"><table>
         <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
         <tbody><tr><td>MA50200</td><td class='num'>8</td><td class='num pos'>3.515</td><td class='num'>37.5%</td><td class='num'>+11.02%</td><td class='num dimtxt'>[-6.766,38.463]</td></tr><tr><td>KELT</td><td class='num'>52</td><td class='num pos'>1.510</td><td class='num'>44.2%</td><td class='num'>+0.65%</td><td class='num dimtxt'>[-0.462,1.907]</td></tr><tr><td>DONCH20</td><td class='num'>54</td><td class='num neg'>0.795</td><td class='num'>29.6%</td><td class='num'>-0.44%</td><td class='num dimtxt'>[-1.709,0.975]</td></tr></tbody>
-      </table>
+      </table></div>
     </article>
     <article class="card amber">
       <header><h3>EQUITY</h3><span class="ribbon amber">UNDER-POWERED</span></header>
@@ -276,10 +276,10 @@ verdict: BOND KELT stays 1.022, MEMECOIN KELT 1.545 &rarr; 1.620, PENNY_STOCK DO
         <div><span class="lbl">best challenger</span><span class="big">0.925</span><span class="sub">KELT &middot; n=59</span></div>
       </div>
       <p class="pow">power: the best challenger's mean is negative (&minus;0.28%/trade), so no sample size makes it a winner. The question is whether the incumbent is real, not whether this cell is.</p>
-      <table>
+      <div class="scrollx"><table>
         <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
         <tbody><tr><td>KELT</td><td class='num'>59</td><td class='num neg'>0.925</td><td class='num'>39.0%</td><td class='num'>-0.28%</td><td class='num dimtxt'>[-2.649,2.323]</td></tr><tr><td>DONCH20</td><td class='num'>70</td><td class='num neg'>0.566</td><td class='num'>25.7%</td><td class='num'>-2.34%</td><td class='num dimtxt'>[-4.661,0.140]</td></tr><tr><td>MA50200</td><td class='num'>11</td><td class='num neg'>0.284</td><td class='num'>9.1%</td><td class='num'>-10.61%</td><td class='num dimtxt'>[-21.007,2.827]</td></tr></tbody>
-      </table>
+      </table></div>
     </article>
     <article class="card amber">
       <header><h3>FOREX</h3><span class="ribbon amber">UNDER-POWERED</span></header>
@@ -288,10 +288,10 @@ verdict: BOND KELT stays 1.022, MEMECOIN KELT 1.545 &rarr; 1.620, PENNY_STOCK DO
         <div><span class="lbl">best challenger</span><span class="big">0.714</span><span class="sub">MA50200 &middot; n=14</span></div>
       </div>
       <p class="pow">power: every cell has a negative mean, at n 14&ndash;35. This is not a sample-size problem; the direction is wrong before power matters.</p>
-      <table>
+      <div class="scrollx"><table>
         <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
         <tbody><tr><td>MA50200</td><td class='num'>14</td><td class='num neg'>0.714</td><td class='num'>21.4%</td><td class='num'>-0.37%</td><td class='num dimtxt'>[-1.744,1.202]</td></tr><tr><td>DONCH20</td><td class='num'>35</td><td class='num neg'>0.459</td><td class='num'>40.0%</td><td class='num'>-0.57%</td><td class='num dimtxt'>[-1.189,0.067]</td></tr><tr><td>KELT</td><td class='num'>35</td><td class='num neg'>0.352</td><td class='num'>17.1%</td><td class='num'>-0.51%</td><td class='num dimtxt'>[-0.925,0.019]</td></tr></tbody>
-      </table>
+      </table></div>
     </article>
     <article class="card amber">
       <header><h3>COMMODITY</h3><span class="ribbon amber">UNDER-POWERED</span></header>
@@ -300,10 +300,10 @@ verdict: BOND KELT stays 1.022, MEMECOIN KELT 1.545 &rarr; 1.620, PENNY_STOCK DO
         <div><span class="lbl">best scorer</span><span class="big">4.529</span><span class="sub">KELT &middot; n=15</span></div>
       </div>
       <p class="pow">power: n=15 observed &middot; &asymp;46 OOS trades needed for 80% power at +6.18%/trade, but a 15-trade mean is not a stable estimate, and the class ignores the futures roll. See &sect;08 for the low-vol result that three lanes now see.</p>
-      <table>
+      <div class="scrollx"><table>
         <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
         <tbody><tr><td>MA50200 <span class="dimtxt">(not scored)</span></td><td class='num'>2</td><td class='num dimtxt'>n/a (n&lt;5)</td><td class='num dimtxt'>100.0%</td><td class='num dimtxt'>+109.11%</td><td class='num dimtxt'>[93.255,124.955]</td></tr><tr><td>KELT</td><td class='num'>15</td><td class='num pos'>4.529</td><td class='num'>46.7%</td><td class='num'>+6.18%</td><td class='num dimtxt'>[-0.318,14.788]</td></tr><tr><td>DONCH20</td><td class='num'>16</td><td class='num pos'>1.322</td><td class='num'>37.5%</td><td class='num'>+1.67%</td><td class='num dimtxt'>[-5.341,9.816]</td></tr></tbody>
-      </table>
+      </table></div>
       <p class="smallnote">MA50200 on COMMODITY is printed as <b>n/a (n&lt;5)</b>, not as a number: two winning trades produce a division by zero. The row is shown so the exclusion can be checked.</p>
     </article>
     <article class="card amber">
@@ -313,10 +313,10 @@ verdict: BOND KELT stays 1.022, MEMECOIN KELT 1.545 &rarr; 1.620, PENNY_STOCK DO
         <div><span class="lbl">best challenger</span><span class="big">0.632</span><span class="sub">KELT &middot; n=33</span></div>
       </div>
       <p class="pow">power: all three cells have negative means at n 6&ndash;42. Our own wide test (&sect;08) also shows the narrow futures edge was its two-instrument universe.</p>
-      <table>
+      <div class="scrollx"><table>
         <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
         <tbody><tr><td>KELT</td><td class='num'>33</td><td class='num neg'>0.632</td><td class='num'>30.3%</td><td class='num'>-1.58%</td><td class='num dimtxt'>[-4.764,1.950]</td></tr><tr><td>DONCH20</td><td class='num'>42</td><td class='num neg'>0.471</td><td class='num'>33.3%</td><td class='num'>-3.12%</td><td class='num dimtxt'>[-7.414,1.024]</td></tr><tr><td>MA50200</td><td class='num'>6</td><td class='num neg'>0.061</td><td class='num'>16.7%</td><td class='num'>-21.17%</td><td class='num dimtxt'>[-34.609,-6.435]</td></tr></tbody>
-      </table>
+      </table></div>
     </article>
     <article class="card red">
       <header><h3>BOND</h3><span class="ribbon red">TESTED &middot; FAILS THE BAR</span></header>
@@ -326,13 +326,14 @@ verdict: BOND KELT stays 1.022, MEMECOIN KELT 1.545 &rarr; 1.620, PENNY_STOCK DO
       </div>
       <p class="pow">power: n=146 clears the n&ge;100 bar, so sample size is not the excuse here &mdash; PF 1.022 is under
 the 1.2 PF bar and the 95% CI on the mean spans zero. First BOND round ever run by us.</p>
-      <table>
-        <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th><th>PF @5bp</th></tr></thead>
-        <tbody><tr><td>KELT</td><td class='num'>146</td><td class='num pos'>1.022</td><td class='num'>34.9%</td><td class='num'>+0.01%</td><td class='num dimtxt'>[-0.451,0.587]</td><td class='num'>1.022</td></tr><tr><td>DONCH20</td><td class='num'>159</td><td class='num neg'>0.863</td><td class='num'>32.7%</td><td class='num'>-0.09%</td><td class='num dimtxt'>[-0.522,0.450]</td><td class='num'>0.863</td></tr><tr><td>MA50200 <span class="dimtxt">(not scored)</span></td><td class='num'>27</td><td class='num pos'>1.870</td><td class='num'>37.0%</td><td class='num'>+1.06%</td><td class='num dimtxt'>n/a (n&lt;30)</td><td class='num'>1.870</td></tr></tbody>
-      </table>
+      <div class="scrollx"><table>
+        <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
+        <tbody><tr><td>KELT</td><td class='num'>146</td><td class='num pos'>1.022</td><td class='num'>34.9%</td><td class='num'>+0.01%</td><td class='num dimtxt'>[-0.451,0.587]</td></tr><tr><td>DONCH20</td><td class='num'>159</td><td class='num neg'>0.863</td><td class='num'>32.7%</td><td class='num'>-0.09%</td><td class='num dimtxt'>[-0.522,0.450]</td></tr><tr><td>MA50200 <span class="dimtxt">(not scored)</span></td><td class='num'>27</td><td class='num pos'>1.870</td><td class='num'>37.0%</td><td class='num'>+1.06%</td><td class='num dimtxt'>n/a (n&lt;30)</td></tr></tbody>
+      </table></div>
       <p class="smallnote">8 bond ETFs (TLT, IEF, LQD, HYG, BND, AGG, TIP, MUB), 2016-01-01 &rarr; 2026-12-14,
-828 round trips, 5 bps per round trip. The class is still a KILL on the /audit3 ledger; this round adds the
-challenger side of the record, not a rescue.</p>
+828 round trips, 5 bps per round trip. At a uniform 5 bps the cells read the same (1.022 / 0.863), so cost is not
+what decided this verdict. The class is still a KILL on the /audit3 ledger; this round adds the challenger side of
+the record, not a rescue.</p>
     </article>
     <article class="card amber">
       <header><h3>MEMECOIN</h3><span class="ribbon amber">UNDER-POWERED</span></header>
@@ -342,13 +343,14 @@ challenger side of the record, not a rescue.</p>
       </div>
       <p class="pow">power: n=52 observed &middot; &asymp;775 OOS trades needed for 80% power at the observed +3.60%/trade.
 The cell cannot prove its own effect, and the CI is wide enough to hold both a winner and a loser.</p>
-      <table>
-        <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th><th>PF @5bp</th></tr></thead>
-        <tbody><tr><td>KELT</td><td class='num'>52</td><td class='num pos'>1.545</td><td class='num'>32.7%</td><td class='num'>+3.60%</td><td class='num dimtxt'>[-5.041,14.437]</td><td class='num'>1.620</td></tr><tr><td>DONCH20</td><td class='num'>42</td><td class='num pos'>1.305</td><td class='num'>33.3%</td><td class='num'>+3.22%</td><td class='num dimtxt'>[-10.565,19.394]</td><td class='num'>1.346</td></tr><tr><td>MA50200 <span class="dimtxt">(not scored)</span></td><td class='num'>13</td><td class='num dimtxt'>n/a (n&lt;30)</td><td class='num'>0.0%</td><td class='num'>-34.71%</td><td class='num dimtxt'>n/a (n&lt;30)</td><td class='num dimtxt'>n/a</td></tr></tbody>
-      </table>
+      <div class="scrollx"><table>
+        <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
+        <tbody><tr><td>KELT</td><td class='num'>52</td><td class='num pos'>1.545</td><td class='num'>32.7%</td><td class='num'>+3.60%</td><td class='num dimtxt'>[-5.041,14.437]</td></tr><tr><td>DONCH20</td><td class='num'>42</td><td class='num pos'>1.305</td><td class='num'>33.3%</td><td class='num'>+3.22%</td><td class='num dimtxt'>[-10.565,19.394]</td></tr><tr><td>MA50200 <span class="dimtxt">(not scored)</span></td><td class='num'>13</td><td class='num dimtxt'>n/a (n&lt;30)</td><td class='num'>0.0%</td><td class='num'>-34.71%</td><td class='num dimtxt'>n/a (n&lt;30)</td></tr></tbody>
+      </table></div>
       <p class="smallnote">5 meme pairs (DOGE, SHIB, BONK, WIF, FLOKI &mdash; PEPE-USD has no usable Yahoo series),
 2016-01-01 &rarr; 2026-12-14, 263 round trips, 40 bps. Win rates near 33% with a positive mean is a wide-winner /
-narrow-loser shape, which is why the PF and the mean must be read together on this class.</p>
+narrow-loser shape, which is why the PF and the mean must be read together on this class. At a uniform 5 bps:
+KELT 1.620, DONCH20 1.346.</p>
     </article>
     <article class="card amber">
       <header><h3>PENNY_STOCK</h3><span class="ribbon amber">UNDER-POWERED &middot; NEGATIVE</span></header>
@@ -358,10 +360,10 @@ narrow-loser shape, which is why the PF and the mean must be read together on th
       </div>
       <p class="pow">power: every cell has a negative mean at n 78&ndash;84. No sample size makes a negative mean a winner,
 so this class does not need more trades &mdash; it needs a different mechanism, or a formal <b>NO_TEST</b>.</p>
-      <table>
-        <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th><th>PF @5bp</th></tr></thead>
-        <tbody><tr><td>DONCH20</td><td class='num'>84</td><td class='num neg'>0.795</td><td class='num'>30.5%</td><td class='num'>-1.81%</td><td class='num dimtxt'>[-7.192,4.256]</td><td class='num'>0.840</td></tr><tr><td>KELT</td><td class='num'>78</td><td class='num neg'>0.692</td><td class='num'>29.8%</td><td class='num'>-2.57%</td><td class='num dimtxt'>[-6.577,1.776]</td><td class='num'>0.735</td></tr><tr><td>MA50200 <span class="dimtxt">(not scored)</span></td><td class='num'>15</td><td class='num dimtxt'>n/a (n&lt;30)</td><td class='num'>25.0%</td><td class='num'>-17.30%</td><td class='num dimtxt'>n/a (n&lt;30)</td><td class='num dimtxt'>n/a</td></tr></tbody>
-      </table>
+      <div class="scrollx"><table>
+        <thead><tr><th>strategy</th><th>n OOS</th><th>PF OOS</th><th>win</th><th>mean</th><th>95% CI</th></tr></thead>
+        <tbody><tr><td>DONCH20</td><td class='num'>84</td><td class='num neg'>0.795</td><td class='num'>30.5%</td><td class='num'>-1.81%</td><td class='num dimtxt'>[-7.192,4.256]</td></tr><tr><td>KELT</td><td class='num'>78</td><td class='num neg'>0.692</td><td class='num'>29.8%</td><td class='num'>-2.57%</td><td class='num dimtxt'>[-6.577,1.776]</td></tr><tr><td>MA50200 <span class="dimtxt">(not scored)</span></td><td class='num'>15</td><td class='num dimtxt'>n/a (n&lt;30)</td><td class='num'>25.0%</td><td class='num'>-17.30%</td><td class='num dimtxt'>n/a (n&lt;30)</td></tr></tbody>
+      </table></div>
       <p class="smallnote">6 names that traded under $5 at run time (SNDL, LCID, GPRO, PLUG, RIG, MARA); NOK ($7.47) and
 SIRI ($31.86) were dropped by the price filter and are listed in the result file. 50 bps per round trip, which is
 still generous for this class &mdash; and the cells are negative even at a uniform 5 bps.</p>
