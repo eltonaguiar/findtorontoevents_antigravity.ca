@@ -55,6 +55,10 @@ jobs:
           if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event.inputs.fail_on_alert }}" = "true" ]; then
             FAIL_FLAG="--fail-on-alert"
           fi
+          # schedule runs always fail on alert; workflow_dispatch defaults to off
+          if [ -z "${{ github.event.inputs.fail_on_alert }}" ]; then
+            FAIL_FLAG="--fail-on-alert"
+          fi
           python tools/edge_decay_monitor.py --json-out audit_trail/data/edge_decay_report.json ${FAIL_FLAG}
 
       - name: Upload report
