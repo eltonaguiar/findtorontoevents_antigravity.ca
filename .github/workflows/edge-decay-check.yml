@@ -7,7 +7,7 @@ name: Edge decay monitor
   workflow_dispatch:
     inputs:
       fail_on_alert:
-        description: 'Exit 1 if S/A/B is DECAYING or CRITICAL'
+        description: 'Exit 1 if any tier (S/A/B/UNTIERED) is DECAYING or CRITICAL'
         required: false
         default: 'false'
         type: choice
@@ -16,7 +16,7 @@ name: Edge decay monitor
           - 'true'
 
 permissions:
-  contents: read
+  contents: write  # commit refreshed audit_trail/data/edge_decay_report.json
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -29,6 +29,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.GH_PAT || github.token }}
 
       - uses: actions/setup-python@v7
         with:
@@ -45,10 +47,12 @@ jobs:
         run: pip install -r tools/requirements-hf-validation.txt
 
       - name: Run edge decay monitor
+        id: monitor
         shell: bash
         run: |
           FAIL_FLAG=""
-          if [ "${{ github.event.inputs.fail_on_alert }}" = "true" ]; then
+          # Scheduled runs always fail on alert; manual runs can opt in via input.
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event.inputs.fail_on_alert }}" = "true" ]; then
             FAIL_FLAG="--fail-on-alert"
           fi
           python tools/edge_decay_monitor.py --json-out audit_trail/data/edge_decay_report.json ${FAIL_FLAG}
@@ -60,5 +64,21 @@ jobs:
           name: edge-decay-report
           path: audit_trail/data/edge_decay_report.json
           if-no-files-found: warn
+
+      - name: Commit refreshed report
+        # Runs even when the monitor step exits 1 on an alert: the fresh report
+        # is still valid and must replace the stale committed copy.
+        if: always()
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          MAX_TOTAL_SECONDS: "480"
+        run: |
+          if git diff --quiet -- audit_trail/data/edge_decay_report.json; then
+            echo "No edge decay report change to commit"
+          else
+            bash .github/scripts/safe_commit_push.sh \
+              "chore(edge-decay): refresh report [skip ci]" \
+              audit_trail/data/edge_decay_report.json
+          fi
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)
