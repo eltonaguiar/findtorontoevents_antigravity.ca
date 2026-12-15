@@ -47,8 +47,8 @@ jobs:
           MODEL_COUNT=$(ls ml_crypto_predictor/enhanced_models/models/*.joblib 2>/dev/null | wc -l)
           echo "Found $MODEL_COUNT model files"
           if [ "$MODEL_COUNT" -lt 10 ]; then
-            echo "::warning::Too few models ($MODEL_COUNT). Skipping forward test."
-            echo "skip=true" >> $GITHUB_OUTPUT
+            echo "::error::Too few models ($MODEL_COUNT) — cannot run forward test without trained models. See issue #2304."
+            exit 1
           else
             echo "skip=false" >> $GITHUB_OUTPUT
           fi
