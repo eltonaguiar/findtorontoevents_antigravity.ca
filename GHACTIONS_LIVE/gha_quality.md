@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 429 (parse errors: 0)
-- aggregate score: 98.7/100
+- workflows scanned: 427 (parse errors: 0)
+- aggregate score: 98.9/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -14,11 +14,11 @@
 | Q3 | write-all-default | P1 | 0 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 0 |
-| Q6 | orphan-artifact | P2 | 85 |
+| Q6 | orphan-artifact | P2 | 84 |
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 16 |
-| Q10 | dead-schedule | P2 | 26 |
+| Q10 | dead-schedule | P2 | 27 |
 | Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
@@ -33,28 +33,28 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Deploy Health Watchdog | 87 |
-| Historical Survivor Backtest | 87 |
-| Market Beating System - Crypto & Forex Priority | 87 |
-| Self-Optimizing Trading Bot - Auto-Validates & Tweaks | 87 |
-| Signal Tracking & Validation - Beat the Market | 87 |
+| CI Tests | 87 |
+| ETF & Bond Scanner | 87 |
+| [torontoevent.net] Run Backtests & Deploy Dashboards | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| Auto-Shutdown Source Monitor | 90 |
-| Autonomous Trading Bot - Runs Automatically Every 4 Hours | 90 |
-| Backfill Missing Audit Trail Sources | 90 |
 | Check Streamer Live Status | 90 |
-| CI Tests | 90 |
-| Goldmine Tracker - Archive & Maintain | 90 |
+| Deploy FC API Hotfix (3 domains) | 90 |
 | Live Trading Bot | 90 |
+| UEPS Swing Screener Daily | 90 |
+| Workflow lint (actionlint) | 90 |
+| Audit Impact Tracker | 91 |
+| Claude Code Gainer ML Tracker | 91 |
+| Cross-System Signal Aggregator | 91 |
+| Hourly Master Picks to Discord | 91 |
 
 ## Advisory findings (P2)
 
-- Q1 (repo): 13 workflows share cron minute :1
+- Q1 (repo): 12 workflows share cron minute :1
 - Q1 (repo): 6 workflows share cron minute :10
 - Q1 (repo): 7 workflows share cron minute :11
 - Q1 (repo): 7 workflows share cron minute :12
 - Q1 (repo): 6 workflows share cron minute :13
-- Q1 (repo): 11 workflows share cron minute :14
+- Q1 (repo): 10 workflows share cron minute :14
 - Q1 (repo): 5 workflows share cron minute :15
 - Q1 (repo): 3 workflows share cron minute :16
 - Q1 (repo): 9 workflows share cron minute :17
@@ -78,7 +78,7 @@ _None._
 - Q1 (repo): 6 workflows share cron minute :33
 - Q1 (repo): 8 workflows share cron minute :34
 - Q1 (repo): 2 workflows share cron minute :34,4
-- Q1 (repo): 13 workflows share cron minute :35
+- Q1 (repo): 12 workflows share cron minute :35
 - Q1 (repo): 3 workflows share cron minute :36
 - Q1 (repo): 5 workflows share cron minute :37
 - Q1 (repo): 3 workflows share cron minute :38
