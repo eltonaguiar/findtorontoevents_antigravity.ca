@@ -51,20 +51,16 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 _API_ROOT = "https://api.the-odds-api.com/v4"
 
-# The sports the sports pipeline actually scanned (matches the $SPORT_TARGETS
-# list in live-monitor/api/sports_odds.php, minus the two the API blocks).
+# The pre-registered CLV test universe: only sports where Pinnacle offers a
+# reliable two-way h2h main line (the venue guard's V1/V2 rules). College
+# basketball (basketball_wncaab / basketball_ncaab) and other leagues were
+# observed to return zero/erratic Pinnacle odds, which made an in-window
+# event look like a capture failure (pinnacle_missing) instead of a sport
+# that is simply outside scope. Keep this list additive: add a sport only
+# after confirming Pinnacle main lines exist for it.
 DEFAULT_SPORTS = (
     "basketball_nba",
-    "basketball_wncaab",
-    "basketball_ncaab",
     "icehockey_nhl",
-    "americanfootball_nfl",
-    "americanfootball_ncaaf",
-    "baseball_mlb",
-    "soccer_usa_mls",
-    "soccer_epl",
-    "soccer_spain_la_liga",
-    "icehockey_sweden_allsvenskan",
 )
 
 SHARP_BOOK = "pinnacle"
