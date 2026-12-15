@@ -191,8 +191,23 @@ class FreeDataFetcher:
         self.config = config
         self.coingecko_key = config.COINGECKO_API_KEY
         self.cryptocompare_key = config.CRYPTOCOMPARE_API_KEY
-        
-        self.coingecko_url = "https://api.coingecko.com/api/v3"
+
+        # 2026-12-15 (GH#2321): the key was read but NEVER sent on any request, so
+        # every call hit the anonymous free endpoint from a GitHub-runner IP and
+        # came back as a non-JSON body -> "Expecting value: line 1 column 1",
+        # logged only as a WARNING. A fresh COINGECKO_API_KEY secret still failed
+        # the same way (workflow_dispatch run 49594270478, 0 priced symbols).
+        # Demo keys (CG-...) go to the public host with x-cg-demo-api-key; Pro
+        # keys go to pro-api with x-cg-pro-api-key.
+        if self.coingecko_key.startswith("CG-"):
+            self.coingecko_url = "https://api.coingecko.com/api/v3"
+            self.coingecko_headers = {"x-cg-demo-api-key": self.coingecko_key}
+        elif self.coingecko_key:
+            self.coingecko_url = "https://pro-api.coingecko.com/api/v3"
+            self.coingecko_headers = {"x-cg-pro-api-key": self.coingecko_key}
+        else:
+            self.coingecko_url = "https://api.coingecko.com/api/v3"
+            self.coingecko_headers = {}
         self.cryptocompare_url = "https://min-api.cryptocompare.com/data"
         
         self.symbol_to_id = {
@@ -249,9 +264,14 @@ class FreeDataFetcher:
             'price_change_percentage': '24h'
         }
         
-        response = requests.get(url, params=params, timeout=10)
+        response = requests.get(url, params=params, headers=self.coingecko_headers, timeout=10)
+        if response.status_code != 200:
+            raise RuntimeError(
+                f"CoinGecko HTTP {response.status_code} for {url} "
+                f"(auth={'yes' if self.coingecko_headers else 'no'})"
+            )
         data = response.json()
-        
+
         if data and len(data) > 0:
             coin = data[0]
             return {
@@ -327,9 +347,14 @@ class FreeDataFetcher:
         url = f"{self.coingecko_url}/coins/{coin_id}/market_chart"
         params = {'vs_currency': 'usd', 'days': str(days), 'interval': 'daily'}
         
-        response = requests.get(url, params=params, timeout=15)
+        response = requests.get(url, params=params, headers=self.coingecko_headers, timeout=15)
+        if response.status_code != 200:
+            raise RuntimeError(
+                f"CoinGecko HTTP {response.status_code} for {url} "
+                f"(auth={'yes' if self.coingecko_headers else 'no'})"
+            )
         data = response.json()
-        
+
         if 'prices' in data and len(data['prices']) > 0:
             prices_df = pd.DataFrame(data['prices'], columns=['timestamp', 'close'])
             prices_df['timestamp'] = pd.to_datetime(prices_df['timestamp'], unit='ms')
