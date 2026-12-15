@@ -7,7 +7,7 @@ name: Edge decay monitor
   workflow_dispatch:
     inputs:
       fail_on_alert:
-        description: 'Exit 1 if S/A/B is DECAYING or CRITICAL'
+        description: 'Exit 1 if S/A/B/UNTIERED is DECAYING or CRITICAL'
         required: false
         default: 'false'
         type: choice
@@ -49,6 +49,10 @@ jobs:
         run: |
           FAIL_FLAG=""
           if [ "${{ github.event.inputs.fail_on_alert }}" = "true" ]; then
+            FAIL_FLAG="--fail-on-alert"
+          fi
+          # schedule runs always fail on alert; workflow_dispatch defaults to off
+          if [ -z "${{ github.event.inputs.fail_on_alert }}" ]; then
             FAIL_FLAG="--fail-on-alert"
           fi
           python tools/edge_decay_monitor.py --json-out audit_trail/data/edge_decay_report.json ${FAIL_FLAG}

@@ -143,7 +143,7 @@ def rolling_edge_report(
             "as_of_utc": now.isoformat() + "Z",
         }
         report[tier] = row
-        if tier in ("S", "A", "B") and status in ("DECAYING", "CRITICAL"):
+        if tier in ("S", "A", "B", "UNTIERED") and status in ("DECAYING", "CRITICAL"):
             alert_any = True
 
     return {"tiers": report, "meta": {"alert_any_hf_tier": alert_any}}
@@ -199,7 +199,7 @@ def main() -> int:
 
     if args.fail_on_alert:
         bad = []
-        for t in ("S", "A", "B"):
+        for t in ("S", "A", "B", "UNTIERED"):
             td = rep["tiers"].get(t, {})
             if td.get("status") in ("DECAYING", "CRITICAL"):
                 bad.append("%s:%s" % (t, td.get("status")))
