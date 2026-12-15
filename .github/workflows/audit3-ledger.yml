@@ -267,6 +267,49 @@ jobs:
           python3 tools/build_denominator.py --dashboard "$dash" \
             --ledger audit_dashboard/data/audit3_ledger.json
 
+      # audit4_data.json + audit4.html are DERIVED from audit3_ledger.json and are
+      # re-verified against it by tests/test_audit4_build.py in ci-tests. NOTHING in
+      # this repo rebuilt them: the pair was last hand-built at 16:03Z while this job
+      # refreshed the ledger at 18:38Z, so ci-tests shard 1 red for every run against
+      # main with `assert (7855 == 7869)` (#2401) and two seats each rebuilt the pair
+      # by hand within 60 seconds of each other (#2402, #2403). Reviewing the rebuild
+      # cannot stop that recurring; rebuilding in the SAME commit that moves the
+      # ledger can.
+      #
+      # Deliberately NOT continue-on-error and deliberately BEFORE the commit: if the
+      # builder fails, the commit step never runs, so the ledger AND the pair stay
+      # consistent at their previous values and the run goes red for a human. Committing
+      # a fresh ledger without the rebuild is the exact drift this step prevents, so
+      # "publish anyway" would be worse than losing one 6-hourly cycle.
+      #
+      # The builder is stdlib-only and reads audit_dashboard/data/*.json from the
+      # working tree, so a --check straight after the write is a real byte-level
+      # self-check of the committed pair (the plain `--check` mode only runs QA; it
+      # does NOT compare against the ledger, which is why this drift survived it).
+      - name: Rebuild audit4 derived pair (same commit as the ledger)
+        run: |
+          python3 tools/audit4_build.py
+          python3 tools/audit4_build.py --check
+          python3 - <<'PY'
+          import json
+          led = json.load(open("audit_dashboard/data/audit3_ledger.json", encoding="utf-8"))
+          a4 = json.load(open("audit_dashboard/data/audit4_data.json", encoding="utf-8"))
+          assert a4["schema"] == "audit4.data.v1", a4.get("schema")
+          by = {r["class"]: r for r in a4["classes"]}
+          drift = []
+          for c in led["classes"]:
+              row = by.get(c["asset_class"])
+              if row is None:
+                  drift.append("%s missing from audit4_data" % c["asset_class"])
+                  continue
+              if row["n"] != c["n"] or row["pf"] != c["pf"]:
+                  drift.append("%s n=%s!=%s pf=%s!=%s" % (
+                      c["asset_class"], row["n"], c["n"], row["pf"], c["pf"]))
+          assert not drift, "audit4 pair still drifts from the ledger: %s" % drift
+          print("audit4 pair in sync with ledger %s: %d classes, %d rows total" % (
+              led.get("generated_at"), len(by), sum(int(r["n"] or 0) for r in a4["classes"])))
+          PY
+
       - name: Commit ledger (data only, [skip ci])
         shell: bash
         timeout-minutes: 3
@@ -290,10 +333,12 @@ jobs:
         run: |
           set -euo pipefail
           bash .github/scripts/safe_commit_push.sh \
-            "chore(audit3): refresh kill-tribunal ledger [skip ci]" \
+            "chore(audit3): refresh kill-tribunal ledger + audit4 derived pair [skip ci]" \
             audit_dashboard/data/audit3_ledger.json \
             audit_dashboard/data/audit3_verdict_history.json \
-            audit_dashboard/data/denominator.json
+            audit_dashboard/data/denominator.json \
+            audit_dashboard/data/audit4_data.json \
+            audit_dashboard/audit4.html
 
       # After the ledger and the forward sidecar exist: this contract reports
       # both, so building it earlier published the previous ledger (age 1.03h
