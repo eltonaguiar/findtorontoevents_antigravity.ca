@@ -717,6 +717,16 @@ def qa_page(page):
             errs.append("deploy guard marker missing: %r" % marker)
     if re.search(r">inf<|NaN", page):
         errs.append("page contains raw inf/NaN rendering")
+    # #2352: a raw Python dict repr leaked into the page (e.g. update_snapshot_dates
+    # given the ledger dict instead of its generated_at string) and bloated it.
+    if "'schema':" in page:
+        errs.append("page contains a raw Python dict repr ('schema':)")
+    if len(page) > 200000:
+        errs.append("page exceeds 200 KB size ceiling: %d bytes" % len(page))
+    if not re.search(r"/audit3 \d{2}:\d{2}Z", page):
+        errs.append("header snapshot date missing (/audit3 HH:MMZ)")
+    if not re.search(r"<code>audit3_ledger\.json</code>\s*\(\d{4}-\d{2}-\d{2} \d{2}:\d{2}Z\)", page):
+        errs.append("sources line missing audit3_ledger date (<code>audit3_ledger.json</code> (YYYY-MM-DD HH:MMZ))")
     for key in ("MASTHEAD", "BANNER", "S02", "SECTIONS"):
         a, b = page.find("<!-- AUDIT4-BUILD:%s:START -->" % key), page.find("<!-- AUDIT4-BUILD:%s:END -->" % key)
         if a == -1 or b == -1 or b < a:
@@ -834,7 +844,7 @@ def main(argv=None):
                          anchor_before='<p class="smallnote">Sources: <code>intrabar_truth_by_class.json</code>')
     page = replace_block(page, "SECTIONS", render_sections(data), anchor_before="<footer>")
     page, n_changed = update_s02_ledger_columns(page, led)
-    page = update_snapshot_dates(page, L, data["sources"]["intrabar_truth_by_class"].get("generated_at"),
+    page = update_snapshot_dates(page, L.get("generated_at"), data["sources"]["intrabar_truth_by_class"].get("generated_at"),
                                  data["sources"]["audit_surface_truth"].get("generated_at"))
 
     errs = qa_json(data) + qa_page(page)
