@@ -36,87 +36,35 @@ jobs:
         pip install requests beautifulsoup4
         
     - name: Run Social Media Investigation
+      # #2323: the script used to re-add 2 hardcoded example traders every run
+      # and never called save_database(). It now loads the real database, adds
+      # candidates only when a real candidates file exists, writes the report
+      # from the database, and exits 1 when nothing verified is in it.
       run: |
-        echo ""
-        echo " SOCIAL MEDIA ALGO TRADER INVESTIGATION "
-        echo ""
-        echo " Platforms: Reddit, Discord, Twitter/X, YouTube "
-        echo " Mission: Find real traders, verify proof, reverse engineer "
-        echo ""
-        echo ""
-        
-        python social_trader_database.py
-        
-    - name: Generate Investigation Report
-      run: |
-        cat > SOCIAL_MEDIA_INVESTIGATION_REPORT.md << 'REPORT'
-        # Social Media Algo Trader Investigation Report
-        
-        ## Investigation Status: $(date -u '+%Y-%m-%d %H:%M UTC')
-        
-        ### Active Investigations
-        
-        | Platform | Status | Agents Deployed |
-        |----------|--------|-----------------|
-        | Reddit | Active | r/algotrading, r/quant, r/daytrading |
-        | Discord | Active | QuantConnect, Alpaca, TradingView |
-        | Twitter/X | Active | #algotrading, #tradingbot |
-        | YouTube | Active | Scalping strategies, live trading |
-        
-        ### Verification Process
-        
-        1. **Find traders** posting results
-        2. **Check evidence** quality (screenshots, videos)
-        3. **Verify authenticity** (detect fakes, Photoshop)
-        4. **Cross-reference** market data
-        5. **Reverse engineer** strategy rules
-        6. **Backtest** with realistic costs
-        7. **Validate** robustness
-        
-        ### Red Flags We Watch For
-        
-        - Only posting wins, never losses
-        - No broker screenshots
-        - Selling courses/signals
-        - Unrealistic returns (>100% monthly)
-        - Vague strategy descriptions
-        - "DM for signals"
-        - Affiliate links only
-        
-        ### Green Flags We Look For
-        
-        - Broker screenshots with timestamps
-        - Video walkthroughs
-        - Third-party verification (Kinfo, TraderSync)
-        - Transparent about losses
-        - Specific entry/exit rules
-        - Risk management explained
-        - 6+ months of history
-        
-        ### Database Status
-        
-        Check social_traders.json for current verified traders.
-        
-        REPORT
-        
+        if [ -f social_trader_candidates.json ]; then
+          python social_trader_database.py \
+            --db social_traders.json \
+            --report SOCIAL_TRADER_REPORT.md \
+            --candidates social_trader_candidates.json
+        else
+          echo "No social_trader_candidates.json - reporting on the existing database only"
+          python social_trader_database.py \
+            --db social_traders.json \
+            --report SOCIAL_TRADER_REPORT.md
+        fi
+
     - name: Commit investigation results
       run: |
         git config --local user.email "investigator@social.ai"
         git config --local user.name " Social Media Investigator"
-        
-        git add social_traders.json || true
-        git add SOCIAL_TRADER_REPORT.md || true
-        git add SOCIAL_MEDIA_INVESTIGATION_REPORT.md || true
-        
-        git diff --cached --quiet || git commit -m " Social media trader investigation - $(date -u '+%Y-%m-%d %H:%M UTC')
 
-        Investigating algo traders across Reddit, Discord, Twitter, YouTube:
-        - Finding traders with real proof
-        - Verifying trade authenticity
-        - Reverse engineering strategies
-        - Building verified trader database
+        # Exact paths only - all three are written by the step above.
+        git add social_traders.json SOCIAL_TRADER_REPORT.md
 
-        Agents actively researching... [skip ci]" || echo "No changes"
-        
-        bash .github/scripts/safe_push.sh
+        if git diff --cached --quiet; then
+          echo "No changes"
+        else
+          git commit -m "Social media trader investigation - $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
+          bash .github/scripts/safe_push.sh
+        fi
 
