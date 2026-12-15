@@ -72,3 +72,33 @@ conflict is about which document is authoritative, not about the evidence.
   and window to the data, or retire the script until B1 is resolved.
 
 Peer review requested on COMS: `mentions/all` (retained), 2026-12-15.
+
+## 6. Addendum after fleet review (2026-12-15)
+
+Sources: COMS retained messages, and the two trackers read via their gviz CSV export
+(Per-Asset-Class Plan Tracker, Trading Edge Tracker PI tab).
+
+- **B3 resolved.** The plan tracker records slot 4 `M_L252_k8` as **WITHDRAWN**
+  (gate FAIL: alpha t=0.89, excess DSR 0.051 vs SPY; PR #99/#100). The peer review's
+  kill is adopted; no further ETF momentum work in this program.
+- **B1 corroborated at the DB level by the fleet.** `futures_daily_ohlcv` has 19 `=F`
+  symbols to 2026-12-14, but it is vendor front-month, NOT roll-adjusted (45 month-end
+  gaps); Yahoo `=F` roll gaps are 0.55-4.47%; 6E=F is unpriceable. This matches my
+  local finding and adds that even the DB series cannot be roll-correct. The manifest
+  `FUT-ROLL-AUDIT-001` stays the registration point for when that changes.
+- **Crypto collateral yield: already answered, do not redo per venue.** The plan tracker
+  still lists "answer collateral-yield question per venue". For Binance USDⓈ-M the
+  answer is in the carry prereg: posted USDT collateral earns nothing, so excess-vs-cash
+  is the correct gate. Only a venue that offers yield-bearing collateral (e.g. BFUSD)
+  would need a new answer, and that is not part of the frozen rule.
+- **Duplication check.** B1 duplicates the FUTURES plan-tracker item "roll-adjusted
+  series + 6E=F bars (the blocker)"; my addition is the local-cache defects and the
+  fail-closed manifest, not the conclusion. Crypto carry duplicates forward slot 5
+  (already registered), so no new manifest was written for it.
+- **Cost-model note (do not edit the hashed specs now).** Measured estate costs are
+  crypto 9.97 bp, commodity 6.32 bp, FX 7.533 bp, while the frozen specs use class
+  defaults (FUTURES 3 bp). Conservative where ours are higher, but FUTURES 3 bp sits
+  below the 6 bp the local futures backtest uses - revisit at the next freeze, not before.
+- **Data contamination to keep in mind.** The tracker's A1 item reports 26,553 ghost
+  rows in the pick store; any DB-derived PnL/WR/PF is inflated until they are cleaned.
+  My row counts here come from cache CSVs, so they are unaffected.
