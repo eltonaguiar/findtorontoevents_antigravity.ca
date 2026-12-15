@@ -490,8 +490,9 @@ def generate_report() -> str:
 def main() -> None:
     force = "--force" in sys.argv
     if "--report" in sys.argv:
-        run_ab_comparison(force=force)
-        generate_report()
+        result = run_ab_comparison(force=force)
+        if result.get("status") != "market_closed":
+            generate_report()
     else:
         run_ab_comparison(force=force)
 
