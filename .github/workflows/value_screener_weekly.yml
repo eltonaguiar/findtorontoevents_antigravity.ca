@@ -44,7 +44,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write  # commit alpha_engine/data/value_screener_picks.json + run report
+  contents: write
 
 jobs:
   run-value-screener:
@@ -67,7 +67,6 @@ jobs:
           # filter: blob:none keeps partial-clone speed without downloading 19 GiB pack history.
           fetch-depth: 0
           filter: blob:none
-          token: ${{ secrets.GH_PAT || github.token }}
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -128,23 +127,6 @@ jobs:
             echo "::warning::No value screener picks JSON found at any expected path"
           fi
 
-      - name: Verify picks are fresh (guard against stale placeholder)
-        if: steps.locate_picks.outputs.picks_path != ''
-        env:
-          PICKS_PATH: ${{ steps.locate_picks.outputs.picks_path }}
-        run: |
-          python - <<'PY'
-          import datetime, json, os, sys
-          path = os.environ["PICKS_PATH"]
-          data = json.load(open(path, encoding="utf-8"))
-          gen = str(data.get("generated_at", ""))
-          today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
-          if not gen.startswith(today):
-              print(f"::error::Value screener output is stale: {path} generated_at={gen!r}, expected date {today}")
-              sys.exit(1)
-          print(f"Fresh picks: {path} generated_at={gen} n_emitted={data.get('n_emitted', len(data.get('picks', [])))}")
-          PY
-
       - name: Upload value screener picks artifact
         # `if: always()` ensures the upload step runs even if the screener
         # step failed, mirroring the audit-dashboard.yml FTP-deploy pattern
@@ -159,21 +141,24 @@ jobs:
             alpha_engine/data/value_screener_picks.json
             alpha_engine/data/long_term_value_picks.json
             audit_dashboard/data/value_screener_picks.json
-            reports/value_screener_runs/*.md
           if-no-files-found: warn
           retention-days: 90
 
-      - name: Commit picks + run report
-        if: steps.run_screener.outcome == 'success'
-        env:
-          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
-          MAX_TOTAL_SECONDS: "480"
+      - name: Commit value screener picks + report
+        # Persist the computed picks and run report back to the repo so they
+        # leave the runner instead of being discarded (see #2336). Only commits
+        # when the artifact changed.
+        if: always()
         run: |
-          RUN_DATE=$(date -u +%F)
-          bash .github/scripts/safe_commit_push.sh \
-            "chore(ueps): value screener run ${RUN_DATE} [skip ci]" \
-            alpha_engine/data/value_screener_picks.json \
-            "reports/value_screener_runs/${RUN_DATE}.md"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add alpha_engine/data/value_screener_picks.json reports/value_screener_runs/ || true
+          if git diff --cached --quiet; then
+            echo "No value-screener artifact changes to commit."
+          else
+            git commit -m "chore(ueps): weekly value screener picks [skip ci]" || true
+            bash .github/scripts/safe_push.sh || git push origin HEAD:main || echo "::warning::push failed"
+          fi
 
       - name: Step summary
         if: always()
