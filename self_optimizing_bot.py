@@ -890,7 +890,22 @@ class SelfOptimizingBot:
             ticker = self.data_fetcher.get_ticker(symbol)
             if ticker:
                 current_prices[symbol] = ticker['price']
-        
+
+        # 2026-12-15: klines can succeed while every *ticker price* still fails
+        # (CoinGecko returns an error dict -> KeyError, CryptoCompare keyless
+        # also fails), leaving current_prices empty and the cycle unable to
+        # open or close any position. Track the priced count so main() can fail
+        # loudly instead of reporting a green 0-trade cycle.
+        self.priced_symbols = len(current_prices)
+        if len(current_prices) == 0:
+            logger.error(
+                "No current prices for any of %d symbols (%s) — nothing can be "
+                "traded. CoinGecko/CryptoCompare returned no ticker. Check the "
+                "API keys / network.",
+                len(self.config.CRYPTO_SYMBOLS),
+                ", ".join(self.config.CRYPTO_SYMBOLS),
+            )
+
         # Check exits first
         exits = self.portfolio.check_exits(current_prices)
         
@@ -998,7 +1013,13 @@ def main():
     if getattr(bot, 'symbols_with_data', None) == 0:
         print("❌ No market data for any configured symbol — cycle did nothing.")
         return 1
-    
+
+    # 2026-12-15: also fail when klines were present but no ticker price was
+    # reachable — the cycle still placed 0 trades and must not read green.
+    if getattr(bot, 'priced_symbols', None) == 0:
+        print("❌ No ticker prices for any configured symbol — nothing was traded.")
+        return 1
+
     return 0
 
 if __name__ == "__main__":
