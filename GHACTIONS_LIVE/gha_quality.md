@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 429 (parse errors: 0)
-- aggregate score: 98.9/100
+- aggregate score: 98.7/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -33,19 +33,19 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
+| Deploy Health Watchdog | 87 |
+| Historical Survivor Backtest | 87 |
+| Market Beating System - Crypto & Forex Priority | 87 |
 | Self-Optimizing Trading Bot - Auto-Validates & Tweaks | 87 |
+| Signal Tracking & Validation - Beat the Market | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
+| Auto-Shutdown Source Monitor | 90 |
+| Autonomous Trading Bot - Runs Automatically Every 4 Hours | 90 |
+| Backfill Missing Audit Trail Sources | 90 |
 | Check Streamer Live Status | 90 |
 | CI Tests | 90 |
 | Goldmine Tracker - Archive & Maintain | 90 |
 | Live Trading Bot | 90 |
-| Live Trading Bot - Canada Edition | 90 |
-| MySQL Stale OPEN Picks Resolver | 90 |
-| Schema Drift Audit | 90 |
-| Strategy Exploration (Scheduled) | 90 |
-| Audit Impact Tracker | 91 |
-| Claude Code Gainer ML Tracker | 91 |
-| Cross-System Signal Aggregator | 91 |
 
 ## Advisory findings (P2)
 
