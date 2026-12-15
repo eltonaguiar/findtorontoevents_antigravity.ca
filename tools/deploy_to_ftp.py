@@ -8,6 +8,11 @@ Quick partial uploads (same FTP_* env vars):
   python tools/deploy_to_ftp.py --main-index-only
   python tools/deploy_to_ftp.py --updates-only
   python tools/deploy_to_ftp.py --live-monitor-only
+  python tools/deploy_to_ftp.py --files <local file> [<local file> ...]
+
+`--files` uploads ONLY the listed repo files, preserving each file's
+repo-relative path under FTP_REMOTE_PATH. Unknown flags never fall through
+to the full-site deploy.
 
 Uploads to FTP_REMOTE_PATH only (never to FTP account root). Puts index.html,
 .htaccess, events.json, last_update.json, next/_next/, stats/, fc/, api/ under
@@ -755,10 +760,71 @@ def main() -> None:
         raise SystemExit(1)
 
 
+def deploy_files_only(files: list[str]) -> None:
+    """Upload only the listed local files (repo-relative remote paths).
+
+    Used by `--files ...` callers such as taste-profile-scan.yml. Before this
+    mode existed, an unknown `--files` flag was ignored and `main()` ran the
+    full-site deploy instead.
+    """
+    host = _env("FTP_SERVER") or _env("FTP_HOST")
+    user = _env("FTP_USER")
+    password = _env("FTP_PASS")
+    remote_path = (_env("FTP_REMOTE_PATH") or DEFAULT_REMOTE_PATH).strip("/")
+
+    if not host or not user or not password:
+        print("Set FTP_SERVER (or FTP_HOST), FTP_USER, FTP_PASS in environment.")
+        raise SystemExit(1)
+
+    workspace = WORKSPACE.resolve()
+    resolved = []
+    for raw in files:
+        local = Path(raw)
+        if not local.is_absolute():
+            local = workspace / local
+        local = local.resolve()
+        try:
+            rel = local.relative_to(workspace).as_posix()
+        except ValueError:
+            print(f"Refusing to upload outside workspace: {raw}")
+            raise SystemExit(1)
+        if not local.is_file():
+            print(f"Skip missing local file: {rel}")
+            continue
+        resolved.append((local, rel))
+
+    if not resolved:
+        print("No listed local files exist -- nothing to deploy.")
+        raise SystemExit(1)
+
+    print(f"Files-only deploy to FTP: {host}")
+    print(f"Remote base: {remote_path}")
+    for _local, rel in resolved:
+        print(f"  {rel}")
+    print()
+
+    try:
+        with ftplib.FTP(host) as ftp:
+            ftp.login(user, password)
+            for local, rel in resolved:
+                _upload_file(ftp, local, f"{remote_path}/{rel}")
+        print("Files deploy complete.")
+    except Exception as e:
+        print(f"Files deploy failed: {e}")
+        raise SystemExit(1)
+
+
 if __name__ == "__main__":
     import sys
 
-    if "--audit-only" in sys.argv:
+    if "--files" in sys.argv:
+        idx = sys.argv.index("--files")
+        files = [a for a in sys.argv[idx + 1:] if not a.startswith("--")]
+        if not files:
+            print("--files requires at least one local file path")
+            raise SystemExit(1)
+        deploy_files_only(files)
+    elif "--audit-only" in sys.argv:
         deploy_audit_only()
     elif "--favcreators-only" in sys.argv:
         deploy_favcreators_only()

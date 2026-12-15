@@ -298,3 +298,24 @@ def test_run_with_distressed_universe_emits_short_picks(tmp_path):
     )
     # Distressed company → SafetyGate fails → no LONG; should be picked as SHORT
     assert summary["n_long_emitted"] == 0
+
+
+def test_run_writes_dedicated_picks_json_next_to_active_picks(tmp_path):
+    """The runner emits value_screener_picks.json so the workflow can commit it."""
+    fetcher = _StubFundamentalsFetcher(healthy_tickers={"AAPL"})
+    summary = run(
+        universe=["AAPL"],
+        fundamentals_fetcher=fetcher,
+        earnings_fetcher=None,
+        dividends_fetcher=None,
+        price_provider=lambda t: 150.0,
+        market_cap_provider=lambda ts: {t: 1.5e12 for t in ts},
+        active_picks_path=tmp_path / "active.json",
+    )
+    picks_path = tmp_path / "value_screener_picks.json"
+    assert picks_path.exists()
+    data = json.loads(picks_path.read_text(encoding="utf-8"))
+    assert data["schema"] == "value_screener.picks.v1"
+    assert data["generated_at"]
+    assert data["n_emitted"] == summary["n_long_emitted"] + summary["n_short_emitted"]
+    assert len(data["picks"]) == data["n_emitted"]

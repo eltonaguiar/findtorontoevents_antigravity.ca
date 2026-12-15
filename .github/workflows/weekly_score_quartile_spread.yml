@@ -1,8 +1,10 @@
 permissions:
-  contents: read
+  contents: write  # commit refreshed tools/data/score_pnl_analysis.json
 
-# Weekly guardrail: score ranking signal on recent_closed (top vs bottom quartile WR spread).
-# Uses committed tools/data/score_pnl_analysis.json — refresh via analyze_audit_scores_vs_pnl.py in CI or locally.
+# Weekly REPORT (not a gate): refreshes tools/data/score_pnl_analysis.json from
+# the live dashboard payload and commits it, so the committed copy tracks the
+# weekly score-vs-PnL correlation. The analyzer has no pass/fail threshold; if a
+# real floor is wanted, define it in the tool and make this step exit non-zero.
 name: Weekly score quartile spread
 
 'on':
@@ -20,6 +22,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          token: ${{ secrets.GH_PAT || github.token }}
       - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
@@ -39,7 +44,16 @@ jobs:
             -o audit_dashboard/data/dashboard_data.json \
             || echo "::warning::dashboard_data.json fetch failed — score/PnL analysis may be skipped"
 
-      - name: Check spread vs floor
+      - name: Refresh score vs PnL analysis (report)
         run: python tools/weekly_score_quartile_regression.py
+
+      - name: Commit refreshed analysis JSON
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          MAX_TOTAL_SECONDS: "480"
+        run: |
+          bash .github/scripts/safe_commit_push.sh \
+            "chore: refresh score vs PnL analysis [skip ci]" \
+            tools/data/score_pnl_analysis.json
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)

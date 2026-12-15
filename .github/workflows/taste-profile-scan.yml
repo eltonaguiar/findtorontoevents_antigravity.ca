@@ -15,13 +15,24 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false  # 2026-12-10: was true — scheduled runs must queue, not cancel their predecessor.
 
+permissions:
+  contents: write  # commit taste_profile.json back to main
+
 jobs:
   scan:
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 30
+    env:
+      # Job-level env so the deploy step's `if: env.FTP_SERVER != ''` can see it
+      # (step-level env is not visible to that step's own `if`).
+      FTP_SERVER: ${{ secrets.FTP_SERVER }}
+      FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
+      FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.GH_PAT || github.token }}
       
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -54,17 +65,22 @@ jobs:
       
       - name: Deploy to FTP (if secrets available)
         if: env.FTP_SERVER != ''
-        env:
-          FTP_SERVER: ${{ secrets.FTP_SERVER }}
-          FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
-          FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
         run: |
-          # Deploy the taste profile JSON and HTML page
+          # Deploy ONLY the taste profile JSON files (partial upload).
           python tools/deploy_to_ftp.py \
             --files taste_profile.json \
-                    favcreators/public/taste-profile/index.html \
-                    favcreators/public/taste-profile/taste_profile.json \
-            || echo "FTP deploy skipped (credentials may not be set)"
+                    favcreators/public/taste-profile/taste_profile.json
+
+      - name: Commit taste profile to main
+        if: github.ref == 'refs/heads/main'
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          MAX_TOTAL_SECONDS: "480"
+        run: |
+          bash .github/scripts/safe_commit_push.sh \
+            "Update taste profile scan [skip ci]" \
+            taste_profile.json \
+            favcreators/public/taste-profile/taste_profile.json
       
       - name: Summary
         run: |

@@ -108,29 +108,15 @@ jobs:
           # actually open the file the cp produced.
           echo "DATE_ONLY=${STAMP%%T*}" >> $GITHUB_ENV
           if ! command -v claude >/dev/null 2>&1; then
-            echo "::notice::claude CLI not available — emitting placeholder result for audit trail."
-            cat > tmp/audit/result.json <<EOF
-          {
-            "schema_version": "v1.2",
-            "agent": "quant-performance-auditor-deep",
-            "model_fingerprint": "$MODEL",
-            "run_at_utc": "$STAMP",
-            "verdict": "INSUFFICIENT_DATA",
-            "summary": "claude CLI not available in this runner — placeholder result.",
-            "claims": [],
-            "warnings": [],
-            "log": []
-          }
-          EOF
-            exit 0
+            echo "::error::claude CLI not available in this runner — quant-performance-auditor-deep cannot run"
+            exit 1
           fi
           # Deep variant has no self-timeout; outer guard at 22 minutes.
           timeout 1320 claude code agent quant-performance-auditor-deep \
             --model "$MODEL" \
             --input audit_dashboard/data/dashboard_data.json \
             --output tmp/audit/result.json \
-            --param bootstraps="$BOOTSTRAPS" \
-            || echo "::warning::deep agent exited non-zero — see tmp/audit/result.json"
+            --param bootstraps="$BOOTSTRAPS"
 
       - name: Validate result against output schema
         run: |
@@ -183,7 +169,9 @@ jobs:
             # Was a hand-rolled bare-push / pull --rebase --autostash retry loop. The
             # rebase needs history the shallow checkout does not have, so it blocks until
             # the job timeout cancels the run. safe_push.sh exists for exactly this case.
-            bash .github/scripts/safe_push.sh
+            if bash .github/scripts/safe_push.sh; then
+              _pushed=1
+            fi
             [ "$_pushed" = "1" ] || echo "::warning::quant-auditor push failed after 5 rebase-retry attempts (concurrent main update) — will retry next run"
           fi
         env:
