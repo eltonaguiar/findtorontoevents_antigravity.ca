@@ -46,6 +46,15 @@ jobs:
           if grep -qE '>inf<|NaN' "$f"; then
             echo "::error::page contains a raw inf/NaN rendering"; exit 1
           fi
+          # #2352: a raw Python dict repr leaked into the Sources line and pushed the
+          # page to 721 KB while every check above still passed.
+          if grep -q "'schema':" "$f"; then
+            echo "::error::page contains a raw Python dict repr"; exit 1
+          fi
+          if [ "$(wc -c <"$f")" -ge 200000 ]; then
+            echo "::error::page exceeds the 200 KB size ceiling"; exit 1
+          fi
+          grep -qE '/audit3 [0-9]{2}:[0-9]{2}Z' "$f" || { echo "::error::header snapshot date missing (/audit3 HH:MMZ)"; exit 1; }
           echo "page ok: $(wc -c <"$f") bytes"
 
       - name: Deploy to findtorontoevents.ca/audit4/

@@ -144,3 +144,28 @@ def test_anti_slop_sections_present():
         assert text in h, text
     assert "10 &mdash; FORWARD SLOTS" in h and "11 &mdash; MEASUREMENT STATE" in h
     assert "KILOCODE" in h and "hermes" in h
+
+
+def test_page_has_no_raw_dict_repr_and_stays_small():
+    # #2352: update_snapshot_dates was handed the ledger dict instead of L["generated_at"],
+    # putting a 627k-char dict repr into the Sources line and /audit3 5x'}]} in the header.
+    h = open(PAGE, encoding="utf-8").read()
+    assert len(h) < 200000, len(h)
+    assert "'schema':" not in h
+    assert re.search(r"/audit3 \d{2}:\d{2}Z", h)
+    assert re.search(r"<code>audit3_ledger\.json</code>\s*\(\d{4}-\d{2}-\d{2} \d{2}:\d{2}Z\)", h)
+
+
+def test_qa_page_flags_dict_repr_and_size():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("audit4_build", os.path.join(ROOT, "tools", "audit4_build.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    h = open(PAGE, encoding="utf-8").read()
+    assert mod.qa_page(h) == []
+    bad = h + "\n<code>audit3_ledger.json</code> ({'schema': 'audit3.v1'})"
+    assert any("dict repr" in e for e in mod.qa_page(bad))
+    bad_header = re.sub(r"/audit3 \d{2}:\d{2}Z", "/audit3 5x'}]}", h, count=1)
+    assert any("/audit3 HH:MMZ" in e for e in mod.qa_page(bad_header))
+    big = h + "x" * (200001 - len(h))
+    assert any("size ceiling" in e for e in mod.qa_page(big))
