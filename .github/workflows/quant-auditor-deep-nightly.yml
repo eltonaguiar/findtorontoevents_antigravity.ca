@@ -108,29 +108,15 @@ jobs:
           # actually open the file the cp produced.
           echo "DATE_ONLY=${STAMP%%T*}" >> $GITHUB_ENV
           if ! command -v claude >/dev/null 2>&1; then
-            echo "::notice::claude CLI not available — emitting placeholder result for audit trail."
-            cat > tmp/audit/result.json <<EOF
-          {
-            "schema_version": "v1.2",
-            "agent": "quant-performance-auditor-deep",
-            "model_fingerprint": "$MODEL",
-            "run_at_utc": "$STAMP",
-            "verdict": "INSUFFICIENT_DATA",
-            "summary": "claude CLI not available in this runner — placeholder result.",
-            "claims": [],
-            "warnings": [],
-            "log": []
-          }
-          EOF
-            exit 0
+            echo "::error::claude CLI not available — cannot run quant-performance-auditor-deep. See issue #2315."
+            exit 1
           fi
           # Deep variant has no self-timeout; outer guard at 22 minutes.
           timeout 1320 claude code agent quant-performance-auditor-deep \
             --model "$MODEL" \
             --input audit_dashboard/data/dashboard_data.json \
             --output tmp/audit/result.json \
-            --param bootstraps="$BOOTSTRAPS" \
-            || echo "::warning::deep agent exited non-zero — see tmp/audit/result.json"
+            --param bootstraps="$BOOTSTRAPS"
 
       - name: Validate result against output schema
         run: |
