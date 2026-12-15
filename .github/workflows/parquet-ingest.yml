@@ -39,7 +39,11 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/parquet/ || true
+          git add data/parquet/
+          if git diff --cached --quiet; then
+            echo "::error::No parquet data staged — data/parquet/ is gitignored, nothing to commit. See issue #2313."
+            exit 1
+          fi
           git diff --cached --quiet || git commit -m "data: Parquet ingest $(date -u +%Y-%m-%dT%H:%M) [skip ci]"
           bash .github/scripts/safe_push.sh
 
