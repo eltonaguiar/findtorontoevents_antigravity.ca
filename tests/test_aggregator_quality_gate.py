@@ -1,8 +1,17 @@
 import sys
 from unittest.mock import MagicMock
 
-# Stub incubator.testing to avoid pandas dependency
-sys.modules.setdefault("incubator", MagicMock())
+import incubator  # real, dependency-free package (docstring + __version__)
+
+# Stub incubator.testing to avoid pandas dependency.
+# Do NOT stub the top-level `incubator` with MagicMock: a MagicMock has no
+# __path__, so it is "not a package" and every later test module that imports
+# `incubator.shared_infra` fails at collection with
+#   ModuleNotFoundError: No module named 'incubator.shared_infra';
+#   'incubator' is not a package
+# (issue #2296: full-suite-timing aborted at collection for 3 nights).
+# incubator/__init__.py is docstring + __version__ only, so importing the real
+# package is free; stub only the leaf module that pulls pandas.
 sys.modules.setdefault("incubator.testing", MagicMock())
 
 from cross_aggregation.aggregator import passes_quality_gate
