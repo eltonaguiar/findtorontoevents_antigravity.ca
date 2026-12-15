@@ -139,3 +139,37 @@ def test_spearman_endpoints_and_ties():
     assert s3.spearman([1, 2, 3], [3, 2, 1]) == pytest.approx(-1.0)
     rho = s3.spearman([1, 1, 1], [1, 2, 3])
     assert math.isnan(rho) or abs(rho) < 1e-9
+
+
+# ------------------------------------------------- sheet-3 skyrocket report parse
+def test_skyrocket_parser_extracts_price_rs_and_targets():
+    import skyrocket_report_forward_test as sk
+    lines = [
+        "Stock Analysis Report",
+        "Generated on 2025-04-26 16:57:32",
+        "GEVO: Gevo Inc. Common Stock",
+        "$1.19",
+        "Company Information",
+        "RS Rating: 99",
+        "Performance",
+        "1 Week: 6.25%",
+        "Target Price: $5.45",
+        "Upside Potential: 357.98%",
+        "OTHER: Other Corp",
+        "$2.00",
+        "RS Rating: 81",
+        "Upside Potential: 50.00%",
+    ]
+    generated, recs = sk.parse(lines)
+    assert generated == "2025-04-26"
+    assert [r["sym"] for r in recs] == ["GEVO", "OTHER"]
+    assert recs[0]["price"] == 1.19
+    assert recs[0]["rs_rating"] == 99
+    assert recs[0]["claimed_upside_pct"] == 357.98
+    assert recs[1]["price"] == 2.0
+
+
+def test_skyrocket_parser_ignores_url_lines():
+    import skyrocket_report_forward_test as sk
+    _, recs = sk.parse(["https://github.com/foo/BAR: baz", "AAA: Real Name", "$1.00"])
+    assert [r["sym"] for r in recs] == ["AAA"]

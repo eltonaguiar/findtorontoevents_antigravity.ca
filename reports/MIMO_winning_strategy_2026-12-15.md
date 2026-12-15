@@ -20,9 +20,33 @@ fails. It is still **paper only**, and the residual risks are operational, not s
 The third sheet is not a track record. It holds no dated picks-with-outcomes, and its
 `skyrocket in 24 hours` tab is a prose report generated 2025-04-26, not a dataset. Its only
 testable content is the three vintage screens (`2025-04-26`, `2025-04-28`, `2025-06-04`) which
-carry symbol + verdict + 0-1 composite score + price-at-date.
+carry symbol + verdict + 0-1 composite score + price-at-date, plus the 69-stock report below.
 
-### 1.1 Sheet-3 forward test (does its score predict returns?)
+### 1.0 Tab-by-tab inventory of the sheet
+
+| tab | rows | what it actually is | problem |
+|---|---|---|---|
+| `dummy`, `Sheet1`, `0_TempRiskMetrics` | 0 | empty | — |
+| `dummy2` | 62×40 | full screener output, vintage 2025-06-04, 60 names, 40 columns incl. RSI, MA50/200, momentum, Sharpe, MDD, Bollinger squeeze | **40 of 60 `P/E Ratio` cells are `#CANTFIND`** (the GoogleFinance fallback failed two-thirds of the time); `Price now` = `Price in date pulled`, so 10 price/return columns are a stale snapshot, not performance |
+| `dummy2june42025` | 111×40 | vintage 2025-04-28 | only 14 rows are clean; the tail is paste-damaged (values shoved into columns 2/10/36/37/39) |
+| `dummy2_april262025backup` | 74×49 | vintage 2025-04-26 | 49 columns vs 40 elsewhere (schema drift); ~17 clean rows then a misaligned block |
+| `Copy of skyrocket in 24 hours_AUGMENT` | 2303×18 | **69-stock prose report, generated 2025-04-26** (price<$4, RS≥80) | one cell per line — machine-readable only by parsing prose (done, see 1.2) |
+| `skyrocket in 24 hours_CURSOR` | 8×19 | the Cursor-coded predecessor of the above | **one data row total** — the "24 hours" screen never produced a sample |
+| `WINNING CHEAP STOCKS?` | 97×13 | dataroma-derived cheap-stock list (ticker + price, ~60 names) with the scraper source in column M | **undated** — cannot be marked forward without inferring the vintage; "WINNING" is asserted, never measured |
+| `Summary` | 30×1 | README of a *different* project (O'Neil RS / Minervini stage-2 growth screener) | describes code not present in this sheet or repo path |
+| `Summary_oldway` | 89×2 | older scratch notes | superseded |
+| `Dummy explained` | 62×1 | generation notes for `dummy`/`dummy2` (data sources, indicator formulas) | the only documentation, and it documents the *indicator* screen, not the skyrocket screen |
+| `dummy3`, `temp2`, `holdings check` | 4–6 rows | fragments (2 error cells in `dummy3`; a 3-column holdings stub) | not usable |
+
+Three structural problems worth naming, because they are what makes this sheet *look* like
+evidence: (a) the same idea exists as four near-identical tabs with three different column
+schemas, so row counts double-count names; (b) `Price now` and the ten `Return*` columns are
+frozen at pull time but read like live performance; (c) nothing in the sheet records an outcome,
+so every claim in it is unfalsifiable from the sheet alone — which is why the two forward tests
+below had to fetch prices externally.
+
+
+### 1.1 Sheet-3 screener vintage test (does its score predict returns?)
 
 `tools/sheet3_vintage_forward_test.py` → `reports/sheet3_vintage_forward_test_2026-12-15.json`
 
@@ -39,12 +63,50 @@ carry symbol + verdict + 0-1 composite score + price-at-date.
 - Spearman(score, forward return) = **+0.171, t = 1.35** → no rank edge at any credible bar.
 - Long-short (Buy+StrongBuy) − (Sell+StrongSell) = **−143.6 pp** — the wrong sign.
 - **32% of its names cannot be marked at all** (delisted / no timezone): the screener
-  systematically surfaces names that stop existing. Any backtest that silently drops those is
-  lying, and this one counts them.
+  systematically surfaces names that stop existing.
 
-The +261% mean on `Sell` is a handful of lottery moves in low-scored junk — exactly the
-distribution that makes cheap-stock screens look profitable and then fail. **Sheet-3 screener:
-no edge, do not promote.** (Single window, n=62: this can falsify, it cannot establish.)
+### 1.2 The `skyrocket` report — 69-stock published claim list, marked forward
+
+The tab `Copy of skyrocket in 24 hours_AUGMENT` is the sheet's most confident artefact: a
+report generated **2025-04-26** naming **68 stocks** that "passed all screening criteria"
+(price under $4, RS rating ≥ 80, liquidity, positive revenue growth, institutional
+accumulation), each with its entry price, RS rating and analyst target. That is a dated,
+falsifiable claim list — `tools/skyrocket_report_forward_test.py` →
+`reports/skyrocket_report_forward_test_2026-12-15.json`.
+
+Marked at 2026-12-15 (59 of 68 markable; 9 = 13% un-fetchable):
+
+| metric | value |
+|---|---|
+| benchmarks, same window | SPY **+36.2%**, IWM **+42.6%** |
+| universe mean | +81.8% |
+| universe **median** | **−28.9%** |
+| share positive | 39% |
+| share beating IWM | **25%** |
+| p10 / p90 | −86.2% / +264.7% |
+| trimmed mean (drop top/bottom 3) | **+13.1%** |
+| contribution of the top 3 names to the mean | **+74.9 pp of the +81.8 pp** |
+| bootstrap 95% CI of the mean | **[+1.8%, +191.3%]** |
+
+The +81.8% headline is three lottery tickets (+741%, +1289%, +2390%) wearing a portfolio.
+The typical name lost 29% while a small-cap index made 43%. And the report's own ranking
+signal is **inversely** predictive:
+
+| signal inside the universe | Spearman | t | n |
+|---|---|---|---|
+| **RS rating** (the screen's headline filter) | **−0.350** | **−2.82** | 59 |
+| claimed analyst upside | −0.147 | −0.95 | 43 |
+| RSI(14) at publication | +0.106 | +0.81 | 59 |
+| revenue growth | −0.022 | −0.16 | 54 |
+
+High-RS names underperformed low-RS names by a margin that is significant at t≈−2.8. A
+buy-and-hold of the whole list, equal weight, returned +81.8% *because of three names* and the
+bootstrap interval is so wide it cannot be distinguished from the index.
+
+**Sheet-3 verdict: no forward edge — the opposite of the claim on its own data.** The
+distinction between mean and median is the whole story, and it is why the "WINNING CHEAP
+STOCKS" framing must not be promoted to the class verdict tables.
+
 
 ---
 
