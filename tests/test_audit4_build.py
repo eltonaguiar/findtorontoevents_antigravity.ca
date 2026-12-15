@@ -42,7 +42,8 @@ def test_audit4_data_rows_and_fields():
         assert row["pf_population"] == "audit3"
         assert row["n"] == c["n"] and row["pf"] == c["pf"]
         assert row["dsr_excess"] == c.get("dsr_local")
-        assert row["verdict"] == c["verdict"]
+        assert row["raw_verdict"] == c["verdict"]
+        assert row["verdict"] in ("PROVEN", "FORWARD", "NOT_PROVEN", "KILLED", "PARKED", "INSUFFICIENT_DATA")
 
 
 def test_no_non_finite_floats():
@@ -76,3 +77,70 @@ def test_page_guards_sections_and_links():
                  "95% CI"):
         assert text in h, text
     assert "R1" in h and "R6" in h
+
+
+def _data():
+    return json.load(open(os.path.join(DATA, "audit4_data.json"), encoding="utf-8"))
+
+
+def test_claims_table_complete():
+    d = _data()
+    claims = d["claims"]
+    assert len(claims) >= 12
+    src_files = {v["file"] for v in d["sources"].values()}
+    allowed = set(d["taxonomy"]["allowed"])
+    for c in claims:
+        for k in ("claim", "metric", "n", "benchmark", "gate", "source_file",
+                  "source_generated_at", "date", "replication", "falsifier", "label", "taxonomy"):
+            assert k in c, (c.get("claim"), k)
+        assert c["source_file"] in src_files
+        assert c["taxonomy"] in allowed
+        assert "n=" in c["metric"] or "n " in c["metric"]
+        assert re.match(r"^\d{4}-\d{2}-\d{2}", c["date"])
+        assert c["replication"]
+
+
+def test_taxonomy_only_and_no_banned_wording():
+    d = _data()
+    allowed = set(d["taxonomy"]["allowed"])
+    assert allowed == {"PROVEN", "FORWARD", "NOT_PROVEN", "KILLED", "PARKED", "INSUFFICIENT_DATA"}
+    h = open(PAGE, encoding="utf-8").read()
+    for w in ("promising", "robust"):
+        assert not re.search(r"\b%s\b" % w, h, re.I), w
+    # raw verdict words only inside the generated blocks (markers, not the static page body)
+    gen = ""
+    for key in ("MASTHEAD", "BANNER", "S02", "SECTIONS"):
+        a = h.find("<!-- AUDIT4-BUILD:%s:START -->" % key)
+        b = h.find("<!-- AUDIT4-BUILD:%s:END -->" % key)
+        if a != -1 and b > a:
+            gen += h[a:b]
+    for raw in (r"\bKILL\b", r"\bWEAK\b", r"\bINSUFFICIENT_N\b", r"\bCANDIDATE\b", r"\bNOT_READY\b",
+                r"PROVEN_T2"):
+        assert not re.search(raw, gen), raw
+
+
+def test_sources_and_data_dictionary():
+    d = _data()
+    for k in ("audit3_ledger", "audit_surface_truth", "intrabar_truth_by_class",
+              "strategy_perf_by_class", "audit4_forward_slots", "audit4_measurement_state",
+              "audit4_replications", "audit4_corrections"):
+        assert d["sources"][k]["file"].endswith(".json")
+        assert d["sources"][k].get("generated_at") or d["sources"][k].get("as_of")
+    dd = d["data_dictionary"]
+    for key in ("classes[].n", "classes[].pf", "classes[].pf_population", "classes[].dsr_excess",
+                "classes[].verdict", "classes[].benchmark.alpha_pct", "claims[].gate",
+                "claims[].replication", "forward_slots.slots[].n_marks",
+                "masthead.denominators.classes_total"):
+        assert key in dd, key
+    assert d["reproduce"]["commands"] and d["reproduce"]["raw_json"]["audit4_data"].endswith("audit4_data.json")
+
+
+def test_anti_slop_sections_present():
+    h = open(PAGE, encoding="utf-8").read()
+    for text in ("Honest denominators", "Burned window", "What this page is not",
+                 "12 &mdash; CLAIMS", "13 &mdash; CORRECTIONS LOG", "14 &mdash; REPRODUCE",
+                 "data-build=\"claims\"", "replication (agents)", "falsifier",
+                 "exploratory", "preregistered", "raw.githubusercontent.com"):
+        assert text in h, text
+    assert "10 &mdash; FORWARD SLOTS" in h and "11 &mdash; MEASUREMENT STATE" in h
+    assert "KILOCODE" in h and "hermes" in h

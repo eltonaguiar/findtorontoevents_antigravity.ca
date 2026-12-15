@@ -54,3 +54,43 @@
 - No deploy, no merge; no edits to `audit4_challenger_round2.json` or other sections.
 - Sections 01 and 03-09 left as static text; the real rebuild waits for the trigger (A1+A2 land
   or audit3 covers all 10 classes).
+
+## Addendum 2026-12-15 — anti-slop rules (COMS AUDIT4_ANTI_SLOP_2026-12-15T0240Z)
+
+All 15 rules are baked into the build and QA rather than written as prose:
+
+1. Numbers come from inputs -> `audit4_data.json` -> page. Every class row carries
+   `verdict_source_file` + `verdict_source_generated_at`; every table has `data-src="audit4_data.json"`;
+   `sources{}` stamps each input file with its own `generated_at`/`as_of`.
+2. Claims table (section 12, 14 rows): claim | metric + n | benchmark | gate | source_file |
+   date | replication (agents) | falsifier | label.
+3. Canonical taxonomy only in generated blocks: PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED /
+   INSUFFICIENT_DATA. Raw ledger words are kept only in `raw_verdict` and the ledger source JSON.
+   QA rejects `promising`, `robust`, `exciting`, `amazing`, `guaranteed` anywhere on the page and
+   raw verdict tokens in generated blocks.
+4. Honest-denominator masthead (new block after the stamp): 0 of 10 PROVEN; audit3 covers 7 of 10;
+   0 PROVEN cells of 65 tested (384 total); 9,828 of 17,896 closed picks scored (54.9%);
+   2 slots, 1 forward mark — all read from the ledger summary/coverage.
+5. Labels: class rows `exploratory`; slots `preregistered`; burned-window note in the masthead.
+6. Dated corrections log (section 13) from `audit4_corrections.json` (3 entries).
+7. Falsifiers visible: parsed from the page's section 09 table (not re-typed) and shown per claim.
+8. Independent-replication column names the agents (hermes; API worker; KILOCODE; Grok; local
+   worker) from `audit4_replications.json`.
+9. Section 14 REPRODUCE: commands and raw.githubusercontent.com links for all 9 JSON files.
+10. No free text rendered unchecked: builder whitelists structured fields, escapes all text,
+    clips long free text to 160-420 chars; QA checks generated blocks for banned wording and raw
+    verdict tokens.
+11. Units + n in every metric-table header (n picks / PF ratio / % per trade / bp / marks /
+    probability; 95% CI labelled); QA fails a generated metric table missing n or a unit token.
+12. "What this page is not" + per-source freshness table with generated_at (stale stamp).
+13. Plain short sentences; no flourish.
+14. No gauges or decorative charts added.
+15. `audit4_data.json` is machine-readable and carries `data_dictionary` (field -> desc, units,
+    source_file) plus `sources`, `reproduce`, `taxonomy`.
+
+Inputs added: `audit_dashboard/data/audit4_replications.json`, `audit4_corrections.json`;
+`audit4_forward_slots.json` gained `benchmark`, `label` (preregistered) and `taxonomy`.
+
+QA: `python tools/audit4_build.py` exits 0 (QA gate inside the builder). The page is byte-identical
+on rerun; the data file differs only in its `generated_at_utc` stamp. `pytest tests/test_audit4_build.py -q`
+-> 8 passed.

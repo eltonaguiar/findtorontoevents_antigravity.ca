@@ -3,6 +3,7 @@
  "slots": [
   {
    "asset_class": "EQUITY_ETF",
+   "benchmark": "equal-weight hold of the frozen 25-ETF universe, net of 5 bps one-way",
    "cadence": "weekly",
    "cadence_rule": "Monday 04:37 UTC via risk-product-marks.yml",
    "evidence": "PR #99 (merge c571d6c7); docs/PREREG_etf_xsmom_slot_20261214.md; docs/etf_xsmom_gate_checks.json",
@@ -10,16 +11,19 @@
    "first_mark": "2026-12-14",
    "gate": "PROMOTE only if (a) beats equal-weight hold net of 5 bps one-way, AND (b) beta-neutral alpha vs hold t>2 and top5-vs-bottom5 trailing-252d spread Sharpe>0, AND (c) full-grid DSR on EXCESS returns vs hold and SPY > 0.5, at n>=60 weekly marks. KILL if forward excess-vs-hold 95% CI includes 0 after 2 quarters (>=26 marks), or maxDD converges to hold (|slot DD - hold DD| <= 3pp), or forward CAGR <= hold at n>=60.",
    "holdings": "USO, XLE, XOP, XLV, XLP, IYR, EEM, MDY (1/8 each)",
+   "label": "preregistered",
    "last_mark": "2026-12-14",
    "n_marks": 1,
    "name": "etf_xsmom",
    "next_mark": "2026-12-21 04:37 UTC (2026-12-20 23:37 EST)",
    "next_out": "XLK",
    "slot": 4,
-   "status": "NO PROMOTION - backtest gate FAIL: beta-neutral alpha 3.04%/yr t=0.89 (beta 0.84, R2 0.68); excess DSR 0.137 vs hold / 0.051 vs SPY"
+   "status": "NO PROMOTION - backtest gate FAIL: beta-neutral alpha 3.04%/yr t=0.89 (beta 0.84, R2 0.68); excess DSR 0.137 vs hold / 0.051 vs SPY",
+   "taxonomy": "NOT_PROVEN"
   },
   {
    "asset_class": "CRYPTO",
+   "benchmark": "cash (FRED 3-month T-bill, DGS3MO)",
    "cadence": "monthly",
    "cadence_rule": "monthly mark",
    "evidence": "PR #2347; OVERALL Section 2 row dated 2026-12-15; docs/PREREG_crypto_funding_carry_2026-12-14.md",
@@ -27,13 +31,15 @@
    "first_mark": null,
    "gate": "PROMOTE only if forward excess-vs-cash mean > 0 and 95% CI excludes 0 after >=12 monthly marks, AND cash-excess DSR at N>=45 stays >=0.95, AND funding income per month >= fees every month. KILL if excess-vs-cash 95% CI includes 0 after 12 months, or trailing 3-mo funding income < fees, or any leg negative funding 2 consecutive months.",
    "holdings": "BTC/ETH/BNB/XRP equal weight (4 x 1/4)",
+   "label": "preregistered",
    "last_mark": null,
    "n_marks": 0,
    "name": "crypto_funding_carry",
    "next_mark": "2027-01-15 (monthly)",
    "next_out": "monthly",
    "slot": 5,
-   "status": "REGISTERED 2026-12-15 (PR #2347); 0 marks elapsed"
+   "status": "REGISTERED 2026-12-15 (PR #2347); 0 marks elapsed",
+   "taxonomy": "FORWARD"
   }
  ],
  "source": [
