@@ -273,3 +273,84 @@ def test_default_sports_universe_is_pinnacle_covered_only():
     banned = {"basketball_wncaab", "basketball_ncaab",
               "americanfootball_ncaaf"}
     assert not (banned & set(cap.DEFAULT_SPORTS))
+
+
+def test_credit_meter_records_spend_even_when_no_rows_written(monkeypatch):
+    """#2303: a run that polls /odds but writes 0 rows still spent credits."""
+    class FakeConn:
+        def close(self):
+            pass
+
+    calls = {"credits": [], "writes": []}
+
+    class FakeWriter:
+        def connect(self):
+            return FakeConn()
+
+        def month_credits_used(self, conn):
+            return 0
+
+        def migrate(self, conn):
+            pass
+
+        def write_clv_rows(self, conn, rows):
+            calls["writes"].append(rows)
+            return len(rows)
+
+        def record_credit_use(self, conn, sport, n):
+            calls["credits"].append((sport, n))
+
+    def fake_capture(*args, **kwargs):
+        return {
+            "sports": [{"sport": "basketball_nba", "credits": 1}],
+            "totals": {"odds_api_credits": 1},
+            "clv_rows": [],
+        }
+
+    monkeypatch.setenv("THE_ODDS_API_KEY", "k")
+    monkeypatch.setenv("SPORTS_DB_PASS", "p")
+    monkeypatch.setattr(cap, "_load_writer", lambda: FakeWriter())
+    monkeypatch.setattr(cap, "capture", fake_capture)
+    assert cap.main(["--write", "--sport", "basketball_nba"]) == 0
+    assert calls["writes"] == []
+    assert calls["credits"] == [("basketball_nba", 1)]
+
+
+def test_credit_meter_records_spend_with_rows_written(monkeypatch):
+    class FakeConn:
+        def close(self):
+            pass
+
+    calls = {"credits": [], "writes": 0}
+
+    class FakeWriter:
+        def connect(self):
+            return FakeConn()
+
+        def month_credits_used(self, conn):
+            return 0
+
+        def migrate(self, conn):
+            pass
+
+        def write_clv_rows(self, conn, rows):
+            calls["writes"] += len(rows)
+            return len(rows)
+
+        def record_credit_use(self, conn, sport, n):
+            calls["credits"].append((sport, n))
+
+    def fake_capture(*args, **kwargs):
+        return {
+            "sports": [{"sport": "basketball_nba", "credits": 1}],
+            "totals": {"odds_api_credits": 1},
+            "clv_rows": [{"event_id": "e1"}, {"event_id": "e1"}],
+        }
+
+    monkeypatch.setenv("THE_ODDS_API_KEY", "k")
+    monkeypatch.setenv("SPORTS_DB_PASS", "p")
+    monkeypatch.setattr(cap, "_load_writer", lambda: FakeWriter())
+    monkeypatch.setattr(cap, "capture", fake_capture)
+    assert cap.main(["--write", "--sport", "basketball_nba"]) == 0
+    assert calls["writes"] == 2
+    assert calls["credits"] == [("basketball_nba", 1)]

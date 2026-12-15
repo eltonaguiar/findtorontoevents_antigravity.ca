@@ -463,11 +463,15 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     rows = report.pop("clv_rows", [])
     written = 0
-    if args.write and rows and not args.report_only:
+    # Credits are spent whenever the odds endpoint is polled, even if no CLV
+    # rows can be written (pinnacle_missing, no_two_way_main_line). The meter
+    # must record that spend regardless of whether rows is non-empty (#2303).
+    if args.write and not args.report_only:
         conn = meter_conn or writer.connect()
         try:
             writer.migrate(conn)
-            written = writer.write_clv_rows(conn, rows)
+            if rows:
+                written = writer.write_clv_rows(conn, rows)
             for sport, n in _credits_by_sport(report):
                 writer.record_credit_use(conn, sport, n)
         finally:
