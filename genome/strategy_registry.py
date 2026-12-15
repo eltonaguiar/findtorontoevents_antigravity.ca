@@ -961,6 +961,8 @@ if __name__ == "__main__":
                 with open(backtest_path, 'r') as f:
                     bt_data = json.load(f)
                 results = bt_data.get('results', [])
+                if bt_data.get('sampling_basis'):
+                    print(f"[INFO] Backtest basis: {bt_data['sampling_basis']}")
                 saved = 0
                 for r in results:
                     try:

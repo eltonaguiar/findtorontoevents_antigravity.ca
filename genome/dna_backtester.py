@@ -877,7 +877,44 @@ class DNABacktester:
         }
 
 
-if __name__ == "__main__":
+DEFAULT_MAX_STRATEGIES_PER_SYMBOL = 500
+DEFAULT_SAMPLE_SEED = 42
+
+
+def sample_strategies(strategies, max_per_symbol=DEFAULT_MAX_STRATEGIES_PER_SYMBOL,
+                      seed=DEFAULT_SAMPLE_SEED):
+    """Pick the strategies to evaluate, honestly and reproducibly.
+
+    Evaluating every permutation (300k+) on every symbol does not fit the job
+    budget, so the cap stays — but the subset is an unbiased seeded random
+    sample across the FULL candidate list instead of the first N entries in
+    file order. Returns (selected, sampling_info) where sampling_info is stored
+    in backtest_results.json so downstream payloads can label the basis.
+    """
+    total = len(strategies)
+    if max_per_symbol is None or max_per_symbol <= 0 or total <= max_per_symbol:
+        policy = "full_candidate_set" if total else "empty"
+        return list(strategies), {
+            "total_available": total,
+            "evaluated": total,
+            "max_per_symbol": max_per_symbol,
+            "seed": seed,
+            "policy": policy,
+            "coverage_pct": 100.0 if total else 0.0,
+        }
+    rng = random.Random(seed)
+    selected = rng.sample(list(strategies), max_per_symbol)
+    return selected, {
+        "total_available": total,
+        "evaluated": len(selected),
+        "max_per_symbol": max_per_symbol,
+        "seed": seed,
+        "policy": "seeded_uniform_random_sample_across_all_candidates",
+        "coverage_pct": round(100.0 * len(selected) / total, 4),
+    }
+
+
+def main(argv=None):
     import argparse
     import os
     import sys
@@ -891,7 +928,14 @@ if __name__ == "__main__":
                         help="Directory with market data JSON files (default: data/market)")
     parser.add_argument("--results-dir", type=str, default="results",
                         help="Directory with permutation results (default: results)")
-    args = parser.parse_args()
+    parser.add_argument("--max-strategies-per-symbol", type=int,
+                        default=DEFAULT_MAX_STRATEGIES_PER_SYMBOL,
+                        help="Cap on strategies evaluated per symbol; a seeded uniform "
+                             "random sample is drawn across ALL candidates "
+                             "(default: %(default)s; <=0 means all)")
+    parser.add_argument("--sample-seed", type=int, default=DEFAULT_SAMPLE_SEED,
+                        help="Seed for the candidate sample (default: %(default)s)")
+    args = parser.parse_args(argv)
 
     # Handle imports for both execution contexts
     try:
@@ -973,20 +1017,40 @@ if __name__ == "__main__":
                                 entry_logic="rsi_oversold", rsi_period=14, rsi_oversold=30),
         ]
 
+    selected_strategies, sampling = sample_strategies(
+        strategies_to_test,
+        max_per_symbol=args.max_strategies_per_symbol,
+        seed=args.sample_seed,
+    )
+    sampling_basis = (
+        f"{sampling['evaluated']} of {sampling['total_available']} permutations per symbol "
+        f"(policy={sampling['policy']}, seed={sampling['seed']}, "
+        f"coverage={sampling['coverage_pct']}%)"
+    )
+    print(f"[INFO] Sampling policy: {sampling['policy']} — evaluating "
+          f"{sampling['evaluated']} of {sampling['total_available']} candidate strategies "
+          f"per symbol (seed={sampling['seed']}, cap={sampling['max_per_symbol']})")
+
     # Run backtests
     backtester = DNABacktester()
     all_results = []
+    failed_backtests = 0
 
     for symbol, df in data_dict.items():
-        print(f"\n[INFO] Backtesting {len(strategies_to_test)} strategies on {symbol}...")
-        for strat in strategies_to_test[:50]:  # Limit to 50 per symbol to avoid timeout
+        print(f"\n[INFO] Backtesting {len(selected_strategies)} of {len(strategies_to_test)} "
+              f"strategies on {symbol} (sampled seed={sampling['seed']})...")
+        for strat in selected_strategies:
             try:
                 result = backtester.run_backtest(strat, df, symbol)
                 all_results.append(result.to_dict())
             except Exception as e:
+                failed_backtests += 1
                 logger.warning(f"Backtest failed for {strat.strategy_id} on {symbol}: {e}")
 
-    print(f"\n[OK] Completed {len(all_results)} backtests")
+    total_attempted = len(selected_strategies) * len(data_dict)
+    print(f"\n[OK] Completed {len(all_results)} backtests "
+          f"({len(all_results)}/{total_attempted} attempted, {failed_backtests} failed) — "
+          f"basis: {sampling_basis}")
 
     # Save results
     os.makedirs(results_dir, exist_ok=True)
@@ -996,7 +1060,17 @@ if __name__ == "__main__":
             'generated_at': datetime.utcnow().isoformat(),
             'lookback': args.lookback,
             'symbols': symbols,
+            'total_permutations_available': sampling['total_available'],
+            'evaluated_per_symbol': sampling['evaluated'],
+            'sampling': sampling,
+            'sampling_basis': sampling_basis,
             'total_backtests': len(all_results),
+            'failed_backtests': failed_backtests,
             'results': all_results
         }, f, indent=2)
     print(f"[OK] Saved backtest results to {output_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

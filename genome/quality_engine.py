@@ -484,6 +484,8 @@ if __name__ == '__main__':
                 bt_data = json.load(f)
             results = bt_data.get('results', [])
             print(f"[INFO] Scoring {len(results)} backtest results...")
+            if bt_data.get("sampling_basis"):
+                print(f"[INFO] Backtest basis: {bt_data['sampling_basis']}")
 
             scored = []
             for r in results:
@@ -518,6 +520,10 @@ if __name__ == '__main__':
                 json.dump({
                     'scored_at': datetime.utcnow().isoformat(),
                     'total_scored': len(scored),
+                    'total_permutations_available': bt_data.get('total_permutations_available'),
+                    'evaluated_per_symbol': bt_data.get('evaluated_per_symbol'),
+                    'sampling': bt_data.get('sampling'),
+                    'sampling_basis': bt_data.get('sampling_basis'),
                     'scores': scored
                 }, f, indent=2)
             print(f"[OK] Saved {len(scored)} quality scores to {scored_path}")
