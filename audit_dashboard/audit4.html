@@ -6,7 +6,7 @@
 <title>Audit4 — The Challenger Ledger</title>
 <style>
   :root{
-    --paper:#f7f4ee; --ink:#16181d; --ink2:#4b5058; --faint:#8b8f98;
+    --paper:#f7f4ee; --ink:#16181d; --ink2:#4b5058; --faint:#63676f;
     --rule:#d8d2c6; --accent:#8a1c1c; --green:#1d6b45; --amber:#8a5a00;
     --card:#fffefb; --row:#ece7dc; --wash:#eee9de; --baris:#b9b2a4; --bradoos:#8a1c1c;
     --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
@@ -89,7 +89,10 @@
   footer b{color:var(--ink2)}
   code{font:11.5px/1 var(--mono);background:var(--wash);padding:2px 5px;border-radius:3px}
   @media(max-width:720px){ h1{font-size:34px} .dumbbell{grid-template-columns:1fr;gap:4px} .vals{text-align:left} }
-  @media(max-width:640px){ .grid{grid-template-columns:1fr} .grid2{display:block} .grid2 .card{margin-bottom:16px}
+  /* 2026-12-15: `1fr` is minmax(auto,1fr), so the track kept the card's 430px
+     min-content width inside a 358px container and 10 of 12 cards ran past a
+     390px viewport, clipped by overflow-x:hidden. minmax(0,1fr) pins the track. */
+  @media(max-width:640px){ .grid{grid-template-columns:minmax(0,1fr)} .grid2{display:block} .grid2 .card{margin-bottom:16px}
       .wrap{padding:0 16px 70px} .dumbbell{grid-template-columns:96px 1fr} .dumbbell .vals{grid-column:1 / -1}
       .grid2 table td:first-child, .grid2 table th:first-child{white-space:normal}
       table.wide{min-width:0} th, td{white-space:normal}
@@ -104,7 +107,10 @@
   .check{color:var(--green);font-weight:700}
   .mq{color:var(--faint)}
   .pill{display:inline-block;font:10px/1 var(--mono);letter-spacing:.06em;padding:3px 6px;border:1px solid var(--rule);border-radius:2px;color:var(--ink2);text-transform:uppercase}
-  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:18px}
+  /* 2026-12-15: this block comes AFTER the max-width:640px media query, so it
+     silently overrode `.grid2{display:block}` and the two SCREENER cards stayed
+     420px wide on a 390px screen. min(420px,100%) caps the track at the container. */
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:18px}
   .callout{border:1px solid var(--rule);border-left:4px solid var(--accent);background:var(--card);padding:14px 16px;margin:18px 0}
   .callout p{margin:0;color:var(--ink2);font-size:15px}
   .smallnote{font:11.5px/1.7 var(--mono);color:var(--faint);margin-top:8px}
@@ -113,6 +119,12 @@
   .est b{color:var(--ink2)}
   .pow{font:10.5px/1.5 var(--mono);color:var(--amber);margin:0 0 10px}
   .grid2 > *{min-width:0}
+  /* 2026-12-15: without min-width:0 a grid item takes its table's min-content
+     width, so 10 of 12 cards ran 46-56px past a 390px viewport and were clipped
+     by overflow-x:hidden rather than scrollable. */
+  .grid > *{min-width:0;overflow-x:auto}
+  .duo > *{min-width:0}
+  .card header{flex-wrap:wrap}
   .t7{min-width:620px} .t7 th, .t7 td{white-space:normal}
   .grid2 table td, .grid2 table th{white-space:normal;word-break:break-word;text-align:left}
   .grid2 table td:first-child{white-space:nowrap}
@@ -262,7 +274,7 @@ labelled with the power it would need.</p>
 <p class="smallnote">Round 2 also prints a <b>uniform 5 bps</b> cost reading next to the class cost, so a bond cell and a
 meme cell can be compared on one cost assumption. On all three classes the uniform-cost reading does not change a
 verdict: BOND KELT stays 1.022, MEMECOIN KELT 1.545 &rarr; 1.620, PENNY_STOCK DONCH20 0.795 &rarr; 0.840.</p>
-<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(430px,1fr))">
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(430px,100%),1fr))">
     <article class="card amber">
       <header><h3>ETF</h3><span class="ribbon amber">UNDER-POWERED</span></header>
       <div class="duo">
