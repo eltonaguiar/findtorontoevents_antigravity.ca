@@ -30,6 +30,25 @@
   PAPER slot (slot 5) with the promote/kill gate below, and the cash-excess
   result is the reference; the BTC-hold shortfall is recorded and not masked.
 
+## Gate benchmark (delta-neutral strategy)
+The strategy is delta-neutral (spot long + perp short): the carry PnL is
+funding income net of fees; there is no directional price exposure. Therefore
+the gate is EXCESS-vs-CASH. Excess-vs-BTC-buy-hold (DSR 0.000) is INFORMATIONAL
+ONLY — a delta-neutral carry book is not designed to beat a long-biased spot
+hold, and failing that benchmark is not a kill trigger.
+
+## Collateral-yield answer (does margin collateral earn interest?)
+NO for the standard setup. On Binance USDⓈ-M Futures, USDT/USDC posted as
+margin collateral in the Futures wallet does NOT accrue interest (Binance
+Futures trading rules / wallet docs; balances sit idle, yield only via separate
+Earn/Flexible Savings products, which are not the position's collateral). The
+spot leg is fully deployed (not borrowed), so no borrow interest either.
+Implication: the cash opportunity cost of posting collateral is real and is
+exactly what the excess-vs-CASH benchmark captures; do NOT credit any hidden
+collateral yield to the strategy. (If yield-bearing collateral such as BFUSD
+were ever used, that yield would be an addition — but it is not part of this
+pre-registered rule and is not counted.)
+
 ## Slot 5 paper registration (forward)
 - Instrument: 4-currency equal-weight carry book.
 - Promote gate (after >= 12 months forward): forward excess-vs-cash mean > 0
