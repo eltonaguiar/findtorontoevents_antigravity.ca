@@ -157,7 +157,7 @@
   {
    "benchmark": "none in audit3 ledger",
    "claim": "MUTUAL_FUND: class verdict INSUFFICIENT_DATA",
-   "date": "2026-12-15 13:07Z",
+   "date": "2026-12-15 17:02Z",
    "falsifier": "a longer OOS window \u2014 the test has 23 monthly observations and needs years; or a ranking variable that is not past return (fees, flows, turnover)",
    "gate": "PROVEN requires forward n>=100; class absent from audit3.v1",
    "label": "exploratory (reference surface)",
@@ -165,7 +165,7 @@
    "n": null,
    "replication": "KILOCODE; Grok; hermes",
    "source_file": "intrabar_truth_by_class.json",
-   "source_generated_at": "2026-12-15T13:07:23Z",
+   "source_generated_at": "2026-12-15T17:02:51Z",
    "taxonomy": "INSUFFICIENT_DATA"
   },
   {
@@ -246,7 +246,7 @@
      "verdict": "KILLED"
     },
     "intrabar": {
-     "n": 4016,
+     "n": 4017,
      "pf": 1.026,
      "raw_verdict": "FAIL",
      "verdict": "NOT_PROVEN",
@@ -807,7 +807,7 @@
    "strategy_cells_raw": 0,
    "verdict": "INSUFFICIENT_DATA",
    "verdict_source_file": "intrabar_truth_by_class.json",
-   "verdict_source_generated_at": "2026-12-15T13:07:23Z"
+   "verdict_source_generated_at": "2026-12-15T17:02:51Z"
   }
  ],
  "corrections": {
@@ -991,6 +991,36 @@
    "source_file": "audit3_ledger.json",
    "units": "probability"
   },
+  "edge_program.classes[].ci95_lb_excess_pct": {
+   "desc": "bootstrap lower bound of the mean monthly excess",
+   "source_file": "audit4_edge_program.json",
+   "units": "%/month"
+  },
+  "edge_program.classes[].dsr_excess": {
+   "desc": "deflated Sharpe probability on excess returns at fleet N=218",
+   "source_file": "audit4_edge_program.json",
+   "units": "probability"
+  },
+  "edge_program.classes[].mean_excess_pct": {
+   "desc": "mean monthly excess over the registered benchmark at 2x cost",
+   "source_file": "audit4_edge_program.json",
+   "units": "%/month"
+  },
+  "edge_program.classes[].n": {
+   "desc": "monthly marks in the excess series",
+   "source_file": "audit4_edge_program.json",
+   "units": "marks"
+  },
+  "edge_program.classes[].verdict": {
+   "desc": "frozen-gate outcome (PROVEN only when all gates pass)",
+   "source_file": "audit4_edge_program.json",
+   "units": "enum"
+  },
+  "edge_program.spec_hash": {
+   "desc": "sha256 of the frozen preregistration file",
+   "source_file": "research/edge_program/specs.json",
+   "units": "hex"
+  },
   "forward_slots.slots[].gate": {
    "desc": "frozen promote/kill gate",
    "source_file": "audit4_forward_slots.json",
@@ -1113,6 +1143,364 @@
   "text": "DSR gates are computed on EXCESS returns versus the benchmark (SPY for ETF candidates; the same-class equal-weight hold or cash for class ledgers), not on raw returns. Raw-return DSR no longer gates (adopted 2026-12-15, task R4).",
   "threshold": 0.95
  },
+ "edge_program": {
+  "classes": [
+   {
+    "ann_excess_pct": -51.047946075329605,
+    "asset_class": "CRYPTO",
+    "benchmark": "same_symbol",
+    "benchmark_total_pct": 1436.5991764693176,
+    "ci95_lb_excess_pct": -13.229033530958063,
+    "ci95_ub_excess_pct": 0.7942538979224726,
+    "cost_bps_rt": 20.0,
+    "data_status": "ok",
+    "dsr_excess": 5.059596486223228e-08,
+    "excess_unit_note": "monthly marks: strategy equity (equal-weight concurrent positions, cost on exit) minus passive benchmark",
+    "fleet_trials": 218,
+    "gates": {
+     "G1_n": true,
+     "G2_bootstrap_ci_lb_gt_0": false,
+     "G3_dsr_ge_0.95": false,
+     "G4_symbol_share_le_35pct": true,
+     "G5_halves_positive": false
+    },
+    "halves_excess_pct": [
+     -12.374939503794522,
+     0.9904585251699372
+    ],
+    "hypothesis": "21-session TSMOM on 10 crypto majors beats holding each asset",
+    "mean_excess_pct": -5.779028788201672,
+    "mean_net_pct": 0.9757407915080106,
+    "n": 77,
+    "n_clusters": 77,
+    "params": {
+     "hold": 7,
+     "lookback": 21
+    },
+    "payer": "leveraged retail long bias",
+    "reasons": [
+     "bootstrap CI-LB -0.1323% <= 0 at 2x cost",
+     "DSR 0.000 < 0.95 at N=218",
+     "not positive in both halves"
+    ],
+    "spec_id": "CRY-TSMOM-21",
+    "strategy_total_pct": 65.89846725276647,
+    "top_symbol": "DOGE-USD",
+    "top_symbol_share": 0.13065463462777233,
+    "unit": "monthly_marks",
+    "verdict": "NOT_PROVEN"
+   },
+   {
+    "ann_excess_pct": 13.120803339446763,
+    "asset_class": "EQUITY",
+    "benchmark": "asset:SPY",
+    "benchmark_total_pct": 401.85507069463114,
+    "ci95_lb_excess_pct": 0.34742157382943417,
+    "ci95_ub_excess_pct": 1.7113699300245533,
+    "cost_bps_rt": 20.0,
+    "data_status": "ok",
+    "dsr_excess": 0.5543346567154709,
+    "excess_unit_note": "monthly marks: strategy equity (equal-weight concurrent positions, cost on exit) minus passive benchmark",
+    "fleet_trials": 218,
+    "gates": {
+     "G1_n": true,
+     "G2_bootstrap_ci_lb_gt_0": true,
+     "G3_dsr_ge_0.95": false,
+     "G4_symbol_share_le_35pct": false,
+     "G5_halves_positive": true
+    },
+    "halves_excess_pct": [
+     0.6692824171619056,
+     1.4006486776123457
+    ],
+    "hypothesis": "12-1 cross-sectional momentum on 6 liquid names beats SPY",
+    "mean_excess_pct": 1.032680027823218,
+    "mean_net_pct": 1.8645181656829355,
+    "n": 320,
+    "n_clusters": 320,
+    "params": {
+     "hold": 21,
+     "lookback": 252,
+     "skip": 21,
+     "top_k": 2
+    },
+    "payer": "institutional slow accumulation",
+    "reasons": [
+     "DSR 0.554 < 0.95 at N=218",
+     "top symbol NVDA = 51% of |PnL| > 35%"
+    ],
+    "spec_id": "EQ-XSEC-12-1",
+    "strategy_total_pct": 5987.305910745353,
+    "top_symbol": "NVDA",
+    "top_symbol_share": 0.5125795320509824,
+    "unit": "monthly_marks",
+    "verdict": "NOT_PROVEN"
+   },
+   {
+    "ann_excess_pct": -6.864038431289787,
+    "asset_class": "FUTURES",
+    "benchmark": "same_symbol",
+    "benchmark_total_pct": 524.5699282133172,
+    "ci95_lb_excess_pct": -1.494092422500556,
+    "ci95_ub_excess_pct": 0.439844847133203,
+    "cost_bps_rt": 3.0,
+    "data_status": "ok",
+    "dsr_excess": 0.00042737185333940886,
+    "excess_unit_note": "monthly marks: strategy equity (equal-weight concurrent positions, cost on exit) minus passive benchmark",
+    "fleet_trials": 218,
+    "gates": {
+     "G1_n": true,
+     "G2_bootstrap_ci_lb_gt_0": false,
+     "G3_dsr_ge_0.95": false,
+     "G4_symbol_share_le_35pct": true,
+     "G5_halves_positive": false
+    },
+    "halves_excess_pct": [
+     -0.7355280813425883,
+     -0.4442874868573059
+    ],
+    "hypothesis": "21-session time-series momentum across ES/CL/GC/HG/NG/SI futures proxies beats holding the same contracts",
+    "mean_excess_pct": -0.5908294315508499,
+    "mean_net_pct": -0.002960851258122291,
+    "n": 316,
+    "n_clusters": 316,
+    "params": {
+     "hold": 21,
+     "lookback": 21
+    },
+    "payer": "hedger roll pressure + slow macro drift",
+    "reasons": [
+     "bootstrap CI-LB -0.0149% <= 0 at 2x cost",
+     "DSR 0.000 < 0.95 at N=218",
+     "not positive in both halves"
+    ],
+    "spec_id": "FUT-TSMOM-21",
+    "strategy_total_pct": 26.371038894528382,
+    "top_symbol": "NG_F",
+    "top_symbol_share": 0.32089453562314857,
+    "unit": "monthly_marks",
+    "verdict": "NOT_PROVEN"
+   },
+   {
+    "ann_excess_pct": -3.8522355625712934,
+    "asset_class": "COMMODITY",
+    "benchmark": "universe_ew",
+    "benchmark_total_pct": 164.07318981781384,
+    "ci95_lb_excess_pct": -0.9782377114761104,
+    "ci95_ub_excess_pct": 0.3595171596978188,
+    "cost_bps_rt": 12.64,
+    "data_status": "ok",
+    "dsr_excess": 0.00011598005488483443,
+    "excess_unit_note": "monthly marks: strategy equity (equal-weight concurrent positions, cost on exit) minus passive benchmark",
+    "fleet_trials": 218,
+    "gates": {
+     "G1_n": true,
+     "G2_bootstrap_ci_lb_gt_0": false,
+     "G3_dsr_ge_0.95": false,
+     "G4_symbol_share_le_35pct": true,
+     "G5_halves_positive": false
+    },
+    "halves_excess_pct": [
+     -0.41977106190457075,
+     -0.23296176976160998
+    ],
+    "hypothesis": "12-1 cross-sectional momentum on GLD/COPX/DBA/GC_F/HG_F/SI_F beats equal-weight universe",
+    "mean_excess_pct": -0.3268311155647892,
+    "mean_net_pct": 0.2841614423079632,
+    "n": 201,
+    "n_clusters": 201,
+    "params": {
+     "hold": 21,
+     "lookback": 252,
+     "skip": 21,
+     "top_k": 1
+    },
+    "payer": "producer hedging pressure / inventory cycles",
+    "reasons": [
+     "bootstrap CI-LB -0.0098% <= 0 at 2x cost",
+     "DSR 0.000 < 0.95 at N=218",
+     "not positive in both halves"
+    ],
+    "spec_id": "COM-XSEC-12-1",
+    "strategy_total_pct": 8.69030310080592,
+    "top_symbol": "COPX",
+    "top_symbol_share": 0.3156733601740722,
+    "unit": "monthly_marks",
+    "verdict": "NOT_PROVEN"
+   },
+   {
+    "ann_excess_pct": -2.343229762546639,
+    "asset_class": "FOREX",
+    "benchmark": "cash",
+    "benchmark_total_pct": 0.0,
+    "ci95_lb_excess_pct": -0.4298991295298692,
+    "ci95_ub_excess_pct": 0.04288219353788415,
+    "cost_bps_rt": 15.06,
+    "data_status": "ok",
+    "dsr_excess": 9.605712373295106e-06,
+    "excess_unit_note": "monthly marks: strategy equity (equal-weight concurrent positions, cost on exit) minus passive benchmark",
+    "fleet_trials": 218,
+    "gates": {
+     "G1_n": true,
+     "G2_bootstrap_ci_lb_gt_0": false,
+     "G3_dsr_ge_0.95": false,
+     "G4_symbol_share_le_35pct": true,
+     "G5_halves_positive": false
+    },
+    "halves_excess_pct": [
+     -0.010502487453628273,
+     -0.38733295035308957
+    ],
+    "hypothesis": "63-session momentum, long top-2 / short bottom-2 of 12 pairs, beats cash",
+    "mean_excess_pct": -0.19739824123037722,
+    "mean_net_pct": -0.18438748271817476,
+    "n": 248,
+    "n_clusters": 248,
+    "params": {
+     "hold": 21,
+     "long_short": true,
+     "lookback": 63,
+     "skip": 0,
+     "top_k": 2
+    },
+    "payer": "central-bank repricing",
+    "reasons": [
+     "bootstrap CI-LB -0.0043% <= 0 at 2x cost",
+     "DSR 0.000 < 0.95 at N=218",
+     "not positive in both halves"
+    ],
+    "spec_id": "FX-MOM-63",
+    "strategy_total_pct": -41.503565433004184,
+    "top_symbol": "NZDJPY=X",
+    "top_symbol_share": 0.1589784486840377,
+    "unit": "monthly_marks",
+    "verdict": "NOT_PROVEN"
+   },
+   {
+    "asset_class": "ETF",
+    "core_metrics": {
+     "months": 252,
+     "sixty_forty_cagr": 5.427591764736794,
+     "sixty_forty_max_dd": -0.3340834496621604,
+     "sixty_forty_sharpe_ann": 0.5919176308463753,
+     "sleeve_cagr": 5.614290979693304,
+     "sleeve_max_dd": -0.23635553223804173,
+     "sleeve_sharpe_ann": 0.6391172927702038
+    },
+    "data_status": "ok",
+    "hypothesis": "risk-parity + 12m trend (Sleeve C) cuts max drawdown vs 60/40 without destroying Sharpe",
+    "n": 252,
+    "payer": "n/a (risk control, not alpha)",
+    "reasons": [
+     "core sleeve: drawdown-control claim only; alpha gates do not apply"
+    ],
+    "spec_id": "ETF-CORE-SLEEVE-C",
+    "verdict": "NOT_PROVEN"
+   },
+   {
+    "ann_excess_pct": -0.4786318832465719,
+    "asset_class": "BOND",
+    "benchmark": "same_symbol",
+    "benchmark_total_pct": 0.9812363868601182,
+    "ci95_lb_excess_pct": -0.2636853393833834,
+    "ci95_ub_excess_pct": 0.19038878038094667,
+    "cost_bps_rt": 10.0,
+    "data_status": "ok",
+    "dsr_excess": 0.001041661511414882,
+    "excess_unit_note": "monthly marks: strategy equity (equal-weight concurrent positions, cost on exit) minus passive benchmark",
+    "fleet_trials": 218,
+    "gates": {
+     "G1_n": true,
+     "G2_bootstrap_ci_lb_gt_0": false,
+     "G3_dsr_ge_0.95": false,
+     "G4_symbol_share_le_35pct": false,
+     "G5_halves_positive": false
+    },
+    "halves_excess_pct": [
+     -0.19093625080715265,
+     0.11305671447149199
+    ],
+    "hypothesis": "TLT long only above its 20d SMA beats holding TLT",
+    "mean_excess_pct": -0.03997375784564884,
+    "mean_net_pct": 0.01336308316536717,
+    "n": 294,
+    "n_clusters": 294,
+    "params": {
+     "hold": 21,
+     "lookback": 20
+    },
+    "payer": "duration risk transfer",
+    "reasons": [
+     "bootstrap CI-LB -0.0026% <= 0 at 2x cost",
+     "DSR 0.001 < 0.95 at N=218",
+     "top symbol TLT = 100% of |PnL| > 35%",
+     "not positive in both halves"
+    ],
+    "spec_id": "BND-TLT-SMA20",
+    "strategy_total_pct": -5.940444480228706,
+    "top_symbol": "TLT",
+    "top_symbol_share": 1.0,
+    "unit": "monthly_marks",
+    "verdict": "NOT_PROVEN"
+   },
+   {
+    "asset_class": "MEMECOIN",
+    "data_status": "picks exist but resolved outcomes are thin; labels not trustworthy yet",
+    "hypothesis": null,
+    "payer": null,
+    "reasons": [
+     "picks exist but resolved outcomes are thin; labels not trustworthy yet"
+    ],
+    "spec_id": null,
+    "verdict": "INSUFFICIENT_DATA"
+   },
+   {
+    "asset_class": "PENNY_STOCK",
+    "data_status": "at_signal_outcomes not wired (0 outcome rows for 567 picks)",
+    "hypothesis": null,
+    "payer": null,
+    "reasons": [
+     "at_signal_outcomes not wired (0 outcome rows for 567 picks)"
+    ],
+    "spec_id": null,
+    "verdict": "INSUFFICIENT_DATA"
+   },
+   {
+    "asset_class": "MUTUAL_FUND",
+    "data_status": "no real NAV history; mf2 series is synthetic",
+    "hypothesis": null,
+    "payer": null,
+    "reasons": [
+     "no real NAV history; mf2 series is synthetic"
+    ],
+    "spec_id": null,
+    "verdict": "INSUFFICIENT_DATA"
+   }
+  ],
+  "generated_at": "2026-12-15T18:26Z",
+  "limitations": [
+   "daily bars: no TP/SL first-touch ordering, time exits only",
+   "front-month futures proxies are not roll-adjusted",
+   "bond data is price-only (no coupons)",
+   "no survivorship-free PIT equity universe"
+  ],
+  "protocol": {
+   "cost_multiple_of_measured": 2,
+   "entry": "next_open",
+   "exit": "close_after_hold",
+   "gates": {
+    "G1_min_n": 100,
+    "G2_bootstrap_B": 10000,
+    "G2_ci": 0.95,
+    "G3_dsr_threshold": 0.95,
+    "G3_fleet_trials": 218,
+    "G4_max_symbol_share": 0.35,
+    "G5_halves_positive": true
+   },
+   "stop_semantics": "NONE (daily bars cannot order first touch honestly)"
+  },
+  "spec_hash": "f30c4095b50155b9f9d796d53325b0475daf01611d27e81ba7eeed7fd96a76c6"
+ },
  "forward_slots": {
   "as_of": "2026-12-15",
   "slots": [
@@ -1163,7 +1551,7 @@
    "docs/PREREG_etf_xsmom_slot_20261214.md; docs/etf_xsmom_gate_checks.json"
   ]
  },
- "generated_at_utc": "2026-12-15T16:02:11Z",
+ "generated_at_utc": "2026-12-15T18:26:24Z",
  "links": {
   "action_plan_doc": "https://docs.google.com/document/d/1pWIQq6BClI-BFw1FNSfj_NkKNOvxJSguNUzr4wLJPXo/edit",
   "audit3_page": "https://findtorontoevents.ca/audit3/",
@@ -1303,6 +1691,7 @@
    "audit3_ledger": "https://raw.githubusercontent.com/eltonaguiar/findtorontoevents_antigravity.ca/main/audit_dashboard/data/audit3_ledger.json",
    "audit4_corrections": "https://raw.githubusercontent.com/eltonaguiar/findtorontoevents_antigravity.ca/main/audit_dashboard/data/audit4_corrections.json",
    "audit4_data": "https://raw.githubusercontent.com/eltonaguiar/findtorontoevents_antigravity.ca/main/audit_dashboard/data/audit4_data.json",
+   "audit4_edge_program": "https://raw.githubusercontent.com/eltonaguiar/findtorontoevents_antigravity.ca/main/audit_dashboard/data/audit4_edge_program.json",
    "audit4_forward_slots": "https://raw.githubusercontent.com/eltonaguiar/findtorontoevents_antigravity.ca/main/audit_dashboard/data/audit4_forward_slots.json",
    "audit4_measurement_state": "https://raw.githubusercontent.com/eltonaguiar/findtorontoevents_antigravity.ca/main/audit_dashboard/data/audit4_measurement_state.json",
    "audit4_replications": "https://raw.githubusercontent.com/eltonaguiar/findtorontoevents_antigravity.ca/main/audit_dashboard/data/audit4_replications.json",
@@ -1323,6 +1712,12 @@
    "as_of": "2026-12-15",
    "file": "audit4_corrections.json"
   },
+  "audit4_edge_program": {
+   "file": "audit4_edge_program.json",
+   "generated_at": "2026-12-15T18:26Z",
+   "n_classes": 10,
+   "spec_hash": "f30c4095b501"
+  },
   "audit4_forward_slots": {
    "as_of": "2026-12-15",
    "file": "audit4_forward_slots.json"
@@ -1341,7 +1736,7 @@
   },
   "intrabar_truth_by_class": {
    "file": "intrabar_truth_by_class.json",
-   "generated_at": "2026-12-15T13:07:23Z"
+   "generated_at": "2026-12-15T17:02:51Z"
   },
   "strategy_perf_by_class": {
    "file": "strategy_perf_by_class.json",

@@ -1,0 +1,98 @@
+{
+  "schema": "edge_program_specs.v1",
+  "frozen_at_utc": "2026-12-15T18:30:00Z",
+  "protocol": {
+    "gates": {
+      "G1_min_n": 100,
+      "G2_bootstrap_B": 10000,
+      "G2_ci": 0.95,
+      "G3_dsr_threshold": 0.95,
+      "G3_fleet_trials": 218,
+      "G4_max_symbol_share": 0.35,
+      "G5_halves_positive": true
+    },
+    "cost_multiple_of_measured": 2,
+    "entry": "next_open",
+    "exit": "close_after_hold",
+    "stop_semantics": "NONE (daily bars cannot order first touch honestly)"
+  },
+  "specs": [
+    {
+      "id": "FUT-TSMOM-21",
+      "asset_class": "FUTURES",
+      "kind": "tsmom",
+      "hypothesis": "21-session time-series momentum across ES/CL/GC/HG/NG/SI futures proxies beats holding the same contracts",
+      "payer": "hedger roll pressure + slow macro drift",
+      "symbols": ["ES_F", "CL_F", "GC_F", "HG_F", "NG_F", "SI_F"],
+      "params": {"lookback": 21, "hold": 21},
+      "cost_bps_rt": 3.0,
+      "benchmark": "same_symbol"
+    },
+    {
+      "id": "COM-XSEC-12-1",
+      "asset_class": "COMMODITY",
+      "kind": "xsec_mom",
+      "hypothesis": "12-1 cross-sectional momentum on GLD/COPX/DBA/GC_F/HG_F/SI_F beats equal-weight universe",
+      "payer": "producer hedging pressure / inventory cycles",
+      "symbols": ["GLD", "COPX", "DBA", "GC_F", "HG_F", "SI_F"],
+      "params": {"lookback": 252, "skip": 21, "hold": 21, "top_k": 1},
+      "cost_bps_rt": 12.64,
+      "benchmark": "universe_ew"
+    },
+    {
+      "id": "BND-TLT-SMA20",
+      "asset_class": "BOND",
+      "kind": "sma_filter",
+      "hypothesis": "TLT long only above its 20d SMA beats holding TLT",
+      "payer": "duration risk transfer",
+      "symbols": ["TLT"],
+      "params": {"lookback": 20, "hold": 21},
+      "cost_bps_rt": 10.0,
+      "benchmark": "same_symbol"
+    },
+    {
+      "id": "CRY-TSMOM-21",
+      "asset_class": "CRYPTO",
+      "kind": "tsmom",
+      "hypothesis": "21-session TSMOM on 10 crypto majors beats holding each asset",
+      "payer": "leveraged retail long bias",
+      "symbols": ["BTC-USD", "ETH-USD", "SOL-USD", "BNB-USD", "ADA-USD", "AVAX-USD", "DOGE-USD", "LINK-USD", "LTC-USD", "XRP-USD"],
+      "params": {"lookback": 21, "hold": 7},
+      "cost_bps_rt": 20.0,
+      "benchmark": "same_symbol"
+    },
+    {
+      "id": "EQ-XSEC-12-1",
+      "asset_class": "EQUITY",
+      "kind": "xsec_mom",
+      "hypothesis": "12-1 cross-sectional momentum on 6 liquid names beats SPY",
+      "payer": "institutional slow accumulation",
+      "symbols": ["SPY", "QQQ", "IWM", "AAPL", "MSFT", "NVDA"],
+      "params": {"lookback": 252, "skip": 21, "hold": 21, "top_k": 2},
+      "cost_bps_rt": 20.0,
+      "benchmark": "asset:SPY"
+    },
+    {
+      "id": "FX-MOM-63",
+      "asset_class": "FOREX",
+      "kind": "xsec_mom",
+      "hypothesis": "63-session momentum, long top-2 / short bottom-2 of 12 pairs, beats cash",
+      "payer": "central-bank repricing",
+      "symbols": ["USDJPY=X", "GBPUSD=X", "EURUSD=X", "AUDUSD=X", "USDCAD=X", "NZDUSD=X", "EURJPY=X", "GBPJPY=X", "EURCAD=X", "EURCHF=X", "EURGBP=X", "NZDJPY=X"],
+      "params": {"lookback": 63, "skip": 0, "hold": 21, "top_k": 2, "long_short": true},
+      "cost_bps_rt": 15.06,
+      "benchmark": "cash"
+    },
+    {
+      "id": "ETF-CORE-SLEEVE-C",
+      "asset_class": "ETF",
+      "kind": "core_sleeve",
+      "hypothesis": "risk-parity + 12m trend (Sleeve C) cuts max drawdown vs 60/40 without destroying Sharpe",
+      "payer": "n/a (risk control, not alpha)",
+      "symbols": ["SPY", "TLT", "GLD", "IEF", "QQQ"],
+      "params": {"vol_lookback": 60, "trend_lookback": 252, "rebalance": 21},
+      "cost_bps_rt": 10.0,
+      "benchmark": "sixty_forty:SPY:AGG"
+    }
+  ]
+}

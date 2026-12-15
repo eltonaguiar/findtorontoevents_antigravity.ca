@@ -1,0 +1,361 @@
+{
+  "schema": "audit4_edge_program.v1",
+  "generated_at": "2026-12-15T18:26Z",
+  "spec_hash": "f30c4095b50155b9f9d796d53325b0475daf01611d27e81ba7eeed7fd96a76c6",
+  "specs_file": "research/edge_program/specs.json",
+  "plan_doc": "docs/edge_program/EDGE_PROGRAM.md",
+  "protocol": {
+    "gates": {
+      "G1_min_n": 100,
+      "G2_bootstrap_B": 10000,
+      "G2_ci": 0.95,
+      "G3_dsr_threshold": 0.95,
+      "G3_fleet_trials": 218,
+      "G4_max_symbol_share": 0.35,
+      "G5_halves_positive": true
+    },
+    "cost_multiple_of_measured": 2,
+    "entry": "next_open",
+    "exit": "close_after_hold",
+    "stop_semantics": "NONE (daily bars cannot order first touch honestly)"
+  },
+  "limitations": [
+    "daily bars: no TP/SL first-touch ordering, time exits only",
+    "front-month futures proxies are not roll-adjusted",
+    "bond data is price-only (no coupons)",
+    "no survivorship-free PIT equity universe"
+  ],
+  "classes": [
+    {
+      "spec_id": "CRY-TSMOM-21",
+      "hypothesis": "21-session TSMOM on 10 crypto majors beats holding each asset",
+      "payer": "leveraged retail long bias",
+      "n": 77,
+      "n_clusters": 77,
+      "unit": "monthly_marks",
+      "mean_net_pct": 0.9757407915080106,
+      "mean_excess_pct": -5.779028788201672,
+      "ann_excess_pct": -51.047946075329605,
+      "strategy_total_pct": 65.89846725276647,
+      "benchmark_total_pct": 1436.5991764693176,
+      "ci95_lb_excess_pct": -13.229033530958063,
+      "ci95_ub_excess_pct": 0.7942538979224726,
+      "dsr_excess": 5.059596486223228e-08,
+      "fleet_trials": 218,
+      "top_symbol": "DOGE-USD",
+      "top_symbol_share": 0.13065463462777233,
+      "halves_excess_pct": [
+        -12.374939503794522,
+        0.9904585251699372
+      ],
+      "gates": {
+        "G1_n": true,
+        "G2_bootstrap_ci_lb_gt_0": false,
+        "G3_dsr_ge_0.95": false,
+        "G4_symbol_share_le_35pct": true,
+        "G5_halves_positive": false
+      },
+      "verdict": "NOT_PROVEN",
+      "reasons": [
+        "bootstrap CI-LB -0.1323% <= 0 at 2x cost",
+        "DSR 0.000 < 0.95 at N=218",
+        "not positive in both halves"
+      ],
+      "params": {
+        "lookback": 21,
+        "hold": 7
+      },
+      "cost_bps_rt": 20.0,
+      "benchmark": "same_symbol",
+      "asset_class": "CRYPTO",
+      "data_status": "ok",
+      "excess_unit_note": "monthly marks: strategy equity (equal-weight concurrent positions, cost on exit) minus passive benchmark"
+    },
+    {
+      "spec_id": "EQ-XSEC-12-1",
+      "hypothesis": "12-1 cross-sectional momentum on 6 liquid names beats SPY",
+      "payer": "institutional slow accumulation",
+      "n": 320,
+      "n_clusters": 320,
+      "unit": "monthly_marks",
+      "mean_net_pct": 1.8645181656829355,
+      "mean_excess_pct": 1.032680027823218,
+      "ann_excess_pct": 13.120803339446763,
+      "strategy_total_pct": 5987.305910745353,
+      "benchmark_total_pct": 401.85507069463114,
+      "ci95_lb_excess_pct": 0.34742157382943417,
+      "ci95_ub_excess_pct": 1.7113699300245533,
+      "dsr_excess": 0.5543346567154709,
+      "fleet_trials": 218,
+      "top_symbol": "NVDA",
+      "top_symbol_share": 0.5125795320509824,
+      "halves_excess_pct": [
+        0.6692824171619056,
+        1.4006486776123457
+      ],
+      "gates": {
+        "G1_n": true,
+        "G2_bootstrap_ci_lb_gt_0": true,
+        "G3_dsr_ge_0.95": false,
+        "G4_symbol_share_le_35pct": false,
+        "G5_halves_positive": true
+      },
+      "verdict": "NOT_PROVEN",
+      "reasons": [
+        "DSR 0.554 < 0.95 at N=218",
+        "top symbol NVDA = 51% of |PnL| > 35%"
+      ],
+      "params": {
+        "lookback": 252,
+        "skip": 21,
+        "hold": 21,
+        "top_k": 2
+      },
+      "cost_bps_rt": 20.0,
+      "benchmark": "asset:SPY",
+      "asset_class": "EQUITY",
+      "data_status": "ok",
+      "excess_unit_note": "monthly marks: strategy equity (equal-weight concurrent positions, cost on exit) minus passive benchmark"
+    },
+    {
+      "spec_id": "FUT-TSMOM-21",
+      "hypothesis": "21-session time-series momentum across ES/CL/GC/HG/NG/SI futures proxies beats holding the same contracts",
+      "payer": "hedger roll pressure + slow macro drift",
+      "n": 316,
+      "n_clusters": 316,
+      "unit": "monthly_marks",
+      "mean_net_pct": -0.002960851258122291,
+      "mean_excess_pct": -0.5908294315508499,
+      "ann_excess_pct": -6.864038431289787,
+      "strategy_total_pct": 26.371038894528382,
+      "benchmark_total_pct": 524.5699282133172,
+      "ci95_lb_excess_pct": -1.494092422500556,
+      "ci95_ub_excess_pct": 0.439844847133203,
+      "dsr_excess": 0.00042737185333940886,
+      "fleet_trials": 218,
+      "top_symbol": "NG_F",
+      "top_symbol_share": 0.32089453562314857,
+      "halves_excess_pct": [
+        -0.7355280813425883,
+        -0.4442874868573059
+      ],
+      "gates": {
+        "G1_n": true,
+        "G2_bootstrap_ci_lb_gt_0": false,
+        "G3_dsr_ge_0.95": false,
+        "G4_symbol_share_le_35pct": true,
+        "G5_halves_positive": false
+      },
+      "verdict": "NOT_PROVEN",
+      "reasons": [
+        "bootstrap CI-LB -0.0149% <= 0 at 2x cost",
+        "DSR 0.000 < 0.95 at N=218",
+        "not positive in both halves"
+      ],
+      "params": {
+        "lookback": 21,
+        "hold": 21
+      },
+      "cost_bps_rt": 3.0,
+      "benchmark": "same_symbol",
+      "asset_class": "FUTURES",
+      "data_status": "ok",
+      "excess_unit_note": "monthly marks: strategy equity (equal-weight concurrent positions, cost on exit) minus passive benchmark"
+    },
+    {
+      "spec_id": "COM-XSEC-12-1",
+      "hypothesis": "12-1 cross-sectional momentum on GLD/COPX/DBA/GC_F/HG_F/SI_F beats equal-weight universe",
+      "payer": "producer hedging pressure / inventory cycles",
+      "n": 201,
+      "n_clusters": 201,
+      "unit": "monthly_marks",
+      "mean_net_pct": 0.2841614423079632,
+      "mean_excess_pct": -0.3268311155647892,
+      "ann_excess_pct": -3.8522355625712934,
+      "strategy_total_pct": 8.69030310080592,
+      "benchmark_total_pct": 164.07318981781384,
+      "ci95_lb_excess_pct": -0.9782377114761104,
+      "ci95_ub_excess_pct": 0.3595171596978188,
+      "dsr_excess": 0.00011598005488483443,
+      "fleet_trials": 218,
+      "top_symbol": "COPX",
+      "top_symbol_share": 0.3156733601740722,
+      "halves_excess_pct": [
+        -0.41977106190457075,
+        -0.23296176976160998
+      ],
+      "gates": {
+        "G1_n": true,
+        "G2_bootstrap_ci_lb_gt_0": false,
+        "G3_dsr_ge_0.95": false,
+        "G4_symbol_share_le_35pct": true,
+        "G5_halves_positive": false
+      },
+      "verdict": "NOT_PROVEN",
+      "reasons": [
+        "bootstrap CI-LB -0.0098% <= 0 at 2x cost",
+        "DSR 0.000 < 0.95 at N=218",
+        "not positive in both halves"
+      ],
+      "params": {
+        "lookback": 252,
+        "skip": 21,
+        "hold": 21,
+        "top_k": 1
+      },
+      "cost_bps_rt": 12.64,
+      "benchmark": "universe_ew",
+      "asset_class": "COMMODITY",
+      "data_status": "ok",
+      "excess_unit_note": "monthly marks: strategy equity (equal-weight concurrent positions, cost on exit) minus passive benchmark"
+    },
+    {
+      "spec_id": "FX-MOM-63",
+      "hypothesis": "63-session momentum, long top-2 / short bottom-2 of 12 pairs, beats cash",
+      "payer": "central-bank repricing",
+      "n": 248,
+      "n_clusters": 248,
+      "unit": "monthly_marks",
+      "mean_net_pct": -0.18438748271817476,
+      "mean_excess_pct": -0.19739824123037722,
+      "ann_excess_pct": -2.343229762546639,
+      "strategy_total_pct": -41.503565433004184,
+      "benchmark_total_pct": 0.0,
+      "ci95_lb_excess_pct": -0.4298991295298692,
+      "ci95_ub_excess_pct": 0.04288219353788415,
+      "dsr_excess": 9.605712373295106e-06,
+      "fleet_trials": 218,
+      "top_symbol": "NZDJPY=X",
+      "top_symbol_share": 0.1589784486840377,
+      "halves_excess_pct": [
+        -0.010502487453628273,
+        -0.38733295035308957
+      ],
+      "gates": {
+        "G1_n": true,
+        "G2_bootstrap_ci_lb_gt_0": false,
+        "G3_dsr_ge_0.95": false,
+        "G4_symbol_share_le_35pct": true,
+        "G5_halves_positive": false
+      },
+      "verdict": "NOT_PROVEN",
+      "reasons": [
+        "bootstrap CI-LB -0.0043% <= 0 at 2x cost",
+        "DSR 0.000 < 0.95 at N=218",
+        "not positive in both halves"
+      ],
+      "params": {
+        "lookback": 63,
+        "skip": 0,
+        "hold": 21,
+        "top_k": 2,
+        "long_short": true
+      },
+      "cost_bps_rt": 15.06,
+      "benchmark": "cash",
+      "asset_class": "FOREX",
+      "data_status": "ok",
+      "excess_unit_note": "monthly marks: strategy equity (equal-weight concurrent positions, cost on exit) minus passive benchmark"
+    },
+    {
+      "asset_class": "ETF",
+      "spec_id": "ETF-CORE-SLEEVE-C",
+      "hypothesis": "risk-parity + 12m trend (Sleeve C) cuts max drawdown vs 60/40 without destroying Sharpe",
+      "payer": "n/a (risk control, not alpha)",
+      "data_status": "ok",
+      "n": 252,
+      "verdict": "NOT_PROVEN",
+      "reasons": [
+        "core sleeve: drawdown-control claim only; alpha gates do not apply"
+      ],
+      "core_metrics": {
+        "months": 252,
+        "sleeve_sharpe_ann": 0.6391172927702038,
+        "sixty_forty_sharpe_ann": 0.5919176308463753,
+        "sleeve_max_dd": -0.23635553223804173,
+        "sixty_forty_max_dd": -0.3340834496621604,
+        "sleeve_cagr": 5.614290979693304,
+        "sixty_forty_cagr": 5.427591764736794
+      }
+    },
+    {
+      "spec_id": "BND-TLT-SMA20",
+      "hypothesis": "TLT long only above its 20d SMA beats holding TLT",
+      "payer": "duration risk transfer",
+      "n": 294,
+      "n_clusters": 294,
+      "unit": "monthly_marks",
+      "mean_net_pct": 0.01336308316536717,
+      "mean_excess_pct": -0.03997375784564884,
+      "ann_excess_pct": -0.4786318832465719,
+      "strategy_total_pct": -5.940444480228706,
+      "benchmark_total_pct": 0.9812363868601182,
+      "ci95_lb_excess_pct": -0.2636853393833834,
+      "ci95_ub_excess_pct": 0.19038878038094667,
+      "dsr_excess": 0.001041661511414882,
+      "fleet_trials": 218,
+      "top_symbol": "TLT",
+      "top_symbol_share": 1.0,
+      "halves_excess_pct": [
+        -0.19093625080715265,
+        0.11305671447149199
+      ],
+      "gates": {
+        "G1_n": true,
+        "G2_bootstrap_ci_lb_gt_0": false,
+        "G3_dsr_ge_0.95": false,
+        "G4_symbol_share_le_35pct": false,
+        "G5_halves_positive": false
+      },
+      "verdict": "NOT_PROVEN",
+      "reasons": [
+        "bootstrap CI-LB -0.0026% <= 0 at 2x cost",
+        "DSR 0.001 < 0.95 at N=218",
+        "top symbol TLT = 100% of |PnL| > 35%",
+        "not positive in both halves"
+      ],
+      "params": {
+        "lookback": 20,
+        "hold": 21
+      },
+      "cost_bps_rt": 10.0,
+      "benchmark": "same_symbol",
+      "asset_class": "BOND",
+      "data_status": "ok",
+      "excess_unit_note": "monthly marks: strategy equity (equal-weight concurrent positions, cost on exit) minus passive benchmark"
+    },
+    {
+      "asset_class": "MEMECOIN",
+      "spec_id": null,
+      "hypothesis": null,
+      "payer": null,
+      "data_status": "picks exist but resolved outcomes are thin; labels not trustworthy yet",
+      "verdict": "INSUFFICIENT_DATA",
+      "reasons": [
+        "picks exist but resolved outcomes are thin; labels not trustworthy yet"
+      ]
+    },
+    {
+      "asset_class": "PENNY_STOCK",
+      "spec_id": null,
+      "hypothesis": null,
+      "payer": null,
+      "data_status": "at_signal_outcomes not wired (0 outcome rows for 567 picks)",
+      "verdict": "INSUFFICIENT_DATA",
+      "reasons": [
+        "at_signal_outcomes not wired (0 outcome rows for 567 picks)"
+      ]
+    },
+    {
+      "asset_class": "MUTUAL_FUND",
+      "spec_id": null,
+      "hypothesis": null,
+      "payer": null,
+      "data_status": "no real NAV history; mf2 series is synthetic",
+      "verdict": "INSUFFICIENT_DATA",
+      "reasons": [
+        "no real NAV history; mf2 series is synthetic"
+      ]
+    }
+  ]
+}

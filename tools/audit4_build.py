@@ -94,6 +94,7 @@ SOURCE_LABELS = {
     "audit4_measurement_state": "audit4_measurement_state.json",
     "audit4_replications": "audit4_replications.json",
     "audit4_corrections": "audit4_corrections.json",
+    "audit4_edge_program": "audit4_edge_program.json",
     "audit4_data": "audit4_data.json",
 }
 
@@ -180,6 +181,10 @@ def build_data(page):
     M = read_json("audit4_measurement_state.json")
     R = read_json("audit4_replications.json")
     X = read_json("audit4_corrections.json")
+    try:
+        E = read_json("audit4_edge_program.json")
+    except FileNotFoundError:
+        E = {"classes": [], "spec_hash": None, "generated_at": None}
 
     led = {c["asset_class"]: c for c in L.get("classes", [])}
     truth = {ALIASES.get(r["asset_class"], r["asset_class"]): r for r in T.get("by_asset_class", [])}
@@ -204,6 +209,9 @@ def build_data(page):
         "audit4_measurement_state": {"file": SOURCE_LABELS["audit4_measurement_state"], "as_of": M.get("as_of")},
         "audit4_replications": {"file": SOURCE_LABELS["audit4_replications"], "as_of": R.get("as_of")},
         "audit4_corrections": {"file": SOURCE_LABELS["audit4_corrections"], "as_of": X.get("as_of")},
+        "audit4_edge_program": {"file": SOURCE_LABELS["audit4_edge_program"], "generated_at": E.get("generated_at"),
+                                "n_classes": len(E.get("classes") or []),
+                                "spec_hash": (E.get("spec_hash") or "")[:12]},
     }
 
     rows = []
@@ -385,6 +393,9 @@ def build_data(page):
         "measurement_state": M,
         "replications": R,
         "corrections": X,
+        "edge_program": {"spec_hash": E.get("spec_hash"), "generated_at": E.get("generated_at"),
+                          "protocol": E.get("protocol"), "limitations": E.get("limitations") or [],
+                          "classes": E.get("classes") or []},
         "links": LINKS,
         "rebuild_trigger": {
             "text": REBUILD_TRIGGER_TEXT,
@@ -423,6 +434,12 @@ def data_dictionary():
         "masthead.denominators.slots_registered": {"desc": "registered forward slots", "units": "slots", "source_file": "audit4_forward_slots.json"},
         "masthead.denominators.forward_marks_total": {"desc": "forward marks across slots", "units": "marks", "source_file": "audit4_forward_slots.json"},
         "dsr_rule.threshold": {"desc": "audit3 class DSR bar (on excess returns)", "units": "probability", "source_file": a3},
+        "edge_program.spec_hash": {"desc": "sha256 of the frozen preregistration file", "units": "hex", "source_file": "research/edge_program/specs.json"},
+        "edge_program.classes[].n": {"desc": "monthly marks in the excess series", "units": "marks", "source_file": "audit4_edge_program.json"},
+        "edge_program.classes[].mean_excess_pct": {"desc": "mean monthly excess over the registered benchmark at 2x cost", "units": "%/month", "source_file": "audit4_edge_program.json"},
+        "edge_program.classes[].ci95_lb_excess_pct": {"desc": "bootstrap lower bound of the mean monthly excess", "units": "%/month", "source_file": "audit4_edge_program.json"},
+        "edge_program.classes[].dsr_excess": {"desc": "deflated Sharpe probability on excess returns at fleet N=218", "units": "probability", "source_file": "audit4_edge_program.json"},
+        "edge_program.classes[].verdict": {"desc": "frozen-gate outcome (PROVEN only when all gates pass)", "units": "enum", "source_file": "audit4_edge_program.json"},
         "classes[].class": {"desc": "canonical class name", "units": "n/a", "source_file": a3},
         "classes[].n": {"desc": "closed picks in the headline population", "units": "picks", "source_file": a3 + " / audit_surface_truth.json / intrabar_truth_by_class.json"},
         "classes[].pf": {"desc": "profit factor of the headline population", "units": "ratio", "source_file": a3 + " / audit_surface_truth.json / intrabar_truth_by_class.json"},
@@ -486,11 +503,14 @@ def render_masthead(data):
            '  <thead><tr><th>source_file</th><th>generated_at / as_of (UTC)</th><th>rows / note</th></tr></thead>',
            '  <tbody>']
     for k in ("audit3_ledger", "audit_surface_truth", "intrabar_truth_by_class", "strategy_perf_by_class",
-              "audit4_forward_slots", "audit4_measurement_state", "audit4_replications", "audit4_corrections"):
+              "audit4_forward_slots", "audit4_measurement_state", "audit4_replications", "audit4_corrections",
+              "audit4_edge_program"):
         s = data["sources"][k]
         stamp = s.get("generated_at") or s.get("as_of")
         note = ("classes n=%s" % fmt(s.get("n_classes"), 0)) if s.get("n_classes") is not None else (
             "schema %s" % s.get("schema") if s.get("schema") else "snapshot")
+        if k == "audit4_edge_program":
+            note = "classes n=%s; spec %s" % (fmt(s.get("n_classes"), 0), s.get("spec_hash") or "\u2014")
         out.append("<tr><td><code>%s</code></td><td>%s</td><td>%s</td></tr>" % (
             esc(s["file"]), esc(ts_short(stamp)), esc(note)))
     out += ['  </tbody>', '</table>', '</div>',
@@ -617,7 +637,51 @@ def render_sections(data):
                '(all 10 non-empty: %s).</p>' % (
                    esc(trig["text"]), esc(trig["audit3_classes_non_empty"]),
                    esc("yes" if trig["audit3_all_10_non_empty"] else "no")))
+    E = data.get("edge_program") or {}
+    e_rows = E.get("classes") or []
+    e_proven = sum(1 for r in e_rows if r.get("verdict") == "PROVEN")
+    out += ['<h2 data-build="s15"><span class="n">15 &mdash; PER-CLASS EDGE PROGRAM</span>'
+            'Preregistered tests judged by frozen gates</h2>',
+            '<p class="lede">Seven tests were preregistered on cached daily bars before any number was read; '
+            'the protocol lives in <code>research/edge_program/specs.json</code> (sha256 '
+            '<code>%s</code>). Each class is judged on excess over its passive benchmark at twice the measured '
+            'round-trip cost. %s of %s class rows are PROVEN.</p>' % (
+                esc(str(E.get("spec_hash") or "")[:12]), esc(str(e_proven)), esc(str(len(e_rows)))),
+            '<p class="est"><b>estimand</b> monthly excess of the strategy equity over the passive benchmark '
+            '&middot; <b>benchmark</b> same-symbol hold / SPY / cash as registered per test &middot; '
+            '<b>n</b> monthly marks &middot; <b>95% CI</b> bootstrap over months, B=10000 &middot; '
+            '<b>DSR</b> at fleet N=218 &middot; <b>gates</b> n&ge;36, CI-LB&gt;0, DSR&ge;0.95, top symbol &le;35%, '
+            'both halves positive</p>',
+            '<div class="scrollx">', '<table class="wide" data-build="edge-program" data-src="audit4_data.json">',
+            '  <thead><tr><th>class</th><th>preregistered test (hypothesis)</th><th>n (marks)</th>'
+            '<th>mean excess (%/mo)</th><th>95% CI-LB (%/mo)</th><th>DSR (probability; N=218)</th>'
+            '<th>top symbol (% of |PnL|)</th><th>halves h1/h2 (%/mo)</th><th>verdict (taxonomy)</th></tr></thead>',
+            '  <tbody>']
+    for r in e_rows:
+        hh = r.get("halves_excess_pct") or [None, None]
+        topsym = ("%s (%s%%)" % (r["top_symbol"], round(100 * r["top_symbol_share"]))) if r.get("top_symbol") else "\u2014"
+        out.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s / %s</td><td>%s</td></tr>" % (
+            esc(r.get("asset_class")), esc(clip(r.get("hypothesis") or r.get("data_status"), 120)),
+            esc(fmt(r.get("n"), 0)), esc(fmt(r.get("mean_excess_pct"), 2)),
+            esc(fmt(r.get("ci95_lb_excess_pct"), 2)), esc(fmt(r.get("dsr_excess"), 3)),
+            esc(topsym), esc(fmt(hh[0], 2)), esc(fmt(hh[1], 2)), esc(r.get("verdict"))))
+    out += ["  </tbody>", "</table>", "</div>"]
+    core = next((r.get("core_metrics") for r in e_rows if r.get("core_metrics")), None)
+    if core:
+        out.append('<p class="smallnote">Core sleeve vs 60/40 over %s monthly marks: Sharpe %s vs %s '
+                   '(annualised); max drawdown %s%% vs %s%%; CAGR %s%% vs %s%%.</p>' % (
+                       esc(fmt(core.get("months"), 0)), esc(fmt(core.get("sleeve_sharpe_ann"), 2)),
+                       esc(fmt(core.get("sixty_forty_sharpe_ann"), 2)),
+                       esc(fmt(100 * core.get("sleeve_max_dd", 0), 1)),
+                       esc(fmt(100 * core.get("sixty_forty_max_dd", 0), 1)),
+                       esc(fmt(core.get("sleeve_cagr"), 1)), esc(fmt(core.get("sixty_forty_cagr"), 1))))
+    out.append('<p class="smallnote">Limits: daily bars only, so exits are time-based (no TP/SL first-touch '
+            'ordering); futures are front-month proxies without roll adjustment; bond series are price-only; '
+            'the equity universe is not survivorship-free. A class without a test has no trustworthy data '
+            'layer yet, not a missing attempt. Positive excess that fails DSR or concentration is a lead, '
+            'not an edge.</p>')
     Lk = data["links"]
+
     out.append(
         '<p class="smallnote" data-build="links"><b>Trackers and plan:</b> '
         '<a href="%s">Trading Edge Tracker (OVERALL)</a> &middot; '
