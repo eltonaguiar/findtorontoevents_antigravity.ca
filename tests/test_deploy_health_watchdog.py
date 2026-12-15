@@ -116,14 +116,21 @@ def test_non_json_failure_names_the_body_it_got():
     assert "\n" not in reason
 
 
-def test_host_holding_page_is_named_as_such():
+def test_host_holding_page_is_a_warning_not_a_failure():
     # run 48842561816 (2026-12-11 18:00Z) got this page while the endpoint served JSON
-    # to every other client: the reason must point at the host, not at the PHP endpoint.
+    # to every other client: the host's bot/rate interstitial says nothing about the
+    # endpoint, so after all retries it must be a warning (inconclusive), not a red run.
+    # A real outage — 5xx, error_code 1045, or non-JSON that is NOT the challenge page —
+    # still fails (see test_non_json_on_every_attempt_still_fails).
     verdict, reason = watchdog.classify(
         200, "<html><head><title>One moment, please...</title></head></html>", None)
-    assert verdict == "fail"
+    assert verdict == "warn"
     assert "interstitial" in reason
     assert watchdog.challenge_note('{"ok": true}') == ""
+
+    # Non-challenge HTML on every attempt still fails.
+    verdict2, _ = watchdog.classify(200, "<html><b>502 Bad Gateway</b></html>", None)
+    assert verdict2 == "fail"
 
 
 def test_body_excerpt_is_bounded_and_names_an_empty_body():

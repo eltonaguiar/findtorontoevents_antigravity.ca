@@ -12,13 +12,16 @@ Two checks, both cheap:
    A 5xx, or a 200 whose body carries `error_code`, fails. Transient network errors are
    retried, then reported as a warning rather than a failure, so a blip is not a red run.
    A 200 whose body is not JSON is retried too: on 2026-12-11 the shared host intermittently
-   answered torontoevent.net with an HTML/empty body from the hosted runner while 12/12
+   answered torontoevents.net with an HTML/empty body from the hosted runner while 12/12
    probes from outside returned JSON seconds later (runs 48692522596, 48714681485,
    48716639785). One non-JSON body is a nudge, not a verdict — but every attempt being
    non-JSON still fails the run, and the failure then carries a short excerpt of the body
    it got (see `body_excerpt`) so the next occurrence says *what* came back instead of
    only that it was not JSON. Five reds on 2026-12-11 were unreadable for exactly that
-   reason.
+   reason. One exception: the host's bot/rate interstitial (a 200 HTML holding page whose
+   <title> is "One moment, please...") is a host-side condition, not a property of the
+   endpoint, and after all retries it is reported as a warning (inconclusive) rather than
+   a failure — see CHALLENGE_MARKERS.
 
 2. **Credential drift** — ask GitHub when the four TORONTOEVENT_DB_* secrets were last
    updated and compare against the committed baseline. If a secret changed AND the host is
@@ -81,6 +84,8 @@ def classify(status: int | None, body: str, error: str | None) -> tuple[str, str
     try:
         payload = json.loads(body)
     except ValueError:
+        if any(marker in body for marker in CHALLENGE_MARKERS):
+            return "warn", "200 but body is the host's bot/rate interstitial (holding page) — host-side condition, not the endpoint"
         return "fail", f"200 but body is not JSON ({body_excerpt(body)}){challenge_note(body)}"
     if payload.get("ok") is False:
         code = payload.get("error_code")
@@ -102,8 +107,10 @@ def challenge_note(body: str) -> str:
 
     A 200 whose body is the host's bot/rate interstitial is a host-side condition: the
     endpoint may be perfectly healthy, and the owner of the fix is the host, not this
-    repo's PHP. The failure stays a failure (we did not get the data), but the reason
-    now says which layer to look at.
+    repo's PHP. `classify()` now reports such a body as a warning (inconclusive), not a
+    failure — the host throttle says nothing about the endpoint being watched, and a
+    real outage (5xx, error_code 1045, or non-JSON that is NOT the challenge page) still
+    fails. This function survives for the non-challenge fail path, where it returns "".
     """
     if any(marker in body for marker in CHALLENGE_MARKERS):
         return " - host bot/rate interstitial, not the endpoint"
