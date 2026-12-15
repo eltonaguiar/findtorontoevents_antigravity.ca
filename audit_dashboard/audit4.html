@@ -97,6 +97,7 @@
   table.wide{min-width:720px}
   table.wide th, table.wide td{padding:7px 8px}
   .check{color:var(--green);font-weight:700}
+  .mfsub{font:600 18px/1.3 var(--serif);margin:24px 0 6px;letter-spacing:-.2px}
   .mq{color:var(--faint)}
   .pill{display:inline-block;font:10px/1 var(--mono);letter-spacing:.06em;padding:3px 6px;border:1px solid var(--rule);border-radius:2px;color:var(--ink2);text-transform:uppercase}
   .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:18px}
@@ -120,8 +121,8 @@
   </div>
   <div class="meta">
     <button class="themebtn" id="themebtn" type="button" aria-label="Toggle colour theme">&#9680; theme</button><br>
-    generated <b>2026-12-14 18:30 ET</b> &middot; static record, no cron<br>
-    snapshot <b>intrabar truth 2026-12-14 13:12Z &middot; money_ready 13:13Z &middot; /audit3 2026-12-13 18:35Z</b><br>
+    generated <b>2026-12-14 19:50 ET</b> &middot; static record, no cron<br>
+    snapshot <b>intrabar truth 2026-12-14 13:12Z &middot; money_ready 13:13Z &middot; /audit3 2026-12-13 18:35Z &middot; MF H-MF-01 2026-12-14 19:35 ET</b><br>
     trials <b>81</b> (56 crypto + 25 class-strategy cells)<br>
     cost model <b>4&ndash;40 bps</b> by class, charged per round trip<br>
     money_ready <b>0 / 10 classes</b>
@@ -310,8 +311,9 @@ next round's work.</p></div>
 
 <h2><span class="n">05 &mdash; MUTUAL FUNDS</span>Our mutual-fund work is a screener, not a predictor &mdash; yet</h2>
 <p class="lede">The mutual-fund lane exists on this site, so it belongs in the comparison. It is the one class where
-we do have real work: a hard-gate screener over fund metadata. What it does <b>not</b> yet do is predict
-which fund will perform best &mdash; there are zero resolved picks and no backtest of a ranking.</p>
+we do have real work: a hard-gate screener over fund metadata. What it does <b>not</b> do is predict
+which fund will perform best &mdash; zero resolved picks on /audit. So we wrote the prediction test ourselves: <b>H-MF-01</b>,
+pre-registered before any return was computed.</p>
 <div class="grid2">
   <div class="card ok">
     <header><h3>SCREENER &middot; passed</h3><span class="ribbon ok">2/8 funds</span></header>
@@ -333,10 +335,30 @@ Hard gates: expense ratio &le;0.09% index / &le;0.20% active, no load, no 12b-1,
 AUM &ge;$1B, turnover &le;20%, tracking error &le;0.25%, track record &ge;10y, NAV freshness &le;24h.</p>
 <div class="callout"><p><b>The comparison, stated plainly:</b> for every other class we have a return measurement
 (n, WR, PF, and a challenger backtest). For mutual funds we have only a <i>quality filter</i> &mdash; two index
-funds pass cheap-and-clean gates, which says nothing about which fund will outperform next year. The honest
-label for the mutual-fund lane is therefore <b>not yet a prediction test</b>: n=0 resolved picks on /audit, no
-bucket on /audit3, no challenger on /audit4. What it would take: price the funds (NAV history), rank them on a
-pre-registered rule (e.g. 12-1 momentum or expense-adjusted return), and score OOS like any other class.</p></div>
+funds pass cheap-and-clean gates, which says nothing about which fund will outperform next year. The mutual-fund lane on /audit and /audit3 is still a
+<i>quality filter</i>, not a prediction: n=0 resolved picks on /audit, no bucket on /audit3. H-MF-01 below is the
+first prediction test we have run for this class.</p></div>
+
+<h3 class="mfsub">H-MF-01 &middot; 12-1 momentum ranking across 28 US mutual funds, monthly (pre-registered 2026-12-14)</h3>
+<p class="lede">Universe: 28 US equity/balanced mutual funds (Vanguard, Fidelity, American Funds, T.&nbsp;Rowe, Dodge&nbsp;&amp;&nbsp;Cox,
+Fairholme, Oakmark, Yacktman) with 11y of Yahoo adjusted NAV; 132 month-ends 2016-12 &rarr; 2026-11. Rule, no tuning:
+at each month-end rank by 12-1 momentum (NAV 1 month ago vs 13 months ago), hold the top-3 equal weight for the next
+month, rebalance monthly, 5&nbsp;bps per side on turnover. IS 2017-01&ndash;2024-12 (96 months), OOS 2025-01&ndash;2026-11
+(23 months). Benchmarks: equal weight of all 28 funds; SPY buy-and-hold.</p>
+<div class="card amber">
+  <header><h3>RANKING &middot; top-3 vs equal weight</h3><span class="ribbon amber">NOT PROVEN &middot; CI crosses zero</span></header>
+  <table>
+    <thead><tr><th>strategy</th><th>IS mean / month</th><th>IS Sharpe</th><th>OOS mean / month</th><th>OOS Sharpe</th><th>OOS cum</th><th>OOS excess vs EW (95% CI)</th><th>months ahead</th></tr></thead>
+    <tbody>
+      <tr><td><b>top-3 momentum</b></td><td class='num'>+1.22%</td><td class='num'>0.86</td><td class='num'>+1.23%</td><td class='num'>0.89</td><td class='num'>+29.3%</td><td class='num'>+0.17% [&minus;0.71, +1.10]</td><td class='num'>43%</td></tr>
+      <tr><td>top-1 momentum</td><td class='num'>+1.18%</td><td class='num'>0.76</td><td class='num'>+1.35%</td><td class='num'>1.00</td><td class='num'>+32.9%</td><td class='num'>+0.28% [&minus;0.69, +1.25]</td><td class='num'>48%</td></tr>
+      <tr><td>equal weight, 28 funds</td><td class='num'>+1.12%</td><td class='num'>0.85</td><td class='num'>+1.06%</td><td class='num'>1.09</td><td class='num'>+26.0%</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td></tr>
+      <tr><td>SPY buy-and-hold</td><td class='num'>+1.26%</td><td class='num'>0.94</td><td class='num'>+1.12%</td><td class='num'>1.07</td><td class='num'>+27.5%</td><td class='num'>&mdash;</td><td class='num'>&mdash;</td></tr>
+    </tbody>
+  </table>
+  <p class="smallnote">Gates (pre-declared): PROVEN only if the OOS bootstrap 95% CI on mean monthly excess vs equal weight excludes zero, IS sign matches, and the strategy is ahead in &ge;60% of OOS months. It is not: CI crosses zero, 43% of months ahead, n=23 monthly observations &mdash; under-powered by construction. Reading: ranking by past 12-1 return did <b>not</b> beat equal weight or buy-and-hold SPY in any statistically distinguishable way. Last month shown (2026-11 picks): YAFFX, FAIRX, FLPSX.<br>
+  Sources: script <code>tools/mf_ranking_test.py</code>, result <code>audit_dashboard/data/mf_ranking_result.json</code>, pre-registration <code>docs/prereg_mf_ranking_2026-12-14.md</code>.</p>
+</div>
 
 <h2><span class="n">06 &mdash; WHY</span>Three reasons, in order of how much they explain</h2>
 <div class="why">
