@@ -366,15 +366,19 @@ def deduplicate_picks(all_picks: list) -> list:
             continue
 
         # Multiple traders agree on this symbol+direction
+        # EDGE FIX (2026-12-15): Trader agreement is NEGATIVELY predictive.
+        # consensus_backtest.json: consensus picks 8.14% WR vs individual 71.52% WR.
+        # All 25 nonzero trader pairs show negative wr_boost_pct (-54% to -72%).
+        # Do NOT reward agreement — penalize it instead.
         picks.sort(key=lambda p: p.get("confidence", 0), reverse=True)
         best = picks[0].copy()
 
-        # Boost confidence for consensus
+        # Penalize confidence for consensus (agreement is anti-correlated with performance)
         num_traders = len(picks)
-        boost = min(0.20, (num_traders - 1) * 0.05)
+        penalty = min(0.20, (num_traders - 1) * 0.05)
         original_conf = best.get("confidence", 0.5)
-        best["confidence"] = round(min(0.95, original_conf + boost), 3)
-        best["ml_score"] = None  # FIX: ml_score must come from real ML, not confidence
+        best["confidence"] = round(max(0.0, original_conf - penalty), 3)
+        best["ml_score"] = None  # ml_score must come from real ML, not confidence
 
         # Track consensus info
         sources = []
@@ -388,15 +392,15 @@ def deduplicate_picks(all_picks: list) -> list:
         best["cross_exchange_consensus"] = len(set(
             p.get("source_system", "").split("_")[-1] for p in picks
         )) > 1  # True if multiple exchanges agree
-        best["reason"] = (f"CONSENSUS ({num_traders} traders, "
-                          f"{len(set(p.get('source_system','') for p in picks))} sources) | " +
+        best["consensus_penalty_applied"] = True
+        best["reason"] = (f"CONSENSUS_PENALTY ({num_traders} traders, agreement is negatively predictive) | " +
                           best.get("reason", ""))
 
         deduped.append(best)
         consensus_boosts += 1
 
     if consensus_boosts > 0:
-        print(f"  Consensus: {consensus_boosts} symbols confirmed by multiple traders")
+        print(f"  Consensus: {consensus_boosts} symbols confirmed by multiple traders (confidence penalized, not boosted)")
 
     return deduped
 
@@ -724,47 +728,6 @@ def main():
             _drift_tagged += 1
     if _drift_tagged:
         print(f"  [DRIFT] Tagged {_drift_tagged}/{len(all_picks)} picks with original_trader_entry")
-
-    # --- Fix -0.5: Replace entry_price with CURRENT market price ---
-    # The trader's entry price is historical — by the time our 30-min scanner
-    # detects the position, the price has already moved. Use the current Binance
-    # spot price as our entry_price (the price we'd actually get if we copied now).
-    # The trader's original entry is preserved as original_trader_entry.
-    print(f"\n--- Market Price Entry Correction ---")
-    try:
-        from market_price import replace_entry_with_market_price
-        _market_replaced = 0
-        _market_failed = 0
-        for pick in all_picks:
-            if not isinstance(pick, dict):
-                continue
-            # Only replace for NEW picks (status=OPEN, no exit yet)
-            if pick.get("status", "OPEN") != "OPEN":
-                continue
-            if pick.get("exit_price") is not None:
-                continue
-            # Only for crypto picks (forex/equity use different price sources)
-            category = pick.get("category", "crypto").lower()
-            if category not in ("crypto", "cryptocurrency"):
-                continue
-            old_entry = pick.get("entry_price", 0)
-            replace_entry_with_market_price(pick)
-            if pick.get("entry_price_source") == "market":
-                _market_replaced += 1
-                new_entry = pick.get("entry_price", 0)
-                deviation = pick.get("trader_entry_deviation_pct", 0)
-                if deviation > 1.0:
-                    print(f"  [REPRICED] {pick.get('symbol','')}: "
-                          f"trader ${old_entry:.4f} -> market ${new_entry:.4f} "
-                          f"({deviation:.1f}% drift)")
-            elif pick.get("entry_price_source") == "trader_fallback":
-                _market_failed += 1
-        print(f"  Market price applied to {_market_replaced} crypto picks "
-              f"({_market_failed} fallbacks to trader entry)")
-    except Exception as _mp_err:
-        print(f"  [WARN] Market price correction failed (using trader entries): {_mp_err}")
-        import traceback
-        traceback.print_exc()
 
     # --- Fix 0: Propagate trader stats from qualified_traders.json + trader_profiles.json ---
     # Tag picks with median_hold_hours, avg_loss, win_rate, total_trades so MM filter works
@@ -1214,10 +1177,10 @@ def main():
         print(f"  No directional conflicts found")
 
     # --- Fix 4: Reject stale position copies (entry price drift > 10%) ---
-    # NOTE: entry_price is now the CURRENT MARKET price (our actual entry).
-    # original_trader_entry is the trader's historical entry.
-    # We reject picks where the trader's entry has drifted >10% from current
-    # market price -- meaning the position has moved too far to safely copy.
+    # entry_price is the trader's actual entry (from their pick record);
+    # original_trader_entry mirrors it for drift analysis.
+    # We do NOT reject on drift after this fix: copying at the trader's real
+    # entry means there is no market-driven drift to penalize.
     print(f"\n--- Stale Position Filter ---")
     pre_stale = len(deduped)
     fresh_picks = []

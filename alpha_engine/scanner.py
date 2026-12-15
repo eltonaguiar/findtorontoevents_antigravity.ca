@@ -3448,6 +3448,39 @@ def rank_and_filter_signals(signals: list[dict], ranker: MLSignalRanker,
     if overconf_count:
         print(f"  [INFO] High-confidence signals: {overconf_count} picks with conf > 0.85 (no penalty applied)")
 
+    # --- EDGE FIX (2026-12-15): Reject toxic high-confidence picks -------------
+    # Edge analysis: confidence 0.90-1.00 => 25.0% WR (TOXIC, class-agnostic).
+    # Reject any pick with confidence >= 0.90 regardless of asset class or direction.
+    TOXIC_HIGH_CONF = 0.90
+    toxic_conf_blocked = 0
+    for s in list(signals):
+        _conf = float(s.get("confidence", 0) or 0)
+        if _conf >= TOXIC_HIGH_CONF:
+            s["toxic_high_conf_rejected"] = True
+            s["rejection_reason"] = f"toxic_high_conf {_conf:.2f} >= {TOXIC_HIGH_CONF}"
+            signals.remove(s)
+            toxic_conf_blocked += 1
+    if toxic_conf_blocked:
+        print(f"  [TOXIC_HIGH_CONF] Rejected {toxic_conf_blocked} pick(s) with confidence >= {TOXIC_HIGH_CONF}")
+    # ---------------------------------------------------------------------------
+
+    # --- EDGE FIX (2026-12-15): Block toxic short zones --------------------------
+    # Edge analysis: SHORT+conf 0.70-0.79 => 29.1% WR; SHORT+conf <0.70 => 37.4% WR (TOXIC).
+    # SHORT overall: 36.9% WR vs LONG: 47.8% WR.
+    # Block all SHORT/SELL picks with confidence < 0.80 (all asset classes).
+    TOXIC_SHORT_CONF = 0.80
+    toxic_short_blocked = 0
+    for s in list(signals):
+        _dir = str(s.get("direction", s.get("signal_type", "BUY"))).upper()
+        if _dir in ("SHORT", "SELL") and float(s.get("confidence", 0) or 0) < TOXIC_SHORT_CONF:
+            s["toxic_short_blocked"] = True
+            s["rejection_reason"] = f"toxic_short {_dir} conf {float(s.get('confidence', 0) or 0):.2f} < {TOXIC_SHORT_CONF}"
+            signals.remove(s)
+            toxic_short_blocked += 1
+    if toxic_short_blocked:
+        print(f"  [TOXIC_SHORT] Blocked {toxic_short_blocked} SHORT/SELL pick(s) with confidence < {TOXIC_SHORT_CONF}")
+    # -----------------------------------------------------------------------------
+
     # Sort by ML score (highest first)
     signals.sort(key=lambda x: x.get("ml_score", 0), reverse=True)
 
