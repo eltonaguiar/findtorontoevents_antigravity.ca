@@ -10,6 +10,12 @@ Implements:
 - Bootstrap confidence intervals
 """
 
+import argparse
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -233,39 +239,115 @@ class StatisticalValidator:
         return results
 
 
+def load_returns(path: Path) -> np.ndarray:
+    """Load real closed-trade PnL percentages from a closed_picks JSON file.
+
+    The file is a JSON list of pick dicts; ``pnl_pct`` is a percentage (e.g.
+    -0.2692 means -0.27%), converted to a decimal return. Entries without a
+    numeric ``pnl_pct`` are dropped.
+    """
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if isinstance(data, dict):
+        data = data.get("picks") or data.get("closed_picks") or []
+    out = []
+    for p in data:
+        v = p.get("pnl_pct") if isinstance(p, dict) else None
+        if isinstance(v, (int, float)):
+            out.append(float(v) / 100.0)
+    return np.array(out, dtype=np.float64)
+
+
+def write_report(results: Dict, path: Path) -> None:
+    """Write a Markdown report from actual results (never a static heredoc)."""
+    ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    lines = [
+        f"# Statistical Validation Report - {ts}",
+        "",
+        f"- **Input:** {results.get('input_path', 'n/a')}",
+        f"- **Sample size:** {results.get('sample_size', 0)}",
+        f"- **Sharpe ratio:** {results.get('sharpe_ratio', 0):.3f}",
+        f"- **PSR (prob SR > 0):** {results.get('psr', 0):.3f}",
+        f"- **Checks passed:** {results.get('checks_passed', 0)}/{results.get('total_checks', 0)}",
+        f"- **Validated:** {results.get('is_validated', False)}",
+        "",
+        "## Checks",
+        "",
+    ]
+    mc = results.get("monte_carlo") or {}
+    bs = results.get("bootstrap") or {}
+    lines += [
+        f"- Monte Carlo significant: {mc.get('is_significant')} "
+        f"(Sharpe percentile {mc.get('sharpe_percentile')})",
+        f"- Bootstrap CI significant: {bs.get('is_significant')} "
+        f"([{bs.get('ci_lower')}, {bs.get('ci_upper')}])",
+        f"- PSR > 0.95: {results.get('psr', 0) > 0.95}",
+        f"- n >= minimum_sample: {results.get('sample_size', 0) >= results.get('minimum_sample', 0)}",
+    ]
+    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 # Example usage
 if __name__ == "__main__":
-    # Generate sample returns
-    np.random.seed(42)
-    
-    # Strategy with edge (positive drift)
-    returns_with_edge = np.random.normal(0.0005, 0.02, 500)  # 0.05% daily return, 2% vol
-    
-    # Random strategy (no edge)
-    returns_random = np.random.normal(0, 0.02, 500)
-    
+    ap = argparse.ArgumentParser(description="Statistical validation on real closed-trade returns")
+    ap.add_argument(
+        "--input",
+        default="alpha_engine/data/closed_picks.json",
+        help="closed_picks JSON with pnl_pct per pick (default: alpha_engine/data/closed_picks.json)",
+    )
+    ap.add_argument(
+        "--min-signals",
+        type=int,
+        default=1000,
+        help="Minimum signals required for validation (default: 1000)",
+    )
+    ap.add_argument("--report", default="STATISTICAL_VALIDATION_REPORT.md")
+    ap.add_argument("--out", default="alpha_engine/data/statistical_validation_result.json")
+    ap.add_argument("--allow-invalid", action="store_true",
+                    help="Exit 0 even when the returns are not validated (debugging only)")
+    args = ap.parse_args()
+
+    np.random.seed(42)  # only seeds the MC/bootstrap resampling below
+
+    in_path = Path(args.input)
+    if not in_path.is_file():
+        print(f"statistical_validator: missing input {in_path}", file=sys.stderr)
+        sys.exit(1)
+
+    returns = load_returns(in_path)
+    print(f"Loaded {len(returns)} closed trades with pnl_pct from {in_path}")
+    if len(returns) < args.min_signals:
+        print(
+            f"::error::only {len(returns)} signals, need {args.min_signals} "
+            "(pass --min-signals to lower, not recommended)",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     validator = StatisticalValidator(n_bootstrap=10000, n_monte_carlo=10000)
-    
-    print("="*60)
-    print("STATISTICAL VALIDATION TEST")
-    print("="*60)
-    
-    print("\nStrategy WITH edge:")
-    results = validator.comprehensive_validation(returns_with_edge)
+    results = validator.comprehensive_validation(returns)
+    results["input_path"] = str(in_path)
+
+    if "error" in results:
+        print(f"::error::{results['error']}", file=sys.stderr)
+        sys.exit(1)
+
     print(f"  Sample size: {results['sample_size']}")
     print(f"  Sharpe ratio: {results['sharpe_ratio']:.3f}")
     print(f"  Monte Carlo percentile: {results['monte_carlo']['sharpe_percentile']:.1f}%")
     print(f"  Bootstrap 95% CI: [{results['bootstrap']['ci_lower']:.3f}, {results['bootstrap']['ci_upper']:.3f}]")
     print(f"  PSR (prob SR > 0): {results['psr']:.3f}")
     print(f"  Validated: {results['is_validated']}")
-    
-    print("\nStrategy WITHOUT edge (random):")
-    results = validator.comprehensive_validation(returns_random)
-    print(f"  Sample size: {results['sample_size']}")
-    print(f"  Sharpe ratio: {results['sharpe_ratio']:.3f}")
-    print(f"  Monte Carlo percentile: {results['monte_carlo']['sharpe_percentile']:.1f}%")
-    print(f"  Bootstrap 95% CI: [{results['bootstrap']['ci_lower']:.3f}, {results['bootstrap']['ci_upper']:.3f}]")
-    print(f"  PSR (prob SR > 0): {results['psr']:.3f}")
-    print(f"  Validated: {results['is_validated']}")
-    
-    print("="*60)
+
+    write_report(results, Path(args.report))
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(results, indent=2, default=str), encoding="utf-8")
+    print(f"statistical_validator: wrote {args.report} and {out_path}")
+
+    if not results["is_validated"] and not args.allow_invalid:
+        print(
+            "::error::returns failed statistical validation "
+            f"({results['checks_passed']}/{results['total_checks']} checks)",
+            file=sys.stderr,
+        )
+        sys.exit(1)

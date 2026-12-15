@@ -4,8 +4,11 @@ SOCIAL MEDIA ALGO TRADER DATABASE
 Collects and verifies algo traders from Reddit, Discord, Twitter
 """
 
+import argparse
 import json
+import sys
 from datetime import datetime
+from pathlib import Path
 from typing import Dict, List, Optional
 from dataclasses import dataclass, asdict
 
@@ -129,55 +132,52 @@ class SocialMediaTraderDatabase:
 
 # Example usage
 def main():
-    db = SocialMediaTraderDatabase()
-    
-    # Add example traders (would be populated by agents)
-    example_traders = [
-        TraderProfile(
-            username="u/AlgoTrader_Pro",
-            platform="Reddit",
-            strategy_type="Mean Reversion",
-            assets_traded=["SPY", "QQQ"],
-            posting_frequency="Daily",
-            evidence_quality=85,
-            verification_status="Verified",
-            claimed_returns=0.45,
-            claimed_win_rate=0.62,
-            broker_screenshots=True,
-            video_proof=True,
-            third_party_verified=True,
-            notes="Consistent posting for 18 months, transparent about losses"
-        ),
-        TraderProfile(
-            username="@CryptoScalperXYZ",
-            platform="Twitter",
-            strategy_type="Momentum",
-            assets_traded=["BTC", "ETH", "SOL"],
-            posting_frequency="Multiple daily",
-            evidence_quality=45,
-            verification_status="Suspicious",
-            claimed_returns=2.50,
-            claimed_win_rate=0.85,
-            broker_screenshots=False,
-            video_proof=False,
-            third_party_verified=False,
-            red_flags=["Only posts wins", "Unrealistic returns", "Selling course"],
-            notes="Claims 250% monthly returns, no proof provided"
-        )
-    ]
-    
-    for trader in example_traders:
-        db.add_trader(trader)
-    
-    # Generate report
+    ap = argparse.ArgumentParser(description="Social media algo trader database")
+    ap.add_argument("--db", default="social_traders.json", help="Trader database JSON")
+    ap.add_argument("--report", default="SOCIAL_TRADER_REPORT.md", help="Markdown report output")
+    ap.add_argument(
+        "--candidates",
+        default=None,
+        help="Optional JSON list of TraderProfile dicts to add before reporting",
+    )
+    ap.add_argument(
+        "--require-verified",
+        type=int,
+        default=1,
+        help="Fail when fewer than this many verified traders are in the database (default: 1)",
+    )
+    args = ap.parse_args()
+
+    db = SocialMediaTraderDatabase(args.db)
+    print(f"Loaded {len(db.traders)} traders from {args.db}")
+
+    # Real intake: candidates come from an external file (agent output, scraper
+    # export, manual curation) - never from a hardcoded list in this script.
+    if args.candidates:
+        cand_path = Path(args.candidates)
+        if not cand_path.is_file():
+            print(f"social_trader_database: missing candidates file {cand_path}", file=sys.stderr)
+            return 1
+        for row in json.loads(cand_path.read_text(encoding="utf-8")):
+            db.add_trader(TraderProfile(**row))
+        db.save_database()
+        print(f"Added candidates from {cand_path}: {len(db.traders)} traders total")
+
     report = db.generate_report()
     print(report)
-    
-    # Save to file
-    with open("SOCIAL_TRADER_REPORT.md", "w") as f:
+
+    with open(args.report, "w") as f:
         f.write(report)
-    
-    print(f"\n✅ Database saved with {len(db.traders)} traders")
+
+    verified = len(db.get_verified_traders())
+    print(f"\nDatabase has {len(db.traders)} traders ({verified} verified)")
+    if verified < args.require_verified:
+        print(
+            f"::error::only {verified} verified traders, need {args.require_verified}",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
