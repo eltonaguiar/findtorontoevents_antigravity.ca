@@ -26,3 +26,20 @@ than advice. Copy-paste ready.
 13. **PENNY_STOCK / MEME** - "The penny ledger has 331 closed rows but only 95 distinct symbol-exit events, and the MEME population is 94.7% DOGE. Design a survivorship- and delisting-corrected measurement (include delisted symbols, dedupe by event not row), and state the minimum n where a verdict is meaningful. Propose one intrabar-honest replay instead of the current bar replay."
 14. **MUTUAL_FUND** - "The mf2_* NAV history is synthetic (bounded returns, all vol 2.7-3.2%, near-zero cross-fund correlation, repeated runs). Identify a real NAV source (fund company API, SEC N-PORT/N-CSR, Morningstar) with survivorship-free coverage for the 89-fund universe, define the benchmark and excess-return convention, and re-run the top-3 vs equal-weight test on real data with an explicit CI. If no real source exists, recommend dropping the lane rather than keeping a synthetic one."
 15. **OPTIONS** - "OPTIONS has 0 historical contract bars and is marked DEFER. Audit what it would take to get a survivorship-free historical options chain (vendor, exchange data, free samples with bid/ask), estimate the cost, and specify the smallest data layer that would let one defined-risk paper structure be tested honestly. If nothing is affordable, write the forward-only protocol (what to log from today so the test exists in 6 months)."
+
+## Round 2 - 2026-12-15 14:03 EST - trial-ID'd prompts (T-SUBQ-20261215-01..09)
+
+Convention: every prompt row carries `T-<AGENT>-<YYYYMMDD>-<nn>` so any run, pick or report can cite the
+pre-registration it belongs to. Dedupe-checked by a child agent against the AI PROMPTS tab: all six candidate
+topics came back UNCOVERED or PARTIAL (no existing row covers ledger sealing, cross-class crowding, ruin,
+regime stratification, benchmark-shopping, execution realism).
+
+- **T-SUBQ-20261215-01 TAMPER-EVIDENT FORWARD LEDGER** - append-only JSONL, each mark stores sha256(prev_hash + payload), verify CLI fails on silent edit/insert/delete; schema, writer change, and the test that a hand-edited mark breaks the chain.
+- **T-SUBQ-20261215-02 CROSS-CLASS CROWDING** - correlation matrix of monthly forward returns across the 10 classes, eigenvalues, N_eff = (sum lambda)^2 / sum lambda^2, fleet DSR recomputed at N_eff; which classes are one factor in disguise.
+- **T-SUBQ-20261215-03 TAIL-RISK / RUIN PACK** - per class max drawdown, CVaR95, bootstrap ruin probability at 0.5/1/2% risk per trade, and the position size implied by the kill rule.
+- **T-SUBQ-20261215-04 REGIME STRATIFICATION** - for every claim with OOS > 0, split by VIX tercile, 200d trend, rate direction; require the same sign in >= 2 regimes before calling it robust.
+- **T-SUBQ-20261215-05 BENCHMARK-SHOPPING AUDIT** - recompute each verdict vs cash, SPY, equal-weight universe and beta-matched benchmark; flag sign flips; pre-register ONE benchmark per class.
+- **T-SUBQ-20261215-06 EXECUTION REALISM** - 1% ADV participation cap, close vs next-open fill, overnight gap risk; which classes lose their whole edge once fills are realistic.
+- **T-SUBQ-20261215-07 PURGED BLOCK CV (CPCV)** - combinatorial purged CV with embargo = max hold, PBO under CPCV, per-fold sign stability, compared with the single 60/40 split; candidates that survive only under the single split are split-dependent.
+- **T-SUBQ-20261215-08 INFORMATION RATIO METRICS** - IR = annualized mean excess / tracking error vs the named benchmark with bootstrap CI; IR >= 0.5 at n >= 100 as a gate alongside CI-LB > 0.
+- **T-SUBQ-20261215-09 VERDICT RECONCILIATION** - class x agent verdict table from both trackers, disagreements classified as data/method/sample, adjudication rule fixed before new results (most conservative gate wins until a named arbiter test).
