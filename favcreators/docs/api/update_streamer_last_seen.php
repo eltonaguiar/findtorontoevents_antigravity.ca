@@ -71,7 +71,7 @@ foreach ($required as $field) {
 }
 
 $creator_id = $input['creator_id'];
-if (!preg_match('^[A-Za-z0-9_-]{1,64}$', $creator_id)) {
+if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/', $creator_id)) {
     echo json_encode(array('ok' => false, 'error' => 'Invalid creator_id: ' . $creator_id));
     exit;
 }

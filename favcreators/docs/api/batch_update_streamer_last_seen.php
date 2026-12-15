@@ -89,7 +89,7 @@ try {
         }
         
         $creator_id = $update['creator_id'];
-        if (!preg_match('^[A-Za-z0-9_-]{1,64}$', $creator_id)) {
+        if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/', $creator_id)) {
             $results[] = array('error' => 'Invalid creator_id: ' . $creator_id, 'skipped' => true);
             continue;
         }
