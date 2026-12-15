@@ -1,4 +1,4 @@
-# Strategy Exploration Run — 2026-12-15T01:06:55.054970+00:00
+# Strategy Exploration Run — 2026-12-15T01:54:43.411504+00:00
 
 ## 1. Refreshing cached data
 --- yfinance refresh ---
@@ -144,10 +144,10 @@ OK (exit 0)
 $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/registry_measure.py
   FX-10  FOREX     n=1648 mean=  -0.0395 t= -1.88 pf= 0.88 wr= 48.1
   CM-03  COMMODITY n=  27 mean=  16.8104 t=  3.06 pf= 3.89 wr= 66.7
-  CM-05  COMMODITY n= 170 mean=    1.832 t=  3.29 pf=  1.9 wr= 57.6
+  CM-05  COMMODITY n= 170 mean=   1.8309 t=  3.28 pf=  1.9 wr= 57.6
   CM-07  COMMODITY n=  83 mean=   0.9352 t=  1.09 pf= 1.41 wr= 50.6
-  CM-09  COMMODITY n= 167 mean=   1.2549 t=  0.78 pf= 1.38 wr= 50.3
-  CM-12  COMMODITY n= 601 mean=  -0.5502 t=  -1.1 pf= 0.67 wr= 46.4
+  CM-09  COMMODITY n= 167 mean=   1.2527 t=  0.77 pf= 1.38 wr= 50.3
+  CM-12  COMMODITY n= 601 mean=  -0.5495 t=  -1.1 pf= 0.67 wr= 46.6
   BD-01  BOND      n= 118 mean=     -0.1 t= -0.26 pf= 0.89 wr= 20.3
   BD-03  BOND      n= 117 mean=  -0.3449 t= -1.84 pf= 0.62 wr= 45.3
   BD-05  BOND      n=  48 mean=  -0.8396 t= -1.76 pf= 0.51 wr= 33.3
@@ -157,7 +157,7 @@ $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/registry_measure.py
   MC-08  MEMECOIN  n= 162 mean=   0.8629 t=  0.94 pf= 1.22 wr= 57.4
   MC-09  MEMECOIN  n=   1 mean= -53.2468 t=  None pf=  0.0 wr=  0.0
   FU-01  FUTURES   n=15181 mean=  -0.0672 t= -3.87 pf= 0.91 wr= 46.3
-  FU-05  FUTURES   n=6495 mean=   0.0836 t=  1.48 pf= 1.11 wr= 47.1
+  FU-05  FUTURES   n=6495 mean=   0.0835 t=  1.48 pf= 1.11 wr= 47.1
   FU-06  FUTURES   n=1818 mean=   0.2096 t=  1.97 pf= 1.14 wr= 52.2
   OP-07  OPTIONS   n=  58 mean=  -1.4993 t= -0.65 pf= 0.79 wr= 39.7
 wrote /home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/research/theory_lab/registry_daily_ledger.json
@@ -185,7 +185,7 @@ $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/strategy_explorer.py
 minervini_trend_template   COMMODITY    860   +0.703   +0.295   -0.085   0.346   True WEAK        
 engulfing_bull             EQUITY      1023   +0.436   +0.108   -0.170   0.331   True WEAK        
 cci_extreme                ETF          571   +0.386   +0.180   -0.080   0.331   True WEAK        
-dual_momentum_12_1         COMMODITY    980   +0.820   +0.292   -0.120   0.276   True WEAK        
+dual_momentum_12_1         COMMODITY    980   +0.820   +0.293   -0.120   0.275   True WEAK        
 connors_rsi2_uptrend       ETF         2085   +0.126   +0.031   -0.080   0.273   True WEAK        
 
 Best hub row per class (gates passed):
@@ -341,7 +341,7 @@ WORST OFFENDERS (top 10: DRIFT by gap, then NO_LEDGER by claim size, then SUBSET
 t basis of the published t: {"clustered": 73, "None": 124, "both": 96, "iid": 3}
 rows whose t_source label disagrees with the basis that reproduced it: 2
 DRIFT rows whose clustered stats are unreproducible because the ledger has no dates: 6
-refreshed manifest snapshot: hub_json 959c9b470d6b7ded, trade_log 9b969f8d83687c3a
+refreshed manifest snapshot: hub_json 4c30ec469306e427, trade_log 555c44ac0ced9b41
 
 CANARY FAILED: 38 DRIFT + 0 NO_LEDGER rows do not reconcile with the hub's own ledger
 FAILED (exit 2)
@@ -413,17 +413,17 @@ Status breakdown: {'ELIMINATED': 98, 'ACCUMULATING': 56, 'BLOCKED_ON_DATA': 35, 
 Class performance:
   CRYPTO     n=17499 mean=  3.7782 t=  4.99
   EQUITY     n=13179 mean=  1.2793 t= 10.73
-  ETF        n=16035 mean=  0.6588 t=  9.15
+  ETF        n=16035 mean=  0.6587 t=  9.15
   FOREX      n=19489 mean= -0.0165 t= -0.58
   COMMODITY  n= 4242 mean=  0.5934 t=  2.12
   BOND       n= 5975 mean=  0.0536 t=  1.49
-  FUTURES    n=24226 mean=  0.0863 t=  2.53
+  FUTURES    n=24226 mean=  0.0862 t=  2.53
   PENNY      n= 4165 mean=  0.5631 t=  2.78
   MEMECOIN   n=  618 mean=  3.9934 t=  3.41
   OPTIONS    n= 1235 mean=  0.2155 t=  0.83
 
 ### Data incident — panel freshness (not an off-by-one)
-verdict: REGRESSION  |  previous: git:HEAD (2026-12-14T12:42:08.702700+00:00)  |  current: 2026-12-15T01:31:11.899539+00:00
+verdict: REGRESSION  |  previous: git:HEAD (2026-12-14T12:42:08.702700+00:00)  |  current: 2026-12-15T02:20:05.315737+00:00
 21 closed trade(s) lost, 0 re-dated backwards, 8 re-dated forwards (panel advanced)
   lost by row: CR-08 x21
   CR-08 (row): latest exit 2026-12-08 -> None (row_emptied, n 21 -> 0)
@@ -433,6 +433,6 @@ verdict: REGRESSION  |  previous: git:HEAD (2026-12-14T12:42:08.702700+00:00)  |
   LOST      CR-08 BTCUSDT 2026-07-24..2026-07-31 CONVERGENCE x1
   LOST      CR-08 BTCUSDT 2026-08-01..2026-08-08 CONVERGENCE x1
 
---- Run complete at 2026-12-15T01:32:11.148373+00:00 ---
+--- Run complete at 2026-12-15T02:21:04.308605+00:00 ---
 
 **RUN FAILED — panel freshness: a row's latest exit moved backwards. This regen must not be published as a fresh hub; see docs/strategy_hub/panel_freshness.json and the section above.**
