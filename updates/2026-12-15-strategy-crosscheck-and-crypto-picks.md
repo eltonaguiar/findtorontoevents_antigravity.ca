@@ -34,11 +34,34 @@ A Sharpe of 15.5 is not a result. This is the ledger already recorded as defecti
 | FUTURES | commodity_rsi_divergence | 38 | 44.74 | 1.615 | +0.341% |
 | MEMECOIN | ensemble | 61 | 27.87 | 0.734 | -0.235% |
 
-### What is worth a second look
+### CORRECTION: one day holds 24% of the ledger
 
-1. **`luxalgo_confluence`, CRYPTO, n=1156, PF 1.180, +0.192%/trade.** The only strategy in any class with a four-figure sample. A PF of 1.18 on 1,156 trades is small but it is the only number here that is not a small-sample artifact. It is the one worth a forward test.
-2. **`futures_momentum` / `commodity_momentum`, COMMODITY, n=62 / n=49, PF 1.53 / 1.63, +0.77% / +0.35%.** The momentum family is the only family with PF>1.5 in more than one class. Small n.
-3. **`regime_accumulation`, FOREX, n=58, WR 79.3%, PF 2.55.** High win rate on a small sample. Needs a forward test before it means anything.
+The table above is not usable as printed. A resolution-day check shows one bulk-resolver batch:
+
+```
+2026-06-09   1,385 resolved rows   (24% of all 5,754 resolved rows)
+```
+
+Share of each strategy's rows that fall on that one day:
+
+| strategy | before | after | removed |
+|---|---|---|---|
+| ensemble | 490 | 90 | 400 (82%) |
+| futures_momentum | 62 | 16 | 46 (74%) |
+| commodity_momentum | 49 | 31 | 18 (37%) |
+| regime_accumulation | 195 | 166 | 29 (15%) |
+| luxalgo_confluence | 1161 | 1065 | 96 (8%) |
+| regime_mild_bear | 243 | 237 | 6 (2%) |
+| commodity_rsi_divergence | 62 | 61 | 1 (2%) |
+
+**Withdrawn:** `futures_momentum` falls to n=16, below the n>=30 bar. `ensemble` falls to n=90 with PF 1.005 and +0.006%/trade, which is zero. Neither is a finding. `commodity_momentum` survives at n=31 with PF 4.888, but n=31 and PF 4.9 is the same shape as the EQUITY cell replayed above, so it is unproven.
+
+### What is worth a second look, after the batch-day check
+
+1. **`luxalgo_confluence`, CRYPTO, n=1064, PF 1.154, +0.162%/trade.** Only 8% of its rows are the batch day and it is spread across many days. The only strategy in any class with a four-figure sample that is not a batch artifact. A PF of 1.15 is small and sits inside a class whose own truth is PF 1.026 FAIL, so it is a within-class selection and needs a multiplicity charge.
+2. **`regime_mild_bear`, CRYPTO, n=148, PF 1.270, +0.320%/trade.** 2% batch. Survives.
+3. **`commodity_rsi_divergence`, FUTURES, n=37, PF 1.784, +0.404%/trade.** 2% batch. Small n.
+4. **`regime_accumulation`, FOREX, n=55, PF 5.702, WR 83.6%.** 15% batch. Survives the check, but a PF of 5.7 on 55 trades is the shape to distrust. It needs a row-level replay before anyone cites it. Not called an edge here.
 
 ### What is not worth a second look
 
