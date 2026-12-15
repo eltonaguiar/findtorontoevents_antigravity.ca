@@ -28,10 +28,16 @@ $action = isset($_GET['action']) ? $_GET['action'] : 'dashboard';
 $key    = isset($_GET['key'])    ? $_GET['key']    : '';
 // 2026-12-15: getenv() alone is always empty on 50webs for custom variables, so
 // $admin was always false and archive/update_outcomes/check_health returned
-// Unauthorized no matter what the workflow sent. _lm_cred() also reads $_ENV and
-// the FTP-deployed .env file; db_config.php's $ADMIN_API_KEY covers a key
-// injected at deploy time.
-$_admin_key_expected = _lm_cred('ADMIN_API_KEY', isset($ADMIN_API_KEY) ? $ADMIN_API_KEY : '');
+// Unauthorized no matter what the workflow sent. Priority: $ADMIN_API_KEY
+// literal written into db_config.php at deploy time, then _lm_cred() when the
+// repo db_config.php is deployed, then getenv().
+if (isset($ADMIN_API_KEY) && $ADMIN_API_KEY !== '') {
+    $_admin_key_expected = $ADMIN_API_KEY;
+} elseif (function_exists('_lm_cred')) {
+    $_admin_key_expected = _lm_cred('ADMIN_API_KEY', '');
+} else {
+    $_admin_key_expected = getenv('ADMIN_API_KEY');
+}
 $admin  = ($_admin_key_expected !== false && $_admin_key_expected !== '' && $key === $_admin_key_expected);
 $now    = date('Y-m-d H:i:s');
 $today  = date('Y-m-d');
