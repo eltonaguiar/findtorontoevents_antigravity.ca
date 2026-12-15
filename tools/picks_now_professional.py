@@ -1634,7 +1634,9 @@ def main():
         "intrabar_overlay_generated_at": _intrabar_overlay_ts,
         "pro_level_gate": (
             "Picks demoted/blocked when intrabar sym×dir forward WR<50% (n≥5) or "
-            "class intrabar FAIL at n≥100. Discovery quant scores alone do not qualify for STRONG_BUY."
+            "class intrabar truth fails (verdict FAIL, or n≥20 with WR<40% or PF<1.0). "
+            "Class sample size is not an escape: a block does not need n≥100. "
+            "Discovery quant scores alone do not qualify for STRONG_BUY."
         ),
     }
     # Clean NaN values before JSON serialization — NaN is NOT valid JSON
