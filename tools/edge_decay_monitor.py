@@ -126,10 +126,8 @@ def rolling_edge_report(
         status = "OK"
         if recent_wr < critical_recent_wr:
             status = "CRITICAL"
-            alert_any = True
         elif decay_pp > decay_alert_pp:
             status = "DECAYING"
-            alert_any = True
         elif decay_pp > watch_pp:
             status = "WATCH"
 
@@ -143,10 +141,22 @@ def rolling_edge_report(
             "as_of_utc": now.isoformat() + "Z",
         }
         report[tier] = row
-        if tier in ("S", "A", "B") and status in ("DECAYING", "CRITICAL"):
+        # Alert on DECAYING/CRITICAL in ANY tier, including UNTIERED. Before
+        # this, only S/A/B could set alert_any, so UNTIERED:CRITICAL was
+        # reported yet never alerted.
+        if status in ("DECAYING", "CRITICAL"):
             alert_any = True
 
     return {"tiers": report, "meta": {"alert_any_hf_tier": alert_any}}
+
+
+def alert_tiers(report: dict[str, Any]) -> list[str]:
+    """Tiers whose status requires an alert (DECAYING or CRITICAL), any tier."""
+    bad: list[str] = []
+    for tier, row in sorted((report.get("tiers") or {}).items()):
+        if isinstance(row, dict) and row.get("status") in ("DECAYING", "CRITICAL"):
+            bad.append("%s:%s" % (tier, row.get("status")))
+    return bad
 
 
 def main() -> int:
@@ -160,7 +170,7 @@ def main() -> int:
     ap.add_argument(
         "--fail-on-alert",
         action="store_true",
-        help="Exit 1 if any S/A/B tier is DECAYING or CRITICAL",
+        help="Exit 1 if any tier (S/A/B/UNTIERED) is DECAYING or CRITICAL",
     )
     ap.add_argument("--window-days", type=int, default=30)
     ap.add_argument("--baseline-span-days", type=int, default=150)
@@ -198,11 +208,7 @@ def main() -> int:
     print("Wrote %s" % out)
 
     if args.fail_on_alert:
-        bad = []
-        for t in ("S", "A", "B"):
-            td = rep["tiers"].get(t, {})
-            if td.get("status") in ("DECAYING", "CRITICAL"):
-                bad.append("%s:%s" % (t, td.get("status")))
+        bad = alert_tiers(rep)
         if bad:
             print("ALERT: %s" % "; ".join(bad), file=sys.stderr)
             return 1
