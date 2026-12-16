@@ -65,6 +65,8 @@ REPO_ROOT = MODULE_PATH.parent.parent
 if str(REPO_ROOT) not in sys.path:  # direct invocation: python3 alpha_engine/...
     sys.path.insert(0, str(REPO_ROOT))
 
+from alpha_engine.asset_class_labels import normalize as normalize_asset_class
+
 SCHEMA = "audit3.evidence.v1"
 MAX_FILE_MB = 24
 TRADE_CAP = 5000
@@ -105,7 +107,7 @@ def derive_asset_class(symbol: Any, claimed: Any = None) -> str:
     285 of its rows CRYPTO, so a trusted column would hide the defect.
     """
     sym = _norm_symbol(symbol)
-    claim = _norm_symbol(claimed)
+    claim = normalize_asset_class(claimed)
     if not sym:
         return claim if claim in CLASSES else "UNKNOWN"
     if sym.endswith("=X"):
@@ -132,7 +134,7 @@ def derive_asset_class(symbol: Any, claimed: Any = None) -> str:
 
 
 def class_is_mismatch(claimed: Any, derived: str) -> bool:
-    claim = _norm_symbol(claimed)
+    claim = normalize_asset_class(claimed)
     return bool(claim) and claim != "UNKNOWN" and claim in CLASSES and claim != derived
 
 
@@ -358,7 +360,7 @@ def recompute(pnls: list[float]) -> dict[str, Any]:
 CLASS_TOKENS = (
     ("CRYPTO", "CRYPTO"), ("EQUITY", "EQUITY"), ("ETF", "ETF"), ("BOND", "BOND"),
     ("FOREX", "FOREX"), ("FX", "FOREX"), ("COMMODITY", "COMMODITY"),
-    ("FUTURES", "FUTURES"), ("MEMECOIN", "MEME"), ("MEME", "MEME"),
+    ("FUTURES", "FUTURES"), ("MEMECOIN", "MEMECOIN"), ("MEME", "MEMECOIN"),
     ("PENNY", "PENNY_STOCK"), ("CHEAP", "PENNY_STOCK"), ("IPO", "EQUITY"),
 )
 # Last-resort name hints: a backtest named btc_utc_hour_backtest is crypto even
