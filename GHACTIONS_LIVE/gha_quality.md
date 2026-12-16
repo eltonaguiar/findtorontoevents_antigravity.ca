@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 427 (parse errors: 0)
-- aggregate score: 98.8/100
+- aggregate score: 98.9/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -33,19 +33,19 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Scrape events | 85 |
+| Deploy Health Watchdog | 87 |
 | [torontoevent.net] Spike Scanner | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| Auto-Shutdown Source Monitor | 90 |
-| Backtest Trades Import (scheduled) | 90 |
-| Cross-DB Strategy Consistency Audit | 90 |
-| DB Sync: findtorontoevents.ca  torontoevent.net | 90 |
+| CI Tests | 90 |
 | DNA Strategy Pipeline | 90 |
-| Edge decay monitor | 90 |
-| Incubator Pipeline  Strategy Graduation | 90 |
-| ML Forward Test 1745 Models | 90 |
-| Quant Auditor (deep nightly) | 90 |
-| Schema Drift Audit | 90 |
+| SEC EDGAR  Insider Trades & 13F Holdings | 90 |
+| Audit Impact Tracker | 91 |
+| Claude Code Gainer ML Tracker | 91 |
+| Cross-System Signal Aggregator | 91 |
+| Hourly Master Picks to Discord | 91 |
+| Prediction Market Agents | 91 |
+| Spike Scanner | 91 |
+| 2hour-challenge | 94 |
 
 ## Advisory findings (P2)
 
