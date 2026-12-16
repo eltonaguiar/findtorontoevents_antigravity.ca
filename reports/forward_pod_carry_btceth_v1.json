@@ -1,0 +1,62 @@
+{
+  "pod_id": "MIMO-CARRY-BTCETH-v1",
+  "status": "FROZEN SPEC - NO PRODUCER SCHEDULED YET - ZERO OBSERVATIONS",
+  "author": "MIMO (opencode/mimo-v2.6)",
+  "created_utc": "2026-12-15T20:40:00Z",
+  "relationship_to_prior_pods": {
+    "supersedes_for_new_work": "POD-CRYPTO-CARRY-H229 (5-coin, still gated at 23 rows / 22 days)",
+    "why_a_new_pod": "H-229 is frozen with a 5-coin universe (BTC/ETH/BNB/SOL/XRP). Marking the basis leg showed BNB's funding mean is negative (-0.11 bp/day) and SOL's basis leg bleeds (-0.79 bp/day, worst day -2613 bp). The universe is part of the frozen spec, so the corrected config must be a NEW cohort, not an edit to H-229."
+  },
+  "hypothesis_id": "H-2026-12-15-CARRY-BTCETH",
+  "mechanism": "Perpetual funding is a cash flow paid by leveraged directional longs to the short side. Holding long spot against short perp is delta-neutral, so the book collects funding and pays only basis convergence.",
+  "universe": ["BTCUSDT", "ETHUSDT"],
+  "universe_justification": "Deepest spot+perp books of any pair, most stable basis, tightest funding arbitrage. Structural, not fitted: the pair was chosen for liquidity depth and basis stability, both of which are observable before the backtest window.",
+  "construction": {
+    "legs": "long Binance spot, short Binance USD-M perp, equal notional (delta neutral)",
+    "sizing": "50% of pod per coin, no leverage above 1x per leg",
+    "entry": "maker/limit on BOTH legs; entry cost modelled at 21.32 bp per side",
+    "hold_min_days": 90,
+    "rebalance": "none inside the hold window unless a kill rule fires",
+    "rehedge_cost_bp_per_day": 0.072,
+    "round_trip_cost_bp": 42.64
+  },
+  "frozen_backtest": {
+    "window": "2022-01-01 .. 2026-11-22",
+    "basis_marked": true,
+    "net_bp_day": 1.623,
+    "net_ann_pct": 5.92,
+    "sharpe_measured": 10.14,
+    "mdd_bp": -84,
+    "worst_day_bp": -31,
+    "ci95_bp_day": [1.2066, 2.0882],
+    "net_by_year_bp_day": {"2022": 0.586, "2023": 2.096, "2024": 3.350, "2025": 1.299, "2026": 0.677},
+    "provenance": "reports/funding_carry/carry_walkforward_2026-12-15.json (static_btc_eth)"
+  },
+  "gate": {
+    "min_n_days": 60,
+    "min_hold_days": 90,
+    "rule": "NO VERDICT OF ANY KIND (no KILL, no PROMOTE) until BOTH n>=60 daily observations AND 90 calendar days since inception have elapsed. Row count alone must never open this gate; that was the H-229 bug fixed on 2026-12-15 in tools/funding_carry_forward.py.",
+    "promotion_requires": [
+      "realised mean funding >= 1.0 bp/day over the window",
+      "no basis gap below -0.50% on 2 consecutive daily marks",
+      "realised round-trip execution cost <= 42.64 bp",
+      "net return > 3.5% T-bill over the window",
+      "the same rules pass on a coin the model did not use for fitting (pre-registered: XRP as a holdout, reported but not traded)"
+    ]
+  },
+  "kill_criteria": {
+    "K1": "14-day mean funding < 0.5 bp/day for either coin",
+    "K2": "funding negative on 3 consecutive settlements for either coin",
+    "K3": "basis (perp/spot-1) below -0.50% on 2 consecutive daily marks",
+    "K4": "realised round-trip execution cost > 85 bp",
+    "K5": "either venue halts withdrawals (counterparty event) - immediate theoretical kill, graded separately"
+  },
+  "explicitly_not_claimed": [
+    "money ready",
+    "a Sharpe of 10 going forward (the measured series does not price counterparty, liquidation or ADL risk)",
+    "profit at retail taker costs (2x maker cost erases the edge vs T-bill)",
+    "any result before the gate opens"
+  ],
+  "observations": [],
+  "next_action": "wire a daily producer that appends {date, funding_bp, basis_pct, spot, mark} per coin to data/carry_btceth_forward.jsonl, then schedule it. Until then this pod has zero observations and MUST NOT be read as evidence."
+}
