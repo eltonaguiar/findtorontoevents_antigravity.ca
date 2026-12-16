@@ -88,9 +88,12 @@ ALIAS_TO_CANONICAL.update({
     "stocks": "EQUITY",
     "share": "EQUITY",
     "shares": "EQUITY",
-    "penny": "EQUITY",
-    "pennystock": "EQUITY",
-    "pennystocks": "EQUITY",
+    # PENNY_STOCK aliases — mapped to canonical PENNY_STOCK (DB enum)
+    "penny": "PENNY_STOCK",
+    "pennystock": "PENNY_STOCK",
+    "pennystocks": "PENNY_STOCK",
+    "penny_stock": "PENNY_STOCK",
+    "penny_stocks": "PENNY_STOCK",
     # CRYPTO
     "cryptocurrency": "CRYPTO",
     "meme": "MEMECOIN",

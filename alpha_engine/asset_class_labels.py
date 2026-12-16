@@ -1,4 +1,4 @@
-"""Readers-first canonical label normalizer (board names, 2026-12-15).
+"""Readers-first canonical label normalizer (board names, 2026-12-15, updated 2026-12-16).
 
 The estate's writers historically emitted `MEMECOIN` / `CHEAP_STOCK` /
 `PENNY` while the published board uses the names `MEME` and `PENNY_STOCK`.
@@ -6,13 +6,14 @@ This module is the READ-side normalizer: it maps any known alias onto the
 canonical BOARD names so readers can compare across producers. It does NOT
 rewrite any writer's output (writers are handled separately by A1 migration).
 
-Canonical board names (2026-12-15 decision):
-    MEME          (not MEMECOIN)
+Canonical board names (2026-12-16 decision, matches DB ENUM + writers):
+    MEMECOIN      (not MEME)
     PENNY_STOCK   (not PENNY, not CHEAP_STOCK(s))
 
 Usage:
     from alpha_engine.asset_class_labels import normalize
-    normalize("MEMECOIN")       # -> "MEME"
+    normalize("MEMECOIN")       # -> "MEMECOIN"
+    normalize("MEME")           # -> "MEMECOIN"
     normalize("cheap_stocks")   # -> "PENNY_STOCK"
     normalize("PENNY")          # -> "PENNY_STOCK"
 """
@@ -22,12 +23,12 @@ from typing import Optional
 
 # alias -> canonical board name (readers-first)
 _ALIAS_TO_BOARD = {
-    "MEME": "MEME",
-    "MEME_COIN": "MEME",
-    "MEME_COINS": "MEME",
-    "MEMECOIN": "MEME",
-    "MEMECOIN_CRYPTO": "MEME",
-    "MEMECOINS": "MEME",
+    "MEME": "MEMECOIN",
+    "MEME_COIN": "MEMECOIN",
+    "MEME_COINS": "MEMECOIN",
+    "MEMECOIN": "MEMECOIN",
+    "MEMECOIN_CRYPTO": "MEMECOIN",
+    "MEMECOINS": "MEMECOIN",
     "PENNY_STOCK": "PENNY_STOCK",
     "PENNY_STOCKS": "PENNY_STOCK",
     "PENNYSTOCK": "PENNY_STOCK",
@@ -47,7 +48,7 @@ _PASSTHROUGH = frozenset({
     "UNKNOWN",
 })
 
-BOARD_CLASSES = ("MEME", "PENNY_STOCK") + tuple(sorted(_PASSTHROUGH))
+BOARD_CLASSES = ("MEMECOIN", "PENNY_STOCK") + tuple(sorted(_PASSTHROUGH))
 
 
 def normalize(label: Optional[str], default: str = "UNKNOWN") -> str:
@@ -67,7 +68,7 @@ def normalize(label: Optional[str], default: str = "UNKNOWN") -> str:
 
 
 def is_meme(label: Optional[str]) -> bool:
-    return normalize(label) == "MEME"
+    return normalize(label) == "MEMECOIN"
 
 
 def is_penny_stock(label: Optional[str]) -> bool:
