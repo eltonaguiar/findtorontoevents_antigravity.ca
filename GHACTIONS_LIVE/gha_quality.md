@@ -18,7 +18,7 @@
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 16 |
-| Q10 | dead-schedule | P2 | 27 |
+| Q10 | dead-schedule | P2 | 26 |
 | Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
@@ -33,14 +33,14 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| CI Tests | 87 |
-| ETF & Bond Scanner | 87 |
-| [torontoevent.net] Run Backtests & Deploy Dashboards | 87 |
+| [torontoevent.net] Spike Scanner | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| Check Streamer Live Status | 90 |
-| Deploy FC API Hotfix (3 domains) | 90 |
-| Live Trading Bot | 90 |
-| UEPS Swing Screener Daily | 90 |
+| CI Tests | 90 |
+| DB Password Leak Guard | 90 |
+| DNA Strategy Pipeline | 90 |
+| ML Forward Test 1745 Models | 90 |
+| MOMENTUM SCALP SCANNER - Dynamic Universe Expansion | 90 |
+| [torontoevent.net] Rapid Validation Engine | 90 |
 | Workflow lint (actionlint) | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
