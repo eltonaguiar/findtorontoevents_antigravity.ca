@@ -41,6 +41,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { exit; }
 error_reporting(0);
 ini_set('display_errors', '0');
 set_time_limit(180);
+// 2026-12-16: build loads ~132k resolved lm_signals rows; default 128M OOMs with an empty 500 body.
+ini_set('memory_limit', '512M');
 
 require_once dirname(__FILE__) . '/db_config.php';
 
