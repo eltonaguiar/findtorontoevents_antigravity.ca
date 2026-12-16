@@ -308,36 +308,49 @@ def advance_trade(trade, bars, now):
         trade["mark_price"] = number(latest["close"])
 
 
+MARKET_DATA_PASSES = 2
+MARKET_DATA_PASS_DELAY_S = 20
+
+
 def market_bars(symbol, start, now):
+    import time
+
     import requests
 
     ticker = symbol[:-4] + "-USD" if symbol.endswith("USDT") else symbol
     errors = []
-    for host in ("query1.finance.yahoo.com", "query2.finance.yahoo.com"):
-        try:
-            response = requests.get(
-                f"https://{host}/v8/finance/chart/{quote(ticker, safe='')}",
-                params={"period1": int((start - timedelta(hours=2)).timestamp()),
-                        "period2": int(now.timestamp()), "interval": "1h"},
-                headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
-            response.raise_for_status()
-            chart = response.json()["chart"]
-            if chart.get("error") or not chart.get("result"):
-                raise ValueError("Market provider has no chart")
-            data = chart["result"][0]
-            quotes = data["indicators"]["quote"][0]
-            bars = []
-            for i, stamp in enumerate(data.get("timestamp", [])):
-                values = {k: quotes[k][i] for k in ("open", "high", "low", "close")}
-                if any(v is None for v in values.values()):
-                    continue
-                bars.append({"time": datetime.fromtimestamp(stamp, timezone.utc).isoformat(),
-                             **values})
-            if not bars:
-                raise ValueError("No usable hourly bars")
-            return validate_bars(bars)
-        except (requests.RequestException, ValueError, KeyError, IndexError) as exc:
-            errors.append(f"{host}: {type(exc).__name__}")
+    # Two passes over both hosts: a transient Yahoo throttle or error reds the whole
+    # run on a single pass (run 49931058912, 2026-12-16 23:24Z: both hosts ValueError,
+    # and the same PG chart returned fine a minute later). A short pause between
+    # passes rides out a temporary block without changing any ledger rule.
+    for pass_no in range(1, MARKET_DATA_PASSES + 1):
+        if pass_no > 1:
+            time.sleep(MARKET_DATA_PASS_DELAY_S)
+        for host in ("query1.finance.yahoo.com", "query2.finance.yahoo.com"):
+            try:
+                response = requests.get(
+                    f"https://{host}/v8/finance/chart/{quote(ticker, safe='')}",
+                    params={"period1": int((start - timedelta(hours=2)).timestamp()),
+                            "period2": int(now.timestamp()), "interval": "1h"},
+                    headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
+                response.raise_for_status()
+                chart = response.json()["chart"]
+                if chart.get("error") or not chart.get("result"):
+                    raise ValueError("Market provider has no chart")
+                data = chart["result"][0]
+                quotes = data["indicators"]["quote"][0]
+                bars = []
+                for i, stamp in enumerate(data.get("timestamp", [])):
+                    values = {k: quotes[k][i] for k in ("open", "high", "low", "close")}
+                    if any(v is None for v in values.values()):
+                        continue
+                    bars.append({"time": datetime.fromtimestamp(stamp, timezone.utc).isoformat(),
+                                 **values})
+                if not bars:
+                    raise ValueError("No usable hourly bars")
+                return validate_bars(bars)
+            except (requests.RequestException, ValueError, KeyError, IndexError) as exc:
+                errors.append(f"pass {pass_no} {host}: {type(exc).__name__}")
     raise ValueError("Market data unavailable; " + "; ".join(errors))
 
 
