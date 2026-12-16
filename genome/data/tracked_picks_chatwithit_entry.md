@@ -1,18 +1,17 @@
-### Live Picks for Forward-Testing (2026-12-16 16:45 UTC)
+### Live Picks for Forward-Testing (2026-12-16 20:45 UTC)
 
 **Strategies:** cross_agg_battleground_hybrid, genesis_momentum_blend, macd_rsi_confluence, ema_momentum_volume, bb_squeeze_breakout
-**Symbols scanned:** 21 | **Picks generated:** 8
+**Symbols scanned:** 21 | **Picks generated:** 7
 
 | # | Symbol | Dir | Entry | TP | SL | R:R | Conf | Strategy | Reason |
 |---|--------|-----|-------|----|----|-----|------|----------|--------|
-| 1 | BTCUSDT | LONG | 42752.49 | 43806.73 | 41961.81 | 1.3 | 82% | `cross_agg_battleground_hybrid` | RSI consensus (20/21/24) + vol 2.3x + momentum |
-| 2 | ETHUSDT | LONG | 1312.54 | 1347.76 | 1286.12 | 1.3 | 82% | `cross_agg_battleground_hybrid` | RSI consensus (12/18/24) + vol 1.8x + momentum |
-| 3 | SOLUSDT | LONG | 53.6900 | 54.8814 | 52.7964 | 1.3 | 82% | `cross_agg_battleground_hybrid` | RSI consensus (10/25/31) + vol 1.3x + momentum |
-| 4 | BNBUSDT | LONG | 417.31 | 425.55 | 411.13 | 1.3 | 82% | `cross_agg_battleground_hybrid` | RSI consensus (13/11/20) + vol 1.3x + momentum |
-| 5 | FETUSDT | LONG | 0.078800 | 0.081143 | 0.077043 | 1.3 | 82% | `cross_agg_battleground_hybrid` | RSI consensus (24/27/38) + vol 1.2x + momentum |
-| 6 | LINKUSDT | LONG | 6.7270 | 6.8876 | 6.6066 | 1.3 | 75% | `cross_agg_battleground_hybrid` | RSI consensus (10/18/25) + vol 1.7x + momentum |
-| 7 | TAOUSDT | LONG | 147.30 | 151.79 | 143.94 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>149.05 > 21>148.83 > 50) vol=0.9x RSI=4 |
-| 8 | OPUSDT | LONG | 0.061000 | 0.063000 | 0.059500 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>0.06 > 21>0.06 > 50) vol=1.0x RSI=40 |
+| 1 | TAOUSDT | LONG | 150.30 | 155.21 | 146.61 | 1.3 | 85% | `genesis_momentum_blend` | Genesis score 8/10: ST=bull ADX=21 RSI=46 MACD=- |
+| 2 | FILUSDT | LONG | 0.391100 | 0.404371 | 0.381146 | 1.3 | 75% | `genesis_momentum_blend` | Genesis score 6/10: ST=bear ADX=23 RSI=57 MACD=+ |
+| 3 | AVAXUSDT | LONG | 5.5950 | 5.7713 | 5.5104 | 2.1 | 75% | `macd_rsi_confluence` | MACD hist 0.0001 (rising) + RSI 52 recovery + trend aligned |
+| 4 | ARBUSDT | LONG | 0.099900 | 0.104471 | 0.097706 | 2.1 | 75% | `macd_rsi_confluence` | MACD hist 0.0001 (rising) + RSI 50 recovery + trend aligned |
+| 5 | ARBUSDT | LONG | 0.099900 | 0.104471 | 0.098071 | 2.5 | 65% | `bb_squeeze_breakout` | BB squeeze (width=0.0369) + breakout above mid + RSI=50 |
+| 6 | TAOUSDT | LONG | 150.30 | 155.21 | 146.61 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>149.54 > 21>149.12 > 50) vol=0.7x RSI=4 |
+| 7 | OPUSDT | LONG | 0.062600 | 0.064700 | 0.061025 | 1.3 | 55% | `ema_momentum_volume` | EMA stack aligned (9>0.06 > 21>0.06 > 50) vol=0.4x RSI=55 |
 
 **Forward-test rules:** Check these picks in 24h. If price hit TP → WIN. If price hit SL → LOSS. If neither → TIMEOUT (exit at 24h close).
 **Validation file:** `genome/data/tracked_live_picks.json`
