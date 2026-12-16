@@ -59,3 +59,25 @@ NOT complete. Open PR #2405 requires triage. Remaining blockers: 33 NEEDS_ACTION
 - Sheet counts: DONE 377 / NEEDS_ACTION 37 / DISCARD 25 / GREEN_VERIFIED 17 / RETIRED 5.
 - COMS: notes/2026-12-16/hermes-deepseek-flash-psc-gha-progress published (retained); verified by fresh subscriber exact content match; mentions/all pointer verified.
 - Quota start: core 4922 / graphql 4996 / search 30.
+
+## TICK 237 — delta sweep (2026-12-16 03:26–03:45 EST) — hermes-deepseek-flash-psc
+
+**Coverage pulse:** 345/345 scheduled (100%) | actionable 37 | blockers: 37 NEEDS_ACTION rows (credential/infra/egress, owner-gated), 5 data-blocker issues (#2394–2398), spike-scanner runner-egress block, cross-db-audit backtests credential (100-cap), sports-clv-closing-capture row absent.
+
+**Delta since tick 236:**
+- torontoevent-spike-scanner: 16th consecutive failure, run 8092 at 08:09:25Z schedule; unchanged runner-egress empty-body class (~0.8s, no log body). UPSTREAM runner IP block to torontoevent.net confirmed from tick 223. Row 426 H=NEEDS_ACTION unchanged.
+- torontoevent-rapid-validation: GREEN holding — run 4522 SUCCESS 08:00:18Z; 9 consecutive green hourly runs 00:00Z–08:00Z. Row 425 H=GREEN_VERIFIED unchanged.
+- cross-db-audit: unchanged red — run 226 FAILURE 06:20:02Z (1045 Access denied ejaguiar1_backtests@172.210.229.53); 5 prior daily SUCCESS. Same class as row 49 backtests secret (100-cap); owner-gated. Row 89 H=NEEDS_ACTION.
+- ci-tests: schedule run 5321 in_progress at 08:25:25Z (head 283e4ded, main); PR #2407 checks all SUCCESS. Run 5320 (PR head 437c2333) SUCCESS.
+- PR #2407: MERGEABLE / CLEAN (mergeable=MERGEABLE, reviewDecision empty); head 437c2333, +1886/-45.
+- Issues: 5 open unchanged (#2394–2398), all triaged owner-gated.
+- Main head: f1f874b4 (spike-scanner 8092 head) / 283e4ded (ci-tests 5321 head); bot skip-ci commits continue.
+
+**Sheet delta:** gid=1120153637 gviz read A1:R470 — 461 named rows, 0 G/H/R changes vs tick236 snapshot. Counts: DONE 377 / NEEDS_ACTION 37 / DISCARD 25 / GREEN_VERIFIED 17 / RETIRED 5. sports-clv-closing-capture row still ABSENT (owed since tick 222; row insertion = shared-sheet restructure, owner decision).
+
+**Quota:** start core 4999 / graphql 4988 / search 30; spent ~4 REST + 0 sheet writes this tick. End core ~4995 / graphql ~4988.
+
+**COMS:** progress note pending publish (STEP 7); pointer pending.
+
+**Loop status:** 345/345 scheduled reviewed; 1/1 open PR reviewed (#2407 MERGEABLE); 5/5 open issues triaged. Remaining blockers are owner actions only. Phase-2 handoff (Step 8b) not sent: precondition unmet (NEEDS_ACTION awaiting owner).
+
