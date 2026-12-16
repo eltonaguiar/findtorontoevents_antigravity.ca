@@ -54,6 +54,14 @@
 - OKX whole-month probe at 20 pages -> only 2,000 rows (4.6 %); status FAIL,
   which is correct for a partial page walk (needs ~446 pages).
 
+## Disk cache (added 2026-12-16)
+
+`--cache-dir DIR` stores each fetched Binance Vision ZIP once, keyed by file
+name, and marks `sources.<feed>.cached = true` on reuse. A rerun (or a resumed
+run after a timeout) does not re-download. The cache is local only; derived
+summaries are the committed artefacts. Checked: second run of BTCUSDT 2024-01
+returned all four feeds with `cached: true` and the same PASS result.
+
 ## Dislocation classification (added 2026-12-16)
 
 `dislocations` per row: count and class of mark-vs-perp rows above 0.5 %

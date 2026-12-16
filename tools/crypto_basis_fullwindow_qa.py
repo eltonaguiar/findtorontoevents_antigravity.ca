@@ -40,6 +40,42 @@ if str(HERE) not in sys.path:
 import crypto_basis_gate_qa as qa  # noqa: E402  (merged tool: parsers + gates)
 
 
+_CACHE_DIR: Optional[Path] = None
+
+
+def _cache_get(url: str) -> Optional[bytes]:
+    """On-disk cache keyed by the URL's path part (one file per monthly ZIP)."""
+    if not _CACHE_DIR:
+        return None
+    key = url.rsplit("/", 1)[-1]
+    p = _CACHE_DIR / key
+    try:
+        return p.read_bytes() if p.exists() else None
+    except Exception:
+        return None
+
+
+def _cache_put(url: str, body: bytes) -> None:
+    if not _CACHE_DIR:
+        return
+    key = url.rsplit("/", 1)[-1]
+    try:
+        _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        (_CACHE_DIR / key).write_bytes(body)
+    except Exception:
+        pass
+
+
+def _fetch_cached(url: str):
+    body = _cache_get(url)
+    if body is not None:
+        return body, {"url": url, "status": 200, "bytes": len(body), "cached": True}
+    body, meta = qa._fetch_bytes(url)
+    if body is not None and meta.get("status") == 200:
+        _cache_put(url, body)
+    return body, meta
+
+
 def _norm_ts(ts: int) -> int:
     """Normalise a Binance kline/funding timestamp to milliseconds.
 
@@ -458,8 +494,8 @@ def audit_month(symbol: str, month: str, interval: str = "1m",
     series: Dict[str, Dict[int, dict]] = {}
     for kind, key in (("spot_klines", "spot"), ("perp_klines", "perp"), ("mark_klines", "mark")):
         url = qa._vision_url(kind, symbol, month, interval=interval)
-        body, meta = qa._fetch_bytes(url)
-        row["sources"][key] = {"url": url, "status": meta.get("status"), "bytes": meta.get("bytes")}
+        body, meta = _fetch_cached(url)
+        row["sources"][key] = {"url": url, "status": meta.get("status"), "bytes": meta.get("bytes"), "cached": bool(meta.get("cached"))}
         if body is not None and meta.get("status") == 200:
             rows = qa._read_zip_csv(body)
             parsed = _parse_klines_ms(rows)
@@ -469,8 +505,8 @@ def audit_month(symbol: str, month: str, interval: str = "1m",
             row["errors"].append({"kind": kind, "error": meta.get("error")})
     # funding
     furl = qa._vision_url("funding", symbol, month)
-    fbody, fmeta = qa._fetch_bytes(furl)
-    row["sources"]["funding"] = {"url": furl, "status": fmeta.get("status"), "bytes": fmeta.get("bytes")}
+    fbody, fmeta = _fetch_cached(furl)
+    row["sources"]["funding"] = {"url": furl, "status": fmeta.get("status"), "bytes": fmeta.get("bytes"), "cached": bool(fmeta.get("cached"))}
     if fbody is not None and fmeta.get("status") == 200:
         funding = _parse_funding_ms(qa._read_zip_csv(fbody))
     else:
@@ -600,8 +636,13 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default="reports/crypto_basis_fullwindow_qa.json")
     ap.add_argument("--max-okx-months", type=int, default=2, help="bound the OKX probe to N months")
     ap.add_argument("--limit", type=int, default=0, help="audit only the first N (symbol, month) pairs (0 = all)")
+    ap.add_argument("--cache-dir", default="", help="optional disk cache of fetched ZIPs + pages (survives a rerun)")
     ap.add_argument("--selftest", action="store_true", help="run offline helper assertions and exit")
     args = ap.parse_args(argv)
+
+    global _CACHE_DIR
+    if args.cache_dir:
+        _CACHE_DIR = Path(args.cache_dir)
 
     if args.selftest:
         try:
