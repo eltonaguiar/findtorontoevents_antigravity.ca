@@ -23,10 +23,12 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import io
 import json
 import os
 import sys
 import urllib.request
+import zipfile
 
 try:  # run as a script: tools/ is on sys.path
     from panel_paths import PANEL as PANEL_DIR
@@ -52,6 +54,104 @@ def _get(url, timeout=30):
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
 
+BINANCE_VISION = "https://data.binance.vision/data"
+# The HTML endpoints (fapi/api.binance.com) answer HTTP 451 to the GitHub
+# runner's IP range. The public Vision archive serves the same monthly files
+# keylessly and is reachable from the runner (verified 2026-12-16).
+VISION_MONTHS = 60  # 5 years of monthly archives
+
+
+def _vision_months(n=VISION_MONTHS, today=None):
+    """Yield (year, month) for the last n complete months, newest first."""
+    d = today or dt.date.today()
+    y, m = d.year, d.month
+    for _ in range(n):
+        m -= 1
+        if m == 0:
+            m = 12
+            y -= 1
+        yield y, m
+
+
+def _vision_zip_rows(url):
+    """Fetch a Binance Vision monthly ZIP and return its CSV rows (list of str)."""
+    raw = _get(url, timeout=60)
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        name = z.namelist()[0]
+        return z.read(name).decode("utf-8").splitlines()
+
+
+def _vision_funding(sym):
+    """Funding prints from the Vision monthly archive, shaped like the fapi rows.
+
+    The archive CSV has no markPrice column, so the mark is read from the
+    monthly markPriceKlines archive at the same 8h stamp (the fapi rows carry
+    markPrice; r_cr08 needs it).
+    """
+    rows = []
+    for y, m in _vision_months():
+        url = "%s/futures/um/monthly/fundingRate/%s/%s-fundingRate-%04d-%02d.zip" % (
+            BINANCE_VISION, sym, sym, y, m)
+        try:
+            lines = _vision_zip_rows(url)
+        except Exception:
+            continue
+        if lines and lines[0].startswith("calc_time"):
+            lines = lines[1:]  # header row; older files have none
+        marks = {}
+        try:
+            murl = "%s/futures/um/monthly/markPriceKlines/%s/8h/%s-8h-%04d-%02d.zip" % (
+                BINANCE_VISION, sym, sym, y, m)
+            for mln in _vision_zip_rows(murl):
+                mp = mln.split(",")
+                if len(mp) >= 2:
+                    try:
+                        marks[int(mp[0])] = mp[1]
+                    except ValueError:
+                        pass  # header row
+        except Exception:
+            pass
+        for ln in lines:
+            parts = ln.split(",")
+            if len(parts) < 3:
+                continue
+            try:
+                ts = int(parts[0])
+                row = {"fundingTime": ts, "fundingRate": parts[2]}
+                if ts in marks:
+                    row["markPrice"] = marks[ts]
+                rows.append(row)
+            except ValueError:
+                continue
+    rows.sort(key=lambda r: r["fundingTime"])
+    return rows
+
+
+def _vision_klines(sym, interval):
+    """Spot klines from the Vision monthly archive, shaped like the api rows."""
+    rows = []
+    for y, m in _vision_months():
+        url = "%s/spot/monthly/klines/%s/%s/%s-%s-%04d-%02d.zip" % (
+            BINANCE_VISION, sym, interval, sym, interval, y, m)
+        try:
+            lines = _vision_zip_rows(url)
+        except Exception:
+            continue
+        for ln in lines:
+            parts = ln.split(",")
+            if len(parts) < 6:
+                continue
+            try:
+                # Vision klines are in microseconds; the api rows are in ms.
+                ts = int(parts[0])
+                if ts > 10 ** 14:
+                    ts //= 1000
+                rows.append([ts, parts[1], parts[2], parts[3], parts[4], parts[5]])
+            except ValueError:
+                continue
+    rows.sort(key=lambda r: r[0])
+    return rows
+
 
 def fetch_fred(series):
     os.makedirs(FRED, exist_ok=True)
@@ -67,7 +167,7 @@ def fetch_fred(series):
 def fetch_funding(sym):
     os.makedirs(FUND, exist_ok=True)
     p = os.path.join(FUND, sym + "_funding.json")
-    if os.path.exists(p):
+    if os.path.exists(p) and os.path.getsize(p) > 2:
         return p
     rows, start = [], None
     for _ in range(6):  # 6 pages of 1000 prints ~ 5.5 years
@@ -82,8 +182,13 @@ def fetch_funding(sym):
             break
         rows = page + rows
         start = page[0]["fundingTime"] - 1
-    with open(p, "w") as fh:
-        json.dump(rows, fh)
+    if not rows:
+        # fapi is geo-blocked on the runner (HTTP 451): fall back to the
+        # public Vision archive. Never write an empty cache over a good one.
+        rows = _vision_funding(sym)
+    if rows:
+        with open(p, "w") as fh:
+            json.dump(rows, fh)
     return p
 
 
@@ -148,8 +253,13 @@ def crypto_klines(sym="BTCUSDT", interval="8h", pages=4):
             break
         rows = page + rows
         end = page[0][0] - 1
-    with open(p, "w") as fh:
-        json.dump(rows, fh)
+    if not rows:
+        # api.binance.com is geo-blocked on the runner (HTTP 451): fall back
+        # to the public Vision archive. Never write an empty cache over a good one.
+        rows = _vision_klines(sym, interval)
+    if rows:
+        with open(p, "w") as fh:
+            json.dump(rows, fh)
     return rows
 
 
