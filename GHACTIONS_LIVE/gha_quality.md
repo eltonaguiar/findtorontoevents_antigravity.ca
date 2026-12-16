@@ -35,13 +35,13 @@ _None._
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
 | [torontoevent.net] Spike Scanner | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| CI Tests | 90 |
-| DB Password Leak Guard | 90 |
 | DNA Strategy Pipeline | 90 |
 | ML Forward Test 1745 Models | 90 |
 | MOMENTUM SCALP SCANNER - Dynamic Universe Expansion | 90 |
-| [torontoevent.net] Rapid Validation Engine | 90 |
-| Workflow lint (actionlint) | 90 |
+| MySQL Stale OPEN Picks Resolver | 90 |
+| Schema Drift Audit | 90 |
+| Statistical Rigor Validation - Thousands of Signals | 90 |
+| Strategy Exploration (Scheduled) | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
