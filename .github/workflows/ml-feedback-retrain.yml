@@ -38,6 +38,21 @@ jobs:
         run: |
           pip install pandas numpy scikit-learn joblib
 
+      # 2026-12-16 (#2304): outcome_feedback_model.joblib lives under the same
+      # gitignored models/ dir as the 1,746 forward-test models, so the trainer
+      # wrote ~2.7 MB that the commit step could never stage. The check below
+      # then saw model_exists=False on every run and retrained from scratch
+      # every 12h, throwing the output away. Restore the previous model from the
+      # Actions cache (key prefix `ml-feedback-model-v1-`) so it persists; the
+      # binary is NOT committed to git.
+      - name: Restore feedback model from cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ml_crypto_predictor/enhanced_models/models/outcome_feedback_model.joblib
+          key: ml-feedback-model-v1-${{ github.run_id }}
+          restore-keys: |
+            ml-feedback-model-v1-
+
       - name: Check if retraining needed
         id: check
         run: |
@@ -100,15 +115,46 @@ jobs:
           mkdir -p ml_crypto_predictor/enhanced_models/models ml_crypto_predictor/enhanced_models/feedback_data
           python -m ml_crypto_predictor.enhanced_models.feedback_trainer
 
-      - name: Commit feedback model and data
+      - name: Verify feedback model was written
+        if: steps.check.outputs.needs_retrain == 'true'
+        run: |
+          MODEL=ml_crypto_predictor/enhanced_models/models/outcome_feedback_model.joblib
+          if [ ! -s "$MODEL" ]; then
+            echo "::error::$MODEL missing or empty after feedback_trainer - nothing to persist"
+            exit 1
+          fi
+          echo "Feedback model: $(du -h "$MODEL" | cut -f1) ($(stat -c %s "$MODEL") bytes)"
+
+      - name: Save feedback model to cache
+        if: steps.check.outputs.needs_retrain == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ml_crypto_predictor/enhanced_models/models/outcome_feedback_model.joblib
+          key: ml-feedback-model-v1-${{ github.run_id }}
+
+      - name: Upload feedback model artifact
+        if: steps.check.outputs.needs_retrain == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ml-feedback-model-${{ github.run_number }}
+          path: ml_crypto_predictor/enhanced_models/models/outcome_feedback_model.joblib
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Commit feedback report and data
         if: steps.check.outputs.needs_retrain == 'true'
         run: |
           git config user.name "ML Feedback Bot"
           git config user.email "ml-feedback@findtorontoevents.ca"
 
-          git add ml_crypto_predictor/enhanced_models/models/outcome_feedback_model.joblib \
-                  ml_crypto_predictor/enhanced_models/feedback_data/ \
+          # The .joblib is gitignored (.gitignore:258) by design - it is persisted
+          # through the Actions cache/artifact steps above, not through git.
+          # Only the human-readable report + stats are committed.
+          git add ml_crypto_predictor/enhanced_models/feedback_data/ \
                   2>/dev/null || true
+          if git diff --staged --quiet; then
+            echo "::warning::feedback_data unchanged - report staleness?"
+          fi
 
           TOTAL="${{ steps.check.outputs.total_closed }}"
           NEW="${{ steps.check.outputs.new_trades }}"

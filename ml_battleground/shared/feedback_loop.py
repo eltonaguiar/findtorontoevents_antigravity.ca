@@ -217,10 +217,26 @@ def check_and_trigger():
         _write_trigger(reason)
 
 
+def clear_retrain_trigger() -> bool:
+    """Delete the committed retrain trigger file. Returns True if it existed.
+
+    Kept separate from reset_baseline() so a retrain that completed while the
+    7-day closed-pick count was below MIN_PICKS_FOR_EVALUATION still clears the
+    trigger. Before 2026-12-16 reset_baseline() returned early in that case and
+    the trigger stayed on main, so ml-feedback-loop.yml re-dispatched
+    `ml-retrain-triggered` on every 6-hourly run.
+    """
+    if RETRAIN_TRIGGER_PATH.is_file():
+        RETRAIN_TRIGGER_PATH.unlink()
+        return True
+    return False
+
+
 def reset_baseline():
     """Call after a successful retrain to update the baseline.
     Only called externally by the retrain workflow, never by check_and_trigger().
     """
+    clear_retrain_trigger()
     picks = _load_closed_picks(days=7)
     if len(picks) < MIN_PICKS_FOR_EVALUATION:
         return
@@ -228,9 +244,6 @@ def reset_baseline():
     metrics["set_at"] = datetime.now(timezone.utc).isoformat()
     with open(BASELINE_PATH, "w", encoding="utf-8") as f:
         json.dump(metrics, f, indent=2)
-    # Clear any existing trigger
-    if RETRAIN_TRIGGER_PATH.is_file():
-        RETRAIN_TRIGGER_PATH.unlink()
 
 
 if __name__ == "__main__":

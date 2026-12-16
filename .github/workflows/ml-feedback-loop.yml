@@ -59,6 +59,10 @@ jobs:
         if: steps.check_trigger.outputs.trigger == 'true'
         uses: peter-evans/repository-dispatch@28959ce8df70de7be546dd1250a005dd32156697  # v4.0.1
         with:
+          # explicit PAT: events sent with the default GITHUB_TOKEN do not
+          # reliably trigger other workflows; GH_PAT is already used for
+          # checkout above. Falls back to github.token when unset.
+          token: ${{ secrets.GH_PAT || github.token }}
           event-type: ml-retrain-triggered
           client-payload: '{"reason": "feedback-loop-degradation"}'
 
@@ -66,10 +70,26 @@ jobs:
         run: |
           git config user.name "Superpowers Bot"
           git config user.email "bot@superpowers.dev"
-          git add ml_battleground/drift_state/ ml_battleground/retrain_trigger.json ml_battleground/baseline_metrics.json 2>/dev/null || true
+          # 2026-12-16 (#2304): retrain_trigger.json was `git add`-ed here on EVERY
+          # run, so the trigger committed by the circuit breaker never cleared and
+          # the "Trigger bootstrap retrain" step fired every 6 hours. The trigger is
+          # now a ONE-SHOT signal: once it has been dispatched (or was already
+          # dispatched in a prior run) this step stages its DELETION, not an add.
+          # It is only re-created by feedback_loop._write_trigger() when the
+          # degradation test fires again on fresh closed picks.
+          if [ "${{ steps.check_trigger.outputs.trigger }}" = "true" ] || [ -f ml_battleground/retrain_trigger.json ]; then
+            git rm -f --ignore-unmatch ml_battleground/retrain_trigger.json || true
+            rm -f ml_battleground/retrain_trigger.json
+          fi
+          git add ml_battleground/drift_state/ ml_battleground/baseline_metrics.json 2>/dev/null || true
           git diff --staged --quiet || git commit -m "ML feedback loop check [skip ci]"
+          pushed=0
           for i in 1 2 3; do
-            bash .github/scripts/safe_push.sh && break
+            if bash .github/scripts/safe_push.sh; then pushed=1; break; fi
             sleep $((i * 10))
           done
+          if [ "${pushed:-0}" -ne 1 ]; then
+            echo "::error::push failed after 3 attempts - drift state/trigger clear dropped"
+            exit 1
+          fi
 

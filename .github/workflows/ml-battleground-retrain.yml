@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "28 4 * * *" # Daily at 04:00 UTC
   workflow_dispatch:
+  # 2026-12-16 (#2304): listener for the ml-feedback-loop.yml dispatch
+  # (`event-type: ml-retrain-triggered`). Before this, no workflow in the repo
+  # declared `on: repository_dispatch`, so every 6-hourly dispatch went nowhere.
+  repository_dispatch:
+    types: [ml-retrain-triggered]
 
 concurrency:
   group: superpowers-retrain-${{ github.event_name }}
@@ -52,6 +57,22 @@ jobs:
           echo "=== ML Battleground: Daily Retrain Cycle ==="
           python -m ml_battleground.retrain_on_live
 
+      - name: Clear consumed retrain trigger and reset feedback baseline
+        run: |
+          # Consume the one-shot trigger ml-feedback-loop.yml dispatched on, and
+          # reset the feedback baseline to the fresh 7-day window. Safe on the
+          # scheduled run too: clear_retrain_trigger() is a no-op when no trigger
+          # file exists, and reset_baseline() now clears the trigger even when
+          # there are fewer than MIN_PICKS_FOR_EVALUATION closed picks.
+          python - <<'PY'
+          from ml_battleground.shared.feedback_loop import (
+              clear_retrain_trigger, reset_baseline,
+          )
+          had = clear_retrain_trigger()
+          reset_baseline()
+          print(f"retrain trigger cleared: had_trigger={had}")
+          PY
+
       - name: Commit updated models
         run: |
           git config user.name "Superpowers Bot"
@@ -60,6 +81,8 @@ jobs:
           [ -d ml_battleground/system_b_regime/models ] && git add ml_battleground/system_b_regime/models/ || true
           [ -d ml_battleground/system_c_deeplearn/models ] && git add ml_battleground/system_c_deeplearn/models/ || true
           [ -f ml_battleground/retrain_summary.json ] && git add ml_battleground/retrain_summary.json || true
+          # stage the trigger deletion (or reset) if either happened above
+          git add -A ml_battleground/retrain_trigger.json 2>/dev/null || true
           git diff --cached --quiet && echo "No model changes" && exit 0
           git commit -m "ML Battleground retrain $(date -u +%Y-%m-%dT%H:%M:%SZ) [skip ci]"
           for i in 1 2 3; do
