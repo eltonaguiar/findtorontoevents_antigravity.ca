@@ -46,16 +46,45 @@ SYMBOLS = [
 ]
 
 BINANCE_BASE = "https://api.binance.com"
+# api.binance.com answers HTTP 451 to cloud IP ranges (GitHub-hosted runners are
+# among them). data-api.binance.vision publishes the same venue klines for the
+# same symbols and is not geo-restricted, so it is tried as a fallback. Plumbing
+# only: no strategy, constant or output format changes.
+BINANCE_MIRRORS = (
+    "https://api.binance.com",
+    "https://data-api.binance.vision",
+    "https://api1.binance.com",
+    "https://api3.binance.com",
+)
+_BINANCE_HOST: str | None = None   # first host that answered in this process
 
 
 def fetch_klines(pair: str, interval: str = "1h", limit: int = 300) -> pd.DataFrame | None:
+    global _BINANCE_HOST
+    hosts = ([_BINANCE_HOST] if _BINANCE_HOST else []) + [
+        h for h in BINANCE_MIRRORS if h != _BINANCE_HOST]
+    resp = None
+    last_err = None
+    for host in hosts:
+        try:
+            r = requests.get(
+                f"{host}/api/v3/klines",
+                params={"symbol": pair, "interval": interval, "limit": limit},
+                timeout=15,
+            )
+            r.raise_for_status()
+            resp = r
+            if host != BINANCE_BASE and _BINANCE_HOST is None:
+                print(f"market data: {host} (primary {BINANCE_BASE} unreachable)")
+            _BINANCE_HOST = host
+            break
+        except Exception as e:
+            last_err = e
+            continue
+    if resp is None:
+        print(f"WARNING: {pair}: {last_err}")
+        return None
     try:
-        resp = requests.get(
-            f"{BINANCE_BASE}/api/v3/klines",
-            params={"symbol": pair, "interval": interval, "limit": limit},
-            timeout=15,
-        )
-        resp.raise_for_status()
         data = resp.json()
         if not data:
             return None

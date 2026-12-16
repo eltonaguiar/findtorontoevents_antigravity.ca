@@ -45,11 +45,14 @@ TOP_LOSERS = 10
 KLINE_LIMIT = 300
 
 BINANCE_MIRRORS = [
-    "https://api.binance.us",
+    # data-api.binance.vision first: same global market data, not geo-restricted.
+    # api.binance.us is LAST because it lists a much smaller US-only universe
+    # (6 pairs >$1M vs hundreds globally) and silently truncates the scan.
+    "https://data-api.binance.vision",
     "https://api.binance.com",
     "https://api1.binance.com",
     "https://api3.binance.com",
-    "https://data-api.binance.vision",
+    "https://api.binance.us",
 ]
 
 # Symbols already in our universe (skip these - already scanned)

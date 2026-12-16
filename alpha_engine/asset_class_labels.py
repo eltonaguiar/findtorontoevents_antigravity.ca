@@ -1,18 +1,17 @@
 """Readers-first canonical label normalizer (board names, 2026-12-15).
 
-The estate's writers historically emitted `MEMECOIN` / `CHEAP_STOCK` /
-`PENNY` while the published board uses the names `MEME` and `PENNY_STOCK`.
+Canonical vocabulary matches the DB ENUM: MEMECOIN (not MEME) + PENNY_STOCK.
 This module is the READ-side normalizer: it maps any known alias onto the
-canonical BOARD names so readers can compare across producers. It does NOT
-rewrite any writer's output (writers are handled separately by A1 migration).
+canonical names so readers can compare across producers. It does NOT
+rewrite any writer's output (writers are handled separately).
 
 Canonical board names (2026-12-15 decision):
-    MEME          (not MEMECOIN)
+    MEMECOIN      (not MEME)
     PENNY_STOCK   (not PENNY, not CHEAP_STOCK(s))
 
 Usage:
     from alpha_engine.asset_class_labels import normalize
-    normalize("MEMECOIN")       # -> "MEME"
+    normalize("MEMECOIN")       # -> "MEMECOIN"
     normalize("cheap_stocks")   # -> "PENNY_STOCK"
     normalize("PENNY")          # -> "PENNY_STOCK"
 """
@@ -22,12 +21,14 @@ from typing import Optional
 
 # alias -> canonical board name (readers-first)
 _ALIAS_TO_BOARD = {
-    "MEME": "MEME",
-    "MEME_COIN": "MEME",
-    "MEME_COINS": "MEME",
-    "MEMECOIN": "MEME",
-    "MEMECOIN_CRYPTO": "MEME",
-    "MEMECOINS": "MEME",
+    "MEMECOIN": "MEMECOIN",
+    "MEME_COIN": "MEMECOIN",
+    "MEME_COINS": "MEMECOIN",
+    "MEMECOIN_CRYPTO": "MEMECOIN",
+    "MEMECOINS": "MEMECOIN",
+    "MEME": "MEMECOIN",          # deprecated board alias -> canonical
+    "Meme": "MEMECOIN",          # case variant -> canonical
+    "meme": "MEMECOIN",          # case variant -> canonical
     "PENNY_STOCK": "PENNY_STOCK",
     "PENNY_STOCKS": "PENNY_STOCK",
     "PENNYSTOCK": "PENNY_STOCK",
@@ -38,6 +39,26 @@ _ALIAS_TO_BOARD = {
     "CHEAP_STOCKS": "PENNY_STOCK",
     "CHEAPSTOCK": "PENNY_STOCK",
     "CHEAPSTOCKS": "PENNY_STOCK",
+    "STOCK": "EQUITY",           # align with tools.asset_class_canon
+    "STOCKS": "EQUITY",          # align with tools.asset_class_canon
+    "ETFS": "ETF",               # align with tools.asset_class_canon
+    "ETF_FUND": "ETF",           # align with tools.asset_class_canon
+    "FX": "FOREX",               # align with tools.asset_class_canon
+    "FOREIGN_EXCHANGE": "FOREX", # align with tools.asset_class_canon
+    "FUTURE": "FUTURES",         # align with tools.asset_class_canon
+    "COMMODITIES": "COMMODITY",  # align with tools.asset_class_canon
+    "BONDS": "BOND",             # align with tools.asset_class_canon
+    "FIXED_INCOME": "BOND",      # align with tools.asset_class_canon
+    "INDICES": "INDEX",          # align with tools.asset_class_canon
+    "MUTUALFUND": "MUTUAL_FUND", # align with tools.asset_class_canon
+    "MUTUAL_FUNDS": "MUTUAL_FUND", # align with tools.asset_class_canon
+    "MF": "MUTUAL_FUND",         # align with tools.asset_class_canon
+    "PREDICTION_MARKETS": "PREDICTION_MARKET", # align with tools.asset_class_canon
+    "POLYMARKET": "PREDICTION_MARKET",         # align with tools.asset_class_canon
+    "KALSHI": "PREDICTION_MARKET",             # align with tools.asset_class_canon
+    "CRYPTOCURRENCY": "CRYPTO",                # align with tools.asset_class_canon
+    "CRYPTO_CURRENCY": "CRYPTO",               # align with tools.asset_class_canon
+    "LARGE_CAP_EQUITY": "EQUITY",              # align with tools.asset_class_canon
 }
 
 # asset classes that normalize() is not allowed to touch (identity)
@@ -47,7 +68,7 @@ _PASSTHROUGH = frozenset({
     "UNKNOWN",
 })
 
-BOARD_CLASSES = ("MEME", "PENNY_STOCK") + tuple(sorted(_PASSTHROUGH))
+BOARD_CLASSES = ("MEMECOIN", "PENNY_STOCK") + tuple(sorted(_PASSTHROUGH))
 
 
 def normalize(label: Optional[str], default: str = "UNKNOWN") -> str:
@@ -67,7 +88,7 @@ def normalize(label: Optional[str], default: str = "UNKNOWN") -> str:
 
 
 def is_meme(label: Optional[str]) -> bool:
-    return normalize(label) == "MEME"
+    return normalize(label) == "MEMECOIN"
 
 
 def is_penny_stock(label: Optional[str]) -> bool:

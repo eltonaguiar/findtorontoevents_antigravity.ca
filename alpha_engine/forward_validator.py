@@ -58,6 +58,45 @@ from alpha_engine.strategy_suppression import is_row_killed, is_strategy_killed,
 from alpha_engine.phase_timing import timed_phase
 
 
+# --- Freshness gate (Task: stale signal re-dating prevention) ---
+MAX_SIGNAL_AGE_DAYS = 30
+
+
+def is_signal_fresh(signal: dict) -> bool:
+    """Return True if the signal's originating timestamp is within MAX_SIGNAL_AGE_DAYS.
+
+    Inspects timestamp / signal_timestamp / created_at / entry_date (in that
+    order). A signal with no parseable timestamp is treated as stale.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    ts = (
+        signal.get("timestamp")
+        or signal.get("signal_timestamp")
+        or signal.get("created_at")
+        or signal.get("entry_date")
+    )
+    if not ts:
+        return False
+    try:
+        if isinstance(ts, str):
+            # entry_date is a date-only string ("YYYY-MM-DD"); others are ISO.
+            if "T" not in ts and len(ts) == 10:
+                signal_dt = datetime.strptime(ts, "%Y-%m-%d").replace(
+                    tzinfo=timezone.utc)
+            else:
+                signal_dt = datetime.fromisoformat(ts)
+                if signal_dt.tzinfo is None:
+                    signal_dt = signal_dt.replace(tzinfo=timezone.utc)
+        else:
+            return False
+    except (ValueError, TypeError):
+        return False
+
+    age = datetime.now(timezone.utc) - signal_dt
+    return age <= timedelta(days=MAX_SIGNAL_AGE_DAYS)
+
+
 def _emitter_registry_blocks_signal(signal: dict) -> bool:
     """T2-01: block toxic (class, strategy) at emission time in forward_validator."""
     try:

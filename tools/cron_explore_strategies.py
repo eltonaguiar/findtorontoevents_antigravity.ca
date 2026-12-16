@@ -222,15 +222,24 @@ for s in ['DGS2','DGS5','DGS10','T10YIE','T10Y2Y','DFII10','DFF']:
 import urllib.request, json, os
 os.makedirs('data/cache/funding', exist_ok=True)
 for sym in ['BTCUSDT','ETHUSDT','SOLUSDT']:
+    p = f'data/cache/funding/{sym}_funding.json'
+    if os.path.exists(p) and os.path.getsize(p) > 2:
+        print(f'  {sym}: cached ({os.path.getsize(p)} bytes)')
+        continue
     url = f'https://fapi.binance.com/fapi/v1/fundingRate?symbol={sym}&limit=1000'
     try:
         with urllib.request.urlopen(url, timeout=30) as r:
             data = json.loads(r.read())
-        with open(f'data/cache/funding/{sym}_funding.json', 'w') as f:
-            json.dump(data, f)
-        print(f'  {sym}: {len(data)} prints')
+        if data:
+            with open(p, 'w') as f:
+                json.dump(data, f)
+            print(f'  {sym}: {len(data)} prints')
+        else:
+            print(f'  {sym}: empty response, cache kept')
     except Exception as e:
-        print(f'  {sym} FAILED: {e}')
+        # HTTP 451 on the GitHub runner: tools/unblock_rules.py falls back to
+        # the public data.binance.vision archive. Never overwrite a good cache.
+        print(f'  {sym} FAILED: {e} (unblock_rules.py will use the Vision archive)')
 """
     ], "Binance funding refresh", 60)
 

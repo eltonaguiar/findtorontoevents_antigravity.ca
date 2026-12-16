@@ -99,6 +99,9 @@ def _serve(monkeypatch, html=H41_HTML, rrp=RRP_JSON, tga=TGA_JSON):
         raise AssertionError(f"unexpected URL: {url}")
 
     monkeypatch.setattr(bdf, "_http_get_text", _get)
+    # FRED_API_KEY is set in this environment; keyed backends would be tried
+    # first and crowd out the keyless mirror path under test.
+    monkeypatch.delenv("FRED_API_KEY", raising=False)
     return calls
 
 

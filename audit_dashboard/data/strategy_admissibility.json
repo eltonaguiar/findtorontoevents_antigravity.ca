@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-12-15T07:03:19.238847+00:00",
+  "generated_at": "2026-12-16T06:57:18.842097+00:00",
   "methodology_doc": "docs/BACKTEST_ADMISSIBILITY_STANDARD.md",
   "quant_review": "reports/quant_strategy_root_cause_review_2026-06-02.md",
   "executive_answers": {
@@ -17,49 +17,39 @@
     "data_feeds": "Secondary; FRED carry fixed via curl cache; live pain is pick quality + methodology"
   },
   "live_money_ready": {
-    "generated_at": "2026-12-15T06:12:36.448248+00:00",
+    "generated_at": "2026-12-16T04:53:51.352709+00:00",
     "money_ready_classes": [],
     "n_classes": 10,
     "by_class": {
-      "FOREX": {
-        "n": 712,
-        "wr": 0.3194,
-        "pf": 0.1668,
-        "mdd": 1.0,
-        "verdict": "NOT_READY",
-        "top_source": "UNKNOWN",
-        "top_source_share": 0.9185,
-        "root_cause": "PF 0.48, small n: carry lab thin; 14d raw shows high WR / PF 0.10 (EXPIRED mislabel). Not a data-feed outage \u2014 resolver/label issue."
-      },
-      "EQUITY": {
-        "n": 434,
-        "wr": 0.281,
-        "pf": 0.6134,
-        "mdd": 1.0,
-        "verdict": "NOT_READY",
-        "top_source": "UNKNOWN",
-        "top_source_share": 0.9456,
-        "root_cause": "PF 0.33: regime_terminal 40% concentration; no verified sleeve merged. Faber TAA lab OK \u2014 forward pilot accumulating."
-      },
-      "COMMODITY": {
-        "n": 255,
-        "wr": 0.2826,
-        "pf": 0.2819,
-        "mdd": 0.5692,
-        "verdict": "NOT_READY",
-        "top_source": "UNKNOWN",
-        "top_source_share": 0.6667,
-        "root_cause": "n=4 policy-clean; COT strategies dead post-leakage. Vol-scaled cross-mom lab Sharpe ~0.88."
-      },
       "CRYPTO": {
-        "n": 4014,
-        "wr": 0.3925,
-        "pf": 0.2555,
+        "n": 4021,
+        "wr": 0.3926,
+        "pf": 0.2564,
         "mdd": 1.0009,
         "verdict": "NOT_READY",
         "top_source": "UNKNOWN",
-        "top_source_share": 0.9802,
+        "top_source_share": 0.9808,
         "root_cause": "Policy-clean PF 0.89 (n~377): bulk scanner loss-skew; lab VWAP/Bollinger WF PASS but opt-in only. Proven pick_funnel cell (RR1.0-1.5 LONG) is subset \u2014 aggregate loses."
+      },
+      "FOREX": {
+        "n": 712,
+        "wr": 0.3152,
+        "pf": 0.1216,
+        "mdd": 1.0,
+        "verdict": "NOT_READY",
+        "top_source": "UNKNOWN",
+        "top_source_share": 0.9152,
+        "root_cause": "PF 0.48, small n: carry lab thin; 14d raw shows high WR / PF 0.10 (EXPIRED mislabel). Not a data-feed outage \u2014 resolver/label issue."
+      },
+      "COMMODITY": {
+        "n": 255,
+        "wr": 0.2667,
+        "pf": 0.272,
+        "mdd": 0.5761,
+        "verdict": "NOT_READY",
+        "top_source": "UNKNOWN",
+        "top_source_share": 0.6591,
+        "root_cause": "n=4 policy-clean; COT strategies dead post-leakage. Vol-scaled cross-mom lab Sharpe ~0.88."
       },
       "FUTURES": {
         "n": 103,
@@ -73,13 +63,23 @@
       },
       "ETF": {
         "n": 75,
-        "wr": 0.4318,
-        "pf": 1.5444,
+        "wr": 0.4222,
+        "pf": 1.5203,
         "mdd": 0.9896,
         "verdict": "INSUFFICIENT_DATA",
         "top_source": "UNKNOWN",
-        "top_source_share": 0.5667,
+        "top_source_share": 0.5484,
         "root_cause": "Best lab candidate: dual momentum Tier-2 (PF 1.60, n=104). Live policy-clean n=3 \u2014 need forward n>=100 before merge."
+      },
+      "EQUITY": {
+        "n": 442,
+        "wr": 0.2849,
+        "pf": 0.6306,
+        "mdd": 1.0,
+        "verdict": "NOT_READY",
+        "top_source": "UNKNOWN",
+        "top_source_share": 0.9407,
+        "root_cause": "PF 0.33: regime_terminal 40% concentration; no verified sleeve merged. Faber TAA lab OK \u2014 forward pilot accumulating."
       },
       "MEME": {
         "n": 104,
@@ -131,83 +131,83 @@
       "summary": "0/9 classes money-ready on policy-clean net"
     },
     "ai_tournament": {
-      "generated_at": "2026-12-15T00:07:14.281364+00:00",
+      "generated_at": "2026-12-16T00:04:12.650939+00:00",
       "surface": "/audit/ai-tournament.html + pf.html",
       "trust_level": "paper_only \u2014 separate universe from Smart Picks",
       "top_by_pf_ci_lo": [
         {
           "model_id": "kimi_direct",
-          "pf_ci_lo": 1.23,
+          "pf_ci_lo": 1.244,
           "pf": 2.333,
           "wr": 0.629,
           "n": 62
         },
         {
           "model_id": "llm7_qwen",
-          "pf_ci_lo": 0.904,
+          "pf_ci_lo": 0.923,
           "pf": 2.13,
           "wr": 0.5208,
           "n": 48
         },
         {
           "model_id": "gpt4_1",
-          "pf_ci_lo": 0.809,
+          "pf_ci_lo": 0.81,
           "pf": 1.881,
           "wr": 0.5532,
           "n": 47
         },
         {
           "model_id": "grok3",
-          "pf_ci_lo": 0.772,
+          "pf_ci_lo": 0.775,
           "pf": 1.246,
           "wr": 0.541,
           "n": 122
         },
         {
           "model_id": "command_a",
-          "pf_ci_lo": 0.605,
+          "pf_ci_lo": 0.593,
           "pf": 1.357,
           "wr": 0.431,
           "n": 58
         },
         {
           "model_id": "deepseek_v4_flash",
-          "pf_ci_lo": 0.566,
+          "pf_ci_lo": 0.573,
           "pf": 1.34,
           "wr": 0.569,
           "n": 58
         },
         {
           "model_id": "claude_opus_4_7",
-          "pf_ci_lo": 0.563,
+          "pf_ci_lo": 0.567,
           "pf": 1.088,
           "wr": 0.3934,
           "n": 61
         },
         {
           "model_id": "groq_llama_3_70b",
-          "pf_ci_lo": 0.488,
+          "pf_ci_lo": 0.482,
           "pf": 1.183,
           "wr": 0.4848,
           "n": 33
         },
         {
           "model_id": "gpt4o",
-          "pf_ci_lo": 0.473,
+          "pf_ci_lo": 0.472,
           "pf": 0.773,
           "wr": 0.4031,
           "n": 129
         },
         {
           "model_id": "nous_hermes_4",
-          "pf_ci_lo": 0.434,
+          "pf_ci_lo": 0.438,
           "pf": 1.096,
           "wr": 0.4,
           "n": 35
         },
         {
           "model_id": "kimi_k2_6",
-          "pf_ci_lo": 0.426,
+          "pf_ci_lo": 0.428,
           "pf": 1.002,
           "wr": 0.5,
           "n": 60
@@ -223,7 +223,7 @@
       "credible_n30_pf_ci_1_2": [
         {
           "model_id": "kimi_direct",
-          "pf_ci_lo": 1.23,
+          "pf_ci_lo": 1.244,
           "n": 62
         }
       ],
@@ -287,12 +287,12 @@
       ],
       "smart_picks_crypto_cell": {
         "asset_class": "CRYPTO",
-        "n": 36,
-        "wr_pct": 77.8,
-        "wr_shrunk_pct": 67.9,
-        "pf": 3.447,
-        "train_pf": 3.311,
-        "holdout_pf": 3.957,
+        "n": 44,
+        "wr_pct": 79.5,
+        "wr_shrunk_pct": 70.3,
+        "pf": 3.722,
+        "train_pf": 3.463,
+        "holdout_pf": 4.519,
         "pass_holdout": true,
         "pass_bonferroni": true,
         "is_edge": true,
@@ -306,18 +306,18 @@
             "conf",
             "score_dec"
           ],
-          "n": 171,
+          "n": 170,
           "wins": 124,
-          "wr_pct": 72.51,
-          "wr_shrunk_pct": 70.16,
-          "pf": 2.552,
-          "avg_pnl_pct": 1.11,
-          "train_pf": 2.365,
-          "train_n": 128,
-          "holdout_pf": 3.015,
-          "holdout_n": 43,
+          "wr_pct": 72.94,
+          "wr_shrunk_pct": 70.53,
+          "pf": 2.623,
+          "avg_pnl_pct": 1.1434,
+          "train_pf": 2.245,
+          "train_n": 126,
+          "holdout_pf": 3.713,
+          "holdout_n": 44,
           "holdout_pass": true,
-          "wr_z": 5.887,
+          "wr_z": 5.982,
           "bonferroni_pass": true
         },
         {
@@ -327,61 +327,54 @@
             "conf",
             "dir"
           ],
-          "n": 182,
-          "wins": 121,
-          "wr_pct": 66.48,
-          "wr_shrunk_pct": 64.85,
-          "pf": 1.975,
-          "avg_pnl_pct": 0.6999,
-          "train_pf": 1.62,
-          "train_n": 154,
+          "n": 180,
+          "wins": 119,
+          "wr_pct": 66.11,
+          "wr_shrunk_pct": 64.5,
+          "pf": 1.927,
+          "avg_pnl_pct": 0.6729,
+          "train_pf": 1.569,
+          "train_n": 152,
           "holdout_pf": 8.517,
           "holdout_n": 28,
           "holdout_pass": true,
-          "wr_z": 4.447,
+          "wr_z": 4.323,
           "bonferroni_pass": true
         }
       ],
       "recency_14d_by_class": {
         "CRYPTO": {
-          "wr_pct": 41.01,
-          "pf": 132.929,
+          "wr_pct": 40.88,
+          "pf": 132.871,
           "caveats": [
-            "dup_groups=242"
+            "dup_groups=252"
           ]
         },
         "MEMECOIN": {
-          "wr_pct": 61.29,
-          "pf": 2.959,
+          "wr_pct": 62.5,
+          "pf": 3.272,
           "caveats": [
             "dup_groups=2",
             "single_source_concentration=100%_via_alpha_engine_db"
           ]
         },
         "EQUITY": {
-          "wr_pct": 26.11,
-          "pf": 0.455,
+          "wr_pct": 26.33,
+          "pf": 0.456,
           "caveats": [
             "dup_groups=4"
           ]
         },
-        "ETF": {
-          "wr_pct": 24.38,
-          "pf": 0.486,
-          "caveats": [
-            "dup_groups=2"
-          ]
-        },
         "FOREX": {
-          "wr_pct": 15.98,
-          "pf": 0.209,
+          "wr_pct": 15.8,
+          "pf": 0.208,
           "caveats": [
             "dup_groups=31"
           ]
         },
         "FUTURES": {
-          "wr_pct": 39.02,
-          "pf": 109.17,
+          "wr_pct": 38.64,
+          "pf": 109.952,
           "caveats": [
             "dup_groups=20"
           ]
@@ -394,11 +387,16 @@
             "single_source_concentration=100%_via_alpha_engine_db"
           ]
         },
+        "ETF": {
+          "wr_pct": 23.93,
+          "pf": 0.477,
+          "caveats": []
+        },
         "COMMODITY": {
-          "wr_pct": 42.7,
-          "pf": 1745.706,
+          "wr_pct": 43.01,
+          "pf": 1745.717,
           "caveats": [
-            "dup_groups=2"
+            "dup_groups=3"
           ]
         },
         "UNKNOWN": {
@@ -510,7 +508,7 @@
         }
       ],
       "dashboard": {
-        "timestamp": "2026-12-15T07:03:19.080416+00:00",
+        "timestamp": "2026-12-16T06:57:18.726361+00:00",
         "forward_n_target": 100,
         "any_promotion_ready": false,
         "sleeves": {
@@ -614,7 +612,7 @@
             }
           },
           "faber_taa": {
-            "timestamp": "2026-12-15T07:03:18.783280+00:00",
+            "timestamp": "2026-12-16T06:57:18.531806+00:00",
             "strategy": "faber_taa_paper_pilot",
             "n_closed": 4,
             "wr": 0.0,
@@ -644,7 +642,7 @@
               "n_closed": 2,
               "wr": 1.0,
               "pf": 999.0,
-              "mean_pnl_pct": 0.1612,
+              "mean_pnl_pct": 0.1582,
               "promotion_ready": false,
               "shadow_checkpoint_ready": false,
               "gates": [
@@ -661,7 +659,7 @@
               "n_closed": 2,
               "wr": 1.0,
               "pf": 999.0,
-              "mean_pnl_pct": 0.1612,
+              "mean_pnl_pct": 0.1582,
               "promotion_ready": false,
               "shadow_checkpoint_ready": false,
               "gates": [
@@ -701,7 +699,17 @@
               "shadow_gates": [
                 "n<30"
               ],
-              "open_position": null
+              "open_position": {
+                "strategy": "inverse_ml_enhanced_BTCUSDT_15m_D",
+                "symbol": "BTCUSDT",
+                "direction": "SELL",
+                "status": "OPEN",
+                "entry_price": 44370.87,
+                "take_profit": 43882.79043,
+                "stop_loss": 44761.333656,
+                "entry_date": "2026-12-16",
+                "expires_at": "2026-12-16T08:57:13.838077+00:00"
+              }
             },
             "forward_state_json": {
               "source": "paper_pilot_virtual",
@@ -720,15 +728,35 @@
               "shadow_gates": [
                 "n<30"
               ],
-              "open_position": null
+              "open_position": {
+                "strategy": "inverse_ml_enhanced_BTCUSDT_15m_D",
+                "symbol": "BTCUSDT",
+                "direction": "SELL",
+                "status": "OPEN",
+                "entry_price": 44370.87,
+                "take_profit": 43882.79043,
+                "stop_loss": 44761.333656,
+                "entry_date": "2026-12-16",
+                "expires_at": "2026-12-16T08:57:13.838077+00:00"
+              }
             },
-            "open_position": null,
+            "open_position": {
+              "strategy": "inverse_ml_enhanced_BTCUSDT_15m_D",
+              "symbol": "BTCUSDT",
+              "direction": "SELL",
+              "status": "OPEN",
+              "entry_price": 44370.87,
+              "take_profit": 43882.79043,
+              "stop_loss": 44761.333656,
+              "entry_date": "2026-12-16",
+              "expires_at": "2026-12-16T08:57:13.838077+00:00"
+            },
             "recommend_enable": false,
             "flag": "INVERSE_ML_BTC_15M_ENABLED"
           }
         },
         "bootstrap_forward": {
-          "timestamp": "2026-12-15T07:03:19.071920+00:00",
+          "timestamp": "2026-12-16T06:57:18.718827+00:00",
           "forward_n_target": 100,
           "any_promotion_ready": false,
           "sleeves": {
@@ -746,7 +774,7 @@
                 "n_closed": 2,
                 "wr": 1.0,
                 "pf": 999.0,
-                "mean_pnl_pct": 0.1612,
+                "mean_pnl_pct": 0.1582,
                 "promotion_ready": false,
                 "shadow_checkpoint_ready": false,
                 "gates": [
@@ -763,7 +791,7 @@
                 "n_closed": 2,
                 "wr": 1.0,
                 "pf": 999.0,
-                "mean_pnl_pct": 0.1612,
+                "mean_pnl_pct": 0.1582,
                 "promotion_ready": false,
                 "shadow_checkpoint_ready": false,
                 "gates": [
@@ -803,7 +831,17 @@
                 "shadow_gates": [
                   "n<30"
                 ],
-                "open_position": null
+                "open_position": {
+                  "strategy": "inverse_ml_enhanced_BTCUSDT_15m_D",
+                  "symbol": "BTCUSDT",
+                  "direction": "SELL",
+                  "status": "OPEN",
+                  "entry_price": 44370.87,
+                  "take_profit": 43882.79043,
+                  "stop_loss": 44761.333656,
+                  "entry_date": "2026-12-16",
+                  "expires_at": "2026-12-16T08:57:13.838077+00:00"
+                }
               },
               "forward_state_json": {
                 "source": "paper_pilot_virtual",
@@ -822,9 +860,29 @@
                 "shadow_gates": [
                   "n<30"
                 ],
-                "open_position": null
+                "open_position": {
+                  "strategy": "inverse_ml_enhanced_BTCUSDT_15m_D",
+                  "symbol": "BTCUSDT",
+                  "direction": "SELL",
+                  "status": "OPEN",
+                  "entry_price": 44370.87,
+                  "take_profit": 43882.79043,
+                  "stop_loss": 44761.333656,
+                  "entry_date": "2026-12-16",
+                  "expires_at": "2026-12-16T08:57:13.838077+00:00"
+                }
               },
-              "open_position": null,
+              "open_position": {
+                "strategy": "inverse_ml_enhanced_BTCUSDT_15m_D",
+                "symbol": "BTCUSDT",
+                "direction": "SELL",
+                "status": "OPEN",
+                "entry_price": 44370.87,
+                "take_profit": 43882.79043,
+                "stop_loss": 44761.333656,
+                "entry_date": "2026-12-16",
+                "expires_at": "2026-12-16T08:57:13.838077+00:00"
+              },
               "recommend_enable": false,
               "flag": "INVERSE_ML_BTC_15M_ENABLED"
             }

@@ -1,0 +1,312 @@
+{"job": "0_scan.txt", "line": "﻿2026-12-16T01:06:28.2802292Z Current runner version: '2.338.2'"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2825748Z ##[group]Runner Image Provisioner"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2826550Z Hosted Compute Agent"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2827120Z Version: 20261111.635"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2827682Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2828305Z Build Date: 2026-11-11T01:49:01Z"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2829027Z Worker ID: {97702514-bf04-4158-a3fb-f8edb00ff958}"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2829688Z Region: eastus2"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2830183Z Cloud: Azure"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2830707Z ##[endgroup]"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2832212Z ##[group]Operating System"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2832754Z Ubuntu"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2833257Z 26.04.1"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2833757Z LTS"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2834187Z ##[endgroup]"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2834716Z ##[group]Runner Image"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2835278Z Image: ubuntu-26.04"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2835809Z Version: 20261129.15.1"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2836940Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2838254Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2839337Z ##[endgroup]"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2840386Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2842262Z Contents: read"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2842830Z Metadata: read"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2843355Z ##[endgroup]"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2845404Z Secret source: Actions"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2846244Z Cache mode: write"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.2847089Z Prepare workflow directory"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.3276911Z Prepare all required actions"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.3348014Z Complete job name: scan"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.4213551Z ##[group]Run RESP=$(curl -sS --max-time 60 \"https://torontoevent.net/live-monitor/api/spike_scanner.php?action=scan&key=<redacted>\")"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.4215066Z \u001b[36;1mRESP=$(curl -sS --max-time 60 \"https://torontoevent.net/live-monitor/api/spike_scanner.php?action=scan&key=<redacted>\")\u001b[0m"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.4216206Z \u001b[36;1mecho \"spike_scan: $RESP\"\u001b[0m"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.4217170Z \u001b[36;1mif ! printf '%s' \"$RESP\" | grep -q '\"ok\":true'; then\u001b[0m"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.4218275Z \u001b[36;1m  echo \"::error::Spike scan rejected or failed (body above). Reconcile secrets.LIVE_MONITOR_KEY with the server-side key. Ref #2324.\"\u001b[0m"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.4219598Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.4220136Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.4533471Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.4534601Z env:"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.4535266Z   SM_ADMIN_KEY: ***"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.4535836Z ##[endgroup]"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7054452Z spike_scan: <!DOCTYPE html>"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7055358Z <html lang=\"en\">"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7055969Z <head>"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7056607Z   <meta charset=\"utf8\">"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7057438Z   <meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\">"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7058150Z   <script nonce=\"2DH6WH0Wg1k2Eoq1xTnbkA==\">"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7058918Z       (function(){"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7059367Z           setTimeout(function(){"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7059911Z               window.location.reload();"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7060401Z           }, 5000);"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7060807Z       }())"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7061175Z   </script>"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7061575Z   <link rel=\"icon\" href=\"data:,\">"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7062105Z   <title>One moment, please...</title>"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7062717Z   <style nonce=\"2DH6WH0Wg1k2Eoq1xTnbkA==\">"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7063242Z .spinner {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7063660Z     -webkit-animation: spin 1s ease-out;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7064198Z     animation: spin 1s ease-out;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7064644Z }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7065015Z @keyframes spin {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7065407Z     0% {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7065811Z         -webkit-transform: rotate(0deg);"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7066325Z         -moz-transform: rotate(0deg);"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7066815Z         -ms-transform: rotate(0deg);"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7067298Z         -o-transform: rotate(0deg);"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7067774Z         transform: rotate(0deg);"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7068497Z     }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7069051Z     100% {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7069577Z         -webkit-transform: rotate(360deg);"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7070126Z         -moz-transform: rotate(360deg);"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7070664Z         -ms-transform: rotate(360deg);"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7071150Z         -o-transform: rotate(360deg);"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7071634Z         transform: rotate(360deg);"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7072087Z     }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7072454Z }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7072819Z #outer-container {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7073227Z     text-align: center;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7073639Z }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7074000Z #container {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7074398Z         display: inline-block;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7074851Z         height: 100px;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7075263Z     }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7075619Z #text {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7075980Z     float: left;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7076365Z     height: 100px;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7076764Z     line-height: 100px;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7077181Z     font-size: 3rem;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7077623Z     font-family: \"Montserrat\", sans-serif;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7078149Z     font-optical-sizing: auto;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7078768Z     font-weight: 400;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7079200Z     font-style: normal;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7079629Z     padding: 0 .4em 0 .2em;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7080079Z     letter-spacing: 0.06em;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7080531Z     color: rgba(38, 122, 72, 0.86);"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7080991Z }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7081362Z @media (min-height: 180px) {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7081806Z     #outer-container {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7082223Z         margin-top: 0;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7082798Z     }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7083152Z }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7083520Z @media (min-height: 360px) {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7083972Z     #outer-container {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7084391Z         margin-top: 5%;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7084792Z     }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7085142Z }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7085525Z @media (min-height: 540px) {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7085970Z     #outer-container {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7086393Z         margin-top: 10%;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7086797Z     }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7087146Z }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7087510Z @media (min-height: 720px) {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7087942Z     #outer-container {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7088352Z         margin-top: 20%;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7088948Z     }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7089299Z }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7089669Z @media (min-width: 1450px) {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7090110Z     .throbber {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7090488Z         width: 90px;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7090883Z         height: 90px;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7091282Z         float: left;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7091703Z         padding: 5px 0 5px 5px;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7092145Z         opacity: 0.86;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7092545Z     }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7092900Z     #container {"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7093301Z         display: inline-block;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7093768Z         border: 3px solid rgb(38, 122, 72, 0.86);"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7094369Z         border-radius: 51px;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7094816Z         height: 100px;"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7095212Z     }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7095556Z }"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7095747Z "}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7095918Z   </style>"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7096276Z </head>"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7096619Z <body>"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7096995Z   <div id=\"outer-container\">"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7097456Z     <div id=\"container\">"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7097706Z "}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7097881Z       <div id=\"text\">"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7098361Z         Please wait while your request is being verified..."}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7099195Z       </div>"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7099579Z     </div>"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7099945Z   </div>"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7100345Z   <div id=\"cuwoj0qyu7l1\"></div>"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7100832Z   <script nonce=\"2DH6WH0Wg1k2Eoq1xTnbkA==\">"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7120219Z (function(B,Q){var a0N={B:0x18a,Q:0x178,E:0x16f,q:0x15b,d:0x15e,Y:0x17b,l:0x190},p=a0q,E=B();while(!![]){try{var q=-p<redacted> E['push'](E['shift']());}catch(d){E['push'](E['shift']());}}}(a0E,0x809d7));function a0q(B,Q){var E=a0E();return a0q=function(q,d){q=q-0x154;var Y=E[q];return Y;},a0q(B,Q);}var a0d=window['navigator'],a0Y={'webdriverCheck':function(){var o=a0q;return o(0x16c)in window||!!a0d[o(0x16c)];},'userAgentCheck':function(){var M=a0q;return/headless|bytespider/i[M(0x18c)](a0d[M(0x16d)]);},'appVersionCheck':function(){var a0r={B:0x191},z=a0q;return/headless/i[z(0x18c)](a0d[z(a0r.B)]);},'pluginArraySpoofing':function(){var a0k={B:0x163,Q:0x15f,E:0x163},s=a0q;let B=PluginArray['prototype']===a0d[s(0x163)][s(0x160)];if(a0d[s(a0k.B)][s(0x162)]>0x0)B&=Plugin[s(a0k.Q)]===a0d[s(a0k.E)][0x0][s(0x160)];return!B;},'mimeTypeArraySpoofing':function(){var a0v={B:0x15f,Q:0x171,E:0x162,q:0x160},R=a0q;let B=MimeTypeArray[R(a0v.B)]===a0d[R(a0v.Q)]['__proto__'];if(a0d[R(0x171)][R(a0v.E)]>0x0)B&=MimeType[R(0x15f)]===a0d[R(0x171)][0x0][R(a0v.q)];return!B;},'noLanguage':function(){var a0w={B:0x162},y=a0q;return!a0d['language']||a0d[y(0x166)][y(a0w.B)]===0x0;},'zeroOuterDimensions':function(){var a0e={B:0x159},i=a0q;return window[i(0x176)+'t']===0x0&&window[i(a0e.B)]===0x0;}},a0l=function(E,q){var a0Z={B:0x158,Q:0x181,E:0x177,q:0x180},a0A={B:0x17d,Q:0x15d},I=a0q,d=(function(){var l=!![];return function(C,c){var a0W={B:0x165},G=l?function(){var a=a0q;if(c){var f=c[a(a0W.B)](C,arguments);return c=null,f;}}:function(){};return l=![],G;};}()),Y=d(this,function(){var J=a0q;return Y[J(0x17d)]()[J(0x18d)](J(0x15d)+'+$')[J(a0A.B)]()['constructo'+'r'](Y)['search'](J(a0A.Q)+'+$');});Y(),window[I(a0Z.B)+'stener']?window[I(0x185)][I(0x158)+I(0x17c)](I(a0Z.Q)+I(a0Z.E),E,q):window['document'][I(0x17a)+'t'](I(a0Z.q)+'techange',E);};function a0E(){var T=['createElem','map','addEventLi','outerWidth','d49030b349','15wkjigp','forEach','(((.+)+)+)','4774413zuKnqr'"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7139572Z   </script>"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7139949Z </body>"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7140305Z </html>"}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7165315Z ##[error]Spike scan rejected or failed (body above). Reconcile secrets.LIVE_MONITOR_KEY with the server-side key. Ref #2324."}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7179432Z ##[error]Process completed with exit code 1."}
+{"job": "0_scan.txt", "line": "2026-12-16T01:06:28.7334401Z Cleaning up orphan processes"}
+{"job": "scan", "line": "﻿2026-12-16T01:06:28.2801839Z Current runner version: '2.338.2'"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2825719Z ##[group]Runner Image Provisioner"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2826546Z Hosted Compute Agent"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2827117Z Version: 20261111.635"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2827679Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2828302Z Build Date: 2026-11-11T01:49:01Z"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2829023Z Worker ID: {97702514-bf04-4158-a3fb-f8edb00ff958}"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2829684Z Region: eastus2"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2830180Z Cloud: Azure"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2830705Z ##[endgroup]"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2832202Z ##[group]Operating System"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2832750Z Ubuntu"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2833253Z 26.04.1"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2833754Z LTS"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2834183Z ##[endgroup]"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2834711Z ##[group]Runner Image"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2835274Z Image: ubuntu-26.04"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2835803Z Version: 20261129.15.1"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2836735Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2838250Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2839329Z ##[endgroup]"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2840380Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2842246Z Contents: read"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2842825Z Metadata: read"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2843351Z ##[endgroup]"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2845391Z Secret source: Actions"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2846240Z Cache mode: write"}
+{"job": "scan", "line": "2026-12-16T01:06:28.2847086Z Prepare workflow directory"}
+{"job": "scan", "line": "2026-12-16T01:06:28.3276831Z Prepare all required actions"}
+{"job": "scan", "line": "2026-12-16T01:06:28.3347982Z Complete job name: scan"}
+{"job": "scan", "line": "﻿2026-12-16T01:06:28.4213521Z ##[group]Run RESP=$(curl -sS --max-time 60 \"https://torontoevent.net/live-monitor/api/spike_scanner.php?action=scan&key=<redacted>\")"}
+{"job": "scan", "line": "2026-12-16T01:06:28.4215062Z \u001b[36;1mRESP=$(curl -sS --max-time 60 \"https://torontoevent.net/live-monitor/api/spike_scanner.php?action=scan&key=<redacted>\")\u001b[0m"}
+{"job": "scan", "line": "2026-12-16T01:06:28.4216203Z \u001b[36;1mecho \"spike_scan: $RESP\"\u001b[0m"}
+{"job": "scan", "line": "2026-12-16T01:06:28.4217163Z \u001b[36;1mif ! printf '%s' \"$RESP\" | grep -q '\"ok\":true'; then\u001b[0m"}
+{"job": "scan", "line": "2026-12-16T01:06:28.4218271Z \u001b[36;1m  echo \"::error::Spike scan rejected or failed (body above). Reconcile secrets.LIVE_MONITOR_KEY with the server-side key. Ref #2324.\"\u001b[0m"}
+{"job": "scan", "line": "2026-12-16T01:06:28.4219594Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "scan", "line": "2026-12-16T01:06:28.4220133Z \u001b[36;1mfi\u001b[0m"}
+{"job": "scan", "line": "2026-12-16T01:06:28.4533418Z shell: /usr/bin/bash -e {0}"}
+{"job": "scan", "line": "2026-12-16T01:06:28.4534588Z env:"}
+{"job": "scan", "line": "2026-12-16T01:06:28.4535262Z   SM_ADMIN_KEY: ***"}
+{"job": "scan", "line": "2026-12-16T01:06:28.4535833Z ##[endgroup]"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7054395Z spike_scan: <!DOCTYPE html>"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7055276Z <html lang=\"en\">"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7055964Z <head>"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7056602Z   <meta charset=\"utf8\">"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7057432Z   <meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\">"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7058145Z   <script nonce=\"2DH6WH0Wg1k2Eoq1xTnbkA==\">"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7058913Z       (function(){"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7059361Z           setTimeout(function(){"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7059907Z               window.location.reload();"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7060392Z           }, 5000);"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7060804Z       }())"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7061173Z   </script>"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7061573Z   <link rel=\"icon\" href=\"data:,\">"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7062102Z   <title>One moment, please...</title>"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7062704Z   <style nonce=\"2DH6WH0Wg1k2Eoq1xTnbkA==\">"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7063237Z .spinner {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7063653Z     -webkit-animation: spin 1s ease-out;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7064195Z     animation: spin 1s ease-out;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7064640Z }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7065006Z @keyframes spin {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7065404Z     0% {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7065807Z         -webkit-transform: rotate(0deg);"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7066322Z         -moz-transform: rotate(0deg);"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7066812Z         -ms-transform: rotate(0deg);"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7067295Z         -o-transform: rotate(0deg);"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7067768Z         transform: rotate(0deg);"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7068493Z     }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7069043Z     100% {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7069574Z         -webkit-transform: rotate(360deg);"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7070122Z         -moz-transform: rotate(360deg);"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7070661Z         -ms-transform: rotate(360deg);"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7071147Z         -o-transform: rotate(360deg);"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7071631Z         transform: rotate(360deg);"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7072083Z     }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7072451Z }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7072816Z #outer-container {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7073224Z     text-align: center;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7073636Z }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7073989Z #container {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7074395Z         display: inline-block;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7074847Z         height: 100px;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7075259Z     }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7075616Z #text {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7075977Z     float: left;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7076361Z     height: 100px;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7076761Z     line-height: 100px;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7077178Z     font-size: 3rem;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7077620Z     font-family: \"Montserrat\", sans-serif;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7078147Z     font-optical-sizing: auto;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7078765Z     font-weight: 400;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7079197Z     font-style: normal;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7079626Z     padding: 0 .4em 0 .2em;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7080076Z     letter-spacing: 0.06em;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7080528Z     color: rgba(38, 122, 72, 0.86);"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7080988Z }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7081359Z @media (min-height: 180px) {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7081803Z     #outer-container {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7082220Z         margin-top: 0;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7082623Z     }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7083149Z }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7083517Z @media (min-height: 360px) {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7083969Z     #outer-container {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7084388Z         margin-top: 5%;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7084789Z     }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7085139Z }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7085522Z @media (min-height: 540px) {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7085967Z     #outer-container {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7086390Z         margin-top: 10%;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7086794Z     }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7087143Z }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7087507Z @media (min-height: 720px) {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7087939Z     #outer-container {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7088349Z         margin-top: 20%;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7088944Z     }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7089294Z }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7089665Z @media (min-width: 1450px) {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7090107Z     .throbber {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7090485Z         width: 90px;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7090880Z         height: 90px;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7091279Z         float: left;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7091691Z         padding: 5px 0 5px 5px;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7092141Z         opacity: 0.86;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7092542Z     }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7092897Z     #container {"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7093297Z         display: inline-block;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7093764Z         border: 3px solid rgb(38, 122, 72, 0.86);"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7094365Z         border-radius: 51px;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7094812Z         height: 100px;"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7095208Z     }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7095553Z }"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7095741Z "}
+{"job": "scan", "line": "2026-12-16T01:06:28.7095916Z   </style>"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7096273Z </head>"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7096616Z <body>"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7096991Z   <div id=\"outer-container\">"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7097452Z     <div id=\"container\">"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7097703Z "}
+{"job": "scan", "line": "2026-12-16T01:06:28.7097879Z       <div id=\"text\">"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7098356Z         Please wait while your request is being verified..."}
+{"job": "scan", "line": "2026-12-16T01:06:28.7099191Z       </div>"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7099576Z     </div>"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7099941Z   </div>"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7100334Z   <div id=\"cuwoj0qyu7l1\"></div>"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7100828Z   <script nonce=\"2DH6WH0Wg1k2Eoq1xTnbkA==\">"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7119893Z (function(B,Q){var a0N={B:0x18a,Q:0x178,E:0x16f,q:0x15b,d:0x15e,Y:0x17b,l:0x190},p=a0q,E=B();while(!![]){try{var q=-p<redacted> E['push'](E['shift']());}catch(d){E['push'](E['shift']());}}}(a0E,0x809d7));function a0q(B,Q){var E=a0E();return a0q=function(q,d){q=q-0x154;var Y=E[q];return Y;},a0q(B,Q);}var a0d=window['navigator'],a0Y={'webdriverCheck':function(){var o=a0q;return o(0x16c)in window||!!a0d[o(0x16c)];},'userAgentCheck':function(){var M=a0q;return/headless|bytespider/i[M(0x18c)](a0d[M(0x16d)]);},'appVersionCheck':function(){var a0r={B:0x191},z=a0q;return/headless/i[z(0x18c)](a0d[z(a0r.B)]);},'pluginArraySpoofing':function(){var a0k={B:0x163,Q:0x15f,E:0x163},s=a0q;let B=PluginArray['prototype']===a0d[s(0x163)][s(0x160)];if(a0d[s(a0k.B)][s(0x162)]>0x0)B&=Plugin[s(a0k.Q)]===a0d[s(a0k.E)][0x0][s(0x160)];return!B;},'mimeTypeArraySpoofing':function(){var a0v={B:0x15f,Q:0x171,E:0x162,q:0x160},R=a0q;let B=MimeTypeArray[R(a0v.B)]===a0d[R(a0v.Q)]['__proto__'];if(a0d[R(0x171)][R(a0v.E)]>0x0)B&=MimeType[R(0x15f)]===a0d[R(0x171)][0x0][R(a0v.q)];return!B;},'noLanguage':function(){var a0w={B:0x162},y=a0q;return!a0d['language']||a0d[y(0x166)][y(a0w.B)]===0x0;},'zeroOuterDimensions':function(){var a0e={B:0x159},i=a0q;return window[i(0x176)+'t']===0x0&&window[i(a0e.B)]===0x0;}},a0l=function(E,q){var a0Z={B:0x158,Q:0x181,E:0x177,q:0x180},a0A={B:0x17d,Q:0x15d},I=a0q,d=(function(){var l=!![];return function(C,c){var a0W={B:0x165},G=l?function(){var a=a0q;if(c){var f=c[a(a0W.B)](C,arguments);return c=null,f;}}:function(){};return l=![],G;};}()),Y=d(this,function(){var J=a0q;return Y[J(0x17d)]()[J(0x18d)](J(0x15d)+'+$')[J(a0A.B)]()['constructo'+'r'](Y)['search'](J(a0A.Q)+'+$');});Y(),window[I(a0Z.B)+'stener']?window[I(0x185)][I(0x158)+I(0x17c)](I(a0Z.Q)+I(a0Z.E),E,q):window['document'][I(0x17a)+'t'](I(a0Z.q)+'techange',E);};function a0E(){var T=['createElem','map','addEventLi','outerWidth','d49030b349','15wkjigp','forEach','(((.+)+)+)','4774413zuKnqr'"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7139565Z   </script>"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7139945Z </body>"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7140302Z </html>"}
+{"job": "scan", "line": "2026-12-16T01:06:28.7165284Z ##[error]Spike scan rejected or failed (body above). Reconcile secrets.LIVE_MONITOR_KEY with the server-side key. Ref #2324."}
+{"job": "scan", "line": "2026-12-16T01:06:28.7179411Z ##[error]Process completed with exit code 1."}
+{"job": "scan", "line": "﻿2026-12-16T01:06:28.7334371Z Cleaning up orphan processes"}
+{"job": "scan", "line": "2026-12-16T01:06:26.3640000Z Evaluating scan.if"}
+{"job": "scan", "line": "2026-12-16T01:06:26.3640000Z Evaluating: success()"}
+{"job": "scan", "line": "2026-12-16T01:06:26.3640000Z Result: true"}
+{"job": "scan", "line": "2026-12-16T01:06:26.5760000Z Requested labels: ubuntu-latest"}
+{"job": "scan", "line": "2026-12-16T01:06:26.5760000Z Job defined at: eltonaguiar/findtorontoevents_antigravity.ca/.github/workflows/torontoevent-spike-scanner.yml@refs/heads/main"}
+{"job": "scan", "line": "2026-12-16T01:06:26.5760000Z Waiting for a runner to pick up this job..."}
+{"job": "scan", "line": "2026-12-16T01:06:26.7640000Z Job is waiting for a hosted runner to come online."}
+{"job": "scan", "line": "2026-12-16T01:06:26.7640000Z Job is about to start running on the hosted runner: GitHub Actions 1001250779"}

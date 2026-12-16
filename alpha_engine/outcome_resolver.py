@@ -346,7 +346,9 @@ _EQUITY_SYMBOLS = {
 }
 
 # Categories that are NOT crypto
-_NON_CRYPTO_CATEGORIES = {"forex", "equity", "commodity", "bond", "stock", "index"}
+_NON_CRYPTO_CATEGORIES = {"forex", "equity", "commodity", "bond", "stock", "index",
+                           "penny", "penny_stock", "penny_stocks", "pennystock",
+                           "cheap_stock", "cheap_stocks", "etf"}
 
 
 # Crypto-quote suffixes that unambiguously identify a crypto trading pair
@@ -1000,7 +1002,15 @@ def _resolve_asset_class(pick: dict) -> str:
         # Some upstream writers use "STOCKS" / "FX" — normalize a few aliases.
         aliases = {"STOCKS": "EQUITY", "FX": "FOREX", "COMMODITIES": "COMMODITY",
                    "BONDS": "BOND", "INDICES": "INDEX"}
-        return aliases.get(raw, raw)
+        if raw in aliases:
+            return aliases[raw]
+        # 2026-12-16 (#2398): map spelling aliases (MEME/MEMECOIN, PENNY/CHEAP_STOCK,
+        # ETFS) onto the canonical vocabulary so one class never splits in two buckets.
+        try:
+            from tools.asset_class_canon import canonical_class as _canon
+            return _canon(raw)
+        except Exception:
+            return raw
     if _is_non_crypto(pick):
         return "EQUITY"
     return "CRYPTO"
@@ -2925,6 +2935,66 @@ ETF_DECAY_PICKS_FILE = DATA_DIR / "etf_decay_picks.json"
 ETF_LEVERAGED_DECAY_FILE = DATA_DIR / "leveraged_etf_decay_picks.json"
 ETF_SCANNER_FILE = DATA_DIR / "scanner_output" / "active_picks_etf.json"
 
+# Penny-stock picks (#2398, 2026-12-16): the daily penny engine writes to the PHP API
+# `findstocks/portfolio2/api/penny_stock_picks.php` (table penny_picks) and ALSO saves
+# this local report. Nothing ever read it, so PENNY_STOCK had 567 picks and 0 outcomes.
+# These picks carry TP/SL (take_profit / stop_loss) and are resolved here by bar replay.
+PENNY_PICKS_FILE = (Path(__file__).resolve().parent.parent / "findstocks" / "portfolio2"
+                    / "data" / "penny_picks_latest.json")
+
+
+def _penny_pick_id(symbol, run_date: str) -> str:
+    """Stable id for a penny pick: symbol + report date (#2398)."""
+    return f"penny_{symbol}_{(run_date or '')[:10]}"
+
+
+def _load_penny_picks() -> list[dict]:
+    """Load the latest penny-stock report as resolver-schema picks (#2398).
+
+    Never raises: a missing or malformed file returns an empty list.
+    """
+    if not PENNY_PICKS_FILE.exists():
+        return []
+    try:
+        with open(PENNY_PICKS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception as e:
+        log.warning("Failed to load %s: %s", PENNY_PICKS_FILE, e)
+        return []
+    raw = data.get("top_picks") if isinstance(data, dict) else data
+    if not isinstance(raw, list):
+        return []
+    run_date = ""
+    if isinstance(data, dict):
+        run_date = str(data.get("date") or data.get("generated_at") or "")
+    out = []
+    for p in raw:
+        if not isinstance(p, dict) or not p.get("symbol"):
+            continue
+        entry = _safe_float(p.get("entry_price", p.get("price", 0)))
+        if entry <= 0:
+            continue
+        tp = _safe_float(p.get("take_profit", p.get("targetPrice", 0)))
+        sl = _safe_float(p.get("stop_loss", p.get("stopPrice", 0)))
+        pick = dict(p)
+        pick["asset_class"] = "PENNY_STOCK"
+        pick["category"] = "PENNY_STOCK"
+        pick["entry_price"] = entry
+        pick["take_profit"] = tp
+        pick["stop_loss"] = sl
+        if not pick.get("direction"):
+            pick["direction"] = "LONG" if (tp <= 0 or tp > entry) else "SHORT"
+        if not pick.get("strategy"):
+            pick["strategy"] = "penny_stock_picks"
+        if not pick.get("source_system"):
+            pick["source_system"] = "penny_stock_picks"
+        if not (pick.get("entry_date") or pick.get("entry_time") or pick.get("timestamp")):
+            pick["entry_date"] = run_date[:10] if run_date[:4].isdigit() else ""
+        if not pick.get("id"):
+            pick["id"] = _penny_pick_id(pick["symbol"], run_date)
+        out.append(pick)
+    return out
+
 
 def resolve_active_non_crypto(dry_run: bool = False) -> dict:
     """Check active non-crypto picks against live prices for TP/SL hits.
@@ -2958,6 +3028,16 @@ def resolve_active_non_crypto(dry_run: bool = False) -> dict:
         except Exception as e:
             log.warning("Failed to load %s: %s", source_file, e)
 
+    # #2398: penny-stock picks (PHP API + local report) are non-crypto equity picks.
+    # The report is wrapped ({date, top_picks: [...]}) and has no asset_class/TP/SL
+    # names the resolver expects. Normalise them onto the resolver's schema.
+    penny_added = 0
+    for p in _load_penny_picks():
+        p["_source_file"] = str(PENNY_PICKS_FILE)
+        active_non_crypto.append(p)
+        penny_added += 1
+    report["penny_loaded"] = penny_added
+
     # Deduplicate by symbol + direction + strategy
     seen = set()
     unique_picks = []
@@ -2973,10 +3053,19 @@ def resolve_active_non_crypto(dry_run: bool = False) -> dict:
     for pick in unique_picks:
         symbol = pick.get("symbol", "")
         entry = _safe_float(pick.get("entry_price"))
-        tp = _safe_float(pick.get("take_profit", pick.get("targetPrice", 0)))
-        sl = _safe_float(pick.get("stop_loss", pick.get("stopPrice", 0)))
+        tp = _safe_float(pick.get("take_profit", pick.get("targetPrice",
+                    pick.get("tp", 0))))
+        sl = _safe_float(pick.get("stop_loss", pick.get("stopPrice",
+                    pick.get("sl", 0))))
         direction = _infer_direction(pick)
         asset_class = str(pick.get("asset_class", pick.get("category", "UNKNOWN"))).upper()
+        if not asset_class or asset_class == "NONE":
+            asset_class = "UNKNOWN"
+        try:
+            from tools.asset_class_canon import canonical_class as _canon
+            asset_class = _canon(asset_class)
+        except Exception:
+            pass
 
         if entry <= 0:
             continue
@@ -3089,6 +3178,34 @@ def resolve_active_non_crypto(dry_run: bool = False) -> dict:
 
     # Save resolved picks to closed_picks.json
     if resolved_picks and not dry_run:
+        # #2398: remove resolved penny rows from the penny report so they do not
+        # re-resolve and duplicate in closed_picks.json on every hourly run.
+        try:
+            _penny_ids = {p.get("id") for p in resolved_picks
+                          if p.get("source_system") == "penny_stock_picks"}
+            if _penny_ids and PENNY_PICKS_FILE.exists():
+                with open(PENNY_PICKS_FILE, "r", encoding="utf-8") as _pf:
+                    _pd = json.load(_pf)
+                if isinstance(_pd, dict) and isinstance(_pd.get("top_picks"), list):
+                    _rd = str(_pd.get("date") or _pd.get("generated_at") or "")
+                    _keep, _moved = [], []
+                    for _x in _pd["top_picks"]:
+                        _xid = _penny_pick_id(_x.get("symbol"), _rd) if isinstance(_x, dict) else None
+                        if _xid and _xid in _penny_ids:
+                            _moved.append(_x.get("symbol"))
+                        else:
+                            _keep.append(_x)
+                    if _moved:
+                        _pd["top_picks"] = _keep
+                        _pd["resolved_moved_to_closed_picks"] = sorted(
+                            set(_pd.get("resolved_moved_to_closed_picks") or []) | set(_moved))
+                        with open(PENNY_PICKS_FILE, "w", encoding="utf-8") as _pf:
+                            json.dump(_pd, _pf, indent=2)
+                        log.info("Removed %d resolved penny picks from %s",
+                                 len(_moved), PENNY_PICKS_FILE.name)
+        except Exception as _pe:
+            log.warning("penny report cleanup failed: %s", _pe)
+
         closed_picks = []
         if CLOSED_PICKS_FILE.exists():
             try:

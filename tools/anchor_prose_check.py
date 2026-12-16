@@ -51,7 +51,8 @@ HISTORICAL_DIR = "docs/strategy_hub/updates/"
 
 # Directories that hold no authored prose (or a second checkout of the repo).
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "site-packages",
-             ".worktrees", "build", "dist", ".mypy_cache", ".pytest_cache"}
+             ".worktrees", "build", "dist", ".mypy_cache", ".pytest_cache",
+             ".kb", ".kilo", "repo1"}
 
 # Two independent fragments, so a reworded notice still counts but an unrelated
 # mention of the gate does not.

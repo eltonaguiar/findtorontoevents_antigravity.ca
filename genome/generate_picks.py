@@ -40,33 +40,61 @@ from genome import (
 # ------------------------------------------------------------------ #
 EMIT_TIERS = {"SANDBOX", "FRESH_PICKS", "DNA_MASTER"}
 
+# Tier map + unassessed ids, loaded once. The per-candidate lookup used to open a
+# fresh SQLite connection for every one of the ~13.7k permutation candidates and
+# logged one warning per miss (41,151 lines in run 49686211529), which is both a
+# timeout risk and a log that hides the one line that matters.
+_TIER_MAP: Optional[Dict[str, str]] = None
+_UNASSESSED_IDS = set()
 
-def should_emit_pick(tier) -> bool:
-    """Check if a strategy's tier allows pick emission."""
-    return tier in EMIT_TIERS
 
-
-def _get_strategy_tier(strategy_id: str) -> str:
-    """Look up strategy tier from dna_factory.db. Returns 'UNKNOWN' if not found."""
+def _load_tier_map() -> Dict[str, str]:
+    global _TIER_MAP
+    if _TIER_MAP is not None:
+        return _TIER_MAP
     import sqlite3
     db_path = Path(__file__).parent.parent / "battleground" / "data" / "dna_factory.db"
     if not db_path.exists():
         logger.warning("dna_factory.db not found; tier lookup returns UNKNOWN")
-        return "UNKNOWN"
+        _TIER_MAP = {}
+        return _TIER_MAP
     try:
         conn = sqlite3.connect(str(db_path))
-        row = conn.execute(
-            "SELECT tier FROM factory_strategies WHERE strategy_id = ?",
-            (strategy_id,)
-        ).fetchone()
+        rows = conn.execute("SELECT strategy_id, tier FROM factory_strategies").fetchall()
         conn.close()
-        if row is None:
-            logger.warning("strategy %s not in factory_strategies; tier UNKNOWN", strategy_id)
-            return "UNKNOWN"
-        return row[0]
+        _TIER_MAP = {str(r[0]): r[1] for r in rows}
     except Exception as e:
-        logger.warning("tier lookup failed for %s: %s; returning UNKNOWN", strategy_id, e)
+        logger.warning("tier lookup failed: %s; returning UNKNOWN", e)
+        _TIER_MAP = {}
+    return _TIER_MAP
+
+
+def _get_strategy_tier(strategy_id: str) -> str:
+    """Look up strategy tier from dna_factory.db. Returns 'UNKNOWN' if not found.
+
+    UNKNOWN means the id is not in the factory registry at all - the catalog of
+    generated strategies and the factory's 32-hex ids share no namespace
+    (issue #2292/#2394). It is not evidence of a low tier.
+    """
+    tier = _load_tier_map().get(str(strategy_id))
+    if tier is None:
+        _UNASSESSED_IDS.add(str(strategy_id))
         return "UNKNOWN"
+    return tier
+
+
+def should_emit_pick(tier, strict: bool = False) -> bool:
+    """Check if a strategy's tier allows pick emission.
+
+    strict=False (default): only an explicitly registered non-emit tier blocks
+    (INCUBATOR). UNKNOWN passes because the gate has no data source for
+    catalog strategies; the count is reported once per run instead.
+    strict=True: the design's original semantics where UNKNOWN blocks too -
+    only meaningful once catalog ids are reconciled with factory ids.
+    """
+    if tier is None or tier == "UNKNOWN":
+        return not strict
+    return tier in EMIT_TIERS
 
 
 # Configure logging
@@ -374,7 +402,8 @@ def generate_picks(
     max_picks: int = 5,
     catalog_path: str = "genome/data/unified_strategy_catalog.json",
     output_path: str = "genome/active_picks.json",
-    tier_filter: bool = False
+    tier_filter: bool = False,
+    tier_strict: bool = False
 ) -> Dict:
     """
     Generate active picks for trading.
@@ -418,10 +447,15 @@ def generate_picks(
         # Score and rank
         scored = score_strategies(candidates, symbol, regime, registry)
 
-        # Tier-gate: skip strategies below SANDBOX tier
+        # Tier-gate: skip strategies in a registered non-emit tier
         if tier_filter:
+            before = len(scored)
             scored = [(s, score) for s, score in scored
-                      if should_emit_pick(_get_strategy_tier(s.strategy_id))]
+                      if should_emit_pick(_get_strategy_tier(s.strategy_id), strict=tier_strict)]
+            if before and not scored:
+                logger.warning(
+                    "tier-filter removed all %d candidates for %s (strict=%s)",
+                    before, symbol, tier_strict)
 
         # Generate pick from top strategy
         if scored:
@@ -520,6 +554,10 @@ def main():
                         help='Strategy catalog path')
     parser.add_argument('--tier-filter', action='store_true', default=False,
                         help='Only emit picks from SANDBOX+ tier strategies')
+    parser.add_argument('--tier-strict', action='store_true', default=False,
+                        help='With --tier-filter: also drop strategies whose tier is '
+                             'UNKNOWN (the pre-2026-12-16 behavior). Only meaningful '
+                             'once catalog ids are reconciled with factory ids.')
 
     args = parser.parse_args()
     
@@ -539,17 +577,29 @@ def main():
         max_picks=args.max_picks,
         catalog_path=args.catalog,
         output_path=args.output,
-        tier_filter=args.tier_filter
+        tier_filter=args.tier_filter,
+        tier_strict=args.tier_strict
     )
     
     if 'error' in result:
         logger.error(result['error'])
         return 1
 
+    # Report tier coverage once. UNKNOWN is the normal state for catalog ids
+    # (they are not in the factory registry) - it is not a tier verdict.
+    if args.tier_filter:
+        logger.info(
+            "tier-filter: %d candidate id(s) not in factory_strategies (UNKNOWN -> %s); "
+            "factory registry holds %d strategy id(s)",
+            len(_UNASSESSED_IDS),
+            "dropped (--tier-strict)" if args.tier_strict else "emitted",
+            len(_load_tier_map()),
+        )
+
     # If tier-filter was requested but produced zero picks, fail loudly instead
     # of staying green with an empty active_picks.json.
     if args.tier_filter and result['metadata']['total_picks'] == 0:
-        logger.error("tier-filter produced 0 picks — check factory_strategies tier data")
+        logger.error("tier-filter produced 0 picks - check factory_strategies tier data")
         return 1
 
     print(f"\nSuccessfully generated {result['metadata']['total_picks']} picks")

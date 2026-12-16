@@ -161,6 +161,11 @@ def test_check_nav_variation_ignores_legacy_flat_snapshots():
 
 def test_main_exits_nonzero_when_tracked_nav_never_moves(tmp_path, monkeypatch):
     _setup_paths(tmp_path, monkeypatch)
+    # main() -> run_ab_comparison() returns EARLY, printing "Market closed ... Use --force",
+    # when _is_market_hours() is False, so the flat-NAV guard is never reached. Without this
+    # pin the test only passes during NYSE hours: it reds every ci-tests shard 2 run after
+    # the close (observed on PR #2404, 2026-12-15T21:22Z, "DID NOT RAISE SystemExit").
+    monkeypatch.setattr(ab, "_is_market_hours", lambda now=None: True)
     symbols = _all_symbols()
     old_snaps = [
         {"timestamp": f"2026-01-0{i}T15:00:00+00:00", "nav": 10_000.0}
