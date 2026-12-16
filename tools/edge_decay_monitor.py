@@ -71,6 +71,7 @@ def rolling_edge_report(
     decay_alert_pp: float = 10.0,
     watch_pp: float = 5.0,
     critical_recent_wr: float = 0.45,
+    critical_recent_wr_untiered: float = 0.0,  # 0.0 = disabled (no absolute floor for UNTIERED)
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """
@@ -124,7 +125,11 @@ def rolling_edge_report(
         decay_pp = (baseline_wr - recent_wr) * 100.0
 
         status = "OK"
-        if recent_wr < critical_recent_wr:
+        # Apply absolute floor only to HF tiers (S/A/B), not UNTIERED
+        is_hf_tier = tier in ("S", "A", "B")
+        if is_hf_tier and recent_wr < critical_recent_wr:
+            status = "CRITICAL"
+        elif not is_hf_tier and critical_recent_wr_untiered > 0 and recent_wr < critical_recent_wr_untiered:
             status = "CRITICAL"
         elif decay_pp > decay_alert_pp:
             status = "DECAYING"
@@ -171,6 +176,10 @@ def main() -> int:
     )
     ap.add_argument("--window-days", type=int, default=30)
     ap.add_argument("--baseline-span-days", type=int, default=150)
+    ap.add_argument("--critical-recent-wr", type=float, default=0.45,
+                    help="Absolute win-rate floor for HF tiers S/A/B (default 0.45)")
+    ap.add_argument("--critical-wr-untiered", type=float, default=0.0,
+                    help="Absolute win-rate floor for UNTIERED (0.0 = disabled, default 0.0)")
     args = ap.parse_args()
 
     if not args.closed_path.is_file():
@@ -184,6 +193,8 @@ def main() -> int:
         cfg=cfg,
         window_days=args.window_days,
         baseline_span_days=args.baseline_span_days,
+        critical_recent_wr=args.critical_recent_wr,
+        critical_recent_wr_untiered=args.critical_wr_untiered,
     )
 
     print("=== Rolling edge monitor (HF tiers + UNTIERED) ===")

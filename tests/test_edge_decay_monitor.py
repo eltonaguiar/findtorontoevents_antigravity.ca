@@ -37,11 +37,26 @@ def _picks(now: datetime, *, recent_n: int, recent_wins: int,
     return picks
 
 
-def test_untiered_critical_sets_alert_flag_and_alert_tiers():
+def test_untiered_low_wr_decays_without_absolute_floor():
+    # 2026-12-16: the 0.45 absolute floor applies only to HF tiers (S/A/B).
+    # UNTIERED at 1/5 recent WR with 6/10 baseline is DECAYING (40pp), not CRITICAL.
     now = datetime(2026, 12, 15, 12, 0, 0)
     rep = edm.rolling_edge_report(
         _picks(now, recent_n=5, recent_wins=1, baseline_n=10, baseline_wins=6),
         cfg=load_conviction_tiers_config(),
+        now=now,
+    )
+    assert rep["tiers"]["UNTIERED"]["status"] == "DECAYING"
+    assert rep["meta"]["alert_any_hf_tier"] is True
+    assert "UNTIERED:DECAYING" in edm.alert_tiers(rep)
+
+
+def test_untiered_opt_in_critical_floor_sets_alert_flag_and_alert_tiers():
+    now = datetime(2026, 12, 15, 12, 0, 0)
+    rep = edm.rolling_edge_report(
+        _picks(now, recent_n=5, recent_wins=1, baseline_n=10, baseline_wins=6),
+        cfg=load_conviction_tiers_config(),
+        critical_recent_wr_untiered=0.45,
         now=now,
     )
     assert rep["tiers"]["UNTIERED"]["status"] == "CRITICAL"
@@ -81,7 +96,8 @@ def test_main_fail_on_alert_exits_1_for_untiered(tmp_path, monkeypatch):
     rc = edm.main()
     assert rc == 1
     data = json.loads(out.read_text(encoding="utf-8"))
-    assert data["tiers"]["UNTIERED"]["status"] == "CRITICAL"
+    # 2026-12-16: UNTIERED low WR without an absolute floor is DECAYING (alert still exits 1).
+    assert data["tiers"]["UNTIERED"]["status"] == "DECAYING"
 
 
 def test_main_without_fail_flag_exits_0_and_writes_report(tmp_path, monkeypatch):
