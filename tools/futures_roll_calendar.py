@@ -148,40 +148,68 @@ def sixe_row(year: int, month: int) -> ContractRow:
                        "5_bd_before_last_trade_2bd_before_third_wed_rule_derived")
 
 
+def prev_month(year: int, month: int):
+    return (year - 1, 12) if month == 1 else (year, month - 1)
+
+
+def kth_last_business_day(year: int, month: int, k: int) -> date:
+    """k-th last business day of the month (k=1 is the last business day)."""
+    cur = last_business_day(year, month)
+    for _ in range(k - 1):
+        cur = add_business_days(cur, -1)
+    return cur
+
+
+def cl_last_trade(year: int, month: int) -> date:
+    """CL: 3 BD before the 25th of the month before delivery.
+
+    If the 25th is a non-business day, count 3 BD back from the last business
+    day before the 25th (e.g. Dec 2026: 25th is a holiday, anchor Dec 24,
+    last trade Dec 21).
+    """
+    py, pm = prev_month(year, month)
+    d25 = date(py, pm, 25)
+    if is_business_day(d25):
+        return add_business_days(d25, -3)
+    anchor = d25 - timedelta(days=1)
+    while not is_business_day(anchor):
+        anchor -= timedelta(days=1)
+    return add_business_days(anchor, -3)
+
+
 def cl_row(year: int, month: int) -> ContractRow:
-    # CL (NYMEX): trading terminates 3 business days prior to 25th calendar day
-    # of month prior to contract month. FND is business day after last trade.
-    # Delivery month is `month`; prior month is month-1.
-    prev_year = year if month > 1 else year-1
-    prev_month = month-1 if month > 1 else 12
-    day25 = date(prev_year, prev_month, 25)
-    last_trade = add_business_days(day25, -3)
-    fnd = add_business_days(last_trade, 1)
+    # CL (NYMEX): FND = last trade + 2 BD (CME calendar: CLF27 last trade
+    # 2026-12-21, first notice 2026-12-23). Roll = FND - 5 BD.
+    last_trade = cl_last_trade(year, month)
+    fnd = add_business_days(last_trade, 2)
     roll = add_business_days(fnd, -5)
-    return ContractRow("CL", contract_symbol("CL",year,month), last_trade.isoformat(), fnd.isoformat(), roll.isoformat(),
-                       "5_bd_before_fnd_last_trade_3bd_before_25th_of_prior_month_rule_derived")
+    return ContractRow("CL", contract_symbol("CL", year, month), last_trade.isoformat(), fnd.isoformat(), roll.isoformat(),
+                       "5_bd_before_fnd_fnd_last_trade_plus_2bd_last_trade_3bd_before_25th_of_prior_month_rule_derived")
 
 
 def gc_row(year: int, month: int) -> ContractRow:
-    # GC (COMEX): delivery in contract month; FND = first business day of delivery month.
-    # Last trading day is usually business day prior to last business day of delivery month.
-    # Rule-derived approximation.
-    fnd = first_business_day(year, month)
-    last_biz = last_business_day(year, month)
-    last_trade = add_business_days(last_biz, -2)  # approx
+    # GC (COMEX): last trade 3rd-last BD of the delivery month; FND = last BD
+    # of the month before delivery (CME: GCZ26 last trade 2026-12-29, first
+    # notice 2026-11-30; GCF27 first notice 2026-12-31).
+    py, pm = prev_month(year, month)
+    fnd = last_business_day(py, pm)
+    last_trade = kth_last_business_day(year, month, 3)
     roll = add_business_days(fnd, -5)
-    return ContractRow("GC", contract_symbol("GC",year,month), last_trade.isoformat(), fnd.isoformat(), roll.isoformat(),
-                       "5_bd_before_fnd_fnd_first_bd_delivery_month_last_trade_approx_rule_derived")
+    return ContractRow("GC", contract_symbol("GC", year, month), last_trade.isoformat(), fnd.isoformat(), roll.isoformat(),
+                       "5_bd_before_fnd_fnd_last_bd_prior_month_last_trade_3rd_last_bd_delivery_month_rule_derived")
 
 
 def zn_zb_row(root: str, year: int, month: int) -> ContractRow:
-    # ZN/ZB (CBOT): FND is first business day of delivery month; last trade 7 BD before last BD of delivery month.
-    fnd = first_business_day(year, month)
-    last_biz = last_business_day(year, month)
-    last_trade = add_business_days(last_biz, -7)
+    # ZN/ZB (CBOT): last trade 7 BD before the last BD of the delivery month
+    # (CME 21H27: last trade 2027-03-19, first notice 2027-02-26; 21Z26 first
+    # notice 2026-11-30). FND = last BD of the month before delivery.
+    # 7 BD before the last BD (not counting the last BD itself): Mar 2027 -> 03-19.
+    py, pm = prev_month(year, month)
+    fnd = last_business_day(py, pm)
+    last_trade = kth_last_business_day(year, month, 7)
     roll = add_business_days(fnd, -5)
-    return ContractRow(root, contract_symbol(root,year,month), last_trade.isoformat(), fnd.isoformat(), roll.isoformat(),
-                       "5_bd_before_fnd_fnd_first_bd_delivery_month_last_trade_7bd_before_month_end_rule_derived")
+    return ContractRow(root, contract_symbol(root, year, month), last_trade.isoformat(), fnd.isoformat(), roll.isoformat(),
+                       "5_bd_before_fnd_fnd_last_bd_prior_month_last_trade_7bd_before_last_bd_rule_derived")
 
 
 def generate_rows(roots: Iterable[str], start_year: int, end_year: int) -> List[ContractRow]:
@@ -227,7 +255,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--roots", default="ES,NQ,CL,GC,ZN,6E,ZB")
     ap.add_argument("--start-year", type=int, default=2015)
-    ap.add_argument("--end-year", type=int, default=2026)
+    ap.add_argument("--end-year", type=int, default=2028)
     ap.add_argument("--out-csv", default="data/futures/roll_calendar_rule_derived.csv")
     ap.add_argument("--out-json", default="data/futures/roll_calendar_rule_derived.json")
     args = ap.parse_args()
