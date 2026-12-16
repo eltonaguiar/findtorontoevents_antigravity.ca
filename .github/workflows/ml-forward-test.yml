@@ -42,17 +42,72 @@ jobs:
           pip install requests pandas numpy scikit-learn xgboost lightgbm \
                     joblib scipy pyarrow
 
-      - name: Verify models exist
+      # 2026-12-16 (#2304): the models dir is gitignored (1,746 .joblib / 3.6 GB),
+      # so on a fresh runner MODEL_COUNT was always 0. Restore the documented
+      # v1 subset that a previous run trained and saved (see "Save trained
+      # models to cache" below), then bootstrap it from keyless public klines
+      # if the cache is cold.
+      - name: Restore trained models from cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ml_crypto_predictor/enhanced_models/models
+          key: enhanced-models-forward-v1-${{ github.run_id }}
+          restore-keys: |
+            enhanced-models-forward-v1-
+
+      # live_picks/ is gitignored too (.gitignore:446 and :514), so the
+      # "Commit forward-test results" step could never stage anything and
+      # the tracker started from [] on every run. Keep the state in the
+      # Actions cache instead; see updates/2026-12-16-ml-models-reproducibility.md.
+      - name: Restore live picks state from cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ml_crypto_predictor/enhanced_models/live_picks
+          key: enhanced-live-picks-v1-${{ github.run_id }}
+          restore-keys: |
+            enhanced-live-picks-v1-
+
+      - name: Verify models exist (bootstrap a documented subset if empty)
+        id: check
         run: |
           MODEL_COUNT=$(ls ml_crypto_predictor/enhanced_models/models/*.joblib 2>/dev/null | wc -l)
-          echo "Found $MODEL_COUNT model files"
+          echo "Found $MODEL_COUNT model files before bootstrap"
+          BOOTSTRAPPED=false
           if [ "$MODEL_COUNT" -lt 10 ]; then
-            echo "::error::Too few models ($MODEL_COUNT) — cannot run forward test without trained models. See issue #2304."
+            echo "Fewer than 10 models - training a small documented subset from keyless public klines (issue #2304)."
+            python tools/ml_models/train_models.py \
+              --pairs BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT \
+              --timeframes 1h,4h --bars 3000 --seed 42 \
+              --out-dir ml_crypto_predictor/enhanced_models/models \
+              --manifest-out ml_crypto_predictor/enhanced_models/models/model_manifest.json
+            BOOTSTRAPPED=true
+            MODEL_COUNT=$(ls ml_crypto_predictor/enhanced_models/models/*.joblib 2>/dev/null | wc -l)
+            echo "Found $MODEL_COUNT model files after bootstrap"
+          fi
+          echo "bootstrapped=$BOOTSTRAPPED" >> "$GITHUB_OUTPUT"
+          echo "model_count=$MODEL_COUNT" >> "$GITHUB_OUTPUT"
+          if [ "$MODEL_COUNT" -lt 10 ]; then
+            echo "::error::Too few models ($MODEL_COUNT) - cannot run forward test without trained models. See issue #2304."
             exit 1
           else
-            echo "skip=false" >> $GITHUB_OUTPUT
+            echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
-        id: check
+
+      - name: Save trained models to cache
+        if: steps.check.outputs.bootstrapped == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ml_crypto_predictor/enhanced_models/models
+          key: enhanced-models-forward-v1-${{ github.run_id }}
+
+      - name: Upload model manifest
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: enhanced-models-manifest-${{ github.run_number }}
+          path: ml_crypto_predictor/enhanced_models/models/model_manifest.json
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Run forward-test prediction cycle
         if: steps.check.outputs.skip != 'true'
@@ -61,43 +116,35 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
         run: |
           cd ${{ github.workspace }}
-          echo "=== ML Forward Test: Loading 1,745 models ==="
+          echo "=== ML Forward Test: ${{ steps.check.outputs.model_count }} model files present ==="
           python -m ml_crypto_predictor.enhanced_models.main live-picks
 
-      - name: Commit forward-test results
+      - name: Save live picks state to cache
         if: steps.check.outputs.skip != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ml_crypto_predictor/enhanced_models/live_picks
+          key: enhanced-live-picks-v1-${{ github.run_id }}
+
+      - name: Upload forward-test picks artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: enhanced-live-picks-${{ github.run_number }}
+          path: ml_crypto_predictor/enhanced_models/live_picks/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Forward-test summary
+        if: always()
         run: |
-          git config user.name "ML Forward Test Bot"
-          git config user.email "ml-forward-test@findtorontoevents.ca"
-
-          git add ml_crypto_predictor/enhanced_models/live_picks/ || true
-
-          TIMESTAMP=$(date -u '+%Y-%m-%d %H:%M UTC')
-          ACTIVE=$(python3 -c "
+          python3 - <<'PY'
           import json, os
-          f = 'ml_crypto_predictor/enhanced_models/live_picks/active_picks.json'
-          print(len(json.load(open(f))) if os.path.exists(f) else 0)
-          " 2>/dev/null || echo "?")
-          CLOSED=$(python3 -c "
-          import json, os
-          f = 'ml_crypto_predictor/enhanced_models/live_picks/closed_picks.json'
-          print(len(json.load(open(f))) if os.path.exists(f) else 0)
-          " 2>/dev/null || echo "?")
-
-          git diff --staged --quiet || \
-            git commit -m "Forward test [${TIMESTAMP}] - ${ACTIVE} active, ${CLOSED} closed (WR tracking) [skip ci]"
-
-          pushed=0
-          for i in 1 2 3; do
-            if bash .github/scripts/safe_push.sh; then pushed=1; break; fi
-            echo "Push attempt $i failed, retrying..."
-            sleep 3
-          done
-          # 2026-12-10: the loop above retried three times and then fell through with exit 0, so three
-          # consecutive push failures dropped this run's whole output while the job reported success.
-          if [ "${pushed:-0}" -ne 1 ]; then
-            echo "::error::push failed after 3 attempts - this run's output was produced and then dropped"
-            exit 1
-          fi
+          base = 'ml_crypto_predictor/enhanced_models/live_picks'
+          for name in ('active_picks.json', 'closed_picks.json'):
+              path = os.path.join(base, name)
+              n = len(json.load(open(path))) if os.path.exists(path) else 0
+              print(f'{name}: {n}')
+          PY
 
 
