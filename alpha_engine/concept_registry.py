@@ -196,7 +196,7 @@ def get_concept_family(pick: dict) -> str:
         return "skyrocket"
     if strategy == "tradingagents_consensus" or source_system == "tradingagents":
         return "tradingagents"
-    if category == "penny":
+    if category in ("penny", "penny_stock"):
         return "penny_stock"
     # 2026-11-28: `"meme" in category` instead of `category == "meme"` —
     # trading_picks.category was normalized to the canonical 'MEMECOIN',

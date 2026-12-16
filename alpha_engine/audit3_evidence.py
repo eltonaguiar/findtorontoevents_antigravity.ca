@@ -89,7 +89,7 @@ CRYPTO_BASES = {
 }
 QUOTE_SUFFIXES = ("USDT", "USDC", "BUSD", "FDUSD", "TUSD", "USDP", "PERP")
 CLASSES = ("CRYPTO", "EQUITY", "ETF", "FOREX", "COMMODITY", "FUTURES",
-           "BOND", "PENNY_STOCK", "MEMECOIN", "UNKNOWN")
+           "BOND", "PENNY_STOCK", "MEME", "UNKNOWN")
 
 
 def _norm_symbol(symbol: Any) -> str:
@@ -122,7 +122,7 @@ def derive_asset_class(symbol: Any, claimed: Any = None) -> str:
         # otherwise every index-proxy backtest would be misfiled as ETF and the
         # BOND/EQUITY counts would silently empty out.
         return claim if claim in ("EQUITY", "BOND", "COMMODITY") else "ETF"
-    if claim in ("PENNY_STOCK", "MEMECOIN", "BOND"):
+    if claim in ("PENNY_STOCK", "MEME", "BOND"):
         # Price/liquidity is not in the row, so the claim is the only evidence
         # available; it is recorded as claimed==derived rather than contested.
         return claim
@@ -358,7 +358,7 @@ def recompute(pnls: list[float]) -> dict[str, Any]:
 CLASS_TOKENS = (
     ("CRYPTO", "CRYPTO"), ("EQUITY", "EQUITY"), ("ETF", "ETF"), ("BOND", "BOND"),
     ("FOREX", "FOREX"), ("FX", "FOREX"), ("COMMODITY", "COMMODITY"),
-    ("FUTURES", "FUTURES"), ("MEMECOIN", "MEMECOIN"), ("MEME", "MEMECOIN"),
+    ("FUTURES", "FUTURES"), ("MEME", "MEME"), ("MEME", "MEME"),
     ("PENNY", "PENNY_STOCK"), ("CHEAP", "PENNY_STOCK"), ("IPO", "EQUITY"),
 )
 # Last-resort name hints: a backtest named btc_utc_hour_backtest is crypto even

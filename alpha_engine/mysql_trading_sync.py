@@ -123,9 +123,9 @@ _CATEGORY_CANONICAL_MAP = {
     # chokepoint re-created them on every sync and immediately re-drifted the
     # table that tools/backfill_category_aliases.py had just normalized.
     "index": "INDEX",
-    "meme": "MEMECOIN",
-    "meme_coin": "MEMECOIN",
-    "memecoin": "MEMECOIN",
+    "meme": "MEME",
+    "meme_coin": "MEME",
+    "memecoin": "MEME",
     "managed_futures": "FUTURES",
     "prediction_market": "PREDICTION_MARKET",
     "prediction_markets": "PREDICTION_MARKET",

@@ -1683,7 +1683,7 @@ def _intrabar_truth_map() -> dict[str, dict]:
         # that has 104 resolved rows (wr 28.85%, pf 0.6222). Resolve the alias here
         # instead of renaming either side: the DB enum and the published key are
         # both owned elsewhere. Read-time only, never a rewrite of another file.
-        for alias, canonical in (("MEME", "MEMECOIN"), ("PENNY", "PENNY_STOCK")):
+        for alias, canonical in (("MEME", ""), ("PENNY", "PENNY_STOCK")):
             if alias not in out and canonical in out:
                 out[alias] = dict(out[canonical], alias_of=canonical)
         return out
