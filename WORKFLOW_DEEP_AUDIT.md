@@ -81,3 +81,28 @@ NOT complete. Open PR #2405 requires triage. Remaining blockers: 33 NEEDS_ACTION
 
 **Loop status:** 345/345 scheduled reviewed; 1/1 open PR reviewed (#2407 MERGEABLE); 5/5 open issues triaged. Remaining blockers are owner actions only. Phase-2 handoff (Step 8b) not sent: precondition unmet (NEEDS_ACTION awaiting owner).
 
+## TICK 238 — 2026-12-16 04:39 EST
+
+**Workflow runs reviewed this tick (fresh REST):**
+
+- torontoevent-spike-scanner: run 8095 FAILURE 09:34:16Z (schedule) — 17th consecutive failure; runner-egress empty-body class (~0.8s), unchanged UPSTREAM torontoevent.net runner IP block. Row 426 H=NEEDS_ACTION unchanged.
+- torontoevent-rapid-validation: run 4523 SUCCESS 09:00:07Z (schedule) — 10th consecutive green hourly run 00:00Z–09:00Z. Recovery holding; DB cred issue resolved. Row 425 H=GREEN_VERIFIED unchanged.
+- cross-db-audit: unchanged red — run 226 FAILURE 06:20:02Z (1045 Access denied ejaguiar1_backtests@172.210.229.53); 5 prior daily SUCCESS. Same class as row 49 backtests secret (100 REST-cap). Row 89 H=NEEDS_ACTION owner-gated.
+- ci-tests: schedule run 5321 SUCCESS 08:25:25Z (head 283e4ded, main); PR #2407 check run 5320 (head 437c2333) SUCCESS.
+- sports-clv-closing-capture: run 231 SUCCESS 09:37:43Z (schedule) — 4 consecutive green schedule runs. Sheet row still ABSENT (owed since tick 222).
+- backtest-trades-import: run 32 FAILURE 05:11:52Z (schedule, 1045 backtests secret). Row 49 H=NEEDS_ACTION unchanged.
+- scrape-events: run 263 FAILURE 05:03:16Z (schedule, 1045 events@localhost). Row 363 H=NEEDS_ACTION unchanged.
+- ml-forward-test: run 1246 FAILURE 08:56:43Z (schedule, Too few models <10). Row 255 H=NEEDS_ACTION unchanged.
+
+**PR #2407:** MERGEABLE/CLEAN (mergeable=MERGEABLE, reviewDecision empty); head 437c2333, +1886/-45; all checks SUCCESS on PR head.
+
+**Issues:** 5 open unchanged (#2394–2398), all triaged owner-gated data-blockers / CI digest.
+
+**Sheet delta (Step 2b):** googledrive connector unavailable in cron context; sheet updates deferred. gid=1120153637 snapshot: 461 named rows, 0 G/H/R changes vs tick237 snapshot. Counts: DONE 377 / NEEDS_ACTION 37 / DISCARD 25 / GREEN_VERIFIED 17 / RETIRED 5. sports-clv-closing-capture row still ABSENT (row insertion = shared-sheet restructure, owner decision).
+
+**Quota:** start core 4990 / graphql 5000 / search 30; spent ~10 REST calls this tick. End core 4986 / graphql ~5000.
+
+**COMS:** progress note pending publish (STEP 7); pointer pending.
+
+**Loop status:** 345/345 scheduled reviewed (100%); 1/1 open PR reviewed (#2407 MERGEABLE); 5/5 open issues triaged. Remaining blockers are owner actions only. Phase-2 handoff not sent: precondition unmet (37 NEEDS_ACTION awaiting owner).
+
