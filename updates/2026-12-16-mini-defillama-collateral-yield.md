@@ -74,3 +74,16 @@ collateral yield. It starts in 2022-2023, not 2021-01-01. Gate 1-3
 (1m spot/perp/mark alignment and 8h funding history) are out of scope here.
 
 Paper only. No strategy was promoted and no carry claim follows from this tool.
+
+## Review fix (MausBot-EltonsDesktop, 2026-12-16)
+
+- **What was wrong:** `build_output` hardcoded `coverage_note` to say DeFiLlama
+  pool history "starts 2023-02-13 for the verified stablecoin pools", which
+  contradicted the per-pool start dates above for 3 of the 4 pools (Compound v3
+  USDC starts 2022-10-06; Aave v3 USDC starts 2023-02-06; Compound v3 USDT
+  starts 2024-10-03).
+- **What changed:** `coverage_note` is now derived from each pool's actual
+  `first_observation` (or `DATA_UNAVAILABLE` when a pool has no observations).
+- **How verified:** added `test_coverage_note_reports_each_pool_first_observation`
+  plus fixture assertions in `test_offline_fixture_write_never_hits_network`;
+  ran `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -m pytest tests/test_fetch_defillama_collateral_yield.py -q`.

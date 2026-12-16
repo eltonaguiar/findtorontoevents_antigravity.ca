@@ -224,3 +224,19 @@ def test_offline_fixture_write_never_hits_network(tmp_path, monkeypatch):
     by_symbol = {(p['project'], p['symbol']): p for p in payload['pools']}
     assert by_symbol[('aave-v3', 'USDT')]['pool_id'] == 'aave-usdt'
     assert by_symbol[('aave-v3', 'USDC')]['status'] == 'DATA_UNAVAILABLE'  # no chart in fixture
+    assert 'aave-v3 USDT 2023-02-13' in payload['coverage_note']
+    assert 'aave-v3 USDC DATA_UNAVAILABLE' in payload['coverage_note']
+
+
+def test_coverage_note_reports_each_pool_first_observation():
+    pools = {
+        ('aave-v3', 'USDT'): {'pool_id': 'a', 'project': 'aave-v3', 'symbol': 'USDT'},
+        ('compound-v3', 'USDC'): {'pool_id': 'c', 'project': 'compound-v3', 'symbol': 'USDC'},
+    }
+    charts = {
+        'a': {'data': [{'timestamp': '2023-02-13T00:00:00Z', 'apy': 2.5}]},
+        'c': {'data': [{'timestamp': '2022-10-06T00:00:00Z', 'apy': 3.0}]},
+    }
+    out = F.build_output(pools, charts, start_date='2022-10-01')
+    assert 'aave-v3 USDT 2023-02-13' in out['coverage_note']
+    assert 'compound-v3 USDC 2022-10-06' in out['coverage_note']

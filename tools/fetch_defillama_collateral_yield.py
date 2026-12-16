@@ -181,6 +181,10 @@ def build_output(pools, charts, start_date='2021-01-01', end_date=None, generate
         entry.update(meta)
         entry['status'] = 'OK' if meta['n_observed'] else 'DATA_UNAVAILABLE'
         pool_meta.append(entry)
+    observed = '; '.join(
+        '%s %s %s' % (e['project'], e['symbol'], e['first_observation'] or 'DATA_UNAVAILABLE')
+        for e in pool_meta
+    )
     return {
         'schema': 'defillama_collateral_yield.v1',
         'issue': 2396,
@@ -190,8 +194,9 @@ def build_output(pools, charts, start_date='2021-01-01', end_date=None, generate
         'source': {'pools': DEFILLAMA_POOLS, 'chart': DEFILLAMA_CHART},
         'requested_window': {'start': start_date, 'end': end_date},
         'coverage_note': (
-            'DeFiLlama pool history starts 2023-02-13 for the verified stablecoin pools; '
-            'every earlier requested date is DATA_UNAVAILABLE, never zero or forward-filled.'
+            'Per-pool DeFiLlama first observations: %s. Every requested date before a '
+            'pool first observation (or inside a gap) is DATA_UNAVAILABLE, never zero '
+            'or forward-filled.' % observed
         ),
         'pools': pool_meta,
         'records': records,
