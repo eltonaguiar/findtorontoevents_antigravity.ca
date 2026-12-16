@@ -6,6 +6,7 @@ from tools.futures_roll_calendar import (
     generate_rows,
     third_friday,
     first_business_day,
+    last_business_day,
     is_business_day,
     CME_HOLIDAYS,
 )
@@ -61,7 +62,8 @@ def test_gc_has_fnd_and_roll_is_5bd_before_fnd():
     jun = [r for r in rows if r.contract_symbol == "GCM25"][0]
     assert jun.fnd is not None
     assert date.fromisoformat(jun.roll_date) == add_business_days(date.fromisoformat(jun.fnd), -5)
-    assert jun.fnd == first_business_day(2025, 6).isoformat()
+    # GC FND is the last BD of the month before delivery (CME: GCZ26 FND 2026-11-30)
+    assert jun.fnd == last_business_day(2025, 5).isoformat()
 
 
 def test_zn_has_fnd_and_roll_is_5bd_before_fnd():
