@@ -60,5 +60,19 @@ def test_dna_master_emitted():
     assert should_emit_pick("DNA_MASTER") is True
 
 
-def test_unknown_tier_not_emitted():
-    assert should_emit_pick(None) is False
+def test_unknown_tier_not_emitted_in_strict_mode():
+    assert should_emit_pick(None, strict=True) is False
+    assert should_emit_pick("UNKNOWN", strict=True) is False
+
+
+def test_unknown_tier_emitted_by_default():
+    """UNKNOWN is not a tier verdict: catalog ids are not in the factory
+    registry at all (#2292/#2394), so the default gate must not read UNKNOWN
+    as INCUBATOR. --tier-strict keeps the original semantics."""
+    assert should_emit_pick("UNKNOWN") is True
+    assert should_emit_pick(None) is True
+
+
+def test_incubator_not_emitted_in_either_mode():
+    assert should_emit_pick("INCUBATOR") is False
+    assert should_emit_pick("INCUBATOR", strict=True) is False
