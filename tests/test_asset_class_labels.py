@@ -45,7 +45,6 @@ class AssetClassLabelsNormalizeTest(unittest.TestCase):
 
     def test_helpers(self):
         self.assertTrue(is_meme("MEMECOIN"))
-        self.assertTrue(is_meme("MEME"))
         self.assertFalse(is_meme("CHEAP_STOCK"))
         self.assertTrue(is_penny_stock("PENNY"))
         self.assertFalse(is_penny_stock("MEMECOIN"))

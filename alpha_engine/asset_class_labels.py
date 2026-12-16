@@ -1,9 +1,8 @@
 """Readers-first canonical label normalizer (board names, 2026-12-15).
 
-The estate's writers historically emitted `MEMECOIN` / `CHEAP_STOCK` /
-`PENNY` while the published board uses the names `MEMECOIN` and `PENNY_STOCK`.
+Canonical vocabulary matches the DB ENUM: MEMECOIN (not MEME) + PENNY_STOCK.
 This module is the READ-side normalizer: it maps any known alias onto the
-canonical BOARD names so readers can compare across producers. It does NOT
+canonical names so readers can compare across producers. It does NOT
 rewrite any writer's output (writers are handled separately).
 
 Canonical board names (2026-12-15 decision):
@@ -69,7 +68,7 @@ def normalize(label: Optional[str], default: str = "UNKNOWN") -> str:
 
 
 def is_meme(label: Optional[str]) -> bool:
-    return normalize(label) in ("MEMECOIN", "MEME")
+    return normalize(label) == "MEMECOIN"
 
 
 def is_penny_stock(label: Optional[str]) -> bool:
