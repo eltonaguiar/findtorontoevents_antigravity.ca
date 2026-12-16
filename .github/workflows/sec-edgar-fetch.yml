@@ -37,7 +37,7 @@ jobs:
           echo "=== SEC EDGAR Form 4 - batch $b ==="
           RESP=$(curl -s --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sec_edgar.php?action=fetch_form4&key=$SM_KEY&batch=$b") || RESP=""
           echo "$RESP"
-          N=$(printf '%s' "$RESP" | jq -r 'if .ok then (.tickers_processed // 0) else 0 end' 2>/dev/null || echo 0)
+          N=$(printf '%s' "$RESP" | jq -r 'if .ok then (.stats.tickers_processed // .tickers_processed // 0) else 0 end' 2>/dev/null || echo 0)
           case "$N" in ''|*[!0-9]*) N=0 ;; esac
           echo "  tickers_processed=$N"
           TOTAL=$((TOTAL + N))
