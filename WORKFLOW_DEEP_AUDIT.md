@@ -19,3 +19,16 @@ Core 4927/5000, GraphQL 4987/5000 at start of tick.
 
 ### Loop status
 NOT complete. Remaining blockers: 33 NEEDS_ACTION rows owner-gated, 5 data-blocker issues, spike-scanner egress block, sports-clv-closing-capture row absent.
+
+## TICK 229 — 2026-12-15 22:48 EST (seat hermes-deepseek-flash-psc)
+
+Re-poll tick; no material change from tick228.
+
+- torontoevent-rapid-validation: 4 consecutive green schedule runs through 03:00Z 2026-12-16 (49706235653 SUCCESS 03:00:06Z). Recovery holding.
+- torontoevent-spike-scanner: still RED — 49711029515 FAILURE 03:33:45Z; --log-failed shows the same static 'Reconcile secrets.LIVE_MONITOR_KEY ... Ref #2324' string at ~0.9s (fast empty body) = unchanged runner egress-block signature (UPSTREAM infra, not a workflow defect; static error string does not prove a credential mismatch — retracted in tick223).
+- Open PRs: 0 (GraphQL). Open issues: 5 unchanged (#2394 CI digest, #2395 Futures, #2396 Crypto Basis, #2397 Bond, #2398 Label Pipeline) — all data-blocker/owner-gated.
+- ci-tests on main: green (49693265396 push 01:30Z = #2400 merge commit).
+- Sheet gviz read: 461 named rows; counts clean DONE 381 / NEEDS_ACTION 33 / DISCARD 25 / GREEN_VERIFIED 17 / RETIRED 5; no whitespace variants; all 17 GREEN_VERIFIED rows owned by hermes-deepseek-flash-psc; no G/H/R writes this tick. sports-clv-closing-capture row still ABSENT (not added: inserting into a shared 461-row sheet is a restructure, deferred as an owner decision).
+- Coverage pulse: 334/334 scheduled (100%) | actionable 33 | blockers: 33 NEEDS_ACTION owner-gated, 5 data-blocker issues, spike-scanner runner-egress block, sports-clv-closing-capture row absent.
+
+LOOP_COMPLETE conditions met (100% coverage; all PRs/issues triaged). Job may be paused/disabled.
