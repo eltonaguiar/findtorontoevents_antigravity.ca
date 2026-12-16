@@ -44,10 +44,20 @@ def test_symbol_derivation_beats_the_stored_column():
     assert derive_asset_class("", None) == "UNKNOWN"
 
 
+def test_legacy_claim_aliases_resolve_to_canonical_classes():
+    assert derive_asset_class(None, "MEME") == "MEMECOIN"
+    assert derive_asset_class("XYZ", "meme") == "MEMECOIN"
+    assert derive_asset_class(None, "CHEAP_STOCKS") == "PENNY_STOCK"
+    assert derive_asset_class("XYZ", "PENNY") == "PENNY_STOCK"
+    assert derive_asset_class(None, "FX") == "FOREX"
+
+
 def test_class_hints_from_names_when_no_symbol_or_column():
     assert class_from_filename("btc_utc_hour_backtest") == "CRYPTO"
     assert class_from_filename("cheap_stock_cross_momentum") == "PENNY_STOCK"
     assert class_from_filename("ipo_post_listing_momentum_long") == "EQUITY"
+    assert class_from_filename("strategy_bt_memecoin_2026-06-11") == "MEMECOIN"
+    assert class_from_filename("MEME-ALTSEASON-GATED-LONG") == "MEMECOIN"
     # Word boundaries: these substrings must not trigger a class.
     assert class_from_filename("carry_trade_momentum") is None
     assert class_from_filename("solution_engine") is None
@@ -59,6 +69,8 @@ def test_mismatch_ignores_blank_and_unknown_claims():
     assert class_is_mismatch(None, "FOREX") is False
     assert class_is_mismatch("UNKNOWN", "FOREX") is False
     assert class_is_mismatch("", "FOREX") is False
+    assert class_is_mismatch("MEME", "MEMECOIN") is False
+    assert class_is_mismatch("MEME", "EQUITY") is True
 
 
 # ──────────────────────────────────────────────────────── hypothesis enum ──
