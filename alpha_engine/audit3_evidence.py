@@ -98,6 +98,25 @@ def _norm_symbol(symbol: Any) -> str:
     return str(symbol).strip().upper()
 
 
+def _canon_class(value: Any) -> str:
+    """Normalize an asset-class string onto the canonical board vocabulary.
+
+    Payloads still ship the deprecated ``MEME`` alias (asset_class_labels maps
+    it to ``MEMECOIN``); without this the registry emitted a class outside its
+    own enum and the ingest test failed. Falls back to the uppercased value if
+    the shared normalizer is unavailable.
+    """
+    raw = _norm_symbol(value)
+    if not raw:
+        return ""
+    try:
+        from alpha_engine.asset_class_labels import normalize as _normalize
+        return _normalize(raw)
+    except Exception:
+        return {"MEME": "MEMECOIN", "MEME_COIN": "MEMECOIN",
+                "PENNY": "PENNY_STOCK", "CHEAP_STOCK": "PENNY_STOCK"}.get(raw, raw)
+
+
 def derive_asset_class(symbol: Any, claimed: Any = None) -> str:
     """Derive the asset class from the symbol, falling back to the claim.
 
@@ -105,7 +124,7 @@ def derive_asset_class(symbol: Any, claimed: Any = None) -> str:
     285 of its rows CRYPTO, so a trusted column would hide the defect.
     """
     sym = _norm_symbol(symbol)
-    claim = _norm_symbol(claimed)
+    claim = _canon_class(claimed)
     if not sym:
         return claim if claim in CLASSES else "UNKNOWN"
     if sym.endswith("=X"):
@@ -132,7 +151,7 @@ def derive_asset_class(symbol: Any, claimed: Any = None) -> str:
 
 
 def class_is_mismatch(claimed: Any, derived: str) -> bool:
-    claim = _norm_symbol(claimed)
+    claim = _canon_class(claimed)
     return bool(claim) and claim != "UNKNOWN" and claim in CLASSES and claim != derived
 
 
@@ -358,7 +377,7 @@ def recompute(pnls: list[float]) -> dict[str, Any]:
 CLASS_TOKENS = (
     ("CRYPTO", "CRYPTO"), ("EQUITY", "EQUITY"), ("ETF", "ETF"), ("BOND", "BOND"),
     ("FOREX", "FOREX"), ("FX", "FOREX"), ("COMMODITY", "COMMODITY"),
-    ("FUTURES", "FUTURES"), ("MEMECOIN", "MEME"), ("MEME", "MEME"),
+    ("FUTURES", "FUTURES"), ("MEMECOIN", "MEMECOIN"), ("MEME", "MEMECOIN"),
     ("PENNY", "PENNY_STOCK"), ("CHEAP", "PENNY_STOCK"), ("IPO", "EQUITY"),
 )
 # Last-resort name hints: a backtest named btc_utc_hour_backtest is crypto even
@@ -409,7 +428,7 @@ def _record(*, surface: str, strategy: Any, symbol: Any, claimed: Any,
         "strategy": str(strategy) if strategy else "(unnamed)",
         "symbol": _norm_symbol(symbol) or None,
         "asset_class_derived": derived,
-        "asset_class_claimed": _norm_symbol(claimed) or None,
+        "asset_class_claimed": _canon_class(claimed) or None,
         "class_mismatch": class_is_mismatch(claimed, derived),
         "n": stats.get("n"),
         "wr": stats.get("wr"),

@@ -40,6 +40,11 @@ def test_symbol_derivation_beats_the_stored_column():
     assert derive_asset_class("AAPL") == "EQUITY"
     # Price/liquidity is not in the row, so a penny claim is the only evidence.
     assert derive_asset_class("XYZ", "PENNY_STOCK") == "PENNY_STOCK"
+    # The deprecated MEME alias must land on the canonical MEMECOIN enum value.
+    assert derive_asset_class(None, "MEME") == "MEMECOIN"
+    assert derive_asset_class(None, "MEME") in (
+        "CRYPTO", "EQUITY", "ETF", "FOREX", "COMMODITY", "FUTURES",
+        "BOND", "PENNY_STOCK", "MEMECOIN", "UNKNOWN")
     assert derive_asset_class(None, "CRYPTO") == "CRYPTO"
     assert derive_asset_class("", None) == "UNKNOWN"
 
