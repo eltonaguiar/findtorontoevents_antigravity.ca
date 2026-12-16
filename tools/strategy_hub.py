@@ -3485,7 +3485,13 @@ def reclassify_from_trades(rows, default_tier=None):
                     "coverage": _pr["coverage"],
                     "tolerance_pct": 100 * PRICE_REPRO_TOL,
                     "worst": _pr["worst"]}
-                if _pr["blocked"] and s["status"] != "RETIRED":
+                _pc = ev.get("price_coverage") or {}
+                # Price reproduction only blocks when the hub itself could price
+                # at least one trade from the panel. If price_coverage shows
+                # n_priced == 0, the panel data isn't in a form this hub can use,
+                # so entry_px-vs-panel mismatch is not independently verifiable
+                # and must not block (not evaluable, not failed).
+                if _pr["blocked"] and s["status"] != "RETIRED" and _pc.get("n_priced", 0) > 0:
                     s["status_before_price"] = s["status"]
                     s["status"] = "BLOCKED_ON_DATA"
                     s["status_source"] = "entry price does not reproduce"

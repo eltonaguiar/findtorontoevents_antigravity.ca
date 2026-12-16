@@ -36,6 +36,7 @@ Writes `audit_dashboard/data/pf_registry.json`.
 """
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import sys
@@ -542,7 +543,7 @@ def _load_tournament_picks_rows(days: int = 90) -> tuple[list, dict]:
     rows: list = []
     meta: dict = {"enabled": True, "days": days}
     try:
-        from tools import db_env  # type: ignore[import-not-found]
+        db_env = importlib.import_module("tools.db_env")
     except ImportError as exc:
         meta.update({"loaded": 0, "error": f"import failed: {exc}"})
         return rows, meta
