@@ -35,7 +35,7 @@ def test_gc_fnd_is_last_bd_of_prior_month():
 def test_zn_fnd_and_last_trade_match_cme():
     ix = _ix(("ZN",))
     znh27 = ix["ZNH27"]
-    assert znh27.expiry == "2027-03-23"  # 7th-last BD of Mar 2027 (CME 21H27: 03-19)
+    assert znh27.expiry == "2027-03-19"  # 7 BD before last BD, Good Friday 2027-03-26 excluded (CME 21H27)
     assert znh27.fnd == "2027-02-26"     # CME 21H27 first notice
     znz26 = ix["ZNZ26"]
     assert znz26.fnd == "2026-11-30"
