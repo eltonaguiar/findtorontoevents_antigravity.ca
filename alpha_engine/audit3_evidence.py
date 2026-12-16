@@ -358,7 +358,7 @@ def recompute(pnls: list[float]) -> dict[str, Any]:
 CLASS_TOKENS = (
     ("CRYPTO", "CRYPTO"), ("EQUITY", "EQUITY"), ("ETF", "ETF"), ("BOND", "BOND"),
     ("FOREX", "FOREX"), ("FX", "FOREX"), ("COMMODITY", "COMMODITY"),
-    ("FUTURES", "FUTURES"), ("MEMECOIN", "MEMECOIN"), ("MEME", "MEMECOIN"),
+    ("FUTURES", "FUTURES"), ("MEMECOIN", "MEME"), ("MEME", "MEME"),
     ("PENNY", "PENNY_STOCK"), ("CHEAP", "PENNY_STOCK"), ("IPO", "EQUITY"),
 )
 # Last-resort name hints: a backtest named btc_utc_hour_backtest is crypto even

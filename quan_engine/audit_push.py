@@ -245,9 +245,9 @@ def _resolve_mysql_creds_from_env():
     for name in (
         "MYSQL_PASSWORD",
         "DB_STOCKS_PASSWORD",
-        "DB_PASS_STOCKS",
         "DB_PASSWORD",
         "AUDIT_DB_PASS",
+        "DB_PASS_STOCKS",
     ):
         if password:
             break
