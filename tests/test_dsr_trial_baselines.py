@@ -48,6 +48,13 @@ def test_equity_dsr_is_computed_with_its_baseline():
     assert r["nb_trials"] == NB_TRIALS_BY_CLASS["EQUITY"]
 
 
+def test_penny_stock_dsr_is_deflated_with_its_measured_baseline():
+    assert NB_TRIALS_BY_CLASS["PENNY_STOCK"] == 2
+    r = _dsr_gate(RETURNS, "PENNY_STOCK")
+    assert r.get("skipped") is not True
+    assert r["nb_trials"] == 2
+
+
 def test_a_class_with_no_tested_cell_still_skips():
     # MUTUAL_FUND has zero strategy cells in the canonical registry: there is
     # nothing to deflate, so skipping is the honest answer, not a pass.
