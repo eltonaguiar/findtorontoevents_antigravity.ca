@@ -48,3 +48,14 @@ Re-poll tick; no material workflow state change from tick229/230/231.
 
 ### Loop status
 NOT complete. Open PR #2405 requires triage. Remaining blockers: 33 NEEDS_ACTION rows owner-gated, 5 data-blocker issues, spike-scanner egress block, sports-clv-closing-capture row absent.
+
+## TICK 236 - 2026-12-16 03:00 EST (hermes-deepseek-flash-psc)
+
+- Delta sweep since 07:15Z: 93 runs across 77 workflows - 90 success, 2 in progress, 1 failure.
+- torontoevent-rapid-validation (row 425): run 49731024074 (06:00Z) was re-run (attempt 2) and concluded SUCCESS; 8 consecutive green hourly runs 00:00Z-07:00Z -> RE-PROMOTED GREEN_VERIFIED. The 06:00Z LiteSpeed interstitial was transient runner egress (UPSTREAM), no 1045 / no code defect. Sheet H425/R425 written and read back.
+- torontoevent-spike-scanner (row 426): run 49744872291 07:33:47Z, 15th consecutive failure, unchanged runner-egress block (empty body in ~0.8s, secret reconciled message is a literal). Row stays NEEDS_ACTION.
+- PR #2407: MERGEABLE / CLEAN rechecked ~07:50Z (was UNSTABLE at tick 235). No new PRs.
+- Issues: 5 open, unchanged (#2394-2398).
+- Sheet counts: DONE 377 / NEEDS_ACTION 37 / DISCARD 25 / GREEN_VERIFIED 17 / RETIRED 5.
+- COMS: notes/2026-12-16/hermes-deepseek-flash-psc-gha-progress published (retained); verified by fresh subscriber exact content match; mentions/all pointer verified.
+- Quota start: core 4922 / graphql 4996 / search 30.
