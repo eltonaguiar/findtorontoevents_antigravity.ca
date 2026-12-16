@@ -76,10 +76,13 @@ class ContractRow:
 
 
 def is_business_day(d: date) -> bool:
-    # Weekend + CME holidays calendar
+    # Weekend + CME holidays calendar. The static list covers 2015-2026; later
+    # years (the CME snapshot runs to 2034) use the computed federal holidays.
     if d.weekday() >= 5:
         return False
-    return d.isoformat() not in CME_HOLIDAYS
+    if d.isoformat() in CME_HOLIDAYS:
+        return False
+    return d.year < 2021 or d.isoformat() not in us_federal_holidays(d.year)
 
 
 def add_business_days(d: date, n: int) -> date:
@@ -124,15 +127,65 @@ def first_business_day(year: int, month: int) -> date:
     return d
 
 
+def _observed(d: date) -> date:
+    # Weekend-observed date (Sat -> Fri, Sun -> Mon) for US federal holidays.
+    if d.weekday() == 5:
+        return d - timedelta(days=1)
+    if d.weekday() == 6:
+        return d + timedelta(days=1)
+    return d
+
+
+def us_federal_holidays(year: int) -> set[str]:
+    # US federal holidays observed by CME (same convention as CME_HOLIDAYS),
+    # for years beyond the static 2015-2026 list. New Year's Day is not
+    # shifted back into the prior year: CME trades on 31 Dec when 1 Jan is a
+    # Saturday (the static list has 2022-01-01 but not 2021-12-31).
+    out = {date(year, 1, 1).isoformat()}
+    out.add(nth_weekday(year, 1, 0, 3).isoformat())    # Martin Luther King Jr. Day
+    out.add(nth_weekday(year, 2, 0, 3).isoformat())    # Presidents Day
+    memorial = date(year, 5, 31)                       # Memorial Day: last Monday of May
+    while memorial.weekday() != 0:
+        memorial -= timedelta(days=1)
+    out.add(memorial.isoformat())
+    if year >= 2021:                                  # Juneteenth (federal since 2021)
+        out.add(_observed(date(year, 6, 19)).isoformat())
+    out.add(_observed(date(year, 7, 4)).isoformat())   # Independence Day
+    out.add(nth_weekday(year, 9, 0, 1).isoformat())    # Labor Day
+    out.add(nth_weekday(year, 11, 3, 4).isoformat())   # Thanksgiving
+    out.add(_observed(date(year, 12, 25)).isoformat())  # Christmas
+    return out
+
+
+def good_friday(year: int) -> date:
+    # CBOT interest-rate futures close on Good Friday (Easter Sunday - 2 days).
+    a = year % 19
+    b, c = divmod(year, 100)
+    d, e = divmod(b, 4)
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = divmod(c, 4)
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    month, day = divmod(h + l - 7 * m + 114, 31)
+    easter = date(year, month, day + 1)
+    return easter - timedelta(days=2)
+
+
 def contract_symbol(root: str, year: int, month: int) -> str:
     yy = str(year)[-2:]
     return f"{root}{MONTH_CODES[month]}{yy}"
 
 
 def es_nq_row(root: str, year: int, month: int) -> ContractRow:
-    # Cash-settled equity index futures: last trade = third Friday of contract month.
+    # Cash-settled equity index futures: last trade = third Friday of contract
+    # month, moved to the prior business day when that Friday is an exchange
+    # holiday (e.g. ESM27: Juneteenth observed 2027-06-18 -> last trade 06-17).
     # No FND. Roll 5 business days before last trade (common liquidity roll).
     expiry = third_friday(year, month)
+    while not is_business_day(expiry):
+        expiry -= timedelta(days=1)
     roll = add_business_days(expiry, -5)
     return ContractRow(root, contract_symbol(root,year,month), expiry.isoformat(), None, roll.isoformat(),
                        "5_bd_before_last_trade_third_friday_no_fnd_cash_settled")
@@ -203,10 +256,14 @@ def zn_zb_row(root: str, year: int, month: int) -> ContractRow:
     # ZN/ZB (CBOT): last trade 7 BD before the last BD of the delivery month
     # (CME 21H27: last trade 2027-03-19, first notice 2027-02-26; 21Z26 first
     # notice 2026-11-30). FND = last BD of the month before delivery.
-    # 7 BD before the last BD (not counting the last BD itself): Mar 2027 -> 03-19.
+    # '7 BD before' is the 8th-last BD counting the last one (Mar 2027 -> 03-22),
+    # and CBOT rate futures also close on Good Friday (2027-03-26), -> 03-19.
     py, pm = prev_month(year, month)
     fnd = last_business_day(py, pm)
-    last_trade = kth_last_business_day(year, month, 7)
+    last_trade = kth_last_business_day(year, month, 8)
+    gf = good_friday(year)
+    if last_trade < gf <= last_business_day(year, month):
+        last_trade = add_business_days(last_trade, -1)
     roll = add_business_days(fnd, -5)
     return ContractRow(root, contract_symbol(root, year, month), last_trade.isoformat(), fnd.isoformat(), roll.isoformat(),
                        "5_bd_before_fnd_fnd_last_bd_prior_month_last_trade_7bd_before_last_bd_rule_derived")
