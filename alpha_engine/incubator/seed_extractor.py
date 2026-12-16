@@ -51,25 +51,31 @@ def _get_mysql_conn():
 
 
 def _extract_from_mysql(top_n: int = 30, min_closed_picks: int = 5) -> pd.DataFrame:
-    """Extract top-performing strategies from MySQL at_consensus_picks table."""
+    """Extract top-performing strategies from MySQL at_pick_outcomes table.
+
+    at_pick_outcomes is the resolved-results table in the audit DB: it holds
+    `strategy`, `status` and `pnl_pct`, which is exactly what the seeds need.
+    at_consensus_picks has no `strategy` column (only consensus_tier) and no
+    `hold_days` column, so it cannot be used here.
+    """
     conn = _get_mysql_conn()
     if not conn:
         print("[seed_extractor] MySQL not available, skipping")
         return pd.DataFrame()
 
     try:
-        # Query closed picks from at_consensus_picks
+        # Query closed pick outcomes from at_pick_outcomes (has `strategy`)
         query = """
             SELECT
-                strategy as strategy_name,
+                strategy,
                 COUNT(*) as closed_picks,
                 SUM(CASE WHEN pnl_pct > 0 THEN 1 ELSE 0 END) as wins,
                 SUM(CASE WHEN pnl_pct <= 0 THEN 1 ELSE 0 END) as losses,
                 AVG(pnl_pct) as avg_pnl_pct,
-                SUM(pnl_pct) as total_pnl_pct,
-                AVG(hold_days) as avg_hold_days
-            FROM at_consensus_picks
+                SUM(pnl_pct) as total_pnl_pct
+            FROM at_pick_outcomes
             WHERE status IN ('WON', 'LOST', 'EXPIRED')
+              AND strategy IS NOT NULL AND strategy <> ''
             GROUP BY strategy
             HAVING closed_picks >= %s
             ORDER BY AVG(pnl_pct) / NULLIF(STDDEV(pnl_pct), 0) DESC
@@ -78,18 +84,23 @@ def _extract_from_mysql(top_n: int = 30, min_closed_picks: int = 5) -> pd.DataFr
         df = pd.read_sql(query, conn, params=(min_closed_picks, top_n))
 
         if df.empty:
-            print("[seed_extractor] No strategies found in MySQL at_consensus_picks")
+            print("[seed_extractor] No strategies found in MySQL at_pick_outcomes")
             return pd.DataFrame()
 
         # Compute additional metrics for each strategy
         results = []
         for _, row in df.iterrows():
             d = row.to_dict()
+            d["closed_picks"] = int(d["closed_picks"])
+            d["wins"] = int(d["wins"])
+            d["losses"] = int(d["losses"])
             d["win_rate"] = d["wins"] / d["closed_picks"] if d["closed_picks"] > 0 else 0
 
+            d["avg_hold_days"] = 0.0
+
             # Get individual PnLs for Sharpe/Sortino/DD
-            strat = d["strategy_name"]
-            pnl_query = "SELECT pnl_pct FROM at_consensus_picks WHERE strategy = %s AND status IN ('WON','LOST','EXPIRED')"
+            strat = d["strategy"]
+            pnl_query = "SELECT pnl_pct FROM at_pick_outcomes WHERE strategy = %s AND status IN ('WON','LOST','EXPIRED')"
             pnls_df = pd.read_sql(pnl_query, conn, params=(strat,))
             pnl_arr = pnls_df["pnl_pct"].dropna().values
 
@@ -184,7 +195,7 @@ def extract_seeds(
             return df
 
     # Fallback to MySQL if SQLite empty or missing
-    print("[seed_extractor] Local DB empty/missing, querying MySQL at_consensus_picks...")
+    print("[seed_extractor] Local DB empty/missing, querying MySQL at_pick_outcomes...")
     df = _extract_from_mysql(top_n, min_closed_picks)
     if not df.empty:
         df = _add_composite_score(df)
