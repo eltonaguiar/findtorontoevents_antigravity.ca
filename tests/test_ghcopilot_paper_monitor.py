@@ -178,3 +178,43 @@ def test_random_control_uses_independent_stop_target_path():
     assert trade["strategy_result"]["net_pct"] == pytest.approx(3.7)
     assert trade["control_result"]["net_pct"] == pytest.approx(-2.3)
     assert trade["status"] == "CLOSED"
+
+
+def test_market_bars_retries_transient_yahoo_failure(monkeypatch):
+    """A transient Yahoo error must not red the run on the first pass (run 49931058912)."""
+    from tools import ghcopilot_paper_monitor as m
+
+    calls = []
+    good = {"chart": {"result": [{"timestamp": [1, 2],
+                                 "indicators": {"quote": [{"open": [1, 1], "high": [2, 2],
+                                                           "low": [.5, .5], "close": [1.5, 1.5]}]}}],
+                     "error": None}}
+
+    class Resp:
+        def __init__(self, data):
+            self._data = data
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self._data
+
+    class FakeRequests:
+        class RequestException(Exception):
+            pass
+
+        @staticmethod
+        def get(url, **kwargs):
+            calls.append(url)
+            if len(calls) < 3:          # first pass: both hosts fail
+                raise FakeRequests.RequestException("boom")
+            return Resp(good)
+
+    monkeypatch.setitem(__import__("sys").modules, "requests", FakeRequests)
+    monkeypatch.setattr(m, "validate_bars", lambda bars: bars)
+    monkeypatch.setattr(__import__("time"), "sleep", lambda s: None)
+
+    out = m.market_bars("PG", NOW, NOW + timedelta(hours=2))
+    assert len(out) == 2
+    assert len(calls) == 3               # 2 failed in pass 1, 1st host of pass 2 succeeds
