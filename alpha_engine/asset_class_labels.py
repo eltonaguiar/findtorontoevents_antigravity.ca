@@ -1,17 +1,5 @@
-"""Readers-first canonical label normalizer (2026-12-16, #2398).
+"""Readers-first canonical label normalizer (board names, 2026-12-15).
 
-<<<<<<< HEAD
-The estate writes ``MEMECOIN`` / ``PENNY_STOCK`` (the DB enum in
-``build_clean_ledger_v2`` and the measured ``intrabar_truth_by_class.json``
-bucket both use those names). A second, contradictory normalizer in this module
-used to map aliases onto the board names ``MEME`` / ``PENNY_STOCK``, so a class
-could split into two buckets (a ``MEME`` bucket with 10 legacy rows next to the
-honest ``MEMECOIN`` bucket with 104 rows).
-
-There is now ONE canonical vocabulary: ``tools.asset_class_canon.canonical_class``.
-This module delegates to it so the read-side and the write-side agree on
-``MEMECOIN`` / ``PENNY_STOCK``. No producer's file is rewritten here.
-=======
 Canonical vocabulary matches the DB ENUM: MEMECOIN (not MEME) + PENNY_STOCK.
 This module is the READ-side normalizer: it maps any known alias onto the
 canonical names so readers can compare across producers. It does NOT
@@ -20,30 +8,17 @@ rewrite any writer's output (writers are handled separately).
 Canonical board names (2026-12-15 decision):
     MEMECOIN      (not MEME)
     PENNY_STOCK   (not PENNY, not CHEAP_STOCK(s))
->>>>>>> 9d6217bfda15 (fix(#2398): align test expectations to canonical MEMECOIN vocabulary)
 
 Usage:
     from alpha_engine.asset_class_labels import normalize
     normalize("MEMECOIN")       # -> "MEMECOIN"
-<<<<<<< HEAD
-    normalize("MEME")           # -> "MEMECOIN"
-=======
->>>>>>> 9d6217bfda15 (fix(#2398): align test expectations to canonical MEMECOIN vocabulary)
     normalize("cheap_stocks")   # -> "PENNY_STOCK"
     normalize("PENNY")          # -> "PENNY_STOCK"
 """
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 from typing import Optional
 
-<<<<<<< HEAD
-# Allow both `python path/to/file.py` and `python -m alpha_engine.asset_class_labels`.
-_REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(_REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPO_ROOT))
-=======
 # alias -> canonical board name (readers-first)
 _ALIAS_TO_BOARD = {
     "MEMECOIN": "MEMECOIN",
@@ -64,29 +39,52 @@ _ALIAS_TO_BOARD = {
     "CHEAP_STOCKS": "PENNY_STOCK",
     "CHEAPSTOCK": "PENNY_STOCK",
     "CHEAPSTOCKS": "PENNY_STOCK",
+    "STOCK": "EQUITY",           # align with tools.asset_class_canon
+    "STOCKS": "EQUITY",          # align with tools.asset_class_canon
+    "ETFS": "ETF",               # align with tools.asset_class_canon
+    "ETF_FUND": "ETF",           # align with tools.asset_class_canon
+    "FX": "FOREX",               # align with tools.asset_class_canon
+    "FOREIGN_EXCHANGE": "FOREX", # align with tools.asset_class_canon
+    "FUTURE": "FUTURES",         # align with tools.asset_class_canon
+    "COMMODITIES": "COMMODITY",  # align with tools.asset_class_canon
+    "BONDS": "BOND",             # align with tools.asset_class_canon
+    "FIXED_INCOME": "BOND",      # align with tools.asset_class_canon
+    "INDICES": "INDEX",          # align with tools.asset_class_canon
+    "MUTUALFUND": "MUTUAL_FUND", # align with tools.asset_class_canon
+    "MUTUAL_FUNDS": "MUTUAL_FUND", # align with tools.asset_class_canon
+    "MF": "MUTUAL_FUND",         # align with tools.asset_class_canon
+    "PREDICTION_MARKETS": "PREDICTION_MARKET", # align with tools.asset_class_canon
+    "POLYMARKET": "PREDICTION_MARKET",         # align with tools.asset_class_canon
+    "KALSHI": "PREDICTION_MARKET",             # align with tools.asset_class_canon
+    "CRYPTOCURRENCY": "CRYPTO",                # align with tools.asset_class_canon
+    "CRYPTO_CURRENCY": "CRYPTO",               # align with tools.asset_class_canon
+    "LARGE_CAP_EQUITY": "EQUITY",              # align with tools.asset_class_canon
 }
->>>>>>> 9d6217bfda15 (fix(#2398): align test expectations to canonical MEMECOIN vocabulary)
 
-from tools.asset_class_canon import CANONICAL_CLASSES, canonical_class  # noqa: E402
+# asset classes that normalize() is not allowed to touch (identity)
+_PASSTHROUGH = frozenset({
+    "CRYPTO", "EQUITY", "ETF", "FOREX", "FUTURES", "COMMODITY",
+    "BOND", "MUTUAL_FUND", "INDEX", "SPORTS", "PREDICTION_MARKET",
+    "UNKNOWN",
+})
 
-<<<<<<< HEAD
-# The canonical classes this module guarantees (single source of truth).
-BOARD_CLASSES = tuple(CANONICAL_CLASSES)
-=======
 BOARD_CLASSES = ("MEMECOIN", "PENNY_STOCK") + tuple(sorted(_PASSTHROUGH))
->>>>>>> 9d6217bfda15 (fix(#2398): align test expectations to canonical MEMECOIN vocabulary)
 
 
 def normalize(label: Optional[str], default: str = "UNKNOWN") -> str:
-    """Return the canonical class name for any known alias.
+    """Return the canonical board class name for any known alias.
 
-    Delegates to :func:`tools.asset_class_canon.canonical_class` so ``MEME`` and
-    ``MEMECOIN`` both resolve to ``MEMECOIN`` and the two former modules can no
-    longer disagree. The normalization is case-insensitive and treats
-    ``-``/space/underscore separators interchangeably. Unknown labels pass
-    through unchanged (or ``default`` when None/empty).
+    The normalization is case-insensitive and treats `-`/space/underscore
+    separators interchangeably. Unknown labels pass through unchanged (or
+    `default` when None/empty).
     """
-    return canonical_class(label, default=default)
+    if not label:
+        return default
+    key = str(label).strip().upper().replace("-", "_").replace(" ", "_")
+    key = key.replace("__", "_")
+    if key in _PASSTHROUGH:
+        return key
+    return _ALIAS_TO_BOARD.get(key, key or default)
 
 
 def is_meme(label: Optional[str]) -> bool:
