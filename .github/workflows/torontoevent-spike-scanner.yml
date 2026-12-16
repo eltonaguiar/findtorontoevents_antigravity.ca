@@ -22,19 +22,49 @@ jobs:
     steps:
       - name: Trigger Spike Scan
         run: |
-          RESP=$(curl -sS --max-time 60 "https://torontoevent.net/live-monitor/api/spike_scanner.php?action=scan&key=$SM_ADMIN_KEY")
-          echo "spike_scan: $RESP"
+          # 2026-12-16: a GoDaddy bot-challenge HTML page (not JSON) can hit a runner IP.
+          # Retry 3 times, then classify: HTML challenge / Unauthorized / DB error.
+          RESP=""
+          for attempt in 1 2 3; do
+            RESP=$(curl -sS --max-time 60 "https://torontoevent.net/live-monitor/api/spike_scanner.php?action=scan&key=$SM_ADMIN_KEY")
+            echo "spike_scan attempt $attempt: ${RESP:0:200}"
+            if printf '%s' "$RESP" | grep -q '"ok":true'; then break; fi
+            sleep $((attempt * 10))
+          done
           if ! printf '%s' "$RESP" | grep -q '"ok":true'; then
-            echo "::error::Spike scan rejected or failed (body above). Reconcile secrets.LIVE_MONITOR_KEY with the server-side key. Ref #2324."
+            case "$RESP" in
+              *"<html"*|*"<HTML"*|*"<!DOCTYPE"*)
+                echo "::error::Spike scan got an HTML bot-challenge page from GoDaddy (not an auth error). Retry or whitelist the Actions runner / use a trusted trigger. Ref #2324." ;;
+              *Unauthorized*)
+                echo "::error::Spike scan Unauthorized: LIVE_MONITOR_KEY does not match ADMIN_API_KEY on the server. Fix the secret or the live .env. Ref #2324." ;;
+              *"DB connection"*|*mysqli*|*"error_code"*)
+                echo "::error::Spike scan DB error (see body above): fix the torontoevent.net DB login/secrets. Not an auth error. Ref #2324." ;;
+              *)
+                echo "::error::Spike scan rejected or failed (body above). See body. Ref #2324." ;;
+            esac
             exit 1
           fi
 
       - name: Trigger Pattern Build
         run: |
-          RESP=$(curl -sS --max-time 60 "https://torontoevent.net/live-monitor/api/pair_fingerprint.php?action=build&key=$SM_ADMIN_KEY")
-          echo "pattern_build: $RESP"
+          RESP=""
+          for attempt in 1 2 3; do
+            RESP=$(curl -sS --max-time 120 "https://torontoevent.net/live-monitor/api/pair_fingerprint.php?action=build&key=$SM_ADMIN_KEY")
+            echo "pattern_build attempt $attempt: ${RESP:0:200}"
+            if printf '%s' "$RESP" | grep -q '"ok":true'; then break; fi
+            sleep $((attempt * 10))
+          done
           if ! printf '%s' "$RESP" | grep -q '"ok":true'; then
-            echo "::error::Pattern build rejected or failed (body above). Reconcile secrets.LIVE_MONITOR_KEY with the server-side key. Ref #2324."
+            case "$RESP" in
+              *"<html"*|*"<HTML"*|*"<!DOCTYPE"*)
+                echo "::error::Pattern build got an HTML bot-challenge page from GoDaddy (not an auth error). Ref #2324." ;;
+              *Unauthorized*)
+                echo "::error::Pattern build Unauthorized: LIVE_MONITOR_KEY does not match ADMIN_API_KEY on the server. Ref #2324." ;;
+              *"DB connection"*|*mysqli*|*"error_code"*)
+                echo "::error::Pattern build DB error (see body above). Ref #2324." ;;
+              *)
+                echo "::error::Pattern build rejected or failed (body above). Ref #2324." ;;
+            esac
             exit 1
           fi
 
