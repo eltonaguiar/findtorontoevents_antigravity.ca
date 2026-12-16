@@ -24,7 +24,13 @@ jobs:
         uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
-          fetch-depth: 0
+          # Shallow checkout. `fetch-depth: 0` pulled the full multi-GB history and
+          # took 21-29 min of the 30-min job timeout (runs 49899096882, 49874142993,
+          # 49821948461 cancelled with the backfill step still running). The
+          # backfill reads only working-tree JSON files and INSERT IGNOREs rows; it
+          # never reads git history. safe_push.sh deepens a shallow clone itself
+          # (--deepen=150, capped at 90s) when it has to pull before pushing.
+          fetch-depth: 1
 
       - name: Set up Python
         uses: actions/setup-python@v7
