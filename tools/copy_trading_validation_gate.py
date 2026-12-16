@@ -407,7 +407,11 @@ def run_gate(
     else:
         n_folds = min(10, max(2, matrix.shape[0] // 2))
         try:
-            pbo = round(float(cpcv_pbo(matrix, n_folds=n_folds, n_test_groups=2, period_index=periods)), 4)
+            pbo_val = float(cpcv_pbo(matrix, n_folds=n_folds, n_test_groups=2, period_index=periods))
+            if math.isfinite(pbo_val):
+                pbo = round(pbo_val, 4)
+            else:
+                pbo_reason = "cpcv_pbo returned non-finite value"
         except Exception as exc:  # pragma: no cover - defensive
             pbo_reason = f"cpcv_pbo failed: {exc}"
 
@@ -419,7 +423,8 @@ def run_gate(
         m["strategy"] = name
         if m["n"] >= 4:
             try:
-                m["dsr"] = round(float(deflated_sharpe(m["sharpe_per_trade"] or 0.0, trials, rets)), 4)
+                dsr_val = float(deflated_sharpe(m["sharpe_per_trade"] or 0.0, trials, rets))
+                m["dsr"] = round(dsr_val, 4) if math.isfinite(dsr_val) else None
             except Exception:
                 m["dsr"] = None
         else:
@@ -707,9 +712,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.out_board:
             out_path = Path(args.out_board)
             out_path.parent.mkdir(parents=True, exist_ok=True)
-            out_path.write_text(json.dumps(board, indent=2) + "\n", encoding="utf-8")
+            out_path.write_text(json.dumps(board, indent=2, allow_nan=False) + "\n", encoding="utf-8")
         if args.json:
-            print(json.dumps(board, indent=2))
+            print(json.dumps(board, indent=2, allow_nan=False))
         else:
             print(format_board(board))
             if args.out_board:
@@ -738,9 +743,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.out:
         out = Path(args.out)
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        out.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     if args.json:
-        print(json.dumps(report, indent=2))
+        print(json.dumps(report, indent=2, allow_nan=False))
     else:
         print(format_table(report))
         if args.out:

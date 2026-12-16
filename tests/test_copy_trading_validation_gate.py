@@ -440,3 +440,19 @@ class TestBoardCli:
         p = tmp_path / "crypto.jsonl"
         p.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
         assert main(["--ledger", str(p), "--by-asset-class", "--min-trades", "200"]) == 0
+
+
+def test_non_finite_dsr_and_pbo_become_null_and_strict_json_safe(monkeypatch):
+    import tools.copy_trading_validation_gate as gate
+
+    monkeypatch.setattr(gate, "deflated_sharpe", lambda *a, **kw: float("nan"))
+    monkeypatch.setattr(gate, "cpcv_pbo", lambda *a, **kw: float("nan"))
+    series = {
+        "s1": synthetic_series(n=30, seed=1),
+        "s2": synthetic_series(n=30, seed=2),
+    }
+    rep = gate.run_gate(series, n_trials=4)
+    assert rep["pbo"] is None
+    assert "non-finite" in (rep["pbo_reason"] or "")
+    assert all(r["dsr"] is None for r in rep["strategies"])
+    json.dumps(rep, allow_nan=False)
