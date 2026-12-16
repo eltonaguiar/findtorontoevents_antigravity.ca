@@ -42,6 +42,13 @@ ini_set('display_errors', '0');
 set_time_limit(120);
 
 require_once dirname(__FILE__) . '/db_config.php';
+// 2026-12-16: PHP 8.1+ defaults mysqli to MYSQLI_REPORT_ERROR|MYSQLI_REPORT_STRICT,
+// so any SQL error throws mysqli_sql_exception (empty body with display_errors=0).
+// db_connect.php and pair_fingerprint.php already call mysqli_report(MYSQLI_REPORT_OFF);
+// do the same here so the PHP 8.3 host (torontoevent.net) behaves like the 5.2 host.
+if (function_exists('mysqli_report')) {
+    mysqli_report(MYSQLI_REPORT_OFF);
+}
 
 // 2026-12-15: was getenv('ADMIN_API_KEY') only. On 50webs getenv() cannot see
 // custom variables (see db_config.php header), so the expected key was always ''
@@ -361,12 +368,9 @@ function _ss_scan_crypto_internal($conn) {
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
         if ($ins) {
             $status = 'active';
-            $ins->bind_param('ssssdddddddisssss',
-                $pair, 'CRYPTO', $spike_type, $severity, $vol_zscore, $change_1h, $vol_ratio,
-                $price, $price, $tp_pct, $sl_pct, $hold_hours,
-                $direction, $rationale, $fp_behavior, $status, $now
-            );
-            // PHP 5.2 workaround: bind literal strings via variables
+            // 2026-12-16: removed a first bind_param() call that passed the literal
+            // string 'CRYPTO' by reference -> PHP fatal 'Cannot pass parameter by
+            // reference' (bind_param args are by-ref). Use the $cls variable only.
             $cls = 'CRYPTO';
             $ins->bind_param('ssssdddddddisssss',
                 $pair, $cls, $spike_type, $severity, $vol_zscore, $change_1h, $vol_ratio,
