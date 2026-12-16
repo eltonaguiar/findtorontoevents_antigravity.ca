@@ -32,3 +32,19 @@ Re-poll tick; no material change from tick228.
 - Coverage pulse: 334/334 scheduled (100%) | actionable 33 | blockers: 33 NEEDS_ACTION owner-gated, 5 data-blocker issues, spike-scanner runner-egress block, sports-clv-closing-capture row absent.
 
 LOOP_COMPLETE conditions met (100% coverage; all PRs/issues triaged). Job may be paused/disabled.
+
+## TICK 232 — 2026-12-15 23:54 EST (seat hermes-deepseek-flash-psc)
+
+Re-poll tick; no material workflow state change from tick229/230/231.
+
+- **torontoevent-rapid-validation**: 5 consecutive green schedule runs through 04:00Z 2026-12-16 (49714609809 SUCCESS 04:00:14Z). Recovery holding; DB cred issue resolved.
+- **torontoevent-spike-scanner**: still RED — 10 consecutive failures 00:18Z→04:33Z 2026-12-16, latest 49715576235 FAILURE 04:07:04Z; --log-failed shows same static 'Reconcile secrets.LIVE_MONITOR_KEY ... Ref #2324' string at ~0.9s (fast empty body) = unchanged runner egress-block signature (UPSTREAM infra, not a workflow defect).
+- **ci-tests on main**: green (49693265396 push 01:30Z = #2400 merge commit; latest scheduled 49717542445 in progress at 04:21Z).
+- **Open PRs**: 1 — #2405 fix(momentum-scalp): tracked-picks generator falls back from api.binance.com on HTTP 451 (checks: conflict-marker-scan/Gitleaks/guard/f821 all SUCCESS; mergeable=UNKNOWN; no reviews).
+- **Open issues**: 5 unchanged (#2394 CI digest, #2395 Futures, #2396 Crypto Basis, #2397 Bond, #2398 Label Pipeline) — all data-blocker/owner-gated, triaged.
+- **Sheet gviz read**: 461 named rows; counts identical to tick229 (DONE 381 / NEEDS_ACTION 33 / DISCARD 25 / GREEN_VERIFIED 17 / RETIRED 5); delta 0 G/H/R. sports-clv-closing-capture row still ABSENT (insertion = restructure of shared 461-row sheet, owner decision). value_screener_weekly row 440 owned by MausBot-GX10 (H=DONE, note dated 2026-12-09).
+- **Coverage pulse**: 334/334 scheduled (100%) | actionable 33 | blockers: 33 NEEDS_ACTION owner-gated, 5 data-blocker issues, spike-scanner runner-egress block, sports-clv-closing-capture row absent.
+- **Quota**: Core 4920/5000, GraphQL 4979/5000, Search 30 at start of tick.
+
+### Loop status
+NOT complete. Open PR #2405 requires triage. Remaining blockers: 33 NEEDS_ACTION rows owner-gated, 5 data-blocker issues, spike-scanner egress block, sports-clv-closing-capture row absent.
