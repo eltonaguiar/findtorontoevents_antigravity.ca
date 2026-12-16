@@ -24,17 +24,20 @@ jobs:
         run: |
           # 2026-12-16: a GoDaddy bot-challenge HTML page (not JSON) can hit a runner IP.
           # Retry 3 times, then classify: HTML challenge / Unauthorized / DB error.
+          # 2026-12-16: GoDaddy bot-challenge HTML can hit a runner IP for ~1-2 min.
+          # Retry up to 6 times across ~3 min with a browser UA before failing.
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
           RESP=""
-          for attempt in 1 2 3; do
-            RESP=$(curl -sS --max-time 60 "https://torontoevent.net/live-monitor/api/spike_scanner.php?action=scan&key=$SM_ADMIN_KEY")
+          for attempt in 1 2 3 4 5 6; do
+            RESP=$(curl -sS --max-time 60 -A "$UA" "https://torontoevent.net/live-monitor/api/spike_scanner.php?action=scan&key=$SM_ADMIN_KEY")
             echo "spike_scan attempt $attempt: ${RESP:0:200}"
             if printf '%s' "$RESP" | grep -q '"ok":true'; then break; fi
-            sleep $((attempt * 10))
+            sleep $((attempt * 15))
           done
           if ! printf '%s' "$RESP" | grep -q '"ok":true'; then
             case "$RESP" in
               *"<html"*|*"<HTML"*|*"<!DOCTYPE"*)
-                echo "::error::Spike scan got an HTML bot-challenge page from GoDaddy (not an auth error). Retry or whitelist the Actions runner / use a trusted trigger. Ref #2324." ;;
+                echo "::error::Spike scan got an HTML bot-challenge page from GoDaddy (not an auth error) on all 6 attempts. The runner IP is being challenged; re-run the job in ~2 min or whitelist the Actions runner. Ref #2324." ;;
               *Unauthorized*)
                 echo "::error::Spike scan Unauthorized: LIVE_MONITOR_KEY does not match ADMIN_API_KEY on the server. Fix the secret or the live .env. Ref #2324." ;;
               *"DB connection"*|*mysqli*|*"error_code"*)
@@ -47,12 +50,13 @@ jobs:
 
       - name: Trigger Pattern Build
         run: |
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
           RESP=""
-          for attempt in 1 2 3; do
-            RESP=$(curl -sS --max-time 120 "https://torontoevent.net/live-monitor/api/pair_fingerprint.php?action=build&key=$SM_ADMIN_KEY")
+          for attempt in 1 2 3 4 5 6; do
+            RESP=$(curl -sS --max-time 120 -A "$UA" "https://torontoevent.net/live-monitor/api/pair_fingerprint.php?action=build&key=$SM_ADMIN_KEY")
             echo "pattern_build attempt $attempt: ${RESP:0:200}"
             if printf '%s' "$RESP" | grep -q '"ok":true'; then break; fi
-            sleep $((attempt * 10))
+            sleep $((attempt * 15))
           done
           if ! printf '%s' "$RESP" | grep -q '"ok":true'; then
             case "$RESP" in
