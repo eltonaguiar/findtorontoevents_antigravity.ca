@@ -9,6 +9,7 @@ Returns structured seed records with full parameter metadata.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from pathlib import Path
 from typing import Optional
@@ -22,60 +23,178 @@ DATA_DIR = ENGINE_DIR / "data"
 ALPHA_DB = DATA_DIR / "alpha.db"
 
 
+def _get_mysql_conn():
+    """Get MySQL connection using environment variables from workflow."""
+    try:
+        import pymysql
+        host = os.environ.get("MYSQL_HOST", "mysql.50webs.com")
+        user = os.environ.get("MYSQL_USER", "ejaguiar1_stocks")
+        password = os.environ.get("MYSQL_PASSWORD", "")
+        db = os.environ.get("MYSQL_DB", "ejaguiar1_stocks")
+        if not password:
+            return None
+        conn = pymysql.connect(
+            host=host,
+            user=user,
+            password=password,
+            database=db,
+            charset="utf8mb4",
+            cursorclass=pymysql.cursors.DictCursor,
+            connect_timeout=10,
+            read_timeout=30,
+            write_timeout=30,
+        )
+        return conn
+    except Exception as e:
+        print(f"[seed_extractor] MySQL connection failed: {e}")
+        return None
+
+
+def _extract_from_mysql(top_n: int = 30, min_closed_picks: int = 5) -> pd.DataFrame:
+    """Extract top-performing strategies from MySQL at_consensus_picks table."""
+    conn = _get_mysql_conn()
+    if not conn:
+        print("[seed_extractor] MySQL not available, skipping")
+        return pd.DataFrame()
+
+    try:
+        # Query closed picks from at_consensus_picks
+        query = """
+            SELECT
+                strategy as strategy_name,
+                COUNT(*) as closed_picks,
+                SUM(CASE WHEN pnl_pct > 0 THEN 1 ELSE 0 END) as wins,
+                SUM(CASE WHEN pnl_pct <= 0 THEN 1 ELSE 0 END) as losses,
+                AVG(pnl_pct) as avg_pnl_pct,
+                SUM(pnl_pct) as total_pnl_pct,
+                AVG(hold_days) as avg_hold_days
+            FROM at_consensus_picks
+            WHERE status IN ('WON', 'LOST', 'EXPIRED')
+            GROUP BY strategy
+            HAVING closed_picks >= %s
+            ORDER BY AVG(pnl_pct) / NULLIF(STDDEV(pnl_pct), 0) DESC
+            LIMIT %s
+        """
+        df = pd.read_sql(query, conn, params=(min_closed_picks, top_n))
+
+        if df.empty:
+            print("[seed_extractor] No strategies found in MySQL at_consensus_picks")
+            return pd.DataFrame()
+
+        # Compute additional metrics for each strategy
+        results = []
+        for _, row in df.iterrows():
+            d = row.to_dict()
+            d["win_rate"] = d["wins"] / d["closed_picks"] if d["closed_picks"] > 0 else 0
+
+            # Get individual PnLs for Sharpe/Sortino/DD
+            strat = d["strategy_name"]
+            pnl_query = "SELECT pnl_pct FROM at_consensus_picks WHERE strategy = %s AND status IN ('WON','LOST','EXPIRED')"
+            pnls_df = pd.read_sql(pnl_query, conn, params=(strat,))
+            pnl_arr = pnls_df["pnl_pct"].dropna().values
+
+            if len(pnl_arr) > 1 and pnl_arr.std() > 0.001:
+                raw_sharpe = float(pnl_arr.mean() / pnl_arr.std() * np.sqrt(252))
+                d["sharpe"] = round(max(-99.99, min(99.99, raw_sharpe)), 3)
+                downside = pnl_arr[pnl_arr < 0]
+                raw_sortino = float(
+                    pnl_arr.mean() / downside.std() * np.sqrt(252)
+                    if len(downside) > 0 and downside.std() > 0.001 else d["sharpe"]
+                )
+                d["sortino"] = round(max(-99.99, min(99.99, raw_sortino)), 3)
+            else:
+                d["sharpe"] = 0.0
+                d["sortino"] = 0.0
+
+            # Max drawdown
+            cum = np.cumsum(pnl_arr)
+            peak = np.maximum.accumulate(cum) if len(cum) > 0 else np.array([0])
+            dd = cum - peak
+            d["max_drawdown"] = round(float(dd.min()), 6) if len(dd) > 0 else 0.0
+
+            # Profit factor
+            gross_profit = sum(p for p in pnl_arr if p > 0)
+            gross_loss = abs(sum(p for p in pnl_arr if p < 0))
+            d["profit_factor"] = round(gross_profit / gross_loss, 3) if gross_loss > 0 else 99.0
+
+            # Kelly
+            if 0 < d["win_rate"] < 1:
+                avg_win = np.mean([p for p in pnl_arr if p > 0]) if d["wins"] > 0 else 0
+                avg_loss = abs(np.mean([p for p in pnl_arr if p < 0])) if d["losses"] > 0 else 1
+                d["kelly_fraction"] = round(d["win_rate"] - (1 - d["win_rate"]) / (avg_win / avg_loss) if avg_loss > 0 else 0, 4)
+            else:
+                d["kelly_fraction"] = 0.0
+
+            results.append(d)
+
+        conn.close()
+        df_result = pd.DataFrame(results)
+        print(f"[seed_extractor] Extracted {len(df_result)} seed strategies from MySQL (min {min_closed_picks} closed picks)")
+        return df_result
+
+    except Exception as e:
+        print(f"[seed_extractor] MySQL query failed: {e}")
+        conn.close()
+        return pd.DataFrame()
+
+
 def extract_seeds(
     top_n: int = 30,
     min_closed_picks: int = 5,
     db_path: Path = ALPHA_DB,
 ) -> pd.DataFrame:
-    """Extract top-performing strategies from the local alpha.db.
+    """Extract top-performing strategies from the local alpha.db or MySQL.
 
     Returns DataFrame with columns:
         strategy, closed_picks, wins, losses, win_rate, avg_pnl_pct,
         total_pnl_pct, sharpe, sortino, max_drawdown, profit_factor,
         kelly_fraction, avg_hold_days, composite_score
     """
-    if not db_path.exists():
-        print(f"[seed_extractor] WARNING: {db_path} not found, returning empty")
-        return pd.DataFrame()
+    # Try local SQLite first
+    if db_path.exists():
+        conn = sqlite3.connect(str(db_path))
+        conn.row_factory = sqlite3.Row
 
-    conn = sqlite3.connect(str(db_path))
-    conn.row_factory = sqlite3.Row
+        # Get latest snapshot per strategy
+        rows = conn.execute("""
+            SELECT s.*
+            FROM strategy_stats s
+            INNER JOIN (
+                SELECT strategy, MAX(snapshot_date) AS max_date
+                FROM strategy_stats
+                GROUP BY strategy
+            ) latest ON s.strategy = latest.strategy AND s.snapshot_date = latest.max_date
+            WHERE s.closed_picks >= ?
+            ORDER BY s.sharpe DESC
+        """, (min_closed_picks,)).fetchall()
 
-    # Get latest snapshot per strategy
-    rows = conn.execute("""
-        SELECT s.*
-        FROM strategy_stats s
-        INNER JOIN (
-            SELECT strategy, MAX(snapshot_date) AS max_date
-            FROM strategy_stats
-            GROUP BY strategy
-        ) latest ON s.strategy = latest.strategy AND s.snapshot_date = latest.max_date
-        WHERE s.closed_picks >= ?
-        ORDER BY s.sharpe DESC
-    """, (min_closed_picks,)).fetchall()
+        if not rows:
+            # Fallback: compute stats from picks table directly
+            print("[seed_extractor] No strategy_stats found, computing from picks...")
+            rows = _compute_from_picks(conn, min_closed_picks)
 
-    if not rows:
-        # Fallback: compute stats from picks table directly
-        print("[seed_extractor] No strategy_stats found, computing from picks...")
-        rows = _compute_from_picks(conn, min_closed_picks)
+        conn.close()
 
-    conn.close()
+        if rows:
+            df = pd.DataFrame([dict(r) for r in rows])
+            df = _add_composite_score(df)
+            df = df.sort_values("composite_score", ascending=False).head(top_n)
+            df = df.reset_index(drop=True)
+            print(f"[seed_extractor] Extracted {len(df)} seed strategies from SQLite (min {min_closed_picks} closed picks)")
+            return df
 
-    if not rows:
-        return pd.DataFrame()
+    # Fallback to MySQL if SQLite empty or missing
+    print("[seed_extractor] Local DB empty/missing, querying MySQL at_consensus_picks...")
+    df = _extract_from_mysql(top_n, min_closed_picks)
+    if not df.empty:
+        df = _add_composite_score(df)
+        df = df.sort_values("composite_score", ascending=False).head(top_n)
+        df = df.reset_index(drop=True)
+        print(f"[seed_extractor] Extracted {len(df)} seed strategies from MySQL (min {min_closed_picks} closed picks)")
+        return df
 
-    df = pd.DataFrame([dict(r) for r in rows])
-
-    # Compute composite score for ranking
-    df = _add_composite_score(df)
-
-    # Sort by composite and take top N
-    df = df.sort_values("composite_score", ascending=False).head(top_n)
-    df = df.reset_index(drop=True)
-
-    print(f"[seed_extractor] Extracted {len(df)} seed strategies "
-          f"(min {min_closed_picks} closed picks)")
-    return df
+    # Both empty
+    return pd.DataFrame()
 
 
 def _compute_from_picks(conn: sqlite3.Connection, min_closed: int) -> list[dict]:
