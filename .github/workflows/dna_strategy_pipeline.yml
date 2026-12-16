@@ -309,7 +309,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install numpy pandas requests
 
-      - name: Register strategies and export
+      - name: Register catalog strategies (fixes #2394 tier-filter UNKNOWN)
+        run: |
+          python tools/register_catalog_in_factory.py --register --stats
+      - name: Register DNA Factory combo/expansion strategies
         run: |
           python genome/dna_strategy_factory.py --register --export --stats
 
