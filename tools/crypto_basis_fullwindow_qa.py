@@ -240,6 +240,37 @@ def _funding_mark_alignment(funding: List[dict], mark: Dict[int, dict],
     }
 
 
+def _dislocations(perp: Dict[int, dict], mark: Dict[int, dict], spot: Dict[int, dict],
+                   threshold: float = 0.005) -> dict:
+    """Count and classify mark-vs-perp rows above the divergence threshold.
+
+    A divergence is a flagged market dislocation, not a join failure. Three
+    simple classes: PERP_ANOMALY (perp close > 2 % from spot), HIGH_VOL (the
+    minute range is > 5 % of mark), UNCLASSIFIED otherwise.
+    """
+    rows = []
+    for ts in sorted(set(perp) & set(mark)):
+        m = mark[ts]["close"]
+        if not m:
+            continue
+        rel = abs(perp[ts]["close"] - m) / m
+        if rel <= threshold:
+            continue
+        sp = spot.get(ts, {}).get("close")
+        rng = (perp[ts]["high"] - perp[ts]["low"]) / m
+        if sp and abs(perp[ts]["close"] - sp) / sp > 0.02:
+            cls = "PERP_ANOMALY"
+        elif rng > 0.05:
+            cls = "HIGH_VOL"
+        else:
+            cls = "UNCLASSIFIED"
+        rows.append({"ts": ts, "rel": round(rel, 6), "range": round(rng, 6), "class": cls})
+    counts: Dict[str, int] = {}
+    for r in rows:
+        counts[r["class"]] = counts.get(r["class"], 0) + 1
+    return {"threshold": threshold, "count": len(rows), "by_class": counts, "rows": rows[:50]}
+
+
 # ---------------------------------------------------------------------------
 # Binance REST recovery of the 2026-06-29 mark gap
 # ---------------------------------------------------------------------------
@@ -480,6 +511,7 @@ def audit_month(symbol: str, month: str, interval: str = "1m",
     }
     row["funding"] = _funding_audit(funding, month)
     row["funding_mark_alignment"] = _funding_mark_alignment(funding, series["mark"])
+    row["dislocations"] = _dislocations(series["perp"], series["mark"], series["spot"])
     if recovery is not None:
         row["mark_gap_recovery"] = recovery
     # missing funding events whose mark is absent -> explicit DATA_UNAVAILABLE

@@ -54,6 +54,14 @@
 - OKX whole-month probe at 20 pages -> only 2,000 rows (4.6 %); status FAIL,
   which is correct for a partial page walk (needs ~446 pages).
 
+## Dislocation classification (added 2026-12-16)
+
+`dislocations` per row: count and class of mark-vs-perp rows above 0.5 %
+(`PERP_ANOMALY` = perp close > 2 % from spot; `HIGH_VOL` = minute range > 5 %
+of mark; `UNCLASSIFIED` otherwise), first 50 rows listed. A divergence is a
+flag, not a join failure. Sample: 2024-01 BTC 4 (all UNCLASSIFIED), ETH 2
+(1 PERP_ANOMALY, 1 UNCLASSIFIED); 2026-06 both 0.
+
 ## Not done here
 
 - The full 2021-01..2026-11 BTC+ETH run (142 symbol-months, about 6 s per
