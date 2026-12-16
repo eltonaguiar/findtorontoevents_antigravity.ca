@@ -1659,21 +1659,32 @@ def _intrabar_truth_map() -> dict[str, dict]:
                       COUNT(*),
                       SUM(intrabar_status='TP_HIT'),
                       SUM(CASE WHEN intrabar_pnl_pct > 0 THEN intrabar_pnl_pct ELSE 0 END),
-                      SUM(CASE WHEN intrabar_pnl_pct < 0 THEN -intrabar_pnl_pct ELSE 0 END)
+                      SUM(CASE WHEN intrabar_pnl_pct < 0 THEN -intrabar_pnl_pct ELSE 0 END),
+                      SUM(intrabar_status IN ('TP_HIT','SL_HIT','TIME_EXIT')),
+                      SUM(intrabar_status='TIME_EXIT')
                FROM at_signal_outcomes
                WHERE intrabar_resolved_at IS NOT NULL
-                 AND intrabar_status IN ('TP_HIT','SL_HIT')
                GROUP BY 1"""
         )
         out: dict[str, dict] = {}
-        for ac, n, wins, gw, gl in cur.fetchall():
+        for ac, n, wins, gw, gl, n_all, n_time_exit in cur.fetchall():
             n = int(n or 0)
             wins = int(wins or 0)
             gw = float(gw or 0.0)
             gl = float(gl or 0.0)
+            n_all = int(n_all or 0)
+            n_time_exit = int(n_time_exit or 0)
+            wr = round(wins / n, 4) if n else 0.0
+            wr_all = round(wins / n_all, 4) if n_all else 0.0
+            gap = round((wr - wr_all) * 100, 2)
             out[ac] = {
                 "n": n,
-                "wr": round(wins / n, 4) if n else 0.0,
+                "wr": wr,
+                "wr_all": wr_all,
+                "n_all": n_all,
+                "survivorship_gap_pp": gap,
+                "n_time_exit": n_time_exit,
+                "time_exit_share": round(n_time_exit / n_all, 4) if n_all else 0.0,
                 "pf": round(gw / gl, 4) if gl > 0 else None,
                 "source": "at_signal_outcomes.intrabar_*",
             }
