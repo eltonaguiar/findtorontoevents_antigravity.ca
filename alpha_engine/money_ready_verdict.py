@@ -332,6 +332,7 @@ NB_TRIALS_BY_CLASS: dict[str, int] = {
     "ETF": 12,        # measured 2026-11-21: 12 strategy cells
     "BOND": 2,        # measured 2026-11-21: 2 strategy cells
     "FUTURES": 3,     # measured 2026-11-21: 3 strategy cells
+    "PENNY_STOCK": 2, # measured 2026-12-16: 2 strategy cells (penny_stock_picks n=87, institutional_picks_engine n=4)
 }
 
 
