@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 427 (parse errors: 0)
-- aggregate score: 98.9/100
+- aggregate score: 99.0/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -33,12 +33,9 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Deploy Health Watchdog | 87 |
-| [torontoevent.net] Spike Scanner | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
 | CI Tests | 90 |
-| DNA Strategy Pipeline | 90 |
-| SEC EDGAR  Insider Trades & 13F Holdings | 90 |
+| [torontoevent.net] Rapid Validation Engine | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
@@ -46,6 +43,9 @@ _None._
 | Prediction Market Agents | 91 |
 | Spike Scanner | 91 |
 | 2hour-challenge | 94 |
+| AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
+| ALPHA ENGINE - ETF Emitter | 94 |
+| ALPHA ENGINE Gainer Capture (15min) | 94 |
 
 ## Advisory findings (P2)
 
