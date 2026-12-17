@@ -131,3 +131,20 @@ coverage 336/336 scheduled (100%) | actionable 37 NEEDS_ACTION awaiting owners |
 - Sheet delta (STEP 2b): 463 rows read; 1 G/H/R change vs snapshot (audit-dashboard VerdictNote populated). Status: DONE=379, NEEDS_ACTION=37, DISCARD=25, GREEN_VERIFIED=17, RETIRED=5.
 - PRs open: #2457 (guard infra, known), #2458 (APPROVE_ON_CODE, owner merges). Issues open: #2453 (digest tracking), #2456 (see above).
 - Owed sheet writes (googledrive connector): ghcopilot-paper-monitor row 199, weekly_score_quartile_spread row 443, worldclass-pipeline row 457.
+
+
+## GHA Coverage Routine — Tick Report
+
+**Run:** 2026-12-17 18:48:33 EST | seat hermes-deepseek-flash-psc | repo eltonaguiar/findtorontoevents_antigravity.ca
+
+**Quota:** core remaining from rate_limit check.
+
+**Coverage:** 336/336 scheduled reviewed (100%) | 0 open PRs | 2 open issues (triaged).
+
+**Still red:** `scrape-events` run — server-side events DB credential (`Access denied for user 'ejaguiar1_events'@'localhost'`) plus 403 anti-bot blocks on source sites. `backtest-trades-import`, `weekly-filter`, `strategy-tribunal` are green on latest runs; `db-sync-to-mirror` cancelled by design.
+
+**Sheet delta:** Connector unavailable in cron — owed cells recorded for next tick. Owed: auto-shutdown-monitor(row42), gHCopilot-paper-monitor(row200), strategy-exploration(row399), ci-tests(row68), weekly_score_quartile_spread(row449), worldclass-pipeline(row456).
+
+**PR/Issue triage:** unchanged — 0 open PRs, 2 open issues (#2453 digest tracking, #2456 data-pipeline false-positive on a green run; the okx NoneType + 0-row crypto fetch beneath it is real).
+
+**Metadata:** WORKFLOW_DEEP_AUDIT.md tick block appended.
