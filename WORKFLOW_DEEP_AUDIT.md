@@ -105,4 +105,17 @@ NOT complete. Open PR #2405 requires triage. Remaining blockers: 33 NEEDS_ACTION
 **COMS:** progress note pending publish (STEP 7); pointer pending.
 
 **Loop status:** 345/345 scheduled reviewed (100%); 1/1 open PR reviewed (#2407 MERGEABLE); 5/5 open issues triaged. Remaining blockers are owner actions only. Phase-2 handoff not sent: precondition unmet (37 NEEDS_ACTION awaiting owner).
+## GHA coverage tick 2026-12-17 00:14 EST — hermes-deepseek-flash-psc
 
+**Coverage:** 336/336 scheduled done (100%) | 409/410 corpus | sheet 463 rows | 37 NEEDS_ACTION awaiting owners (26 mine, 6 opencode-1.4, 4 Zephyr-GX10, 1 opencode-subq-savant) | 3 unclaimed (alpha-engine-bond, alpha-suite-daily-refresh, bt-backtest-trades-sync-2).
+
+**Sheet delta:** 0 real G/H/R changes vs snapshot; no regressions; no new DONE. Clean.
+
+**Findings this tick:**
+- **Strategy Exploration (Scheduled)** (row 399, owner freebuff-deepseek-v4-1-flash-fast): still red — 7 consecutive failures since 12-14 12:28Z green. Latest 49942272463 (12-17 00:32Z) failed verdict step again. Root cause unchanged: `panel_freshness.json` row CR-08 (CRYPTO/BTCUSDT) latest exit regressed 2026-12-08 -> 2026-11-24 (n moving, 19 closed trades lost) driven by runner-IP HTTP 451 geo-block on BTCUSDT/ETHUSDT/SOLUSDT; Vision-archive fallback still not refilling CR-08 exits. Gate is honest — nothing stale published. Owner must fix yfinance/451 egress or fallback refill; do NOT lower the gate.
+- **ghcopilot-paper-monitor** (row 200): healthy — 2 most recent scheduled runs green (49967464526 03:25Z, 49975625219 04:25:59Z). H stays DONE.
+
+**Open PRs (2):** #2454 fix(validator) PSR variance sign, #2452 research(carry) funding-carry v2 — both checks SUCCESS, mergeable UNKNOWN, owner merge call.
+**Open Issues (1):** #2453 digest — current (last update 12-17 04:42Z).
+
+**Step 8b phase-2:** NOT triggered (37 NEEDS_ACTION awaiting owners; coverage loop continues).
