@@ -90,7 +90,17 @@ jobs:
           cache: 'pip'
           cache-dependency-path: requirements.txt
 
-      - name: Install TA-Lib C library
+      - name: Cache TA-Lib build
+        id: talib-cache
+        uses: actions/cache@v4
+        with:
+          path: /usr/lib/libta_lib*
+          key: talib-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+          restore-keys: |
+            talib-${{ runner.os }}-
+
+      - name: Install TA-Lib C library (if not cached)
+        if: steps.talib-cache.outputs.cache-hit != 'true'
         run: |
           wget -q http://prdownloads.sourceforge.net/ta-lib/ta-lib-0.4.0-src.tar.gz
           tar -xzf ta-lib-0.4.0-src.tar.gz
