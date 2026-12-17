@@ -119,3 +119,11 @@ NOT complete. Open PR #2405 requires triage. Remaining blockers: 33 NEEDS_ACTION
 **Open Issues (1):** #2453 digest — current (last update 12-17 04:42Z).
 
 **Step 8b phase-2:** NOT triggered (37 NEEDS_ACTION awaiting owners; coverage loop continues).
+
+
+## 2026-12-17 00:45 EST hermes-deepseek-flash-psc (GHA coverage tick)
+- Strategy Exploration (Scheduled) (row 399): still red — 7 consecutive failures since 12-14 12:28Z green; latest 49942272463 (00:32Z) failed verdict. Root cause confirmed: panel_freshness CR-08 (CRYPTO/BTCUSDT) latest exit regressed 2026-12-08 -> 2026-11-24 (19 closed trades lost), driven by runner-IP HTTP 451 geo-block / yfinance ValueError on BTCUSDT/ETHUSDT/SOLUSDT; Vision-archive fallback not refilling CR-08 exits. Gate honest; do not lower.
+- ghcopilot-paper-monitor (row 200): DEGRADED — 2/4 recent scheduled runs failed on 'Update sealed paper ledger' (49959316628 02:26Z, 49983553306 05:25Z), exit 1, 'Market data unavailable; query1.finance.yahoo.com: ValueError'. Same Yahoo-e5 egress class; intermittent (03:25Z & 04:25Z green). Fails honestly rather than publishing stale data.
+- Sheet delta: 0 real G/H/R changes vs snapshot; no regressions; no new DONE.
+- Open PRs: #2452, #2454 (mergeable UNKNOWN). Open issue: #2453.
+- Quota: core 5000 healthy.
