@@ -53,6 +53,9 @@ jobs:
           # Cap re-runs per run and never auto-retry known verification jobs.
           FAILURE_GUARD_MAX_ATTEMPT: "3"
           FAILURE_GUARD_EXCLUDE: "Backup Restore Verification"
+          # Exclude deterministic geo-block failures (Binance fapi 451, Bybit 403/451)
+          # that no retry can clear (ref #1966).
+          FAILURE_GUARD_EXCLUDE_SIGNATURES: "binance fapi,bybit,geo-block,451,403,premiumindex,funding"
         run: |
           python scripts/actions_failure_guardian.py
 
