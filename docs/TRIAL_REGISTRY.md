@@ -1,6 +1,6 @@
 # Fleet trial registry (R6)
 
-Generated 2026-12-15T02:23:12Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (910 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
+Generated 2026-12-17T00:08:03Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (911 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
 
 Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED / INSUFFICIENT_DATA. Each row also keeps `raw_verdict` from its source in the JSON. `n/a` means the source did not report that field; nothing is estimated.
 
@@ -9,26 +9,26 @@ Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PA
 | source group | rows |
 |---|---:|
 | audit3_ledger | 65 |
-| agent_tabs | 7 |
+| agent_tabs | 8 |
 | registered_forward | 3 |
 | edge_rounds | 835 |
-| **total** | **910** |
+| **total** | **911** |
 
 | verdict | rows |
 |---|---:|
 | PROVEN | 0 |
-| FORWARD | 1 |
+| FORWARD | 2 |
 | NOT_PROVEN | 88 |
 | KILLED | 757 |
 | PARKED | 0 |
 | INSUFFICIENT_DATA | 64 |
 
 Input snapshots (sha256[:16]):
-- `agent_tab_hypotheses_2026-12-15.json` ab7bb8ec602ff8de (3689 bytes)
-- `edge_rounds_registry_2026-12-15.jsonl` a61343e9a04f760c (336063 bytes)
-- `edge_rounds_summary_2026-12-15.json` 32db803c83a93315 (585 bytes)
+- `agent_tab_hypotheses_2026-12-15.json` 8e1a9a33928f7f4c (4664 bytes)
+- `edge_rounds_registry_2026-12-15.jsonl` 701df01bb96725a7 (336898 bytes)
+- `edge_rounds_summary_2026-12-15.json` 9d46b158eac80fe7 (604 bytes)
 - `registered_forward_2026-12-15.json` 4fe11d1d7fde4ec5 (2171 bytes)
-- `audit3_ledger.json` 9211d6b83e7bf6b3 (782262 bytes)
+- `audit3_ledger.json` ec48b4e825a37ad6 (781935 bytes)
 
 ## Preregistered forward hypotheses
 
@@ -53,78 +53,79 @@ Hypothesis-result rows copied from the tracker tabs (OPENMAUSBOT, OPENCODE, KILO
 | KILOCODE | ETF momentum independent: 25 ETFs, top-8 on 12-1 momentum, monthly, 10bp, split 2019 pre-set | ETF-XSMOM-2512 | n/a (25 ETFs, 2019-2026 OOS) | n/a (alpha t=0.73; random-8 null p=0.13; bottom-8 +10.9%) | NOT_PROVEN | KILOCODE tab row 9; tools/etf_momentum_independent_check.py; reports/etf_momentum_independent_check_2026-12-14.json (tab KILOCODE row 9) |
 | KILOCODE | Futures-lane TSMOM on 10 ETF proxies: 12m sign, 10% vol target, monthly, 5bp, split 2019 pre-set | FUT-TSMOM-PROXY | n/a (10 ETFs, OOS to 2026) | n/a (Sharpe diff CI [-0.08,0.67]; OOS 0.04 CI [-0.51,0.49]; random-signal p=0.13) | NOT_PROVEN | KILOCODE tab row 10; tools/futures_proxy_tsmom_check.py (tab KILOCODE row 10) |
 | KILOCODE | ETF momentum 16-trial grid (4 lookbacks x 4 K), all trials reported, DSR via Bailey/Lopez de Prado | ETF-XSMOM-GRID16 | 16 configs; n=1999 OOS days best | 0.953 raw; excess-over-SPY 0.12 (best OOS Sharpe 0.937 vs SPY 0.90; raw DSR rejected per R4) | NOT_PROVEN | KILOCODE tab row 33; tools/etf_momentum_grid_dsr.py; reports/etf_momentum_grid_dsr_2026-12-14.json (tab KILOCODE row 33) |
+| OPENCODE | Delta-neutral funding carry v2: monthly, trailing-30d mean Binance funding > 0 -> spot long + perp short (BTC/ETH eqwt), else cash; 20bps RT; prereg frozen 2026-12-16 | CARRY-FUNDING | 69 months x 2 symbols; in-position 64/69 BTC, 63/69 ETH | n/a for v2 yet; first-pass monthly SR 0.637 BTC / 0.524 ETH (t=5.29/4.35), OOS 2025-26 SR 0.96/0.558 | FORWARD | updates/2026-12-16-prereg-funding-carry-v2.md; updates/2026-12-16-funding-carry-fullwindow-check.json; updates/2026-12-16-funding-carry-stress.json (tab OPENCODE row None) |
 
 ## Audit3 ledger tested strategy cells
 
-The ledger's tested cells (verdict not INSUFFICIENT_N): n = 65 of 384 cells in audit_dashboard/data/audit3_ledger.json, generated 2026-12-15T00:53:04.545860+00:00. DSR is dsr_local (excess) where present, else dsr (raw); N trials in brackets. No cell is PROVEN.
+The ledger's tested cells (verdict not INSUFFICIENT_N): n = 65 of 384 cells in audit_dashboard/data/audit3_ledger.json, generated 2026-12-15T12:42:09.030148+00:00. DSR is dsr_local (excess) where present, else dsr (raw); N trials in brackets. No cell is PROVEN.
 
 | agent | hypothesis | family | N | DSR | verdict | source |
 |---|---|---|---|---|---|---|
-| audit3 ledger (all agents) | CRYPTO: luxalgo_confluence LONG | CRYPTO:luxalgo_confluence | 2411 | 0.0 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: luxalgo_confluence SHORT | CRYPTO:luxalgo_confluence | 2171 | 0.0004 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: extreme_fear LONG | CRYPTO:extreme_fear | 547 | 0.0 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: unknown LONG | CRYPTO:unknown | 273 | 0.0 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: crypto-bb-squeeze-scout LONG | CRYPTO:crypto-bb-squeeze-scout | 163 | 0.0005 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: crypto-momentum-scout LONG | CRYPTO:crypto-momentum-scout | 160 | 0.0 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: cci-crypto-reversal LONG | CRYPTO:cci-crypto-reversal | 149 | 0.0 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: stochrsi_macd_combo LONG | CRYPTO:stochrsi_macd_combo | 149 | 0.0 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: rsi-divergence-scalp-scout LONG | CRYPTO:rsi-divergence-scalp-scout | 145 | 0.0002 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: momentum_breakout LONG | CRYPTO:momentum_breakout | 129 | 0.0205 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | ETF: intermarket-flow-scout LONG | ETF:intermarket-flow-scout | 110 | 0.0006 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: ema-ribbon-momentum-scout LONG | CRYPTO:ema-ribbon-momentum-scout | 106 | 0.0 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: crypto_rsi_whaleconfirmed_v1 SHORT | CRYPTO:crypto_rsi_whaleconfirmed_v1 | 103 | 0.0527 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: crypto_signal_engine LONG | CRYPTO:crypto_signal_engine | 90 | 0.0 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | ETF: rs-breakout-scout LONG | ETF:rs-breakout-scout | 86 | 0.1635 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: momentum-factor LONG | EQUITY:momentum-factor | 84 | 0.0002 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: luxalgo_confluence LONG | CRYPTO:luxalgo_confluence | 2444 | 0.0 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: luxalgo_confluence SHORT | CRYPTO:luxalgo_confluence | 2172 | 0.0005 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: extreme_fear LONG | CRYPTO:extreme_fear | 552 | 0.0 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: unknown LONG | CRYPTO:unknown | 274 | 0.0 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: crypto-bb-squeeze-scout LONG | CRYPTO:crypto-bb-squeeze-scout | 164 | 0.0003 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: crypto-momentum-scout LONG | CRYPTO:crypto-momentum-scout | 161 | 0.0 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: cci-crypto-reversal LONG | CRYPTO:cci-crypto-reversal | 150 | 0.0 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: stochrsi_macd_combo LONG | CRYPTO:stochrsi_macd_combo | 149 | 0.0 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: rsi-divergence-scalp-scout LONG | CRYPTO:rsi-divergence-scalp-scout | 145 | 0.0002 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: momentum_breakout LONG | CRYPTO:momentum_breakout | 129 | 0.0204 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | ETF: intermarket-flow-scout LONG | ETF:intermarket-flow-scout | 110 | 0.0006 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: ema-ribbon-momentum-scout LONG | CRYPTO:ema-ribbon-momentum-scout | 106 | 0.0 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: crypto_signal_engine LONG | CRYPTO:crypto_signal_engine | 91 | 0.0 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | ETF: rs-breakout-scout LONG | ETF:rs-breakout-scout | 86 | 0.1631 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: momentum-factor LONG | EQUITY:momentum-factor | 84 | 0.0002 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
 | audit3 ledger (all agents) | CRYPTO: MomentumEMA LONG | CRYPTO:MomentumEMA | 73 | n/a | KILLED | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: vol-contraction-scout LONG | EQUITY:vol-contraction-scout | 66 | 0.0219 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | FOREX: london-breakout-scout LONG | FOREX:london-breakout-scout | 64 | 0.0 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: crypto-rsi-divergence-scout LONG | CRYPTO:crypto-rsi-divergence-scout | 62 | 0.0001 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: vwap_deviation_reversion_eth_v1 LONG | CRYPTO:vwap_deviation_reversion_eth_v1 | 58 | 0.007 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: Bollinger MR LONG | EQUITY:Bollinger MR | 57 | 0.0211 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: quality-minus-junk LONG | EQUITY:quality-minus-junk | 56 | 0.0 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: rs-breakout-scout LONG | EQUITY:rs-breakout-scout | 55 | 0.0213 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | ETF: rsi-divergence-scout LONG | ETF:rsi-divergence-scout | 53 | 0.0025 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: bollinger-squeeze LONG | CRYPTO:bollinger-squeeze | 52 | 0.0015 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: adx-trend-scout LONG | EQUITY:adx-trend-scout | 52 | 0.0003 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: crypto_winners LONG | CRYPTO:crypto_winners | 50 | 0.0 [dsr (raw), N trials 384] | KILLED | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: stoch-rsi-scout LONG | EQUITY:stoch-rsi-scout | 48 | 0.0 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: crypto-funding-confluence LONG | CRYPTO:crypto-funding-confluence | 46 | 0.0 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: Classic Momentum LONG | EQUITY:Classic Momentum | 46 | 0.0007 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: donchian-stock-breakout LONG | EQUITY:donchian-stock-breakout | 46 | 0.0778 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | ETF: adx-trend-scout LONG | ETF:adx-trend-scout | 46 | 0.0332 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: btc-4h-rsi-macd-scout LONG | CRYPTO:btc-4h-rsi-macd-scout | 45 | 0.0113 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: price-accel-scout LONG | EQUITY:price-accel-scout | 44 | 0.0002 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: macd-hidden-div-scout LONG | EQUITY:macd-hidden-div-scout | 43 | 0.0015 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | ETF: quality-minus-junk LONG | ETF:quality-minus-junk | 42 | 0.0003 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: rsi-divergence-scout LONG | EQUITY:rsi-divergence-scout | 41 | 0.0 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: Breakout Momentum LONG | EQUITY:Breakout Momentum | 38 | 0.1551 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | FOREX: Breakout Momentum LONG | FOREX:Breakout Momentum | 37 | 0.0 [dsr (raw), N trials 384] | KILLED | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: vwap_deviation_reversion_eth_v1 SHORT | CRYPTO:vwap_deviation_reversion_eth_v1 | 36 | 0.1493 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | ETF: momentum-factor LONG | ETF:momentum-factor | 34 | 0.0016 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: bb-squeeze-breakout-scout LONG | CRYPTO:bb-squeeze-breakout-scout | 33 | 0.0026 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: top_gainers_momentum LONG | EQUITY:top_gainers_momentum | 32 | 0.0062 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: vwap-reversion-scout LONG | EQUITY:vwap-reversion-scout | 32 | 0.0047 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: quality-momentum-scout LONG | EQUITY:quality-momentum-scout | 31 | 0.0011 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | FOREX: MeanReversionBB SHORT | FOREX:MeanReversionBB | 29 | 0.0 [dsr (raw), N trials 384] | KILLED | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: post-earnings-rev-scout LONG | EQUITY:post-earnings-rev-scout | 28 | 0.0136 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | ETF: stoch-rsi-scout LONG | ETF:stoch-rsi-scout | 28 | 0.0007 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | FOREX: unknown LONG | FOREX:unknown | 28 | 0.0013 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: funding-rate-reversal LONG | CRYPTO:funding-rate-reversal | 27 | 0.0002 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: mega_mutation_macd_rsi_m048 LONG | CRYPTO:mega_mutation_macd_rsi_m048 | 27 | 0.0014 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: mega_mutation_macd_rsi_m048 SHORT | CRYPTO:mega_mutation_macd_rsi_m048 | 27 | 0.5592 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: meme-velocity LONG | CRYPTO:meme-velocity | 25 | 0.0004 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: strong consensus (kimi, luxalgo_filters) LONG | CRYPTO:strong consensus (kimi, luxalgo_filters) | 23 | 0.0 [dsr (raw), N trials 384] | KILLED | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: gap-and-go-stocks LONG | EQUITY:gap-and-go-stocks | 22 | 0.0412 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | ETF: mtf-align-scout LONG | ETF:mtf-align-scout | 22 | 0.0042 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | ETF: price-accel-scout LONG | ETF:price-accel-scout | 22 | 0.0005 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | ETF: quality-momentum-scout LONG | ETF:quality-momentum-scout | 22 | 0.0002 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | FOREX: forex-rsi-ema-scout LONG | FOREX:forex-rsi-ema-scout | 22 | 0.0295 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: orderbook-imbalance LONG | CRYPTO:orderbook-imbalance | 21 | 0.0017 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: altseason-rotation-scout LONG | CRYPTO:altseason-rotation-scout | 20 | 0.0 [dsr (raw), N trials 384] | KILLED | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | CRYPTO: mega_mutation_ema_momentum_m006 SHORT | CRYPTO:mega_mutation_ema_momentum_m006 | 20 | 0.018 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | EQUITY: penny-tracker-live LONG | EQUITY:penny-tracker-live | 20 | 0.0008 [dsr (raw), N trials 384] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
-| audit3 ledger (all agents) | ETF: vol-contraction-scout LONG | ETF:vol-contraction-scout | 20 | 0.0001 [dsr (raw), N trials 384] | KILLED | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: vol-contraction-scout LONG | EQUITY:vol-contraction-scout | 67 | 0.0211 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | FOREX: london-breakout-scout LONG | FOREX:london-breakout-scout | 64 | 0.0 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: crypto-rsi-divergence-scout LONG | CRYPTO:crypto-rsi-divergence-scout | 62 | 0.0001 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: vwap_deviation_reversion_eth_v1 LONG | CRYPTO:vwap_deviation_reversion_eth_v1 | 61 | 0.0025 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: Bollinger MR LONG | EQUITY:Bollinger MR | 57 | 0.021 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: quality-minus-junk LONG | EQUITY:quality-minus-junk | 56 | 0.0 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: rs-breakout-scout LONG | EQUITY:rs-breakout-scout | 55 | 0.0212 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | ETF: rsi-divergence-scout LONG | ETF:rsi-divergence-scout | 54 | 0.0019 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: bollinger-squeeze LONG | CRYPTO:bollinger-squeeze | 52 | 0.0015 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: adx-trend-scout LONG | EQUITY:adx-trend-scout | 52 | 0.0003 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: crypto_winners LONG | CRYPTO:crypto_winners | 50 | 0.0 [dsr (raw), N trials 386] | KILLED | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: stoch-rsi-scout LONG | EQUITY:stoch-rsi-scout | 48 | 0.0 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: btc-4h-rsi-macd-scout LONG | CRYPTO:btc-4h-rsi-macd-scout | 46 | 0.0085 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: crypto-funding-confluence LONG | CRYPTO:crypto-funding-confluence | 46 | 0.0 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: Classic Momentum LONG | EQUITY:Classic Momentum | 46 | 0.0007 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: donchian-stock-breakout LONG | EQUITY:donchian-stock-breakout | 46 | 0.0776 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | ETF: adx-trend-scout LONG | ETF:adx-trend-scout | 46 | 0.0331 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: price-accel-scout LONG | EQUITY:price-accel-scout | 44 | 0.0002 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: macd-hidden-div-scout LONG | EQUITY:macd-hidden-div-scout | 43 | 0.0015 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | ETF: quality-minus-junk LONG | ETF:quality-minus-junk | 42 | 0.0003 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: rsi-divergence-scout LONG | EQUITY:rsi-divergence-scout | 41 | 0.0 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: Breakout Momentum LONG | EQUITY:Breakout Momentum | 38 | 0.1548 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | FOREX: Breakout Momentum LONG | FOREX:Breakout Momentum | 37 | 0.0 [dsr (raw), N trials 386] | KILLED | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: vwap_deviation_reversion_eth_v1 SHORT | CRYPTO:vwap_deviation_reversion_eth_v1 | 36 | 0.1489 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | ETF: momentum-factor LONG | ETF:momentum-factor | 34 | 0.0016 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: bb-squeeze-breakout-scout LONG | CRYPTO:bb-squeeze-breakout-scout | 33 | 0.0026 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: top_gainers_momentum LONG | EQUITY:top_gainers_momentum | 32 | 0.0008 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: vwap-reversion-scout LONG | EQUITY:vwap-reversion-scout | 32 | 0.0046 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: quality-momentum-scout LONG | EQUITY:quality-momentum-scout | 31 | 0.001 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | FOREX: MeanReversionBB SHORT | FOREX:MeanReversionBB | 29 | n/a | KILLED | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: mega_mutation_macd_rsi_m048 LONG | CRYPTO:mega_mutation_macd_rsi_m048 | 28 | 0.001 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: post-earnings-rev-scout LONG | EQUITY:post-earnings-rev-scout | 28 | 0.0135 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | ETF: stoch-rsi-scout LONG | ETF:stoch-rsi-scout | 28 | 0.0007 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | FOREX: unknown LONG | FOREX:unknown | 28 | 0.0013 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: funding-rate-reversal LONG | CRYPTO:funding-rate-reversal | 27 | 0.0002 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: mega_mutation_macd_rsi_m048 SHORT | CRYPTO:mega_mutation_macd_rsi_m048 | 27 | 0.5587 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: meme-velocity LONG | CRYPTO:meme-velocity | 25 | 0.0004 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: strong consensus (kimi, luxalgo_filters) LONG | CRYPTO:strong consensus (kimi, luxalgo_filters) | 23 | 0.0 [dsr (raw), N trials 386] | KILLED | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: gap-and-go-stocks LONG | EQUITY:gap-and-go-stocks | 22 | 0.041 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | ETF: mtf-align-scout LONG | ETF:mtf-align-scout | 22 | 0.0041 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | ETF: price-accel-scout LONG | ETF:price-accel-scout | 22 | 0.0005 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | ETF: quality-momentum-scout LONG | ETF:quality-momentum-scout | 22 | 0.0002 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | FOREX: forex-rsi-ema-scout LONG | FOREX:forex-rsi-ema-scout | 22 | 0.0294 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: orderbook-imbalance LONG | CRYPTO:orderbook-imbalance | 21 | 0.0017 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: altseason-rotation-scout LONG | CRYPTO:altseason-rotation-scout | 20 | 0.0 [dsr (raw), N trials 386] | KILLED | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: mega_mutation_ema_momentum_m006 LONG | CRYPTO:mega_mutation_ema_momentum_m006 | 20 | 0.0017 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | CRYPTO: mega_mutation_ema_momentum_m006 SHORT | CRYPTO:mega_mutation_ema_momentum_m006 | 20 | 0.018 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | EQUITY: penny-tracker-live LONG | EQUITY:penny-tracker-live | 20 | 0.0008 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+| audit3 ledger (all agents) | ETF: vol-contraction-scout LONG | ETF:vol-contraction-scout | 20 | 0.0001 [dsr (raw), N trials 386] | KILLED | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
 
 ## Edge-harness rounds (hash-chained trial registry)
 
