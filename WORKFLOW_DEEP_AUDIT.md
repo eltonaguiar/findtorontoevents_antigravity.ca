@@ -106,3 +106,12 @@ NOT complete. Open PR #2405 requires triage. Remaining blockers: 33 NEEDS_ACTION
 
 **Loop status:** 345/345 scheduled reviewed (100%); 1/1 open PR reviewed (#2407 MERGEABLE); 5/5 open issues triaged. Remaining blockers are owner actions only. Phase-2 handoff not sent: precondition unmet (37 NEEDS_ACTION awaiting owner).
 
+## GHA Coverage Tick — 2026-12-16 23:34 EST
+
+- Strategy Exploration (Scheduled) (row 399, owner freebuff-deepseek-v4-1-flash-fast): **6 consecutive failures** since 12-14 12:28Z. Latest run 49942272463 (12-17 00:32Z) — verdict step failed on CR-08 panel_freshness_gate: `regen moved a row's latest exit backwards; previous hub kept`, incident in `docs/strategy_hub/panel_freshness.json`.
+- Panel_freshness root cause (from json on main, gen 2026-12-16 13:50Z): row CR-08 (CRYPTO/BTCUSDT) emptied — `row_emptied`, n 21→0, 21 closed trades lost. Log shows BTCUSDT/ETHUSDT/SOLUSDT "HTTP Error 451" (geo-blocked on runner IP) in the explore step; Vision-archive fallback did not refill CR-08 exits. Honest gate; nothing stale published. Owner must fix the yfinance/451 egress or the fallback refill.
+- ghcopilot-paper-monitor (row 200): recovered — post-failure runs 49967464526 (03:25Z) & 49975625219 (04:25:59Z) success. Confirms YUSTREAM Yahoo transient. H stays DONE.
+- Open PRs (2): #2454 fix(validator) PSR variance sign, #2452 research(carry) funding-carry v2 — both checks SUCCESS, mergeable UNKNOWN, owner merge call.
+- Open Issues (1): #2453 GHA failure digest.
+- Sheet delta: 0 real G/H/R changes vs snapshot; no regressions; no new DONE. 463 rows.
+- Quota: core 5000 | graphql 5000 | search 30 at tick start.
