@@ -68,10 +68,15 @@ class StatisticalValidator:
         Probability that observed Sharpe exceeds benchmark.
         """
         # Standard error of Sharpe ratio
-        # SE = sqrt((1 + (skewness * S) + ((kurtosis - 1)/4) * S^2) / (n-1))
-        
-        se = np.sqrt((1 + skewness * observed_sharpe + 
-                     ((kurtosis - 1) / 4) * observed_sharpe**2) / (n_periods - 1))
+        # 2026-12-17: the standard PSR variance term is
+        #   1 - skew*SR + ((kurt-1)/4)*SR^2   (Bailey & Lopez de Prado)
+        # The previous '+' before skew*SR made the term negative for a negative
+        # Sharpe with positive skew, so np.sqrt produced nan (run 49943543575).
+        variance_term = (1 - skewness * observed_sharpe +
+                         ((kurtosis - 1) / 4) * observed_sharpe**2)
+        if n_periods < 2 or variance_term <= 0:
+            return 0.5
+        se = np.sqrt(variance_term / (n_periods - 1))
         
         # Z-score
         z_score = (observed_sharpe - benchmark_sharpe) / se
