@@ -31,20 +31,20 @@ _None._
 
 | Workflow | Score |
 |---|---|
-| Claude Code Gainer ML Tracker | 81 |
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Scrape events | 85 |
+| Winner Pattern Precursor Scanner | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| Auto-Shutdown Source Monitor | 90 |
 | Backfill Missing Audit Trail Sources | 90 |
-| CI Tests | 90 |
-| EQ forward tracker (EQ-04/EQ-05) | 90 |
-| ETF forward tracker (ET-02/03/04/05/07) | 90 |
+| Daily Feed Summary | 90 |
 | forward observations ingest | 90 |
+| GHA Skipped-Run Gate | 90 |
 | GHCOPILOT prospective paper monitor | 90 |
-| Quant Auditor (deep nightly) | 90 |
-| Schema Drift Audit | 90 |
+| ML Battleground System F (Claws of Doom) | 90 |
+| Outcome Resolver  Validate Unresolved Picks | 90 |
+| 🧠 Smart Money Intelligence | 90 |
+| Strategy Exploration (Scheduled) | 90 |
+| Workflow lint (actionlint) | 90 |
 | Audit Impact Tracker | 91 |
 
 ## Advisory findings (P2)
