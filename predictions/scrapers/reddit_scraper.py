@@ -1,10 +1,10 @@
 """Reddit scraper using multiple fallback methods (no API required).
 
 Methods tried in order:
-1. Reddit JSON API (unofficial, no auth needed) - e.g., reddit.com/r/Bitcoin/.json
-2. Pushshift API (archived Reddit data)
-3. RSS feeds (if available)
-4. Scrapling/Crawl4AI for direct scraping
+1. Pushshift API (archived Reddit data) — WORKS as of 2026-12-17
+2. Reddit Search API (targeted trading keywords) — fallback
+3. Reddit JSON API (unofficial, no auth needed) — BLOCKED 403, try last
+4. Scrapling direct scraping — login wall, unreliable
 """
 import json
 import re
@@ -93,8 +93,8 @@ _PUSHSHIFT_HEADERS = {
     "Accept": "application/json",
 }
 PUSHSHIFT_URLS = [
-    "https://api.pullpush.io/reddit/search/submission",
     "https://api.pullpush.io/reddit/search/comment",
+    # Submissions endpoint times out, comments works reliably
 ]
 
 REDDIT_JSON_URL = "https://www.reddit.com/r/{subreddit}/new/.json?limit=50"
@@ -315,7 +315,7 @@ def _fetch_pushshift(subreddit: str, hours_back: int = 24) -> list[dict]:
                 "sort_type": "created_utc",
             }
             
-            resp = requests.get(base_url, params=params, timeout=20, headers=_PUSHSHIFT_HEADERS)
+            resp = requests.get(base_url, params=params, timeout=60, headers=_PUSHSHIFT_HEADERS)
             if resp.status_code == 403:
                 _PUSHSHIFT_DISABLED = True
                 print(f"  Pushshift 403 for r/{subreddit}; disabling Pushshift for this run")
@@ -427,14 +427,14 @@ def scrape_reddit() -> int:
         posts = []
         method_used = ""
         
-        # Method 1: Reddit JSON API (no auth)
+        # Method 1: Pushshift API (archived Reddit data) — PRIMARY, works reliably
         try:
-            posts = _fetch_reddit_json(subreddit)
+            posts = _fetch_pushshift(subreddit)
             if posts:
-                method_used = "Reddit JSON API"
-                print(f"  ✓ Got {len(posts)} posts via Reddit JSON")
+                method_used = "Pushshift API"
+                print(f"  ✓ Got {len(posts)} posts via Pushshift")
         except Exception as e:
-            print(f"  Reddit JSON failed: {e}")
+            print(f"  Pushshift failed: {e}")
         
         # Method 2: Reddit Search API (targeted trading keywords)
         if not posts:
@@ -446,17 +446,17 @@ def scrape_reddit() -> int:
             except Exception as e:
                 print(f"  Reddit Search failed: {e}")
 
-        # Method 3: Pushshift API
+        # Method 3: Reddit JSON API (unofficial, no auth) — BLOCKED 403, try last
         if not posts:
             try:
-                posts = _fetch_pushshift(subreddit)
+                posts = _fetch_reddit_json(subreddit)
                 if posts:
-                    method_used = "Pushshift API"
-                    print(f"  ✓ Got {len(posts)} posts via Pushshift")
+                    method_used = "Reddit JSON API"
+                    print(f"  ✓ Got {len(posts)} posts via Reddit JSON")
             except Exception as e:
-                print(f"  Pushshift failed: {e}")
-        
-        # Method 4: Direct Scrapling
+                print(f"  Reddit JSON failed: {e}")
+
+        # Method 4: Direct Scrapling — login wall, unreliable
         if not posts:
             try:
                 posts = _fetch_scrapling(subreddit)
