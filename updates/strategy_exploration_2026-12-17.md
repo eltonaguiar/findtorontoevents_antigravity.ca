@@ -1,4 +1,4 @@
-# Strategy Exploration Run — 2026-12-17T00:53:09.257942+00:00
+# Strategy Exploration Run — 2026-12-17T01:23:27.871350+00:00
 
 ## 1. Refreshing cached data
 --- yfinance refresh ---
@@ -153,22 +153,22 @@ OK (exit 0)
 $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/registry_measure.py
   FX-10  FOREX     n=1651 mean=  -0.0392 t= -1.87 pf= 0.88 wr= 48.2
   CM-03  COMMODITY n=  27 mean=  16.8104 t=  3.06 pf= 3.89 wr= 66.7
-  CM-05  COMMODITY n= 170 mean=   1.8386 t=   3.3 pf= 1.91 wr= 57.6
+  CM-05  COMMODITY n= 170 mean=   1.8406 t=  3.31 pf= 1.91 wr= 57.6
   CM-07  COMMODITY n=  83 mean=   0.9352 t=  1.09 pf= 1.41 wr= 50.6
-  CM-09  COMMODITY n= 167 mean=   1.2445 t=  0.77 pf= 1.38 wr= 50.3
-  CM-12  COMMODITY n= 602 mean=  -0.5421 t= -1.09 pf= 0.68 wr= 46.7
+  CM-09  COMMODITY n= 167 mean=   1.2409 t=  0.77 pf= 1.38 wr= 50.3
+  CM-12  COMMODITY n= 602 mean=  -0.5403 t= -1.09 pf= 0.68 wr= 46.7
   BD-01  BOND      n= 118 mean=     -0.1 t= -0.26 pf= 0.89 wr= 20.3
-  BD-03  BOND      n= 118 mean=  -0.3535 t=  -1.9 pf= 0.61 wr= 44.9
+  BD-03  BOND      n= 117 mean=  -0.3449 t= -1.84 pf= 0.62 wr= 45.3
   BD-05  BOND      n=  48 mean=  -0.8396 t= -1.76 pf= 0.51 wr= 33.3
-  BD-06  BOND      n= 293 mean=  -0.0869 t= -1.06 pf= 0.85 wr= 44.7
-  BD-07  BOND      n= 351 mean=   0.0089 t=  0.06 pf= 1.01 wr= 51.9
+  BD-06  BOND      n= 293 mean=  -0.0841 t= -1.03 pf= 0.85 wr= 45.1
+  BD-07  BOND      n= 350 mean=   0.0085 t=  0.06 pf= 1.01 wr= 51.7
   BD-09  BOND      n= 108 mean=  -0.2604 t= -1.43 pf= 0.56 wr= 43.5
   MC-08  MEMECOIN  n= 162 mean=   0.8629 t=  0.94 pf= 1.22 wr= 57.4
   MC-09  MEMECOIN  n=   1 mean= -53.2468 t=  None pf=  0.0 wr=  0.0
   FU-01  FUTURES   n=15184 mean=  -0.0673 t= -3.88 pf= 0.91 wr= 46.3
   FU-05  FUTURES   n=6496 mean=    0.083 t=  1.47 pf= 1.11 wr= 47.1
   FU-06  FUTURES   n=1818 mean=   0.2096 t=  1.97 pf= 1.14 wr= 52.2
-  OP-07  OPTIONS   n=  58 mean=  -1.4874 t= -0.65 pf= 0.79 wr= 39.7
+  OP-07  OPTIONS   n=  58 mean=  -1.4167 t= -0.61 pf=  0.8 wr= 41.4
 wrote /home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/research/theory_lab/registry_daily_ledger.json
 wrote /home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/docs/strategy_hub/submissions/buffy_registry_daily.json
 OK (exit 0)
@@ -194,7 +194,7 @@ $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/strategy_explorer.py
 minervini_trend_template   COMMODITY    860   +0.703   +0.295   -0.085   0.346   True WEAK        
 engulfing_bull             EQUITY      1023   +0.436   +0.108   -0.170   0.331   True WEAK        
 cci_extreme                ETF          571   +0.386   +0.180   -0.080   0.331   True WEAK        
-dual_momentum_12_1         COMMODITY    980   +0.823   +0.296   -0.120   0.278   True WEAK        
+dual_momentum_12_1         COMMODITY    980   +0.824   +0.297   -0.120    0.28   True WEAK        
 connors_rsi2_uptrend       ETF         2085   +0.126   +0.031   -0.080   0.273   True WEAK        
 
 Best hub row per class (gates passed):
@@ -219,18 +219,18 @@ $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/etf_momentum_sweep.p
 63 variants, 63 with n>=30
 
 === TOP 12 (n>=30, by t) ===
-# 1 top3_mom126_skip21_hold42    n= 768 mean= +1.7075% t=  6.73 pf= 1.91 wr= 62.9%
-# 2 top3_mom231_skip0_hold42     n= 756 mean= +1.6029% t=  6.32 pf= 1.84 wr= 62.7%
-# 3 top3_mom126_skip0_hold42     n= 771 mean= +1.5895% t=  6.18 pf= 1.81 wr= 61.9%
-# 4 top3_mom231_skip21_hold42    n= 753 mean= +1.5569% t=  6.17 pf= 1.81 wr= 62.5%
-# 5 top3_mom63_skip0_hold42      n= 780 mean= +1.5133% t=  6.10 pf= 1.79 wr= 62.6%
-# 6 top3_mom63_skip21_hold42     n= 777 mean= +1.5140% t=  6.06 pf= 1.79 wr= 62.7%
-# 7 top2_mom231_skip21_hold42    n= 502 mean= +1.5925% t=  5.39 pf= 1.87 wr= 62.0%
-# 8 top2_mom231_skip0_hold42     n= 504 mean= +1.5221% t=  5.03 pf= 1.79 wr= 61.5%
-# 9 top2_mom63_skip21_hold42     n= 518 mean= +1.4507% t=  4.75 pf= 1.75 wr= 61.2%
-#10 top2_mom126_skip0_hold42     n= 514 mean= +1.4646% t=  4.63 pf= 1.73 wr= 61.1%
-#11 top2_mom126_skip21_hold42    n= 512 mean= +1.4188% t=  4.48 pf=  1.7 wr= 59.8%
-#12 top2_mom63_skip0_hold42      n= 520 mean= +1.3217% t=  4.46 pf= 1.69 wr= 60.8%
+# 1 top3_mom126_skip21_hold42    n= 765 mean= +1.7469% t=  6.89 pf= 1.94 wr= 63.1%
+# 2 top3_mom231_skip0_hold42     n= 753 mean= +1.6425% t=  6.49 pf= 1.87 wr= 62.9%
+# 3 top3_mom126_skip0_hold42     n= 768 mean= +1.6283% t=  6.33 pf= 1.84 wr= 62.1%
+# 4 top3_mom231_skip21_hold42    n= 750 mean= +1.5965% t=  6.33 pf= 1.84 wr= 62.8%
+# 5 top3_mom63_skip0_hold42      n= 777 mean= +1.5600% t=  6.30 pf= 1.83 wr= 62.8%
+# 6 top3_mom63_skip21_hold42     n= 774 mean= +1.5608% t=  6.26 pf= 1.83 wr= 62.9%
+# 7 top2_mom231_skip21_hold42    n= 500 mean= +1.6314% t=  5.53 pf= 1.91 wr= 62.2%
+# 8 top2_mom231_skip0_hold42     n= 502 mean= +1.5718% t=  5.21 pf= 1.83 wr= 61.8%
+# 9 top2_mom63_skip21_hold42     n= 516 mean= +1.4923% t=  4.89 pf= 1.78 wr= 61.4%
+#10 top2_mom126_skip0_hold42     n= 512 mean= +1.5131% t=  4.79 pf= 1.76 wr= 61.3%
+#11 top2_mom63_skip0_hold42      n= 518 mean= +1.3691% t=  4.63 pf= 1.73 wr= 61.0%
+#12 top2_mom126_skip21_hold42    n= 510 mean= +1.4562% t=  4.60 pf= 1.72 wr= 60.0%
 
 wrote /home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/research/theory_lab/etf_momentum_sweep.json
 wrote /home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/docs/strategy_hub/submissions/buffy_etf_sweep.json
@@ -247,12 +247,12 @@ OK (exit 0)
 --- etf_momentum_validate.py ---
 $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/etf_momentum_validate.py
 variant          top3_mom126_skip21_hold42
-in-sample        n=768 mean=+1.7075% t=6.73 pf=1.91
-split-half       t1=3.49 (n=384)  t2=6.17 (n=384)
+in-sample        n=765 mean=+1.7469% t=6.89 pf=1.94
+split-half       t1=3.4 (n=382)  t2=6.54 (n=383)
 walk-forward     n=540 mean=1.3953% t=5.04 (train 2y / test 1y)
-vs SPY hold      excess=0.1407% t=0.61 (n=768)
-risk-adjusted    momentum sharpe=0.45 maxDD=-59.8% vs SPY sharpe=0.45 maxDD=-56.5%  (1993-12-29..2026-12-16)
-deflated t       3.85  (after 63 variants)
+vs SPY hold      excess=0.1347% t=0.59 (n=765)
+risk-adjusted    momentum sharpe=0.45 maxDD=-59.8% vs SPY sharpe=0.45 maxDD=-56.5%  (1993-12-29..2026-12-15)
+deflated t       4.01  (after 63 variants)
 VERDICT          DRAWDOWN_MITIGATION
 wrote /home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/research/theory_lab/etf_momentum_validation.json
 OK (exit 0)
@@ -292,7 +292,7 @@ oos carry_roll_lqd_vs_ief              is  +0.383% (n=167) -> oos  -0.043% (n=11
 out-of-sample split: 183 rules checked
 oos provenance: 21 row(s) carry a submitted block superseded by the gated split; 1 submitted-only; 115 row(s) recorded why they have no gated holdout
 retired 8 stale ledger(s): tips_breakeven, carry_roll_down, post_pump_distribution, Long TLT when RSI<30 and above SMA200, 5d hold, Copper/gold ratio 60d z-score mean-reversion (30d hold), Treasury duration momentum: TLT-IEF 20d return spread >1% -> long TLT/short IEF 10d
-flagged 1 ledger(s) over a year old: ta_candle_vcp_break_h10
+flagged 2 ledger(s) over a year old: gold_real_yield, ta_candle_vcp_break_h10
 code links: 88 row(s) relinked, 37 row(s) retagged from the registry BLOCKED table
 re-minted evidence.dsr on 1 row(s) after the final ledger transform
 code links: every code_path resolves to a file in this repo
@@ -321,12 +321,12 @@ gates (n>=100, t>=2, pf>=1.2, mean>0)
   falsifier TRIGGERED (board ELIMINATED): 85
   ...of which still pass all four gates:  7
 published population (invariant 4)
-  payload closed trades:                 107053
-  trade_log.csv rows:                    107053
+  payload closed trades:                 107036
+  trade_log.csv rows:                    107036
   missing from the CSV:                  0 trade(s) across 0 row(s)
   duplicated trade_ids in the CSV:       0
-  timestamp_view total vs CSV rows:      107053 vs 107053
-  stamp kinds json/csv:                  intraday 2712/2712  date_only 99444/99444  unknown 4897/4897
+  timestamp_view total vs CSV rows:      107036 vs 107036
+  stamp kinds json/csv:                  intraday 2712/2712  date_only 99427/99427  unknown 4897/4897
 
 integrity gate (WARN mode, invariants 1/3/4; 2 is delegated to hub_ledger_export.py --check)
   PASS  no violation in the invariants this tool owns
@@ -350,7 +350,7 @@ WORST OFFENDERS (top 10: DRIFT by gap, then NO_LEDGER by claim size, then SUBSET
 t basis of the published t: {"clustered": 73, "None": 123, "both": 97, "iid": 3}
 rows whose t_source label disagrees with the basis that reproduced it: 2
 DRIFT rows whose clustered stats are unreproducible because the ledger has no dates: 6
-refreshed manifest snapshot: hub_json c2dc6a497757a842, trade_log 1786e6b373b70ac1
+refreshed manifest snapshot: hub_json c7332f3292a4ffd2, trade_log 81044e0481e4c583
 
 CANARY FAILED: 38 DRIFT + 0 NO_LEDGER rows do not reconcile with the hub's own ledger
 FAILED (exit 2)
@@ -421,18 +421,18 @@ Total strategies: 296
 Status breakdown: {'ELIMINATED': 98, 'ACCUMULATING': 57, 'BLOCKED_ON_DATA': 34, 'OBSERVE': 72, 'GATE': 4, 'CANDIDATE': 19, 'QUARANTINED': 4, 'RETIRED': 8}
 Class performance:
   CRYPTO     n=17716 mean=  3.7411 t=   5.0
-  EQUITY     n=13180 mean=  1.2788 t= 10.72
-  ETF        n=16049 mean=  0.6529 t=  9.15
+  EQUITY     n=13179 mean=  1.2792 t= 10.73
+  ETF        n=16035 mean=  0.6588 t=  9.15
   FOREX      n=19492 mean= -0.0166 t= -0.59
-  COMMODITY  n= 4243 mean=  0.5942 t=  2.13
-  BOND       n= 5978 mean=  0.0533 t=  1.48
+  COMMODITY  n= 4243 mean=  0.5944 t=  2.13
+  BOND       n= 5976 mean=  0.0536 t=   1.5
   FUTURES    n=24230 mean=   0.086 t=  2.52
   PENNY      n= 4165 mean=  0.5631 t=  2.78
   MEMECOIN   n=  618 mean=  3.9934 t=  3.41
-  OPTIONS    n= 1235 mean=   0.216 t=  0.84
+  OPTIONS    n= 1235 mean=  0.2194 t=  0.85
 
 ### Data incident — panel freshness (not an off-by-one)
-verdict: REGRESSION  |  previous: git:HEAD (2026-12-14T12:42:08.702700+00:00)  |  current: 2026-12-17T01:18:19.625719+00:00
+verdict: REGRESSION  |  previous: git:HEAD (2026-12-14T12:42:08.702700+00:00)  |  current: 2026-12-17T01:45:30.409986+00:00
 19 closed trade(s) lost, 0 re-dated backwards, 17 re-dated forwards (panel advanced)
   lost by row: CR-08 x19
   CR-08 BTCUSDT: latest exit 2026-12-08 -> 2026-11-24 (symbol, n 21 -> 217)
@@ -442,6 +442,6 @@ verdict: REGRESSION  |  previous: git:HEAD (2026-12-14T12:42:08.702700+00:00)  |
   LOST      CR-08 BTCUSDT 2026-07-24..2026-07-31 CONVERGENCE x1
   LOST      CR-08 BTCUSDT 2026-08-01..2026-08-08 CONVERGENCE x1
 
---- Run complete at 2026-12-17T01:19:19.749451+00:00 ---
+--- Run complete at 2026-12-17T01:46:22.109239+00:00 ---
 
 **RUN FAILED — panel freshness: a row's latest exit moved backwards. This regen must not be published as a fresh hub; see docs/strategy_hub/panel_freshness.json and the section above.**
