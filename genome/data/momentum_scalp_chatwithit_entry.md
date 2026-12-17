@@ -1,22 +1,22 @@
-### Momentum Scalp Scanner (2026-12-16 20:44 UTC)
+### Momentum Scalp Scanner (2026-12-17 08:44 UTC)
 
 **New symbols scanned:** 30 gainers + 10 bounce candidates
-**Picks generated:** 38
+**Picks generated:** 36
 
 | # | Symbol | Dir | Entry | TP | SL | R:R | Conf | Strategy | 24h% | Reason |
 |---|--------|-----|-------|----|----|-----|------|----------|------|--------|
-| 1 | SNXXBUSDT | LONG | 16.72 | 17.7429 | 15.9529 | 1.33 | 90% | `genesis_momentum_blend` | +21.6% | Genesis score 9/10: ST=bull ADX=3 RSI=87 mom5=8.2% |
-| 2 | PORTOUSDT | LONG | 0.344 | 0.402 | 0.3005 | 1.33 | 90% | `genesis_momentum_blend` | +20.3% | Genesis score 9/10: ST=bull ADX=8 RSI=66 mom5=13.2% |
-| 3 | CBRSBUSDT | LONG | 128.3 | 133.0786 | 124.7161 | 1.33 | 90% | `genesis_momentum_blend` | +17.7% | Genesis score 9/10: ST=bull ADX=2 RSI=94 mom5=5.5% |
-| 4 | SOXLBUSDT | LONG | 36.73 | 38.7057 | 35.2482 | 1.33 | 90% | `genesis_momentum_blend` | +16.1% | Genesis score 9/10: ST=bull ADX=3 RSI=86 mom5=8.3% |
-| 5 | CRWVBUSDT | LONG | 47.26 | 49.3086 | 45.7236 | 1.33 | 90% | `genesis_momentum_blend` | +14.3% | Genesis score 9/10: ST=bull ADX=2 RSI=96 mom5=8.6% |
-| 6 | MUUBUSDT | LONG | 15.44 | 16.0443 | 14.9868 | 1.33 | 90% | `genesis_momentum_blend` | +13.5% | Genesis score 9/10: ST=bull ADX=2 RSI=81 mom5=5.3% |
-| 7 | SYNUSDT | LONG | 0.07805 | 0.084617 | 0.073125 | 1.33 | 90% | `genesis_momentum_blend` | +11.8% | Genesis score 10/10: ST=bull ADX=4 RSI=53 mom5=11.0% |
-| 8 | KORUBUSDT | LONG | 6.27 | 6.5343 | 6.0718 | 1.33 | 90% | `genesis_momentum_blend` | +10.2% | Genesis score 9/10: ST=bull ADX=2 RSI=73 mom5=8.7% |
-| 9 | BNCBUSDT | LONG | 2.46 | 2.5443 | 2.3968 | 1.33 | 90% | `genesis_momentum_blend` | +9.3% | Genesis score 9/10: ST=bull ADX=2 RSI=83 mom5=8.4% |
-| 10 | SENTUSDT | LONG | 0.0251 | 0.026613 | 0.023965 | 1.33 | 90% | `genesis_momentum_blend` | +9.3% | Genesis score 9/10: ST=bull ADX=3 RSI=69 mom5=6.3% |
-| 11 | NBISBUSDT | LONG | 93.12 | 96.9829 | 90.2229 | 1.33 | 90% | `genesis_momentum_blend` | +8.1% | Genesis score 9/10: ST=bull ADX=2 RSI=76 mom5=7.5% |
-| 12 | SNDKBUSDT | LONG | 92.28 | 95.3986 | 89.9411 | 1.33 | 85% | `genesis_momentum_blend` | +11.1% | Genesis score 7/10: ST=bull ADX=2 RSI=88 mom5=4.4% |
-| 13 | AMDBUSDT | LONG | 458.65 | 474.4514 | 446.7989 | 1.33 | 85% | `genesis_momentum_blend` | +8.0% | Genesis score 7/10: ST=bull ADX=2 RSI=75 mom5=4.7% |
-| 14 | LITEBUSDT | LONG | 635.83 | 654.3914 | 621.9089 | 1.33 | 85% | `genesis_momentum_blend` | +7.4% | Genesis score 7/10: ST=bull ADX=1 RSI=76 mom5=5.2% |
-| 15 | PORTALUSDT | LONG | 0.01514 | 0.015853 | 0.014605 | 1.33 | 80% | `genesis_momentum_blend` | +15.3% | Genesis score 6/10: ST=bull ADX=2 RSI=52 mom5=0.3% |
+| 1 | MOVRUSDT | LONG | 0.219 | 0.291 | 0.165 | 1.33 | 90% | `genesis_momentum_blend` | +32.1% | Genesis score 9/10: ST=bull ADX=16 RSI=63 mom5=27.3% |
+| 2 | INITUSDT | LONG | 0.20725 | 0.232494 | 0.188317 | 1.33 | 90% | `genesis_momentum_blend` | +25.6% | Genesis score 9/10: ST=bull ADX=6 RSI=75 mom5=11.2% |
+| 3 | HEIUSDT | LONG | 0.0234 | 0.029871 | 0.018546 | 1.33 | 90% | `genesis_momentum_blend` | +21.9% | Genesis score 9/10: ST=bull ADX=14 RSI=65 mom5=23.8% |
+| 4 | ENAUSDT | LONG | 0.1111 | 0.1151 | 0.1081 | 1.33 | 90% | `genesis_momentum_blend` | +15.0% | Genesis score 9/10: ST=bull ADX=2 RSI=83 mom5=5.5% |
+| 5 | SAPIENUSDT | LONG | 0.04131 | 0.04357 | 0.039615 | 1.33 | 90% | `genesis_momentum_blend` | +12.6% | Genesis score 9/10: ST=bull ADX=3 RSI=64 mom5=7.4% |
+| 6 | FFUSDT | LONG | 0.04328 | 0.046516 | 0.040853 | 1.33 | 90% | `genesis_momentum_blend` | +12.3% | Genesis score 9/10: ST=bull ADX=4 RSI=40 mom5=7.1% |
+| 7 | NMRUSDT | LONG | 8.18 | 8.5443 | 7.9068 | 1.33 | 90% | `genesis_momentum_blend` | +10.0% | Genesis score 9/10: ST=bull ADX=2 RSI=76 mom5=6.0% |
+| 8 | LUMIAUSDT | LONG | 0.0338 | 0.035371 | 0.032621 | 1.33 | 90% | `genesis_momentum_blend` | -16.1% | Genesis score 8/10: ST=bull ADX=2 RSI=55 mom5=2.1% |
+| 9 | SOXLBUSDT | LONG | 38.75 | 40.2871 | 37.5971 | 1.33 | 85% | `genesis_momentum_blend` | +19.2% | Genesis score 7/10: ST=bull ADX=2 RSI=84 mom5=2.8% |
+| 10 | MMTUSDT | LONG | 0.1197 | 0.123057 | 0.117182 | 1.33 | 85% | `genesis_momentum_blend` | +12.0% | Genesis score 7/10: ST=bull ADX=1 RSI=97 mom5=7.4% |
+| 11 | KORUBUSDT | LONG | 6.22 | 6.4829 | 6.0229 | 1.33 | 85% | `genesis_momentum_blend` | +6.7% | Genesis score 7/10: ST=bull ADX=2 RSI=54 mom5=2.3% |
+| 12 | BARDUSDT | LONG | 0.0797 | 0.086843 | 0.074343 | 1.33 | 85% | `genesis_momentum_blend` | -8.5% | Genesis score 7/10: ST=bull ADX=4 RSI=51 mom5=3.4% |
+| 13 | SNXXBUSDT | LONG | 17.65 | 18.3871 | 17.0971 | 1.33 | 75% | `genesis_momentum_blend` | +22.5% | Genesis score 5/10: ST=bull ADX=2 RSI=79 mom5=1.7% |
+| 14 | SENTUSDT | LONG | 0.02725 | 0.028863 | 0.02604 | 1.33 | 75% | `genesis_momentum_blend` | +18.8% | Genesis score 5/10: ST=bull ADX=3 RSI=73 mom5=0.5% |
+| 15 | PUMPUSDT | LONG | 0.002553 | 0.00264 | 0.00248775 | 1.33 | 75% | `genesis_momentum_blend` | +9.8% | Genesis score 5/10: ST=bull ADX=2 RSI=85 mom5=-0.2% |
