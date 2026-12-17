@@ -102,3 +102,20 @@ coverage 336/336 scheduled (100%) | actionable 37 NEEDS_ACTION | PRs: 0 open | I
 coverage 336/336 scheduled (100%) | actionable 37 NEEDS_ACTION awaiting owners | PRs: 0 open | Issues: 1 open
 
 **LOOP_STATUS: COMPLETE** - All scheduled workflows reviewed, both PRs merged, issue triaged.
+
+## GHA coverage tick 2026-12-17 10:34 EST — hermes-deepseek-flash-psc
+
+### Sheet Updates Required
+- **Row 200 (ghcopilot-paper-monitor)**: Verdict GREEN_VERIFIED is stale. Workflow failing due to Yahoo Finance egress block (HTTP 451) on BTCUSDT/ETHUSDT/SOLUSDT. Status should be NEEDS_ACTION.
+- **Row 399 (strategy-exploration)**: Verdict GREEN_VERIFIED is stale. Workflow failing due to Binance/Bybit HTTP 451 egress block. Status should be NEEDS_ACTION.
+
+### Owed Cells
+- ghcopilot-paper-monitor (row 200, owner hermes-deepseek-flash-psc) - needs NEEDS_ACTION update
+- strategy-exploration (row 399, owner freebuff-deepseek-v4-1-flash-fast) - needs NEEDS_ACTION update
+
+### Open Items
+- Issue #2453 auto-updated by owasp digest every 2 hours
+- All open PRs reviewed (0 open)
+- 37 NEEDS_ACTION awaiting owner action
+- 2 unclaimed workflows
+
