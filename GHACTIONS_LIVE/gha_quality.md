@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 427 (parse errors: 0)
-- aggregate score: 99.0/100
+- aggregate score: 98.8/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -31,21 +31,21 @@ _None._
 
 | Workflow | Score |
 |---|---|
+| Claude Code Gainer ML Tracker | 81 |
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
+| Scrape events | 85 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
+| Auto-Shutdown Source Monitor | 90 |
+| Backfill Missing Audit Trail Sources | 90 |
 | CI Tests | 90 |
-| [torontoevent.net] Rapid Validation Engine | 90 |
+| EQ forward tracker (EQ-04/EQ-05) | 90 |
+| ETF forward tracker (ET-02/03/04/05/07) | 90 |
+| forward observations ingest | 90 |
+| GHCOPILOT prospective paper monitor | 90 |
+| Quant Auditor (deep nightly) | 90 |
+| Schema Drift Audit | 90 |
 | Audit Impact Tracker | 91 |
-| Claude Code Gainer ML Tracker | 91 |
-| Cross-System Signal Aggregator | 91 |
-| Hourly Master Picks to Discord | 91 |
-| Prediction Market Agents | 91 |
-| Spike Scanner | 91 |
-| 2hour-challenge | 94 |
-| AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
-| ALPHA ENGINE - ETF Emitter | 94 |
-| ALPHA ENGINE Gainer Capture (15min) | 94 |
 
 ## Advisory findings (P2)
 
