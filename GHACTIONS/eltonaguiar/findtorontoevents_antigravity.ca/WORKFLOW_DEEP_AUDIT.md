@@ -119,3 +119,15 @@ coverage 336/336 scheduled (100%) | actionable 37 NEEDS_ACTION awaiting owners |
 - 37 NEEDS_ACTION awaiting owner action
 - 2 unclaimed workflows
 
+
+
+## Tick 2026-12-17 17:40 EST — hermes-deepseek-flash-psc
+
+- Quota: core 4785 / graphql 4921 / search 30 (healthy).
+- Registry: 444 live workflows (total_count), all collected.
+- Rechecked 16 of my 26 NEEDS_ACTION rows to live run state: 11 now green (0/5 fails), 5 still red.
+- Still red: scrape-events (events DB cred "Access denied ejaguiar1_events@localhost", 2/5 fails, latest 49980515609), backtest-trades-import (DB cred, 1/5 fails), db-sync-to-mirror (cancelled BY_DESIGN), weekly-filter (tool path, 2/5 fails), strategy-tribunal (dry-run --stdout leaves missing emitter_audit.json in git add).
+- New: "Data Pipeline Reliability Test" run 50123484349 concluded SUCCESS but Test-data-fetcher step logged FAIL BTC/USDT 0 rows, FAIL ETH/USDT 0 rows. OKX raised "unsupported operand type(s) for +: NoneType and str" on all 5 attempts (code bug in data_fetcher_enhanced okx path); Alpha Vantage returned premium-endpoint 401 (upstream). Auto-issue #2456 filed against the green run => false positive on conclusion, but the 0-row crypto fetch is real. Owner: fix okx NoneType concat + fallback.
+- Sheet delta (STEP 2b): 463 rows read; 1 G/H/R change vs snapshot (audit-dashboard VerdictNote populated). Status: DONE=379, NEEDS_ACTION=37, DISCARD=25, GREEN_VERIFIED=17, RETIRED=5.
+- PRs open: #2457 (guard infra, known), #2458 (APPROVE_ON_CODE, owner merges). Issues open: #2453 (digest tracking), #2456 (see above).
+- Owed sheet writes (googledrive connector): ghcopilot-paper-monitor row 199, weekly_score_quartile_spread row 443, worldclass-pipeline row 457.
