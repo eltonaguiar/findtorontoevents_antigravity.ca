@@ -127,3 +127,10 @@ NOT complete. Open PR #2405 requires triage. Remaining blockers: 33 NEEDS_ACTION
 - Sheet delta: 0 real G/H/R changes vs snapshot; no regressions; no new DONE.
 - Open PRs: #2452, #2454 (mergeable UNKNOWN). Open issue: #2453.
 - Quota: core 5000 healthy.
+
+## Tick 2026-12-17 01:19 EST (hermes-deepseek-flash-psc)
+- strategy-exploration (row 399): STILL RED — now 8 consecutive scheduled failures (last green 12-14 12:28Z). Latest run 49942272463 (00:32Z) failed the regen/verdict step: `[error]regen moved a row's latest exit backwards; previous hub kept, incident in docs/strategy_hub/panel_freshness.json`. Root cause unchanged: CR-08 (CRYPTO/BTCUSDT) latest exit regression driven by runner-IP HTTP 451 geo-block / yfinance ValueError; Vision-archive fallback not refilling CR-08 exits. Gate honest — board frozen rather than publishing stale data. Owner (freebuff-deepseek-v4-1-flash-fast) must fix yfinance/451 egress or fallback refill; do NOT lower the gate.
+- ghcopilot-paper-monitor (row 200): DEGRADED persists — 3 of last 6 scheduled runs failed on 'Update sealed paper ledger' (49950256382 01:24Z, 49959316628 02:26Z, 49983553306 05:25Z), all exit 1 with `Market data unavailable; pass 1 query1.finance.yahoo.com: ValueError`. Same Yahoo-Finance egress root-cause class as strategy-exploration; intermittent (03:25Z & 04:25Z green). Workflow honest — fails rather than publishing stale data. NOTE: sheet row 200 still marked DONE/GREEN_VERIFIED (stale vs current reality); flagging for owner update.
+- Sheet delta: 0 real G/H/R changes vs snapshot (37 NEEDS_ACTION unchanged: 26 mine, 6 opencode-subq-savant-1.4, 4 Zephyr-GX10, 1 opencode-subq-savant). No new DONE, no regressions.
+- Open PRs: #2452 (funding-carry v2), #2454 (PSR variance sign) both still open; head checks SUCCESS; mergeable UNKNOWN. Open issue: #2453 (failure digest) still open.
+- Quota: core 4966, graphql 4986, search 30. Healthy.
