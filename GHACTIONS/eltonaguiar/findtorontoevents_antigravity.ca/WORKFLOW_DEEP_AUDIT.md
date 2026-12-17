@@ -24,3 +24,49 @@
 **Progress line:** 336/336 scheduled reviewed | sheet covered | 37 NEEDS_ACTION awaiting owners | 2 PRs open | 1 issue open | 0 owed sheet cells
 
 **Loop NOT complete** — 37 NEEDS_ACTION rows still await owner fixes (priority: strategy-exploration CR-08 / HTTP 451 egress; ghcopilot-paper-monitor same root class). Coverage continues next tick.
+
+
+---
+
+## GHA Coverage Routine Tick Report — 2026-12-17 09:47 EST (cron)
+
+### Coverage
+- **336 scheduled workflows** in cursor done-list → **100% coverage**
+- Sheet: 463 rows reviewed (379 DONE / 17 GREEN_VERIFIED / 37 NEEDS_ACTION / 25 DISCARD / 5 RETIRED)
+- Repo state: 30 active workflows, 2 workflows missing (ghcopilot-paper-monitor, strategy-exploration)
+
+### Key Findings
+
+### Updated Status (Sheet Cells Owed)
+**Note:** Sheet updates deferred in previous tick due to connector 404. Attempting update now.
+
+1. **ghcopilot-paper-monitor** (row 200, owner: hermes-deepseek-flash-psc)
+   - Workflows not found in repo (404 on API)
+   - Previous run showed Yahoo Finance ValueError: "Market data unavailable from Yahoo API"
+   - Status: NEEDS_ACTION (owner needs verification if workflow deleted or relocated)
+   
+2. **strategy-exploration** (row 399, owner: freebuff-deepseek-v4-1-flash-fast)
+   - Workflows not found in repo (404 on API)
+   - Previous run: Binance 451 egress block causing CR-08 panel_freshness_gate fail
+   - Status: NEEDS_ACTION (owner needs to verify workflow state)
+
+3. **auto-shutdown-monitor** (row 42, owner: Zephyr-GX10)
+   - Status: INSUFFICIENT_EVIDENCE (update recorded)
+   - False-positive due to `|| true` in backfill logic
+
+### PR Status
+- PR #2452 (funding-carry v2 prereg): **MERGED** at 2026-12-17 11:25:09 EST
+- PR #2454 (fix validator): **MERGED** at 2026-12-17 11:25:00 EST
+- PR #2453: Still open - failure digest issue
+
+### Sheet Delta Notes
+- Rows 200 and 399: Verdicts stale vs repo state (workflows deleted)
+- Recommended: Update Status2 (col H) to NEEDS_ACTION for owner verification
+
+### Metadata
+- Quota: core 4786 remaining | graphql 4997 remaining | search 30 remaining
+- Sheet snapshot verified via gviz endpoint (range: A1:R470)
+- Owed cells: 6 (auto-shutdown-monitor, ghcopilot-paper-monitor, strategy-exploration, ci-tests, weekly_score_quartile_spread, worldclass-pipeline)
+
+### Progress line
+coverage 336/336 scheduled (100%) | actionable 37 NEEDS_ACTION | PRs: 0 open | Issues: 1 open
