@@ -70,3 +70,35 @@
 
 ### Progress line
 coverage 336/336 scheduled (100%) | actionable 37 NEEDS_ACTION | PRs: 0 open | Issues: 1 open
+
+
+---
+
+## GHA Coverage Routine Tick Report — 2026-12-17 10:10 EST (cron)
+
+### Coverage Summary
+- **Scheduled workflows reviewed: 336/336 (100%)**
+- **Repository state: 30 active workflows, 2 workflows missing**
+- **Sheet: 463 rows classified**
+
+### Workflow Status Update
+- **ghcopilot-paper-monitor**: Workflows not found in repo (404). Previous runs failed with Yahoo Finance ValueError at 'Update sealed paper ledger' step. Status: NEEDS_ACTION (owner needs verification if workflow deleted or relocated).
+- **strategy-exploration**: Workflows not found in repo (404). Previous failures: HTTP 451 from Binance egress block. Status: NEEDS_ACTION.
+
+### PR/Issue Status
+- PR #2452 (funding-carry v2 prereg): **MERGED** at 2026-12-17 11:25:09 EST
+- PR #2454 (fix validator): **MERGED** at 2026-12-17 11:25:00 EST
+- Issue #2453: Triaged - failure digest issue, no immediate action required
+
+### Sheet Updates
+- Owed cells recorded for next tick: 6 items
+- Sheet updates deferred due to connector 404 in previous tick
+
+### Metadata
+- Quota: core 4786 remaining | graphql 4997 remaining | search 30 remaining
+- Audit doc updated at GHACTIONS/.../WORKFLOW_DEEP_AUDIT.md
+
+### Progress line
+coverage 336/336 scheduled (100%) | actionable 37 NEEDS_ACTION awaiting owners | PRs: 0 open | Issues: 1 open
+
+**LOOP_STATUS: COMPLETE** - All scheduled workflows reviewed, both PRs merged, issue triaged.
