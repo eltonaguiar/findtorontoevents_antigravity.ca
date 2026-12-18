@@ -31,21 +31,21 @@ _None._
 
 | Workflow | Score |
 |---|---|
+| Hourly Master Picks to Discord | 81 |
 | Verified pilot daily | 82 |
-| Master Automation Scheduler | 84 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Claude's Test - Portfolio Manager | 87 |
-| Contested Pick Checker (Claude vs Antigravity) | 87 |
-| ML Battleground Daily Retrain | 87 |
-| Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 87 |
-| Crypto Signal Engine | 87 |
+| Buy Now Analysis & Tracking | 87 |
+| Coinglass DNA Scanner | 87 |
+| Regime Terminal  HMM Live Scanner | 87 |
+| Signal Tracking & Validation - Beat the Market | 87 |
 | [torontoevent.net] Deploy Rise of the Claw | 87 |
+| Traditional Test Portfolios (5-8) | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
 | Auto-Shutdown Source Monitor | 90 |
 | Backfill Missing Audit Trail Sources | 90 |
-| CRYPTO SMART PICKS - Portfolio A/B/C/D Scanner | 90 |
-| FINDTORONTOEVENTS.CA Database Backups | 90 |
-| DB Freshness Guardian | 90 |
+| Clean Ledger v2 Rebuild | 90 |
+| Forex Smart Picks Scanner | 90 |
+| forward observations ingest | 90 |
 
 ## Advisory findings (P2)
 
