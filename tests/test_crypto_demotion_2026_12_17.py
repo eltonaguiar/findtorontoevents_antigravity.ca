@@ -21,13 +21,13 @@ CRYPTO_DEMOTED = (
     "btc-4h-rsi-macd-scout",
     "crypto_signal_engine",
     "cci-crypto-reversal",
-    "rsi-divergence-scalp-scout",
+    # "rsi-divergence-scalp-scout",  # OOS now +3.595 -- stale block dropped 2026-12-18
     "crypto-bb-squeeze-scout",
     "ema-ribbon-momentum-scout",
     "price-accel-scout",
     "crypto-funding-confluence",
     "extreme_fear",
-    "macd_rsi_m048",
+    # "macd_rsi_m048",  # no-op typo -- real key mega_mutation_macd_rsi_m048 2026-12-18
 )
 
 

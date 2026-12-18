@@ -2617,7 +2617,12 @@ BLOCKED_ASSET_STRATEGY_PAIRS = {
     ("CRYPTO", "price-accel-scout"),              # n=67  PF 0.75 OOSsh  -7.4
     ("CRYPTO", "crypto-funding-confluence"),      # n=20  PF 0.28 OOSsh  -5.2
     ("CRYPTO", "extreme_fear"),                   # n=200 PF 0.46 OOSsh  -4.4
-    ("CRYPTO", "macd_rsi_m048"),                  # n=15  PF 1.26 OOSsh  -3.9
+    # 2026-12-18: "macd_rsi_m048" was a no-op typo (the real key is
+    #   mega_mutation_macd_rsi_m048, which has a POSITIVE SHORT cell in the audit3
+    #   ledger: n=27, net +3.71, DSR 0.5587) so the entry blocked nothing.
+    #   rsi-divergence-scalp-scout now shows positive OOS (+3.595) in the current
+    #   walkforward data, so its block is stale and it is dropped from the list too.
+    #   The demotion rule is OOS-sharpe driven; re-derive from walkforward_results.json.
     ("FOREX", "MomentumEMA"),
     ("FOREX", "volume_spike_breakout"),
     # 2026-05-11 SUPREME EDGE re-block: TEMP UNBLOCK from 2026-05-08 was conditioned
