@@ -60,16 +60,17 @@ def first_touch(
         if hit_stop:
             price = op if gapped else stop_loss
             return _result("STOP", price, bar, entry_price,
-                           both=bool(hit_tp), gapped=bool(gapped))
+                           both=bool(hit_tp), gapped=bool(gapped), direction=side)
         if hit_tp:
             return _result("TP", take_profit, bar, entry_price, both=False,
-                           gapped=False)
+                           gapped=False, direction=side)
     if last is None:
         return None
     close = _num(last.get("close"))
     if close is None:
         close = _num(last.get("high"))
-    return _result("TIME", close, last, entry_price, both=False, gapped=False)
+    return _result("TIME", close, last, entry_price, both=False, gapped=False,
+                   direction=side)
 
 
 def stamp_pick(
@@ -105,10 +106,15 @@ def stamp_pick(
 
 
 def _result(outcome: str, price: float | None, bar: dict[str, Any],
-            entry: float, *, both: bool, gapped: bool) -> dict[str, Any]:
+            entry: float, *, both: bool, gapped: bool,
+            direction: str = "LONG") -> dict[str, Any]:
+    # Direction-aware PnL: a SHORT that exits below entry is a WIN. The old
+    # (price-entry)/entry was sign-blind and booked winning SHORTs as losses.
     pnl = None
     if price is not None and entry:
         move = (price - entry) / entry * 100.0
+        if str(direction).strip().upper() == "SHORT":
+            move = -move
         pnl = round(move, 4)
     return {
         "outcome": outcome,
