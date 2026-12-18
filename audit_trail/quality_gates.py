@@ -2598,6 +2598,26 @@ BLOCKED_ASSET_SOURCE_PAIRS = {
 }
 
 BLOCKED_ASSET_STRATEGY_PAIRS = {
+    # 2026-12-17 (opencode-financial): CRYPTO per-strategy demotion, NOT a class block.
+    #   Source: alpha_engine/data/walkforward_results.json (18 CRYPTO rows).
+    #   Rule: demote CRYPTO strategies whose walk-forward OOS Sharpe is NEGATIVE.
+    #   KEEP (positive WF-OOS Sharpe, must stay unblocked):
+    #     prediction_market_consensus (0.716, OOSsh 16.68),
+    #     clone_hl_copy_lb_None (0.693, OOSsh 9.56),
+    #     vwap_deviation_reversion_eth_v1 (0.521, OOSsh 1.97, mean-reversion).
+    #   BORDERLINE keep-observe: luxalgo_confluence (n=1067, OOSsh +0.17).
+    ("CRYPTO", "crypto-momentum-scout"),          # n=47  PF 0.37 OOSsh -48.3
+    ("CRYPTO", "crypto-rsi-divergence-scout"),    # n=16  PF 0.11 OOSsh -34.6
+    ("CRYPTO", "btc-4h-rsi-macd-scout"),          # n=15  PF 0.15 OOSsh -26.6
+    ("CRYPTO", "crypto_signal_engine"),           # n=72  PF 0.52 OOSsh -25.6
+    ("CRYPTO", "cci-crypto-reversal"),            # n=26  PF 0.13 OOSsh -24.4
+    ("CRYPTO", "rsi-divergence-scalp-scout"),     # n=29  PF 0.81 OOSsh -22.6
+    ("CRYPTO", "crypto-bb-squeeze-scout"),        # n=25  PF 0.42 OOSsh -15.1
+    ("CRYPTO", "ema-ribbon-momentum-scout"),      # n=17  PF 0.20 OOSsh -10.0
+    ("CRYPTO", "price-accel-scout"),              # n=67  PF 0.75 OOSsh  -7.4
+    ("CRYPTO", "crypto-funding-confluence"),      # n=20  PF 0.28 OOSsh  -5.2
+    ("CRYPTO", "extreme_fear"),                   # n=200 PF 0.46 OOSsh  -4.4
+    ("CRYPTO", "macd_rsi_m048"),                  # n=15  PF 1.26 OOSsh  -3.9
     ("FOREX", "MomentumEMA"),
     ("FOREX", "volume_spike_breakout"),
     # 2026-05-11 SUPREME EDGE re-block: TEMP UNBLOCK from 2026-05-08 was conditioned
