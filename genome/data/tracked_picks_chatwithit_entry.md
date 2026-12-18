@@ -1,27 +1,21 @@
-### Live Picks for Forward-Testing (2026-12-18 04:04 UTC)
+### Live Picks for Forward-Testing (2026-12-18 10:49 UTC)
 
 **Strategies:** cross_agg_battleground_hybrid, genesis_momentum_blend, macd_rsi_confluence, ema_momentum_volume, bb_squeeze_breakout
-**Symbols scanned:** 21 | **Picks generated:** 17
+**Symbols scanned:** 21 | **Picks generated:** 11
 
 | # | Symbol | Dir | Entry | TP | SL | R:R | Conf | Strategy | Reason |
 |---|--------|-----|-------|----|----|-----|------|----------|--------|
-| 1 | SEIUSDT | LONG | 0.029940 | 0.030687 | 0.029380 | 1.3 | 78% | `cross_agg_battleground_hybrid` | RSI consensus (28/41/50) + vol 0.0x + momentum |
-| 2 | ETHUSDT | LONG | 1428.43 | 1468.26 | 1398.56 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>1445.02 > 21>1443.18 > 50) vol=0.1x RSI |
-| 3 | XRPUSDT | LONG | 0.766900 | 0.786571 | 0.752146 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>0.77 > 21>0.77 > 50) vol=0.0x RSI=46 |
-| 4 | AVAXUSDT | LONG | 5.9210 | 6.0373 | 5.8338 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>5.95 > 21>5.93 > 50) vol=0.0x RSI=40 |
-| 5 | LINKUSDT | LONG | 7.5460 | 7.7229 | 7.4134 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>7.55 > 21>7.49 > 50) vol=0.1x RSI=47 |
-| 6 | SUIUSDT | LONG | 0.564200 | 0.580643 | 0.551868 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>0.57 > 21>0.56 > 50) vol=0.0x RSI=46 |
-| 7 | APTUSDT | LONG | 0.345400 | 0.355800 | 0.337600 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>0.35 > 21>0.34 > 50) vol=0.0x RSI=51 |
-| 8 | JUPUSDT | LONG | 0.194200 | 0.199186 | 0.190461 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>0.20 > 21>0.19 > 50) vol=0.1x RSI=39 |
-| 9 | FETUSDT | LONG | 0.091100 | 0.094786 | 0.088336 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>0.09 > 21>0.09 > 50) vol=0.1x RSI=54 |
-| 10 | TAOUSDT | LONG | 159.70 | 164.29 | 156.26 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>160.63 > 21>159.97 > 50) vol=0.0x RSI=4 |
-| 11 | SEIUSDT | LONG | 0.029940 | 0.030687 | 0.029380 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>0.03 > 21>0.03 > 50) vol=0.0x RSI=41 |
-| 12 | DOGEUSDT | LONG | 0.045830 | 0.047034 | 0.044927 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>0.05 > 21>0.05 > 50) vol=0.0x RSI=40 |
-| 13 | ARBUSDT | LONG | 0.105800 | 0.109400 | 0.103100 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>0.11 > 21>0.10 > 50) vol=0.1x RSI=44 |
-| 14 | OPUSDT | LONG | 0.064300 | 0.066157 | 0.062907 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>0.07 > 21>0.07 > 50) vol=0.2x RSI=39 |
-| 15 | TIAUSDT | LONG | 0.246600 | 0.254371 | 0.240771 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>0.25 > 21>0.25 > 50) vol=0.1x RSI=51 |
-| 16 | LTCUSDT | LONG | 40.7500 | 41.9000 | 39.8875 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>41.06 > 21>41.05 > 50) vol=0.0x RSI=45 |
-| 17 | FILUSDT | LONG | 0.434100 | 0.456571 | 0.417246 | 1.3 | 55% | `ema_momentum_volume` | EMA stack aligned (9>0.44 > 21>0.43 > 50) vol=0.0x RSI=55 |
+| 1 | LINKUSDT | LONG | 7.5890 | 7.7530 | 7.4660 | 1.3 | 80% | `genesis_momentum_blend` | Genesis score 7/10: ST=bull ADX=32 RSI=46 MACD=- |
+| 2 | JUPUSDT | LONG | 0.191900 | 0.196157 | 0.188707 | 1.3 | 78% | `cross_agg_battleground_hybrid` | RSI consensus (18/20/45) + vol 0.2x + momentum |
+| 3 | TAOUSDT | LONG | 158.70 | 162.40 | 155.93 | 1.3 | 78% | `cross_agg_battleground_hybrid` | RSI consensus (34/29/46) + vol 0.4x + momentum |
+| 4 | LINKUSDT | LONG | 7.5890 | 7.7940 | 7.5070 | 2.5 | 65% | `bb_squeeze_breakout` | BB squeeze (width=0.0264) + breakout above mid + RSI=46 |
+| 5 | LINKUSDT | LONG | 7.5890 | 7.7530 | 7.4660 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>7.57 > 21>7.53 > 50) vol=1.2x RSI=46 |
+| 6 | SUIUSDT | LONG | 0.561500 | 0.574686 | 0.551611 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>0.56 > 21>0.56 > 50) vol=0.7x RSI=33 |
+| 7 | APTUSDT | LONG | 0.343300 | 0.351900 | 0.336850 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>0.34 > 21>0.34 > 50) vol=0.3x RSI=34 |
+| 8 | FETUSDT | LONG | 0.089800 | 0.092829 | 0.087529 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>0.09 > 21>0.09 > 50) vol=0.9x RSI=35 |
+| 9 | ARBUSDT | LONG | 0.104800 | 0.107771 | 0.102571 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>0.11 > 21>0.11 > 50) vol=0.9x RSI=41 |
+| 10 | TIAUSDT | LONG | 0.244500 | 0.250957 | 0.239657 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>0.25 > 21>0.25 > 50) vol=0.3x RSI=35 |
+| 11 | FILUSDT | LONG | 0.426000 | 0.438086 | 0.416936 | 1.3 | 60% | `ema_momentum_volume` | EMA stack aligned (9>0.43 > 21>0.43 > 50) vol=0.5x RSI=28 |
 
 **Forward-test rules:** Check these picks in 24h. If price hit TP → WIN. If price hit SL → LOSS. If neither → TIMEOUT (exit at 24h close).
 **Validation file:** `genome/data/tracked_live_picks.json`
