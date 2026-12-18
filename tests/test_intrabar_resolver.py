@@ -67,3 +67,39 @@ def test_stamp_pick_marks_intrabar_true():
 def test_bad_direction_raises():
     with pytest.raises(ValueError):
         first_touch([bar(1, 1)], direction="SIDEWAYS", entry_price=1, stop_loss=0.5)
+
+
+# --- 2026-12-17: pnl_pct must be direction-aware ---------------------------
+# The old (price-entry)/entry was sign-blind: a winning SHORT booked negative.
+
+def test_short_tp_pnl_is_positive():
+    # only the target (96) is touched: low 96, high 101 (< stop 104)
+    r = first_touch([bar(101, 96)], direction="SHORT", entry_price=100,
+                    stop_loss=104, take_profit=96)
+    assert r["outcome"] == "TP"
+    assert r["pnl_pct"] > 0
+
+
+def test_short_stop_pnl_is_negative():
+    r = first_touch([bar(105, 95)], direction="SHORT", entry_price=100,
+                    stop_loss=104, take_profit=96)
+    # this bar hits stop first (both touched, stop wins)
+    assert r["outcome"] == "STOP"
+    assert r["pnl_pct"] < 0
+
+
+def test_long_tp_positive_and_long_stop_negative():
+    tp = first_touch([bar(106, 99)], direction="LONG", entry_price=100,
+                     stop_loss=95, take_profit=105)
+    sl = first_touch([bar(101, 94)], direction="LONG", entry_price=100,
+                     stop_loss=95, take_profit=105)
+    assert tp["pnl_pct"] > 0 and tp["outcome"] == "TP"
+    assert sl["pnl_pct"] < 0 and sl["outcome"] == "STOP"
+
+
+def test_short_time_exit_sign():
+    # short entered 100, last close 98 -> TIME exit, should be a gain (+2%)
+    r = first_touch([bar(101, 97, close=98.0)], direction="SHORT", entry_price=100,
+                    stop_loss=110, take_profit=90)
+    assert r["outcome"] == "TIME"
+    assert r["pnl_pct"] > 0
