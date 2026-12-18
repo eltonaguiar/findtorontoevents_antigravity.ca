@@ -14,3 +14,18 @@
 **Pre-registration:** PREREG_champion_gate_portfolio_20261214.md (af356f3)
 
 **Date:** 2026-12-16 21:52 EST (UTC-05:00)
+
+### Round 25: ETF per-asset-class Deflated Sharpe
+
+**What was tested:** Round-9 ETF per-class Deflated Sharpe over deterministic ETF discovery-sweep family. 24 ETFs x 4 close-only signal families (ema_cross, rsi_mr, bollinger, momentum). IS-select on 70% split, OOS once measurement, 6 bps/side cost. DSR code path identical to round 8, validated by reproducing round-8 equities DSR 0.7593.
+
+**Numbers (from DSR computation):**
+- n_trials: 96 (24 ETFs x 4 families, all configurations passed IS active_bars>=25 filter)
+- T: 452 bars OOS (from SLV champion)
+- observed OOS ann_sharpe: 1.826 (SLV momentum, params (100,))
+- sr0 (expected-max under null): 2.2868
+- DSR: 0.0102
+- psr_vs_zero: 1.0
+- pass_rule: DSR>=0.95 = false, N>=12 = true, T>=100 = true
+
+**Verdict:** NOT_PROVEN (DSR 0.0102 ≪ 0.95; N=96≥12, T=452≥100). The ETF class cannot be promoted; this is consistent with the pre-registered standing rule and the lane-wide NO_CLASS_PROVEN pattern where independent panels exist.

@@ -1,8 +1,10 @@
-import json
+import json, os
 from collections import defaultdict
-
-d = json.load(open('C:/findtorontoevents_antigravity.ca/audit/data/dashboard_data.json'))
-active = d.get('picks', {}).get('active', [])
+os.environ.pop('PYTHONPATH', None)
+os.environ.pop('PYTHONHOME', None)
+with open('C:/Users/zerou/AppData/Local/hermes/cache/scratch/dashboard_data.json', 'r') as f:
+    data = json.load(f)
+active = data.get('picks', {}).get('active', [])
 
 print('=== ACTIVE PICKS BY ASSET CLASS AND STRATEGY ===')
 by_ac_strat = defaultdict(lambda: defaultdict(list))
