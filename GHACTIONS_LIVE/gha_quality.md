@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 427 (parse errors: 0)
-- aggregate score: 98.3/100
+- aggregate score: 98.4/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -18,7 +18,7 @@
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 16 |
-| Q10 | dead-schedule | P2 | 32 |
+| Q10 | dead-schedule | P2 | 26 |
 | Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
@@ -31,21 +31,21 @@ _None._
 
 | Workflow | Score |
 |---|---|
-| Cross-System Signal Aggregator | 81 |
-| Hourly Master Picks to Discord | 81 |
 | Verified pilot daily | 82 |
+| Master Automation Scheduler | 84 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Audit Hourly Update | 87 |
-| Coinglass DNA Scanner | 87 |
-| Consensus Outcome Tracker | 87 |
-| Gainer Predictor Scanner | 87 |
-| GHA log archive (quota-friendly) | 87 |
-| Live Picks Tracker | 87 |
-| Market Beating System - Crypto & Forex Priority | 87 |
-| ML Battleground System F (Claws of Doom) | 87 |
-| MOMENTUM TRACKER - Real-Time Gainer Scanner | 87 |
-| Quick Guess ML Agent | 87 |
+| Claude's Test - Portfolio Manager | 87 |
+| Contested Pick Checker (Claude vs Antigravity) | 87 |
+| ML Battleground Daily Retrain | 87 |
+| Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 87 |
 | Crypto Signal Engine | 87 |
+| [torontoevent.net] Deploy Rise of the Claw | 87 |
+| ALPHA ENGINE - Live Autonomous Scanner | 88 |
+| Auto-Shutdown Source Monitor | 90 |
+| Backfill Missing Audit Trail Sources | 90 |
+| CRYPTO SMART PICKS - Portfolio A/B/C/D Scanner | 90 |
+| FINDTORONTOEVENTS.CA Database Backups | 90 |
+| DB Freshness Guardian | 90 |
 
 ## Advisory findings (P2)
 
