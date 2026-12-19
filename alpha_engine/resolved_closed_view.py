@@ -128,14 +128,14 @@ def default_exclusion_reason(pick: Any) -> str | None:
         return "auto_expired"
     if _f(pick.get("pnl_pct")) is None:
         return "no_numeric_pnl"
-    if str(pick.get("resolution_method") or "").strip().lower() == "close_approx":
-        return "degraded_close_approx"
-    if str(pick.get("_mtm") or "").strip().lower() in (
-        "fallback",
-        "breakeven_fallback",
-        "unresolved",
-    ):
-        return "degraded_unmeasured_mtm"
+    # Union of PR #2484 (approx_resolution) + PR #2486-era P0-2 (degraded_*):
+    # close_approx/_mtm-fallback rows are attributed "approx_resolution"
+    # (the name downstream reports key on); intrabar-ambiguous-only rows
+    # keep the finer "degraded_intrabar_ambiguous".
+    _rm = str(pick.get("resolution_method") or "").strip().lower()
+    _mtm = str(pick.get("_mtm") or "").strip().lower()
+    if _rm == "close_approx" or _mtm in ("fallback", "breakeven_fallback", "unresolved"):
+        return "approx_resolution"
     if pick.get("_intrabar_ambiguous"):
         return "degraded_intrabar_ambiguous"
     exit_reason = str(pick.get("exit_reason", "") or "").upper().strip()
@@ -155,13 +155,6 @@ def default_exclusion_reason(pick: Any) -> str | None:
             .startswith("mega_mutation"):
         return "quarantined_ledger"
 
-    # Approximate resolution (close-snapshot check or fallback-priced exit).
-    # Mirrors audit_trail.dashboard_generator._is_approx_resolution without
-    # importing the dashboard (this module must stay import-light).
-    if str(pick.get("resolution_method") or "").strip().lower() == "close_approx" \
-            or str(pick.get("_mtm") or "").strip().lower() in {
-                "fallback", "breakeven_fallback", "unresolved"}:
-        return "approx_resolution"
     # None means "nothing visibly wrong with this row" — the caller's predicate may
     # still have rejected it for a reason this coarse classifier does not model
     # (corrupt prices, micro-hold, blocked symbol), and build_view attributes those

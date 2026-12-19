@@ -5068,7 +5068,9 @@ def _is_valid_resolved_pick(pick: dict) -> bool:
     # pnl_pct values the checks below accept. Exclusion is by explicit
     # tag only (see _degraded_resolved_reason); attributed reporting is
     # in _collect_excluded_cohort_rows / the canonical view.
-    if _degraded_resolved_reason(pick) is not None:
+    _deg = _degraded_resolved_reason(pick)
+    if _deg is not None and not (_deg in ("degraded_close_approx", "degraded_unmeasured_mtm")
+                                and _include_approx_resolved_rows()):
         return False
 
     pnl_raw = pick.get("pnl_pct")
