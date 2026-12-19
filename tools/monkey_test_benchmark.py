@@ -33,6 +33,10 @@ Usage:
   # from JSON files (lists of net per-trade returns, in fraction or percent — be consistent)
   python3 tools/monkey_test_benchmark.py --candidate-json cand.json --universe-json pool.json --stat tstat
   python3 tools/monkey_test_benchmark.py --self-test     # no network/DB
+  # Gate 7 artifact for tools/replay_harness.py (per-class shape; the gate
+  # fails LOUD without it — see latest_monkey_p95):
+  python3 tools/monkey_test_benchmark.py --candidate-json cand.json --universe-json pool.json \
+      --stat pf --asset-class CRYPTO --out-dir reports
 
 Library:
   from tools.monkey_test_benchmark import monkey_test
@@ -126,6 +130,19 @@ def monkey_test(candidate_returns: list, universe_returns: list,
     cval = 1e9 if cand_stat == math.inf else (-1e9 if cand_stat == -math.inf else cand_stat)
     below = sum(1 for x in null if x < cval)
     pct = below / len(null)
+    # Gate 7 contract (tools/replay_harness.py::latest_monkey_p95): the replay
+    # gate reads `p95_pf` — the 95th percentile of the null PROFIT FACTOR — and
+    # compares it against the candidate's net PF. The primary `stat` above may
+    # be tstat (Addendum H default), whose p95 is an unrelated scale, so PF is
+    # always computed alongside and emitted as `p95_pf` (plus `null_p95` kept
+    # as the primary-stat percentile for backward compatibility). Same seed /
+    # draws as the primary null, so the two percentiles describe one null.
+    rng_pf = random.Random(seed)
+    null_pf = []
+    for _ in range(n_iter):
+        s = profit_factor([pool[rng_pf.randrange(U)] for _ in range(n)])
+        null_pf.append(1e9 if s == math.inf else s)
+    p95_pf = _percentile(sorted(null_pf), 0.95)
     return {
         "stat": stat,
         "n_trades": n,
@@ -133,6 +150,7 @@ def monkey_test(candidate_returns: list, universe_returns: list,
         "candidate_stat": None if cand_stat in (math.inf, -math.inf) else round(cand_stat, 4),
         "null_p50": round(p50, 4),
         "null_p95": round(p95, 4),
+        "p95_pf": round(p95_pf, 4),
         "candidate_percentile": round(pct, 4),
         "empirical_p": round(1 - pct, 4),
         "beats_p95": cval > p95,
@@ -144,6 +162,14 @@ def monkey_test(candidate_returns: list, universe_returns: list,
 # Self-test (no network / DB)
 # --------------------------------------------------------------------------- #
 def _self_test() -> int:
+    # 0) Gate 7 contract: every result carries `p95_pf` (the shape the replay
+    # gate reads), on BOTH stat paths; null_p95 kept for compatibility.
+    _u = [0.01, -0.01] * 200
+    for _stat in ("tstat", "pf"):
+        _r = monkey_test([0.02] * 30, _u, n_iter=200, stat=_stat)
+        assert _r["p95_pf"] is not None and _r["null_p95"] is not None, (_stat, _r)
+    assert monkey_test([0.02] * 30, _u, n_iter=200, stat="pf")["p95_pf"] == \
+        monkey_test([0.02] * 30, _u, n_iter=200, stat="pf")["null_p95"]
     # 1) Clearly-skilled candidate (all +2%) vs zero-mean noise universe -> beats p95.
     universe = [0.01, -0.01] * 200
     cand_good = [0.02] * 30
@@ -192,6 +218,11 @@ def main() -> int:
     ap.add_argument("--stat", choices=list(_STATS), default="tstat")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--json-out", help="write the verdict dict to this path")
+    ap.add_argument("--asset-class", help="asset class for the Gate 7 artifact shape "
+                        "(--out-dir emits {by_asset_class: {CLASS: {..., p95_pf}}} which "
+                        "tools/replay_harness.py::latest_monkey_p95 reads)")
+    ap.add_argument("--out-dir", help="write reports/monkey_test_benchmark_<CLASS>.json "
+                        "in the per-asset-class shape the Gate 7 reader expects")
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
     if args.self_test:
@@ -202,6 +233,15 @@ def main() -> int:
     if not cand or not univ:
         ap.error("provide --candidate(/-json) and --universe(/-json)")
     res = monkey_test(cand, univ, n_iter=args.n_iter, stat=args.stat, seed=args.seed)
+    if args.out_dir:
+        if not args.asset_class:
+            ap.error("--out-dir requires --asset-class")
+        ac = args.asset_class.upper()
+        payload = {"by_asset_class": {ac: res}, "asset_class": ac, "stat": res["stat"]}
+        out_path = Path(args.out_dir) / f"monkey_test_benchmark_{ac}.json"
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(payload, indent=2))
+        res = {**res, "_written": str(out_path)}
     print(json.dumps(res, indent=2))
     if args.json_out:
         Path(args.json_out).write_text(json.dumps(res, indent=2))
