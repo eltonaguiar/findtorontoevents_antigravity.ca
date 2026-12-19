@@ -52,6 +52,27 @@ BANNED_SOURCES = ("Predictions", "sandbox_opposite", "rapid_fire", "incubator_ga
 
 # Forward flag classification
 # forward_test_only = 1 for live shadow/paper origin source systems
+# Removed 2026-12-19 (PR #2472 review + correction): dna_winner_picks,
+# dna_rapid_fire_mutations, dna_confluence_mutations, signal_engine_mutations
+# -- alias cleanup: genome mutation files reach the ledger relabelled to
+# "genome_mutations" by alpha_engine/isolated_signal_integrator.py (already in
+# this tuple), so the dna_* names duplicate it. Live read 2026-12-19 however
+# shows rows still carry those labels (dna_winner_picks 387,
+# dna_rapid_fire_mutations 271, signal_engine_mutations 150,
+# dna_confluence_mutations 14); they will lose the forward flag until their
+# writers are relabelled upstream -- accepted, not hidden.
+# KEPT (correction, PR #2472): forward_signals and incubator_fwd. Both label
+# the same live forward-paper file (incubator/backtest_team/
+# forward_signal_scanner.py writes forward_signals.json / forward_signals DB
+# table, OPEN trades); aggregators read that file as incubator_fwd and other
+# paths as forward_signals, and the ledger holds rows under BOTH names
+# (incubator_fwd 964, forward_signals 435). Dropping either would reclassify
+# real forward paper, so both stay until the writers/aggregators converge on
+# one label. Canonical name if one must win: incubator_fwd (the aggregator-
+# facing label, cross_aggregation/aggregator.py + signal_recorder/
+# system_scanner.py), with forward_signals kept as its DB-table alias.
+# alpha_engine stays: many alpha_engine/*.py modules emit
+# "source_system": "alpha_engine" and mysql_trading_sync defaults to it.
 FORWARD_TEST_SOURCE_SYSTEMS = (
     "prediction_market_agents",
     "multi_asset_copytrader",
@@ -76,10 +97,6 @@ FORWARD_TEST_SOURCE_SYSTEMS = (
     "genome_mutations",
     "genome_mutation_lab",
     "mutation_lab",
-    "dna_winner_picks",
-    "dna_rapid_fire_mutations",
-    "dna_confluence_mutations",
-    "signal_engine_mutations",
     "battleground_luxalgo",
     "battleground",
     "luxalgo_filters",
