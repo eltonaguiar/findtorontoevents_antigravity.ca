@@ -77,21 +77,21 @@ for freshness guidance see the `## Observation log`.
   "generated": "2026-11-23",
   "source_report": "CONTEST/ROUND_01_2026-11-23/COVERAGE_BIAS.md",
   "snapshot": {
-    "captured_at_ref": "d653a3ced2db6aaa3d5b8b82d6f606cd2b4f3916",
-    "ledger_generated_at": "2026-11-23T18:31:33.087120+00:00",
+    "captured_at_ref": "05ceeee730dce6bb197992010ac60e0722ae3417",
+    "ledger_generated_at": "2026-12-19T06:34:58.790197+00:00",
     "note": "Point-in-time. The ledger refreshes hourly; these integers are not live. Use tools/check_excluded_summary.py for live state."
   },
   "coverage": {
-    "covered": 3028,
+    "covered": 3213,
     "universe": 3500,
-    "scored_rows": 8886,
-    "total_closed_picks": 14997
+    "scored_rows": 8305,
+    "total_closed_picks": 16536
   },
   "rates": {
-    "covered_of_universe": 0.8651,
-    "scored_of_closed": 0.5925,
-    "covered_of_scored": 0.3408,
-    "covered_of_closed": 0.2019
+    "covered_of_universe": 0.918,
+    "scored_of_closed": 0.502,
+    "covered_of_scored": 0.387,
+    "covered_of_closed": 0.194
   },
   "label": "COVERAGE-LIMITED",
   "applies_to": [
@@ -169,3 +169,12 @@ re-derives it. Earlier entries are never edited.
   `snapshot` block and the "snapshot, not live" prose now make the staleness
   explicit, and the test asserts the stamp exists (with a 5%-tolerance drift
   check that skips when the ledger is absent). The finding is unchanged.
+- **2026-12-19T08:35Z -- snapshot refresh (CI unblock).** The drift check went
+  red on main: block said covered=3028 vs live ledger 3213 (185 rows, 5.76% >
+  the 5% band). Re-read `audit_dashboard/data/audit3_ledger.json`
+  (`generated_at` 2026-12-19T06:34:58Z): covered 3213, universe 3500,
+  scored_rows 8305, total_closed_picks 16536. The block's coverage integers,
+  recomputed rates and `snapshot.captured_at_ref`/`ledger_generated_at` were
+  updated together. The §1-§2 prose still quotes the original 2026-11-23 read
+  (3,190 covered of 14,997 closed) and stays as the dated analysis; the label
+  and the finding are unchanged.
