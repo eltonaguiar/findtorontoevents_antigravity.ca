@@ -64,6 +64,50 @@ DSR_PARAMS = {
     'conf_level': 0.95,      # Confidence level for DSR
 }
 
+def _count_registry_trials(registry) -> int:
+    """Count hypothesis rows in a parsed hypothesis_registry.json.
+
+    Handles every shape the registry has actually taken:
+    - {"hypotheses": [{...}, ...], ...}  -> rows in the hypotheses list
+      (the live file shape; also check sibling list buckets such as
+      fork2_new_signals / archived_failures for distinct `id`s)
+    - [ {...}, {...} ]                    -> len(rows)
+    - {"H-001": {...}, "H-002": {...}}    -> dict-valued entries
+    """
+    if isinstance(registry, list):
+        return sum(1 for row in registry if isinstance(row, dict))
+    if isinstance(registry, dict):
+        hypotheses = registry.get("hypotheses")
+        if isinstance(hypotheses, list):
+            seen_ids = set()
+            count = 0
+            for row in hypotheses:
+                if not isinstance(row, dict):
+                    continue
+                count += 1
+                hid = row.get("id")
+                if hid:
+                    seen_ids.add(hid)
+            # Sibling buckets hold further pre-registrations (some IDs
+            # duplicate hypotheses[] entries); count only unseen IDs,
+            # plus dict rows without an ID.
+            for key, value in registry.items():
+                if key == "hypotheses" or not isinstance(value, list):
+                    continue
+                for row in value:
+                    if not isinstance(row, dict):
+                        continue
+                    hid = row.get("id")
+                    if hid and hid in seen_ids:
+                        continue
+                    if hid:
+                        seen_ids.add(hid)
+                    count += 1
+            return count
+        return sum(1 for h in registry.values() if isinstance(h, dict))
+    return 0
+
+
 def _load_real_n_trials() -> int:
     """Load the real number of strategies tested from hypothesis_registry.json.
     This is the CORRECT way to set n_trials for DSR per Bailey & Lopez de Prado (2014).
@@ -74,11 +118,27 @@ def _load_real_n_trials() -> int:
             with open(registry_path) as f:
                 registry = json.load(f)
             # Count all registered hypotheses (PRE_REGISTERED + TESTED + PROMOTED + REJECTED)
-            count = len([h for h in registry.values() if isinstance(h, dict)])
+            count = _count_registry_trials(registry)
             if count > 0:
                 return max(count, 100)  # At least 100 (conservative floor)
-    except Exception:
-        pass
+            print(
+                f"WARNING: _load_real_n_trials: no hypothesis rows counted in "
+                f"{registry_path} (parsed type={type(registry).__name__}); "
+                f"falling back to n_trials=500",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"WARNING: _load_real_n_trials: registry not found at "
+                f"{registry_path}; falling back to n_trials=500",
+                file=sys.stderr,
+            )
+    except Exception as e:
+        print(
+            f"WARNING: _load_real_n_trials: failed to load {registry_path}: "
+            f"{type(e).__name__}: {e}; falling back to n_trials=500",
+            file=sys.stderr,
+        )
     # Fallback: estimate from hypothesis registry or use conservative 500
     # This project has tested ~500-1000 strategy variants across all asset classes
     return 500
