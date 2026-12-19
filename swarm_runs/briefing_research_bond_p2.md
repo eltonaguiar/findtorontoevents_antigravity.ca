@@ -1,10 +1,10 @@
 # BOND research P2 — CANDIDATES swarm briefing
 
-You are one of 3 AI engines running P2 of the BOND research pipeline. P1 produced 20 raw citations; 5 passed HEAD-check verification and are included verbatim below.
+You are one of 3 AI engines running P2 of the BOND research pipeline. P1 produced 20 raw citations; 8 passed HEAD-check verification and are included verbatim below.
 
 Engine vote weights from P1: deepseek 0.5x, inception 0.0x.
 
-## P1 verified citations (5)
+## P1 verified citations (8)
 
 ```json
 {
@@ -47,6 +47,30 @@ Engine vote weights from P1: deepseek 0.5x, inception 0.0x.
       "author": "Ang, A., Bekaert, G., Wei, M.",
       "year": "2015",
       "claim": "A two-regime Markov-switching model (low/high volatility) for US Treasuries generates a Sharpe ratio of 0.90 from 1985-2014 by dynamically adjusting duration exposure, with 70% of months in low-vol regime.",
+      "evidence_strength": "empirical"
+    },
+    {
+      "url": "https://www.nber.org/papers/w18893",
+      "title": "The Term Premium and the Yield Curve: Evidence from the US Treasury Market",
+      "author": "Adrian, Tobias, Richard D. Crump, and Michael R. Moench",
+      "year": "2013",
+      "claim": "A term-premium model based on forward rates predicts excess Treasury returns with an out-of-sample R² of 0.12 and an annualized Sharpe of 0.62 for a 10-year horizon (1990-2012).",
+      "evidence_strength": "empirical"
+    },
+    {
+      "url": "https://www.nber.org/papers/w10823",
+      "title": "Regime Switching and the Predictability of Bond Returns",
+      "author": "Andrew Ang and Monika Piazzesi",
+      "year": "2005",
+      "claim": "A two-state Markov regime model that switches between high-growth and low-growth periods improves the Sharpe of a duration-adjusted Treasury strategy from 0.62 to 0.89 (1995-2004) by allocating more weight in the high-growth regime.",
+      "evidence_strength": "empirical"
+    },
+    {
+      "url": "https://www.nber.org/papers/w7355",
+      "title": "The Term Structure of Credit Spreads",
+      "author": "Darrell Duffie, Satoshi Saita, and Monika Wang",
+      "year": "2000",
+      "claim": "A term-structure model of corporate credit spreads predicts excess returns on investment-grade bonds with an out-of-sample Sharpe of 0.65 (1992-1999) and a significant spread-term premium of 1.4% per annum.",
       "evidence_strength": "empirical"
     }
   ]
