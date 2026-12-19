@@ -18,9 +18,13 @@ skip a step:
                 (cluster bootstrap via tools/pf_ci_lower.py).
   5. R1 SPLIT   time-split halves by entry time — both halves must hold.
   6. R2 CONC    top-symbol share < 35%.
-  7. MONKEY     net PF must beat the P95 of the latest
-                reports/monkey_test_benchmark_*.json for the class (skipped
-                with a loud warning when no benchmark exists).
+  7. MONKEY     net PF must beat the P95 of the monkey null PF for the class
+                (`p95_pf` in the latest reports/monkey_test_benchmark_*.json).
+                The harness builds that null itself from the candidate's own
+                universe (direction-flipped replay of the same symbols/entry
+                dates at DEFAULT_COSTS_BPS) when no artifact exists; a present
+                but malformed artifact is a hard ERROR (fail loud), never a
+                silently-skipped warning.
   8. STRESS     cost multipliers x0.5/1/2/4 + entry slipped 1 bar later —
                 PF CI-LB must stay > 1.0 in at least 3 adverse cells
                 (Addendum G stress-matrix v1).
@@ -202,20 +206,111 @@ def metrics_block(results):
             "ambiguous_n": sum(1 for r in results if r.get("ambiguous"))}
 
 
-def latest_monkey_p95(asset_class):
-    files = sorted(glob.glob(str(REPO / "reports" / "monkey_test_benchmark_*.json")))
+def latest_monkey_p95(asset_class, reports_dir=None):
+    """Gate 7 artifact reader — FAILS LOUD on malformed artifacts.
+
+    Contract (emitted by tools/monkey_test_benchmark.py, per asset class):
+        {"by_asset_class": {"<CLASS>": {"p95_pf": <float>, ...}}, ...}
+    A global {"p95_pf": <float>} shape is also accepted. Returns
+    (p95_pf, source_path), or (None, None) when NO artifact file exists at
+    all (the caller then builds the null from the candidate's own universe).
+    Raises ValueError when artifact files exist but none parses to a numeric
+    p95_pf for this class — a broken benchmark must never degrade to a
+    warning that lets Gate 7 pass (or silently not-fire) again.
+    """
+    reports_dir = Path(reports_dir) if reports_dir is not None else (REPO / "reports")
+    files = sorted(glob.glob(str(reports_dir / "monkey_test_benchmark_*.json")))
+    if not files:
+        return None, None
+    problems = []
     for f in reversed(files):
         try:
             d = json.load(open(f))
-        except Exception:
+        except Exception as exc:  # malformed JSON: name it, keep looking, else raise below
+            problems.append(f"{os.path.basename(f)}: unreadable ({exc})")
             continue
-        # accept either per-class or global shapes
+        if not isinstance(d, dict):
+            problems.append(f"{os.path.basename(f)}: top level is not a JSON object")
+            continue
         per = d.get("by_asset_class") or d.get("per_class") or {}
-        if asset_class in per and per[asset_class].get("p95_pf") is not None:
-            return float(per[asset_class]["p95_pf"]), f
-        if d.get("p95_pf") is not None:
-            return float(d["p95_pf"]), f
-    return None, None
+        vals = []
+        if isinstance(per, dict) and isinstance(per.get(asset_class), dict):
+            vals.append((f"by_asset_class[{asset_class!r}]", per[asset_class].get("p95_pf")))
+        vals.append(("p95_pf", d.get("p95_pf")))
+        for where, v in vals:
+            if v is None:
+                continue
+            try:
+                return float(v), f
+            except (TypeError, ValueError):
+                problems.append(f"{os.path.basename(f)}: {where}={v!r} is not numeric")
+        problems.append(f"{os.path.basename(f)}: no numeric p95_pf for {asset_class} "
+                        f"(keys: {sorted(d)[:8]})")
+    raise ValueError(
+        "Gate 7: monkey benchmark artifact(s) present but malformed — "
+        + "; ".join(problems)
+        + ". Regenerate with tools/monkey_test_benchmark.py "
+          "(--stat pf --asset-class <CLASS> --out-dir reports).")
+
+
+_LONG_DIRECTIONS = ("LONG", "BUY", "STRONG_BUY")
+
+
+def _flip_direction(direction):
+    """Opposite direction for the candidate-own-universe null pool."""
+    return "SHORT" if str(direction or "BUY").upper() in _LONG_DIRECTIONS else "LONG"
+
+
+def build_monkey_pool(cur, deduped, asset_class, horizon_bars):
+    """Candidate-own-universe pool for Gate 7 (no caller-supplied pool).
+
+    Replays each candidate trade with its direction FLIPPED, on the same
+    symbol and entry timestamp, netted at the class DEFAULT_COSTS_BPS (the
+    replay's own cost, NOT a --costs-bps override — the null must not inherit
+    the candidate's optimistic cost assumption). Flipping direction on the
+    same path is the trade-level null: it keeps symbol, entry date, horizon
+    and TP/SL distances identical, so only entry/direction skill is tested.
+    Returns (pool_returns_pct, flipped_trades_attempted). Pure-DB read; the
+    caller owns the connection."""
+    cost_frac = DEFAULT_COSTS_BPS.get(asset_class.upper(), 8) / 10000.0
+    flipped = [{**t, "direction": _flip_direction(t["direction"])} for t in deduped]
+    results = replay_set(cur, flipped, asset_class, horizon_bars, cost_frac)
+    return [r["pnl_net"] for r in results], len(flipped)
+
+
+def monkey_gate(cur, deduped, asset_class, horizon_bars, main_m,
+                candidate_returns, reports_dir=None):
+    """Gate 7: candidate net PF vs the monkey null P95 PF (fail loud).
+
+    Prefers the on-disk artifact (latest_monkey_p95); when none exists, builds
+    the null from the candidate's own universe (build_monkey_pool) and runs
+    tools.monkey_test_benchmark with stat="pf": monkeys sample
+    len(candidate_returns) trades from the flipped pool. Raises ValueError
+    on malformed artifacts or an empty null pool — callers must not
+    downgrade that to a warning."""
+    from tools.monkey_test_benchmark import monkey_test  # noqa: PLC0415  (avoid import cycle at module load)
+    p95, src = latest_monkey_p95(asset_class, reports_dir=reports_dir)
+    pf_pt = main_m["pf_net"] if isinstance(main_m["pf_net"], (int, float)) else 0
+    if p95 is not None:
+        return {"pass": pf_pt > p95, "p95_pf": p95,
+                "benchmark": os.path.basename(src), "source": "artifact"}
+    pool_pct, n_flipped = build_monkey_pool(cur, deduped, asset_class, horizon_bars)
+    if len(pool_pct) < 2:
+        raise ValueError(
+            f"Gate 7: candidate-own-universe pool has {len(pool_pct)} flipped "
+            f"replay(s) from {n_flipped} candidate trade(s) — cannot build "
+            "the monkey null; refusing to skip the gate")
+    cand = [float(x) for x in candidate_returns]
+    if not cand:
+        raise ValueError("Gate 7: candidate has no replayed net returns — "
+                         "cannot size the monkey null")
+    res = monkey_test(cand, [p / 100.0 for p in pool_pct], stat="pf")
+    return {"pass": pf_pt > res["p95_pf"], "p95_pf": res["p95_pf"],
+            "benchmark": "candidate-own-universe (direction-flipped replay)",
+            "source": "computed", "pool_n": len(pool_pct),
+            "pool_trades_attempted": n_flipped,
+            "costs_bps_rt": DEFAULT_COSTS_BPS.get(asset_class.upper(), 8),
+            "null": res}
 
 
 def main() -> int:
@@ -229,6 +324,10 @@ def main() -> int:
     ap.add_argument("--skip-preflight", action="store_true")
     ap.add_argument("--skip-reason", default="")
     ap.add_argument("--out", default=None)
+    ap.add_argument("--monkey-reports-dir", default=None,
+                    help="dir holding monkey_test_benchmark_*.json artifacts "
+                         "(default: <repo>/reports); missing dir/files -> Gate 7 "
+                         "builds the null from the candidate's own universe")
     args = ap.parse_args()
 
     ac = args.asset_class.upper()
@@ -302,17 +401,27 @@ def main() -> int:
         "top_symbol": max(by_sym, key=by_sym.get) if by_sym else None,
         "bar": f"top symbol < {CONC_CAP:.0%}"}
 
-    # 7. monkey P95
-    p95, src = latest_monkey_p95(ac)
-    if p95 is None:
-        report["gates"]["monkey_p95"] = {
-            "pass": None,
-            "warning": "NO monkey benchmark found for class — run "
-                       "tools/monkey_test_benchmark.py; gate counted as FAIL"}
-    else:
-        pf_pt = main_m["pf_net"] if isinstance(main_m["pf_net"], (int, float)) else 0
-        report["gates"]["monkey_p95"] = {"pass": pf_pt > p95, "p95_pf": p95,
-                                         "benchmark": os.path.basename(src)}
+    # 7. monkey P95 — FAIL LOUD: malformed artifact or empty own-universe
+    # pool is a hard error (exit 2), never a warning. No artifact at all ->
+    # the null is built from the candidate's own universe (see monkey_gate).
+    try:
+        report["gates"]["monkey_p95"] = monkey_gate(
+            cur, deduped, ac, args.horizon_bars, main_m,
+            candidate_returns=[r["pnl_net"] / 100.0 for r in results],
+            reports_dir=args.monkey_reports_dir)
+    except ValueError as exc:
+        print(f"Gate 7 ERROR: {exc}", file=sys.stderr)
+        report["gates"]["monkey_p95"] = {"pass": False, "error": str(exc)}
+        report["verdict"] = "BLOCKED_BY_GATE7_MONKEY_CONTRACT"
+        out_path = args.out or str(
+            REPO / "reports" / f"replay_harness_{args.family}_"
+            f"{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d')}.json")
+        json.dump(report, open(out_path, "w"), indent=2, default=str)
+        print(json.dumps({k: report[k] for k in
+                          ("family", "asset_class", "main", "gates", "verdict")},
+                         indent=2, default=str))
+        print(f"# full report -> {out_path}")
+        return 2
 
     # 8. stress matrix (cost x0.5/2/4 + 1-bar slip at 1x cost)
     stress = {}
