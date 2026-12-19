@@ -112,6 +112,46 @@ def _build_resolved_row(pick: dict, reason: str, exit_price: float, pnl_pct: flo
     }
 
 
+def _clamp_tp_sl(pick: dict) -> None:
+    """Clamp a pick's own TP/SL into the 2-4% / 1-2.5% bands, in place.
+
+    Same logic as the inline block it replaces (2026-12-19 refactor), with one
+    addition: a rewrite is now recorded on the row as ``tp_sl_clamped`` plus
+    the strategy's original levels under ``tp_sl_clamp_original``. Both resolved
+    dicts spread ``**pick``, so the tags reach the closed row. Without them an
+    outcome is indistinguishable from one traded at the levels the strategy
+    actually specified - measured on the 2026-12-19 book, 25/40 TPs and 18/40
+    SLs were rewritten before resolution.
+    """
+    try:
+        entry = float(pick.get("entry_price") or 0)
+        tp = float(pick.get("take_profit") or 0)
+        sl = float(pick.get("stop_loss") or 0)
+    except (TypeError, ValueError):
+        return
+    if not (entry > 0 and tp and sl):
+        return
+    direction = str(pick.get("direction") or "").upper()
+    tp_pct = abs(tp - entry) / entry * 100
+    sl_pct = abs(sl - entry) / entry * 100
+
+    # Clamp TP to 2-4% range
+    if tp_pct < 2.0:
+        pick["take_profit"] = round(entry * (1.025 if direction == "LONG" else 0.975), 8)
+    elif tp_pct > 4.0:
+        pick["take_profit"] = round(entry * (1.035 if direction == "LONG" else 0.965), 8)
+
+    # Clamp SL to 1-2.5% range
+    if sl_pct < 1.0:
+        pick["stop_loss"] = round(entry * (0.99 if direction == "LONG" else 1.01), 8)
+    elif sl_pct > 2.5:
+        pick["stop_loss"] = round(entry * (0.98 if direction == "LONG" else 1.02), 8)
+
+    if pick["take_profit"] != tp or pick["stop_loss"] != sl:
+        pick["tp_sl_clamped"] = True
+        pick.setdefault("tp_sl_clamp_original", {"take_profit": tp, "stop_loss": sl})
+
+
 def _max_hold_hours_for(pick: dict) -> int:
     """Return the per-asset-class TIME_EXIT window in hours.
 
@@ -346,7 +386,7 @@ SYSTEM_SOURCES = [
     # ── Signal Validation DB ──
     ("signal_validation",        "signals_database.json"),
     # ── Incubator forward signals ──
-    ("forward_signals",          "incubator/backtest_results/forward_signals.json"),
+    ("incubator_fwd",            "incubator/backtest_results/forward_signals.json"),  # canonical label (refs #2472); JSON file name unchanged
     # ── Prediction market agents ──
     ("polymarket_signals",       "alpha_engine/data/polymarket_signals.json"),
     ("pm_momentum_signals",      "prediction_market_agents/data/momentum_signals.json"),
@@ -979,7 +1019,9 @@ def _check_tp_sl_intrabar(pick: dict, ohlcv_bars: list[dict]):
 
     When RESOLVER_ENTRY_ANCHORED=1 (Bug 1A fix): a valid-geometry guard + a pre-entry-bar filter +
     a partial-window degrade (earliest bar after entry -> None -> caller's close_approx) eliminate
-    the stale-window look-ahead. Flag OFF = legacy behavior, byte-identical.
+    the stale-window look-ahead. Bars are also bounded at the pick's max-hold horizon (2026-12-19),
+    so a touch after the position would have time-exited can not be reported as TP/SL.
+    Flag OFF = legacy behavior, byte-identical.
     """
     direction = pick["direction"]
     entry = pick["entry_price"]
@@ -1017,6 +1059,15 @@ def _check_tp_sl_intrabar(pick: dict, ohlcv_bars: list[dict]):
             if not bars:
                 pick["_intrabar_no_postentry_bars"] = True
                 return None
+            # Horizon bound (2026-12-19): a touch after the pick's max-hold is not a
+            # TP/SL resolution - the position would already have closed at time exit,
+            # so a later TP can not win and a later SL can not lose. Bars are kept
+            # only while their open time is before the horizon; the bar straddling
+            # the horizon is dropped because an intra-bar hit inside it can not be
+            # proven to pre-date expiry (SL-first ordering would otherwise credit a
+            # post-horizon stop just as happily as a post-horizon target).
+            expiry_ms = entry_ms + int(_max_hold_hours_for(pick)) * 3_600_000
+            bars = [b for b in bars if b.get("timestamp") is None or b["timestamp"] < expiry_ms]
 
     for bar in bars:
         high = bar.get("high", 0)
@@ -1060,7 +1111,7 @@ def _check_tp_sl_intrabar(pick: dict, ohlcv_bars: list[dict]):
     return None
 
 
-def _per_pick_price(pick, norm_sym, ohlc_bars_cache, current_price):
+def _per_pick_price(pick, norm_sym, ohlc_bars_cache, current_price, not_after_ms=None):
     """Resolve a PER-PICK reference price instead of reusing one frozen
     snapshot for every pick of a symbol (Bug: frozen-exit stamping).
 
@@ -1076,19 +1127,38 @@ def _per_pick_price(pick, norm_sym, ohlc_bars_cache, current_price):
          byte-identical to legacy behavior in that case.
 
     Returns a float price, or the passed ``current_price`` (may be None).
+
+    ``not_after_ms`` (2026-12-19, TIME_EXIT pricing): when given, only bars in
+    ``[entry, not_after_ms]`` are considered and the LAST usable close wins -
+    the price at expiry, not the first bar's close. Without it the first
+    at/after-entry close is the entry-anchored snapshot (close_approx path).
     """
     bars = ohlc_bars_cache.get(norm_sym) or []
     entry_ms = _parse_ts_ms(pick.get("timestamp"))
     if entry_ms is not None and bars:
-        # Chronological: the FIRST bar at/after entry is the pick's own close
-        # (entry-anchored; different entries anchor to different bars, so each
-        # pick resolves against its own price, not one shared snapshot).
-        for b in bars:
-            ts = b.get("timestamp")
-            if ts is not None and ts >= entry_ms:
+        if not_after_ms is None:
+            # Chronological: the FIRST bar at/after entry is the pick's own close
+            # (entry-anchored; different entries anchor to different bars, so each
+            # pick resolves against its own price, not one shared snapshot).
+            for b in bars:
+                ts = b.get("timestamp")
+                if ts is not None and ts >= entry_ms:
+                    close = b.get("close")
+                    if close:
+                        return float(close)
+        else:
+            # Horizon-bounded: the last close inside the hold window is the one
+            # a time exit would actually have filled at.
+            anchor = None
+            for b in bars:
+                ts = b.get("timestamp")
+                if ts is None or ts < entry_ms or ts > not_after_ms:
+                    continue
                 close = b.get("close")
                 if close:
-                    return float(close)
+                    anchor = float(close)
+            if anchor is not None:
+                return anchor
     return current_price
 
 
@@ -1930,37 +2000,7 @@ def main():
                     pick["stop_loss"] = round(entry + tp_dist / 2.0, 8)
 
             # ── TP/SL CLAMP ──
-            # Data shows: TP 2-3% = 40% WR (sweet spot), TP 5%+ = 0% WR (never hits)
-            # Enforce: min TP 2%, max TP 4%, min SL 1%, max SL 2.5%
-            tp = pick["take_profit"]
-            sl = pick["stop_loss"]
-            if entry > 0 and tp and sl:
-                tp_pct = abs(tp - entry) / entry * 100
-                sl_pct = abs(sl - entry) / entry * 100
-
-                # Clamp TP to 2-4% range
-                if tp_pct < 2.0:
-                    if pick["direction"] == "LONG":
-                        pick["take_profit"] = round(entry * 1.025, 8)
-                    else:
-                        pick["take_profit"] = round(entry * 0.975, 8)
-                elif tp_pct > 4.0:
-                    if pick["direction"] == "LONG":
-                        pick["take_profit"] = round(entry * 1.035, 8)
-                    else:
-                        pick["take_profit"] = round(entry * 0.965, 8)
-
-                # Clamp SL to 1-2.5% range
-                if sl_pct < 1.0:
-                    if pick["direction"] == "LONG":
-                        pick["stop_loss"] = round(entry * 0.99, 8)
-                    else:
-                        pick["stop_loss"] = round(entry * 1.01, 8)
-                elif sl_pct > 2.5:
-                    if pick["direction"] == "LONG":
-                        pick["stop_loss"] = round(entry * 0.98, 8)
-                    else:
-                        pick["stop_loss"] = round(entry * 1.02, 8)
+            _clamp_tp_sl(pick)
 
             # Check TP/SL - unified intrabar OHLC replay for ALL symbols
             result = None
@@ -2026,9 +2066,13 @@ def main():
             pick_dt = _parse_timestamp(pick["timestamp"])
             _max_hold = _max_hold_hours_for(pick)
             if pick_dt and (now - pick_dt).total_seconds() > _max_hold * 3600:
-                # Time exit — compute PnL at the PICK's OWN price (frozen-exit fix
+                # Time exit - compute PnL at the PICK's OWN price (frozen-exit fix
                 # 2026-10-22), falling back to the run-wide snapshot when no bars.
-                pp_price = _per_pick_price(pick, norm_sym, ohlc_bars_cache, current_price)
+                # 2026-12-19: price at the horizon, not at the first post-entry bar -
+                # a bar after expiry is a price the position never could have exited at.
+                _horizon_end_ms = int((pick_dt + timedelta(hours=_max_hold)).timestamp() * 1000)
+                pp_price = _per_pick_price(pick, norm_sym, ohlc_bars_cache, current_price,
+                                           not_after_ms=_horizon_end_ms)
                 pnl = _compute_pnl(entry, pp_price, pick["direction"])
                 # 2026-10-18: a failed price fetch must not be published as a
                 # flat 0% close (see _priceless_close).

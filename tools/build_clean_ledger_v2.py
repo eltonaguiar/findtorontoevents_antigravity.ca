@@ -52,6 +52,32 @@ BANNED_SOURCES = ("Predictions", "sandbox_opposite", "rapid_fire", "incubator_ga
 
 # Forward flag classification
 # forward_test_only = 1 for live shadow/paper origin source systems
+# Removed 2026-12-19 (PR #2472 review + correction): dna_winner_picks,
+# dna_rapid_fire_mutations, dna_confluence_mutations, signal_engine_mutations
+# -- alias cleanup: genome mutation files reach the ledger relabelled to
+# "genome_mutations" by alpha_engine/isolated_signal_integrator.py (already in
+# this tuple), so the dna_* names duplicate it. Live read 2026-12-19 however
+# shows rows still carry those labels (dna_winner_picks 387,
+# dna_rapid_fire_mutations 271, signal_engine_mutations 150,
+# dna_confluence_mutations 14); they will lose the forward flag until their
+# writers are relabelled upstream -- accepted, not hidden.
+# forward_signals / incubator_fwd -- single canonical label (2026-12-19,
+# follow-up to PR #2472): both names labelled the same live forward-paper
+# file/scanner (incubator/backtest_team/forward_signal_scanner.py writes
+# forward_signals.json / the forward_signals DB table; aggregators read it
+# as incubator_fwd -- cross_aggregation/aggregator.py:129 +
+# signal_recorder/system_scanner.py:42). Canonical: incubator_fwd, the only
+# name emitted by FORWARD_TEST_SOURCE_SYSTEMS below. forward_signals is its
+# DB-table/file alias, accepted as INPUT ONLY via SOURCE_SYSTEM_ALIASES
+# (populate_forward_flags normalises rp.source_system through that map in
+# SQL) -- so existing forward_signals-labelled rows (435) keep the forward
+# flag without the tuple carrying two names. Its other literal uses are
+# JSON keys / the SQLite table name, not source_system values, and are
+# untouched (see PR body). Live counts at the 2026-12-19 read: incubator_fwd
+# 964 rows, forward_signals 435 rows; after consolidation both sets are
+# flagged under the one canonical label (classification unchanged).
+# alpha_engine stays: many alpha_engine/*.py modules emit
+# "source_system": "alpha_engine" and mysql_trading_sync defaults to it.
 FORWARD_TEST_SOURCE_SYSTEMS = (
     "prediction_market_agents",
     "multi_asset_copytrader",
@@ -76,20 +102,23 @@ FORWARD_TEST_SOURCE_SYSTEMS = (
     "genome_mutations",
     "genome_mutation_lab",
     "mutation_lab",
-    "dna_winner_picks",
-    "dna_rapid_fire_mutations",
-    "dna_confluence_mutations",
-    "signal_engine_mutations",
     "battleground_luxalgo",
     "battleground",
     "luxalgo_filters",
     "regime_terminal",
     "feature_signals",
     "alpha_engine",
-    "forward_signals",
     "incubator_fwd",
     "incubator_battleground",
 )
+
+# Input aliases -> canonical source_system. Accepted on read so legacy rows
+# keep their classification; never emitted in FORWARD_TEST_SOURCE_SYSTEMS.
+# forward_signals is the DB-table/file name for the same scanner whose
+# aggregator-facing (canonical) label is incubator_fwd.
+SOURCE_SYSTEM_ALIASES = {
+    "forward_signals": "incubator_fwd",
+}
 
 # forward_validated = 1 for source systems with strategy-level ledger evidence
 FORWARD_VALIDATED_SOURCE_SYSTEMS = (
@@ -429,7 +458,17 @@ def populate_forward_flags(cursor, dry_run):
     - forward_test_only = 1 for live shadow/paper origin (real-time tracking sources)
     - forward_validated = 1 for strategy-level ledger evidence (not resolution_method)
     """
-    # Build CASE expressions for forward_test_only
+    # Build CASE expressions for forward_test_only.
+    # Normalise aliased source_system values to their canonical label first
+    # (forward_signals -> incubator_fwd), so the canonical tuple stays single-
+    # label while legacy-labelled rows keep the forward flag.
+    _alias_case = "rp.source_system"
+    if SOURCE_SYSTEM_ALIASES:
+        _when = " ".join(
+            f"WHEN '{alias}' THEN '{canon}'"
+            for alias, canon in SOURCE_SYSTEM_ALIASES.items()
+        )
+        _alias_case = f"CASE rp.source_system {_when} ELSE rp.source_system END"
     ft_systems = ",".join(f"'{s}'" for s in FORWARD_TEST_SOURCE_SYSTEMS)
     fv_systems = ",".join(f"'{s}'" for s in FORWARD_VALIDATED_SOURCE_SYSTEMS)
     
@@ -437,7 +476,7 @@ def populate_forward_flags(cursor, dry_run):
     UPDATE at_pick_outcomes_v2 po
     INNER JOIN trading_picks_v2 rp ON po.pick_id = rp.id
     SET 
-        po.forward_test_only = CASE WHEN rp.source_system IN ({ft_systems}) THEN 1 ELSE 0 END,
+        po.forward_test_only = CASE WHEN ({_alias_case}) IN ({ft_systems}) THEN 1 ELSE 0 END,
         po.forward_validated = CASE WHEN rp.source_system IN ({fv_systems}) THEN 1 ELSE 0 END
     WHERE po.forward_test_only = 0 OR po.forward_validated = 0
     """
@@ -448,7 +487,7 @@ def populate_forward_flags(cursor, dry_run):
         # Dry-run: count how many would be affected
         count_sql = f"""
         SELECT 
-            SUM(CASE WHEN rp.source_system IN ({ft_systems}) THEN 1 ELSE 0 END) as forward_test_only_count,
+            SUM(CASE WHEN ({_alias_case}) IN ({ft_systems}) THEN 1 ELSE 0 END) as forward_test_only_count,
             SUM(CASE WHEN rp.source_system IN ({fv_systems}) THEN 1 ELSE 0 END) as forward_validated_count
         FROM at_pick_outcomes_v2 po
         INNER JOIN trading_picks_v2 rp ON po.pick_id = rp.id

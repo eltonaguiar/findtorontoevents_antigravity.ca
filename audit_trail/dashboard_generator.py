@@ -4007,7 +4007,7 @@ JSON_PICK_SOURCES = [
         "deploy_riseoftheclaw/riseoftheclaw/data/active_picks.json",
         None,
     ),
-    ("forward_signals", "incubator/backtest_results/forward_signals.json", None),
+    ("incubator_fwd", "incubator/backtest_results/forward_signals.json", None),  # canonical label (refs #2472); JSON file name unchanged
     # ── LuxAlgo-Inspired Confluence Filters (RSI Prediction + Breakout + Streak + Vol + SVM) ──
     (
         "luxalgo_filters",
@@ -4937,6 +4937,65 @@ def _pick_hold_duration_seconds(pick: dict) -> float | None:
     return (ex - en).total_seconds()
 
 
+# P0-2 (2026-12-19): degraded-resolver-row exclusion (dashboard side).
+# universal_pick_resolver tags rows it could not measure honestly:
+#   resolution_method="close_approx"  single-snapshot check, not intrabar
+#                                     first-touch (resolver L2018-L2032) —
+#                                     can mark TP on a pick that hit SL
+#                                     intrabar without ever counting it.
+#   _mtm in {"fallback", "breakeven_fallback", "unresolved"}
+#                                     TIME_EXIT/_priceless_close rows whose
+#                                     PnL was estimated, forced to breakeven,
+#                                     or never measured (resolver L1423,
+#                                     L1858/L1863, L2075/L2084; the measured
+#                                     TIME_EXIT value is "measured", L2092).
+#   _intrabar_ambiguous=True          one bar touched both TP and SL; the
+#                                     SL-first outcome is a convention, not
+#                                     an observed fill order (resolver
+#                                     L1043-L1044 / L1058-L1059).
+# Tag writers verified by repo-wide grep on origin/main: only
+# universal_pick_resolver.py writes these three tags. Rows from every OTHER
+# source carry none of them and are untouched by the buckets below.
+# House style mirrors RESOLVER_ENTRY_ANCHORED / RESOLVER_GAP_AWARE_FILL
+# (resolver L935/L944): module-level env flag, default ON, and setting
+# DASHBOARD_EXCLUDE_DEGRADED_RESOLVED=0 restores the pre-patch predicate
+# byte-identically (no buckets are consulted at all).
+_DASHBOARD_EXCLUDE_DEGRADED_RESOLVED = (
+    os.environ.get("DASHBOARD_EXCLUDE_DEGRADED_RESOLVED", "1").strip() == "1"
+)
+
+_DEGRADED_RESOLUTION_METHODS = frozenset({"close_approx"})
+_DEGRADED_MTM_VALUES = frozenset(
+    {"fallback", "breakeven_fallback", "unresolved"}
+)
+
+
+def _degraded_resolved_reason(pick) -> str | None:
+    """Name the P0-2 bucket that disqualifies ``pick``, or None if clean.
+
+    Pure tag inspection (no other validity rule), so it serves both the
+    predicate below and the excluded-row reporting: the same function
+    decides and names. Returns None when the feature is disabled, when
+    ``pick`` is not a dict, and — critically — when no tag is present:
+    a missing ``_mtm`` means the row never went through a TIME_EXIT
+    pricing path (most TP/SL rows carry no ``_mtm`` at all), NOT that it
+    was unmeasured. Only an explicitly degraded tag excludes.
+    """
+    if not _DASHBOARD_EXCLUDE_DEGRADED_RESOLVED or not isinstance(pick, dict):
+        return None
+    if str(pick.get("resolution_method") or "").strip().lower() in (
+        _DEGRADED_RESOLUTION_METHODS
+    ):
+        return "degraded_close_approx"
+    # Order matters only for naming: a row in two buckets is excluded
+    # once and attributed to the first bucket that fires.
+    if str(pick.get("_mtm") or "").strip().lower() in _DEGRADED_MTM_VALUES:
+        return "degraded_unmeasured_mtm"
+    if pick.get("_intrabar_ambiguous"):
+        return "degraded_intrabar_ambiguous"
+    return None
+
+
 def _is_valid_resolved_pick(pick: dict) -> bool:
     """Return True only for picks that should count in performance metrics.
 
@@ -4951,6 +5010,16 @@ def _is_valid_resolved_pick(pick: dict) -> bool:
         or pick.get("expired_no_pnl")
         or pick.get("_auto_expired")
     ):
+        return False
+
+    # P0-2: degraded resolver tags pool into WR/PF exactly like measured
+    # rows unless excluded here — _build_resolved_row (resolver L107)
+    # stamps close_approx TP/SL rows and **pick spreads _mtm /
+    # _intrabar_ambiguous onto TIME_EXIT/intrabar rows, all with real
+    # pnl_pct values the checks below accept. Exclusion is by explicit
+    # tag only (see _degraded_resolved_reason); attributed reporting is
+    # in _collect_excluded_cohort_rows / the canonical view.
+    if _degraded_resolved_reason(pick) is not None:
         return False
 
     pnl_raw = pick.get("pnl_pct")
@@ -5063,6 +5132,11 @@ _EXCLUDED_COHORT_ROW_FIELDS = (
     "pnl_pct",
     "won",
     "closed_at",
+    # P0-2: the tags that caused a degraded exclusion, so downstream
+    # summaries can attribute/count them instead of guessing from reason.
+    "resolution_method",
+    "_mtm",
+    "_intrabar_ambiguous",
 )
 
 
@@ -5117,10 +5191,31 @@ def _collect_excluded_cohort_rows(
     ``invalid_row``), the mirror-dedupe branch stamps ``mirror_duplicate``, and
     the auto-expiry stage stamps whatever that classifier calls it
     (``auto_expired``).
+
+    P0-2: a degraded-tagged row is settled by ``_degraded_resolved_reason``
+    BEFORE the coarse classifier — otherwise it lands in the generic
+    ``invalid_row`` bucket and the exclusion the patch exists to make
+    visible becomes indistinguishable from corrupt-price rejections.
+    Rows that were already invalid for another reason keep that reason
+    (tag bucketing is an attribution, not a reclassification/widening).
     """
     from alpha_engine.resolved_closed_view import default_exclusion_reason
 
     stamped: dict[int, dict] = {}
+
+    def _validity_reason(pick, fallback):
+        # A row the predicate rejected for a reason the coarse
+        # classifier DID name keeps that reason. Only rows the
+        # classifier cannot name (fallback "invalid_row"/"auto_expired"
+        # — corrupt prices, micro-hold, blocked symbol, or a degraded
+        # tag) are re-scored: if the sole disqualifier is a degraded
+        # tag, name that bucket instead. One extra predicate call per
+        # excluded row — same order as the filter that dropped it.
+        if fallback not in ("invalid_row", "auto_expired"):
+            return fallback
+        if _is_valid_resolved_pick(pick):
+            return fallback
+        return _degraded_resolved_reason(pick) or fallback
 
     def _row(pick, reason) -> dict:
         ident = id(pick)
@@ -5140,12 +5235,22 @@ def _collect_excluded_cohort_rows(
     ]
     mirror_ids = {id(p) for p in (mirror_rows or [])}
     integrity_rows = [
-        _row(p, default_exclusion_reason(p) or "invalid_row")
+        _row(
+            p,
+            _validity_reason(
+                p, default_exclusion_reason(p) or "invalid_row"
+            ),
+        )
         for p in (pre_filter_rows or [])
         if id(p) not in kept_ids and id(p) not in mirror_ids
     ]
     expired_out = [
-        _row(p, default_exclusion_reason(p) or "auto_expired")
+        _row(
+            p,
+            _validity_reason(
+                p, default_exclusion_reason(p) or "auto_expired"
+            ),
+        )
         for p in (auto_expired_rows or [])
     ]
     return {

@@ -155,5 +155,30 @@ def test_flag_off_is_legacy_behavior(monkeypatch):
     assert _reason(_check_tp_sl_intrabar(p, [bar(0, 105, 89)])) == "SL_HIT"
 
 
+# ── Horizon bound: a touch after max-hold is not a resolution ──
+def test_post_horizon_tp_touch_does_not_win():
+    # Entry bar 0, horizon 48h (CRYPTO default): a TP touch at bar 50 must not resolve.
+    p = pick("LONG", 100, 110, 90)
+    assert _check_tp_sl_intrabar(p, [bar(0, 105, 99), bar(50, 111, 104)]) is None
+
+
+def test_post_horizon_sl_touch_does_not_lose_either():
+    # Symmetric: a post-horizon stop is equally unprovable - the pick is a time exit.
+    p = pick("LONG", 100, 110, 90)
+    assert _check_tp_sl_intrabar(p, [bar(0, 105, 99), bar(50, 106, 85)]) is None
+
+
+def test_all_bars_post_horizon_does_not_fake_resolve():
+    # No in-horizon bar at all -> the partial-window degrade already says None.
+    p = pick("LONG", 100, 110, 90)
+    assert _check_tp_sl_intrabar(p, [bar(50, 111, 104), bar(51, 111, 104)]) is None
+
+
+def test_pre_horizon_touch_still_resolves():
+    # Bar 47 is inside the 48h horizon -> unchanged behaviour.
+    p = pick("LONG", 100, 110, 90)
+    assert _reason(_check_tp_sl_intrabar(p, [bar(0, 105, 99), bar(47, 111, 104)])) == "TP_HIT"
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))

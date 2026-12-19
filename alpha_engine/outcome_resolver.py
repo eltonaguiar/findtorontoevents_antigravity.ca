@@ -2362,13 +2362,17 @@ def _write_outcomes_to_mysql(resolved_picks: list[dict]) -> int:
     UPSERT_SQL = (
         "INSERT INTO at_pick_outcomes "
         "(pick_id, symbol, strategy, asset_class, status, resolution_method, "
-        " pnl_pct, resolved_at, resolver_version) "
-        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+        " pnl_pct, resolved_at, resolver_version, forward_test_only) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
         "ON DUPLICATE KEY UPDATE "
         "  status=VALUES(status), "
         "  pnl_pct=VALUES(pnl_pct), "
         "  resolved_at=VALUES(resolved_at), "
-        "  resolution_method=VALUES(resolution_method)"
+        "  resolution_method=VALUES(resolution_method), "
+        # 2026-12-19: the flag decides whether a row may count toward a
+        # money-ready verdict (only forward_test_only resolutions do), yet it was
+        # never written - measured 0 of 28,724 resolved rows set. Carry it.
+        "  forward_test_only=VALUES(forward_test_only)"
     )
 
     cur = conn.cursor()
@@ -2414,7 +2418,8 @@ def _write_outcomes_to_mysql(resolved_picks: list[dict]) -> int:
             cur.execute(
                 UPSERT_SQL,
                 (pick_id, symbol, strategy, asset_class, status, resolution_method,
-                 pnl_pct, resolved_at, RESOLVER_VERSION),
+                 pnl_pct, resolved_at, RESOLVER_VERSION,
+                 1 if pick.get("forward_test_only") else 0),
             )
             upserted += 1
         except Exception as e:

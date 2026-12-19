@@ -123,3 +123,32 @@ def test_refresh_merges_new_rows_and_never_shrinks_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(unblock_rules, "_get", lambda url, timeout=30: b"[]")
     unblock_rules.refresh_funding("BTCUSDT")
     assert [r["fundingTime"] for r in json.loads(p.read_text())] == [1, 1793491200000]
+
+
+def test_fetch_fred_retries_transient_timeout(monkeypatch, tmp_path):
+    import unblock_rules as u
+    monkeypatch.setattr(u, 'FRED', str(tmp_path))
+    monkeypatch.setattr(u.time, 'sleep', lambda s: None)
+    calls = []
+
+    def flaky(url, timeout=30):
+        calls.append(timeout)
+        if len(calls) < 3:
+            raise TimeoutError('The read operation timed out')
+        return b'DATE,T10Y2Y\n2000-01-01,1.0\n2000-01-02,1.1\n'
+
+    monkeypatch.setattr(u, '_get', flaky)
+    p = u.fetch_fred('T10Y2Y')
+    assert open(p).read().startswith('DATE,T10Y2Y')
+    assert calls == [30, 60, 90]
+
+
+def test_fetch_fred_raises_after_exhausting_retries(monkeypatch, tmp_path):
+    import pytest
+    import unblock_rules as u
+    monkeypatch.setattr(u, 'FRED', str(tmp_path))
+    monkeypatch.setattr(u.time, 'sleep', lambda s: None)
+    monkeypatch.setattr(u, '_get', lambda url, timeout=30: (_ for _ in ()).throw(TimeoutError('x')))
+    with pytest.raises(TimeoutError):
+        u.fetch_fred('T10Y2Y')
+    assert not (tmp_path / 'T10Y2Y.csv').exists()

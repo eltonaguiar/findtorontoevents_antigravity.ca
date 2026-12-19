@@ -74,6 +74,10 @@ jobs:
             echo "census unchanged"
             exit 0
           fi
-          MAX_TOTAL_SECONDS=480 bash .github/scripts/safe_commit_push.sh \
+          # This repo is huge and a blobless fetch of the gap can exceed the helper's
+          # default 120 s network cap under load (run 50454097814: fetch 120 s x2,
+          # rebase/merge 75 s each -> the 480 s budget ran out before the push).
+          # Give network ops more headroom; still well under the 20-min job cap.
+          GIT_NET_TIMEOUT=240 MAX_TOTAL_SECONDS=900 bash .github/scripts/safe_commit_push.sh \
             "chore(gha): workflow census $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]" \
             reports/gha_workflow_census.json

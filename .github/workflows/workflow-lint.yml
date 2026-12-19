@@ -73,11 +73,21 @@ jobs:
       # recoverable: exiting now" - a truncated download reported as a lint failure.
       # Three attempts, and the binary must print its version before the lint step
       # is allowed to use it, so a broken download can never masquerade as a verdict.
+      # 2026-12-19: asset must match the runner arch. This job runs on the
+      # self-hosted gx10 pool (ARM64: gx10-arm64-linux*) via
+      # vars.ACTIONS_RUNNER_LABEL, and hardcoding linux_amd64 failed there with
+      # "cannot execute binary file: Exec format error" (exit 126, PR #2479) -
+      # a correct download of the wrong architecture. Select by uname -m.
       - name: Install actionlint 1.7.7
         run: |
           set -euo pipefail
           version=1.7.7
-          url="https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_linux_amd64.tar.gz"
+          case "$(uname -m)" in
+            x86_64|amd64)   asset="linux_amd64" ;;
+            aarch64|arm64)  asset="linux_arm64" ;;
+            *) echo "::error::unsupported runner arch: $(uname -m)"; exit 1 ;;
+          esac
+          url="https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_${asset}.tar.gz"
           for attempt in 1 2 3; do
             if curl -fsSL --retry 3 --retry-delay 2 --max-time 120 -o /tmp/actionlint.tgz "$url" \
                && tar -xzf /tmp/actionlint.tgz -C "$PWD" actionlint; then

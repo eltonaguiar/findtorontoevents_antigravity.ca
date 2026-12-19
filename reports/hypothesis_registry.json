@@ -2078,7 +2078,7 @@
             "status": "FORWARD_ACCRUING",
             "registered_at": "2026-06-13",
             "data_sample_lock": "at_signal_outcomes intrabar, n=108 as of 2026-06-13 16:19Z",
-            "result": "n=108: gross PF 1.53 (CI-LB 1.073); net@16bp PF 1.36 (CI-LB 0.953, sub-bar); IS/OOS net 1.44/1.30 (HOLDS, no decay); WR 47.2%; top-symbol RENDERUSDT 6% (diversified). Survives cost + holds OOS + diversified; only the CI-LB lower bound is short at n=108. See reports/CRYPTO_RSI5070_US_LEAD_CANDIDATE_2026-06-13.md. 2026-11-19 update: n=431 \u2014 gross PF 1.277 (CI-LB 1.047), net@16bp PF 1.119 (CI-LB 0.9158), IS/OOS net 1.079/1.157, top-symbol JUPUSDT 5.1%, last-30d WR 52.4% on n=42. The min_n=150 criterion is MET; only net CI-LB>1.15 still fails. The gate_eta in acceptance_criteria is a registration-time record and is no longer a live instruction (that date passed without a promotion). Source: audit_dashboard/data/crypto_rsi5070_us_forward_status.json.",
+            "result": "n=108: gross PF 1.53 (CI-LB 1.073); net@16bp PF 1.36 (CI-LB 0.953, sub-bar); IS/OOS net 1.44/1.30 (HOLDS, no decay); WR 47.2%; top-symbol RENDERUSDT 6% (diversified). Survives cost + holds OOS + diversified; only the CI-LB lower bound is short at n=108. See reports/CRYPTO_RSI5070_US_LEAD_CANDIDATE_2026-06-13.md. 2026-11-19 update: n=431 \u2014 gross PF 1.277 (CI-LB 1.047), net@16bp PF 1.119 (CI-LB 0.9158), IS/OOS net 1.079/1.157, top-symbol JUPUSDT 5.1%, last-30d WR 52.4% on n=42. The min_n=150 criterion is MET; only net CI-LB>1.15 still fails. The gate_eta in acceptance_criteria is a registration-time record and is no longer a live instruction (that date passed without a promotion). Source: audit_dashboard/data/crypto_rsi5070_us_forward_status.json. 2026-12-19 tracker rerun: n=455 honest intrabar trades, net@16bp PF 1.0657 (CI-LB 0.8849), gross PF 1.2133 (CI-LB 1.0076), n_eff 452.9, IS/OOS net 1.053/1.076, top-symbol AVAXUSDT 5.3%, WR 42.4%, status SHADOW_TRACKING; failing gate: net CI-LB>1.15. 90-day forward review fixed for 2027-03-23 (same gate, no threshold change). Source: tools/crypto_rsi5070_forward_tracker.py --stdout.",
             "kill_reason": null,
             "promotable": false,
             "promotable_reason": "Not a pod: reports/audit3_confirmatory.json has no pod for H-119, and forward_gate_block promotes only manifest pods (alpha_engine/audit3_tribunal.py:1603-1654) - non-pod hypotheses are reported under hypotheses[] and can never promote a cell. Marked non-promotable by the N3 orphan resolution 2026-11-22. Its 430 forward rows stay useful accruing evidence for the lead, but cannot gate a promotion; the same-date gate also fails on net PF CI-LB 0.9213<=1.0, IR 0.043<0.5, benchmark coverage 0.798<0.90.",
@@ -7252,6 +7252,38 @@
                 "formula": "1.0 + 0.15*log2(N)"
             },
             "notes": "Frozen at filing. Kill is evaluated at the MOST OPTIMISTIC cost (10bp RT): if it cannot clear PF 1.05 there, no cost assumption rescues it, so the kill is unarguable. House rule honoured: an unmeasured cost may gate a rejection but may never support a promotion."
+        },
+        {
+            "id": "H-324",
+            "asset_class": "ETF",
+            "family": "cross_sectional_momentum_u9",
+            "strategy_name": "etf_u9_mom252_h63_top3_forward",
+            "description": "90-day (63-trading-session) forward paper test of cross-sectional momentum on a frozen 9-ETF universe: SPY, QQQ, IWM, GLD, TLT, HYG, LQD, IEF, SHY. Rank the 9 ETFs by trailing 252-session total return (Yahoo Adj Close) at the decision close; hold the top 3 equal weight for 63 trading sessions (no skip, no stop, no target); 12 bps round-trip switch cost charged on the first session of the holding period. Initial decision: close 2026-12-18 -> picks QQQ, SPY, IWM; clock: sessions 2026-12-21..2027-03-23. Benchmark: equal-weight total return of the same 9 ETFs over the same 63 sessions. Frozen before the first forward session; any threshold change restarts the clock at n=0 and requires a new id.",
+            "test_statistic": "net cumulative excess return over the 63 forward sessions: strategy cumulative total return net of 12 bps initial switch cost minus U9 equal-weight total return, in percentage points",
+            "acceptance_criteria": {
+                "kill_rule": "KILL if net cumulative excess return <= 0.00% at clock end (2027-03-23)",
+                "survive_rule": "SURVIVE only if net cumulative excess return > 0.00%; SURVIVE is not a promotion and does not permit sizing, it only keeps the lead eligible for a longer forward test",
+                "min_sessions_for_verdict": 63,
+                "clock_start": "2026-12-21",
+                "clock_end": "2027-03-23",
+                "decision_date": "2026-12-18",
+                "lookback_sessions": 252,
+                "top_n": 3,
+                "hold_sessions": 63,
+                "cost_rt_bp": 12.0,
+                "parameter_change_policy": "changing any frozen threshold while the clock is open restarts the clock at n=0 and requires a new id"
+            },
+            "economic_prior": "Cross-sectional momentum (Jegadeesh & Titman 1993) and time-series trend across asset classes: assets that outperformed over the past year tend to keep outperforming over the next quarter. The U9 universe spans equities, bonds, credit and gold, so the effect is cross-asset, not one sector bet. Stated honestly: the exploratory result is weak after costs and multiple testing; the forward test exists to refute, not confirm.",
+            "status": "PRE_REGISTERED",
+            "registered_at": "2026-12-19",
+            "pre_registered_utc": "2026-12-19T16:45:00+00:00",
+            "data_sample_lock": "state/h324/entries_2026-12-18.json (picks QQQ/SPY/IWM from the 2026-12-18 close); ledger has 0 forward sessions at filing. The 162-variant retrospective sweep (1994-2026) was exploratory and is NOT part of the forward evidence.",
+            "doc": "docs/preregistration/ETF_U9_MOMENTUM_FORWARD_2026-12-21.md",
+            "harness": "tools/etf_u9_momentum_forward.py",
+            "prior_evidence": {
+                "exploratory_backtest": "U9, 252-session lookback, hold 63, top 3, 12 bps per switch, 1994-01-28..2026-12-17, n=6387 sessions. Price close: excess +4.40%/yr, t 2.12. Total-return (Adj Close): excess +2.92%/yr, t 1.41 (h1 0.85, h2 1.21, last 3y 1.47). 162-variant grid: mean t 0.52, max 2.12; Bonferroni bar ~3.6. NOT significant; kept only as a forward-paper candidate."
+            },
+            "banned_check": "Distinct from killed H-267 (18-ETF 12-1 skip-21 long-short monthly, REJECTED), H-277 (6m top-quartile rotation monthly, NO_INCREMENTAL_SKILL), H-289/H-290 (12-1 skip-21 top-3 of 5 and 5 vetted ETFs, REJECTED) and H-003 (12-1 skip-1m monthly sector top decile, rejected by walk-forward harness). This test uses a different universe (9 core cross-asset ETFs), a different lookback (252 sessions, no skip), a different hold (63 sessions) and a fixed top-3 long-only equal-weight book."
         }
     ],
     "fork2_new_signals": [

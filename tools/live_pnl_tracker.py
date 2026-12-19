@@ -394,6 +394,26 @@ def compute_pnl(entry: float, current: float, direction: str) -> float:
     return raw
 
 
+def _pick_timestamp(value) -> str | None:
+    """ISO-8601 UTC timestamp for a pick's source ``generated_at`` value.
+
+    ``picks_now_tracker.generated_at`` is the real per-pick creation time
+    (the SELECT in ``build`` reads it verbatim). Normalise naive datetimes
+    to UTC and keep aware ones in UTC so the page helper
+    (``computePickAge`` in funds.html, which appends ``Z`` to naive
+    strings) parses the value unambiguously. Returns ``None`` when the
+    source value is missing/empty — callers must not invent a timestamp.
+    """
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc).isoformat()
+    text = str(value).strip()
+    return text or None
+
+
 def dedupe_open_rows(rows) -> list:
     """Keep ONE row per (symbol, direction) — the first occurrence.
 
@@ -462,6 +482,7 @@ def build(apply_db: bool = False) -> dict:
                 "direction": p["direction"],
                 "entry_price": float(p["entry_price"]) if p["entry_price"] else None,
                 "generated_at": str(p["generated_at"]),
+                "opened_at": _pick_timestamp(p["generated_at"]),
                 "current_price": None,
                 "pnl_pct": None,
                 "tp_pct": (float(p["suggested_tp"]) / float(p["entry_price"]) - 1) * 100
@@ -510,6 +531,7 @@ def build(apply_db: bool = False) -> dict:
                 "entry_price": entry,
                 "entry_price_original": raw_entry if split_adjusted else None,
                 "generated_at": str(p["generated_at"]),
+                "opened_at": _pick_timestamp(p["generated_at"]),
                 "current_price": None,
                 "pnl_pct": None,
                 "tp_pct": round((tp / entry - 1) * 100, 1) if tp else None,
@@ -533,6 +555,7 @@ def build(apply_db: bool = False) -> dict:
             "entry_price": entry,
             "entry_price_original": raw_entry if split_adjusted else None,
             "generated_at": str(p["generated_at"]),
+            "opened_at": _pick_timestamp(p["generated_at"]),
             "current_price": round(price, 4),
             "pnl_pct": pnl,
             "tp_pct": round((tp / entry - 1) * 100, 1) if tp else None,

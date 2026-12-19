@@ -14,7 +14,8 @@ import re
 import ssl
 import sys
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 from ftplib import FTP_TLS
 from urllib.parse import quote
 
@@ -233,6 +234,34 @@ def validate_bars(bars):
     return sorted(bars, key=lambda b: utc(b["time"]))
 
 
+ET = ZoneInfo("America/New_York")
+US_SESSION_CLASSES = ("EQUITY", "ETF", "BOND")
+
+
+def session_open_minutes(start, end):
+    """Minutes of the regular US cash session (Mon-Fri 09:30-16:00 ET) inside [start, end)."""
+    total = 0.0
+    day = start.astimezone(ET).date() - timedelta(days=1)
+    last = end.astimezone(ET).date() + timedelta(days=1)
+    while day <= last:
+        if day.weekday() < 5:
+            opened = datetime.combine(day, time(9, 30), ET)
+            closed = datetime.combine(day, time(16, 0), ET)
+            lo, hi = max(opened, start), min(closed, end)
+            if hi > lo:
+                total += (hi - lo).total_seconds() / 60
+        day += timedelta(days=1)
+    return total
+
+
+def closure_explains_gap(previous, stamp, cls):
+    """True only when the whole (previous, stamp) gap sits outside the US cash session.
+    Unknown or 24/7 markets never get the benefit of the doubt."""
+    if cls not in US_SESSION_CLASSES:
+        return False
+    return session_open_minutes(previous + timedelta(hours=1), stamp) == 0
+
+
 def resolve_leg(leg, bars, now, cls):
     entry_time, expiry = utc(leg["entry_at"]), utc(leg["expires_at"])
     previous = None
@@ -243,7 +272,8 @@ def resolve_leg(leg, bars, now, cls):
             continue
         if previous is None and stamp != entry_time:
             raise ValueError("missing entry candle")
-        if previous is not None and stamp - previous > timedelta(hours=1):
+        if (previous is not None and stamp - previous > timedelta(hours=1)
+                and not closure_explains_gap(previous, stamp, cls)):
             raise ValueError("missing market candle or unverified session closure")
         previous = stamp
         is_long = leg["direction"] == "LONG"
@@ -280,8 +310,15 @@ def advance_trade(trade, bars, now):
                 trade.update(status="CANCELLED", error="No tradable entry within seven days")
             return
         first = ready[0]
-        if utc(first["time"]) - utc(trade["observed_at"]) > timedelta(hours=1):
-            raise ValueError("missing next-entry market candle or unverified session closure")
+        gap = utc(first["time"]) - utc(trade["observed_at"])
+        if gap > timedelta(hours=1):
+            if trade.get("asset_class") == "CRYPTO":
+                # 24/7 market: a >1h hole after the signal is missing data, not a session break.
+                raise ValueError("missing next-entry market candle")
+            # Session markets (EQUITY/ETF/FOREX/FUTURES/COMMODITY/BOND) legitimately wait for the
+            # next open (overnight, weekend). Entry is still the first tradable bar's open.
+            # Post-entry gaps stay strict: resolve_leg still blocks on unverified closures.
+            trade["entry_wait_hours"] = round(gap.total_seconds() / 3600, 2)
         trade["entry_at"], trade["entry"] = first["time"], number(first["open"])
         trade["expires_at"] = (utc(first["time"]) + timedelta(hours=48)).isoformat()
         trade["status"] = "OPEN"
