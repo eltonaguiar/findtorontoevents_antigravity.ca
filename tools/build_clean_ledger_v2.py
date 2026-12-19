@@ -50,6 +50,52 @@ def get_conn(autocommit=False):
 
 BANNED_SOURCES = ("Predictions", "sandbox_opposite", "rapid_fire", "incubator_gainer")
 
+# Forward flag classification
+# forward_test_only = 1 for live shadow/paper origin source systems
+FORWARD_TEST_SOURCE_SYSTEMS = (
+    "prediction_market_agents",
+    "multi_asset_copytrader",
+    "multi_asset_cot",
+    "cta_replicator",
+    "futures_tsmom_winner",
+    "forex_copy_trader",
+    "commodity_cross_momentum_winner",
+    "etf_risk_parity",
+    "fx_overnight_reversal",
+    "fx_cot_extremes",
+    "fx_carry_vix_regime",
+    "etf_vix_term_structure",
+    "bond_tlt_trend_vol_scaled",
+    "funding_rate_arb",
+    "academic_tsmom_volscaled",
+    "proven_edge",
+    "prediction_market_consensus",
+    "ml_strategy_reviver",
+    "ml_strategy_reviver_inverse",
+    "genome",
+    "genome_mutations",
+    "genome_mutation_lab",
+    "mutation_lab",
+    "dna_winner_picks",
+    "dna_rapid_fire_mutations",
+    "dna_confluence_mutations",
+    "signal_engine_mutations",
+    "battleground_luxalgo",
+    "battleground",
+    "luxalgo_filters",
+    "regime_terminal",
+    "feature_signals",
+    "alpha_engine",
+    "forward_signals",
+    "incubator_fwd",
+    "incubator_battleground",
+)
+
+# forward_validated = 1 for source systems with strategy-level ledger evidence
+FORWARD_VALIDATED_SOURCE_SYSTEMS = (
+    "copy_trader_intel",
+)
+
 CLEAN_STATUSES = (
     "CLEAN",
     "BANNED_SOURCE",
@@ -372,6 +418,51 @@ def populate_pick_outcomes_v2(cursor, dry_run):
 
 
 # ---------------------------------------------------------------------------
+# Forward flag population
+# ---------------------------------------------------------------------------
+def populate_forward_flags(cursor, dry_run):
+    """
+    Populate forward_test_only and forward_validated flags in at_pick_outcomes_v2
+    based on source_system lineage.
+    
+    Semantic rule:
+    - forward_test_only = 1 for live shadow/paper origin (real-time tracking sources)
+    - forward_validated = 1 for strategy-level ledger evidence (not resolution_method)
+    """
+    # Build CASE expressions for forward_test_only
+    ft_systems = ",".join(f"'{s}'" for s in FORWARD_TEST_SOURCE_SYSTEMS)
+    fv_systems = ",".join(f"'{s}'" for s in FORWARD_VALIDATED_SOURCE_SYSTEMS)
+    
+    sql = f"""
+    UPDATE at_pick_outcomes_v2 po
+    INNER JOIN trading_picks_v2 rp ON po.pick_id = rp.id
+    SET 
+        po.forward_test_only = CASE WHEN rp.source_system IN ({ft_systems}) THEN 1 ELSE 0 END,
+        po.forward_validated = CASE WHEN rp.source_system IN ({fv_systems}) THEN 1 ELSE 0 END
+    WHERE po.forward_test_only = 0 OR po.forward_validated = 0
+    """
+    n = run_sql(cursor, sql, dry_run, "UPDATE forward flags")
+    if not dry_run:
+        print(f"  Updated forward flags: {n} rows")
+    else:
+        # Dry-run: count how many would be affected
+        count_sql = f"""
+        SELECT 
+            SUM(CASE WHEN rp.source_system IN ({ft_systems}) THEN 1 ELSE 0 END) as forward_test_only_count,
+            SUM(CASE WHEN rp.source_system IN ({fv_systems}) THEN 1 ELSE 0 END) as forward_validated_count
+        FROM at_pick_outcomes_v2 po
+        INNER JOIN trading_picks_v2 rp ON po.pick_id = rp.id
+        WHERE po.forward_test_only = 0 OR po.forward_validated = 0
+        """
+        cursor.execute(count_sql)
+        result = cursor.fetchone()
+        ft_count = result['forward_test_only_count'] or 0
+        fv_count = result['forward_validated_count'] or 0
+        print(f"  [DRY-RUN] forward_test_only would be set for {ft_count} rows (source systems: {len(FORWARD_TEST_SOURCE_SYSTEMS)})")
+        print(f"  [DRY-RUN] forward_validated would be set for {fv_count} rows (source systems: {len(FORWARD_VALIDATED_SOURCE_SYSTEMS)})")
+
+
+# ---------------------------------------------------------------------------
 # Stats
 # ---------------------------------------------------------------------------
 def print_stats(cursor, dry_run):
@@ -545,6 +636,7 @@ def main():
             print("\n--- at_pick_outcomes_v2 ---")
             create_pick_outcomes_v2(cursor, dry_run)
             populate_pick_outcomes_v2(cursor, dry_run)
+            populate_forward_flags(cursor, dry_run)
 
             # stats
             print_stats(cursor, dry_run)
