@@ -95,6 +95,7 @@ jobs:
                 --current docs/strategy_hub/strategies_hub.json \
                 --previous git:HEAD \
                 --panel-dir data/cache/hub_scan \
+                --allow 'CR-08:BTCUSDT=previous row was built from the truncated funding cache fixed 2026-12-18; the Vision archive ends with the last complete month, n 21 -> 217' \
                 --table-out docs/strategy_hub/panel_freshness.json; then
             freshness_ok=false
             echo "::error title=panel-freshness regression::a row's latest exit moved backwards; previous hub kept, incident recorded in docs/strategy_hub/panel_freshness.json"
