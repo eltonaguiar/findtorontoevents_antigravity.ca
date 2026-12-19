@@ -338,7 +338,10 @@ def build_data(page):
         fals_txt = clip("KILLED " + gt.split("KILLED", 1)[1].strip(), 300) if "KILLED" in gt else clip(gt, 300)
         rr = repl.get(s.get("name"))
         claims.append({
-            "claim": "Slot %s %s (%s, preregistered)" % (s.get("slot"), s.get("name"), s.get("cadence")),
+            # Snapshot claim_text (when present) names the actual mechanism;
+            # the generic "Slot N name (cadence, preregistered)" format is the
+            # fallback for slots without one (2026-12-19 slot-5 correction).
+            "claim": s.get("claim_text") or "Slot %s %s (%s, preregistered)" % (s.get("slot"), s.get("name"), s.get("cadence")),
             "metric": "marks n=%s; last mark %s; holdings %s" % (
                 fmt(s.get("n_marks"), 0), s.get("last_mark") or "\u2014", s.get("holdings")),
             "n": s.get("n_marks"),

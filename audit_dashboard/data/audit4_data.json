@@ -157,7 +157,7 @@
   {
    "benchmark": "none in audit3 ledger",
    "claim": "MUTUAL_FUND: class verdict INSUFFICIENT_DATA",
-   "date": "2026-12-19 10:04Z",
+   "date": "2026-12-19 16:53Z",
    "falsifier": "a longer OOS window \u2014 the test has 23 monthly observations and needs years; or a ranking variable that is not past return (fees, flows, turnover)",
    "gate": "PROVEN requires forward n>=100; class absent from audit3.v1",
    "label": "exploratory (reference surface)",
@@ -165,7 +165,7 @@
    "n": null,
    "replication": "KILOCODE; Grok; hermes",
    "source_file": "intrabar_truth_by_class.json",
-   "source_generated_at": "2026-12-19T10:04:33Z",
+   "source_generated_at": "2026-12-19T16:53:21Z",
    "taxonomy": "INSUFFICIENT_DATA"
   },
   {
@@ -184,12 +184,12 @@
   },
   {
    "benchmark": "cash (FRED 3-month T-bill, DGS3MO)",
-   "claim": "Slot 5 crypto_funding_carry (monthly, preregistered)",
+   "claim": "Slot 5 crypto_funding_carry: delta-neutral spot-long/perp-short funding carry, 4 assets, monthly, cash when 30d funding <= 0",
    "date": "2026-12-15",
    "falsifier": "KILLED if excess-vs-cash 95% CI includes 0 after 12 months, or trailing 3-mo funding income < fees, or any leg negative funding 2 consecutive months.",
    "gate": "PROMOTE only if forward excess-vs-cash mean > 0 and 95% CI excludes 0 after >=12 monthly marks, AND cash-excess DSR at N>=45 stays >=0.95, AND funding income per month >= fees every month. KILLED if excess-vs-cash 95% CI includes 0 after 12 months, or trailing 3-mo funding income < fees, or any leg negative funding 2 consecutive months.",
    "label": "preregistered",
-   "metric": "marks n=0; last mark \u2014; holdings BTC/ETH/BNB/XRP equal weight (4 x 1/4)",
+   "metric": "marks n=0; last mark \u2014; holdings delta-neutral pairs (spot long + perp short), BTC/ETH/BNB/XRP 1/4 each; cash when funding <= 0",
    "n": 0,
    "replication": "local worker; hermes",
    "source_file": "audit4_forward_slots.json",
@@ -246,8 +246,8 @@
      "verdict": "NOT_PROVEN"
     },
     "intrabar": {
-     "n": 4053,
-     "pf": 1.022,
+     "n": 4056,
+     "pf": 1.021,
      "raw_verdict": "FAIL",
      "verdict": "NOT_PROVEN",
      "wr_pct": 35.9
@@ -264,7 +264,7 @@
    "raw_verdict": "WEAK",
    "replication": "KILOCODE; Grok; hermes",
    "replication_detail": "DSR-on-excess rule adopted: raw DSR 0.953 -> excess 0.123; raw-return DSR no longer gates",
-   "strategy_cells_raw": 913,
+   "strategy_cells_raw": 928,
    "verdict": "NOT_PROVEN",
    "verdict_source_file": "audit3_ledger.json",
    "verdict_source_generated_at": "2026-12-19T12:31:37.650142+00:00"
@@ -317,11 +317,11 @@
      "verdict": "NOT_PROVEN"
     },
     "intrabar": {
-     "n": 463,
-     "pf": 1.054,
+     "n": 464,
+     "pf": 1.05,
      "raw_verdict": "FAIL",
      "verdict": "NOT_PROVEN",
-     "wr_pct": 55.5
+     "wr_pct": 55.4
     },
     "policy_clean": {
      "n": 434,
@@ -519,7 +519,7 @@
    "raw_verdict": "KILL",
    "replication": "KILOCODE; Grok; hermes",
    "replication_detail": "DSR-on-excess rule adopted: raw DSR 0.953 -> excess 0.123; raw-return DSR no longer gates",
-   "strategy_cells_raw": 36,
+   "strategy_cells_raw": 37,
    "verdict": "KILLED",
    "verdict_source_file": "audit3_ledger.json",
    "verdict_source_generated_at": "2026-12-19T12:31:37.650142+00:00"
@@ -778,7 +778,7 @@
    "strategy_cells_raw": 0,
    "verdict": "INSUFFICIENT_DATA",
    "verdict_source_file": "intrabar_truth_by_class.json",
-   "verdict_source_generated_at": "2026-12-19T10:04:33Z"
+   "verdict_source_generated_at": "2026-12-19T16:53:21Z"
   }
  ],
  "corrections": {
@@ -1112,11 +1112,12 @@
     "benchmark": "cash (FRED 3-month T-bill, DGS3MO)",
     "cadence": "monthly",
     "cadence_rule": "monthly mark",
+    "claim_text": "Slot 5 crypto_funding_carry: delta-neutral spot-long/perp-short funding carry, 4 assets, monthly, cash when 30d funding <= 0",
     "evidence": "PR #2347; OVERALL Section 2 row dated 2026-12-15; docs/PREREG_crypto_funding_carry_2026-12-14.md",
     "extra": "gate benchmark = cash (delta-neutral); vs-BTC-hold DSR 0.000 is recorded but is NOT the gate",
     "first_mark": null,
     "gate": "PROMOTE only if forward excess-vs-cash mean > 0 and 95% CI excludes 0 after >=12 monthly marks, AND cash-excess DSR at N>=45 stays >=0.95, AND funding income per month >= fees every month. KILL if excess-vs-cash 95% CI includes 0 after 12 months, or trailing 3-mo funding income < fees, or any leg negative funding 2 consecutive months.",
-    "holdings": "BTC/ETH/BNB/XRP equal weight (4 x 1/4)",
+    "holdings": "delta-neutral pairs (spot long + perp short), BTC/ETH/BNB/XRP 1/4 each; cash when funding <= 0",
     "label": "preregistered",
     "last_mark": null,
     "n_marks": 0,
@@ -1134,7 +1135,7 @@
    "docs/PREREG_etf_xsmom_slot_20261214.md; docs/etf_xsmom_gate_checks.json"
   ]
  },
- "generated_at_utc": "2026-12-19T12:31:48Z",
+ "generated_at_utc": "2026-12-19T18:26:55Z",
  "links": {
   "action_plan_doc": "https://docs.google.com/document/d/1pWIQq6BClI-BFw1FNSfj_NkKNOvxJSguNUzr4wLJPXo/edit",
   "audit3_page": "https://findtorontoevents.ca/audit3/",
@@ -1312,11 +1313,11 @@
   },
   "intrabar_truth_by_class": {
    "file": "intrabar_truth_by_class.json",
-   "generated_at": "2026-12-19T10:04:33Z"
+   "generated_at": "2026-12-19T16:53:21Z"
   },
   "strategy_perf_by_class": {
    "file": "strategy_perf_by_class.json",
-   "generated_at": "2026-12-17T13:12:06.053035+00:00",
+   "generated_at": "2026-12-19T14:36:37.936933+00:00",
    "n_classes": 11
   }
  },

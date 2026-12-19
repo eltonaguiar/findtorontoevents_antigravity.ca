@@ -937,12 +937,13 @@
    "date": "2026-12-15",
    "dsr": "excess-vs-cash DSR 1.0 (N=45 and N=60); excess-vs-BTC-buy-hold 0.0 (not the gate)",
    "family": "CR-FUNDING-CARRY",
-   "hypothesis": "crypto_funding_carry slot 5: long spot / short perp when trailing 30d mean Binance funding > 0, else cash; 12 liquid symbols, monthly, 5 bps/side both legs",
+   "hypothesis": "crypto_funding_carry slot 5: delta-neutral long spot / short perp when trailing 30d mean Binance funding > 0, else cash; 4 assets (BTC, ETH, BNB, XRP), monthly, 20 bps round-trip per position-month",
    "n": "IS n=47 months; OOS n=35 months; forward marks 0",
    "raw_verdict": "FORWARD",
    "source": "docs/PREREG_crypto_funding_carry_2026-12-14.md; docs/review_2026-12-14/crypto_funding_carry_isoos.json",
    "source_group": "registered_forward",
-   "verdict": "FORWARD"
+   "verdict": "FORWARD",
+   "correction_note": "CORRECTION 2026-12-19: hypothesis wording corrected to the frozen prereg spec (4 assets, 20bp RT; was '12 liquid symbols, 5 bps/side'). Claim figures in dsr/n fields are the ORIGINAL registration claims, REFUTED by independent replication 2026-12-19 (IS +74.3bps/mo n=36 / OOS -4.3 n=36 @20bp, DSR 0.56/0.007) — see antigravity_review PR #104 + child_structural_premia. Original fields preserved as history; verdict unchanged (FORWARD = collecting marks)."
   },
   {
    "agent": "hermes + API worker (preregistered)",
