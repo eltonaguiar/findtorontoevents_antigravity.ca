@@ -52,6 +52,13 @@ Strategy semantics (read from source, `drought=0` as the scanner default)
 
 All four emit only "BUY" (LONG). The exit convention is shared: entry at close,
 20-bar time stop or 2*ATR20 stop (stop first), -8bp EQUITY slippage.
+
+Since the 2026-12-19 re-registration the emitter also enforces the pod's stated
+expression: position size is inverse-vol scaled (15% annualised target on 20-day
+realised vol, clipped 0.25x-2.0x) and carried into `pnl_pct`, the universe is the
+point-in-time snapshot at `PIT_PATH` reduced to US large caps by
+`EXCLUDED_SYMBOLS`, and a name must clear 252 bars of history, a $5 close and a
+$5M 20-day ADV at the signal bar to be emitted at all.
 """
 from __future__ import annotations
 
