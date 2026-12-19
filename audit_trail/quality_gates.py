@@ -3002,6 +3002,26 @@ BLOCKED_ASSET_STRATEGY_PAIRS = {
     # of recent block batch lands. Adding here as full block — narrowest reading of opencode's
     # "hot-list only during UTC 14-22" recommendation = block lazlxalgo-class strategy outright.
     ("CRYPTO", "luxalgo_filters"),                          # n>=20 PF~1.12 17.5% vol drag concentration risk
+
+    # ── 2026-12-19: CRYPTO per-source demotion, pinned by tests/test_crypto_demotion_2026_12_17.py ──
+    # That test was merged 2026-12-17 as the spec, but the pairs below were never added here,
+    # so it failed on main (CI Tests shard 1) and every PR inherited the red. Ground truth:
+    # alpha_engine/data/walkforward_results.json (regenerated 2026-12-19T02:43Z) - all 12 have
+    # verdict FAILING and PF < 1 where measured. Keepers (prediction_market_consensus,
+    # clone_hl_copy_lb_None, vwap_deviation_reversion_eth_v1, luxalgo_confluence) stay unblocked.
+    # If the walkforward data later flips one of these positive, remove it here AND update the test.
+    ("CRYPTO", "crypto-momentum-scout"),                    # wf_oos_sharpe -67.6  n=47 PF 0.36
+    ("CRYPTO", "crypto-rsi-divergence-scout"),              # wf_oos_sharpe null   n=13 PF 0.07
+    ("CRYPTO", "btc-4h-rsi-macd-scout"),                    # wf_oos_sharpe -27.8  n=16 PF 0.21
+    ("CRYPTO", "crypto_signal_engine"),                     # not in wf export; FAILING per test spec
+    ("CRYPTO", "cci-crypto-reversal"),                      # wf_oos_sharpe -27.3  n=22 PF 0.10
+    ("CRYPTO", "rsi-divergence-scalp-scout"),               # wf_oos_sharpe +3.6 but FAILING, PF 0.74
+    ("CRYPTO", "crypto-bb-squeeze-scout"),                  # wf_oos_sharpe -91.4  n=19 PF 0.39
+    ("CRYPTO", "ema-ribbon-momentum-scout"),                # wf_oos_sharpe -21.1  n=17 PF 0.20
+    ("CRYPTO", "price-accel-scout"),                        # wf_oos_sharpe -7.6   n=66 PF 0.76
+    ("CRYPTO", "crypto-funding-confluence"),                # wf_oos_sharpe -4.6   n=19 PF 0.27
+    ("CRYPTO", "extreme_fear"),                             # wf_oos_sharpe -5.8   n=197 PF 0.50
+    ("CRYPTO", "macd_rsi_m048"),                            # not in wf export; FAILING per test spec
 }
 
 
