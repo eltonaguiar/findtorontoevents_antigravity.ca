@@ -87,6 +87,76 @@ MAX_HOLD_HOURS_BY_CLASS = {
 }
 
 
+_RESOLUTION_TS_KEYS = ("resolved_at", "closed_at", "exit_date", "exit_time", "close_time")
+
+
+def _resolution_timestamp(pick: dict):
+    """Resolution time for the outcome row, or None.
+
+    NEVER falls back to ``timestamp``: that is the pick's ENTRY time, so
+    stamping it as resolved_at made every outcome look resolved at entry
+    (audit finding, resolver audit e1e0c57f). A missing resolution time stays
+    NULL instead of being fabricated from the entry.
+    """
+    for ts_key in _RESOLUTION_TS_KEYS:
+        ts_val = pick.get(ts_key)
+        if ts_val:
+            return str(ts_val).replace("T", " ").replace("Z", "")[:19]
+    return None
+
+
+TIME_EXPIRED_SHARE_WARN = 0.5  # visibility threshold only; any hard cap is owner policy
+_TIME_EXIT_REASONS = ("TIME_EXIT", "EXPIRED", "TIME", "TIMEOUT", "MAX_HOLD")
+
+
+def _is_time_exit_row(row: dict) -> bool:
+    return (str(row.get("resolution_method") or "").upper() == "TIME_EXPIRED"
+            or str(row.get("exit_reason") or "").upper() in _TIME_EXIT_REASONS)
+
+
+def _time_expired_share(rows) -> tuple:
+    """(n_time, n_total, share) of time-exit rows among resolved rows."""
+    rows = [r for r in rows if isinstance(r, dict)]
+    n_total = len(rows)
+    n_time = sum(1 for r in rows if _is_time_exit_row(r))
+    return n_time, n_total, (n_time / n_total if n_total else 0.0)
+
+
+def _max_time_expired_share():
+    """Env cap RESOLVER_MAX_TIME_EXPIRED_SHARE (0..1) or None (no cap)."""
+    raw = os.environ.get("RESOLVER_MAX_TIME_EXPIRED_SHARE")
+    if not raw:
+        return None
+    try:
+        v = float(raw)
+    except ValueError:
+        return None
+    return v if 0.0 <= v <= 1.0 else None
+
+
+def _flag_time_expired_over_cap(rows):
+    """Flag (never drop) time-exit rows when the run's share exceeds the env cap.
+
+    A TIME_EXIT is a bookkeeping exit, not a measured outcome: uncapped it can
+    swamp the ledger (audit finding, resolver audit e1e0c57f). The hard cap is
+    owner policy, read from the environment, so the default run only warns.
+    Returns (rows, n_time, share).
+    """
+    n_time, n_total, share = _time_expired_share(rows)
+    if n_total and share >= TIME_EXPIRED_SHARE_WARN:
+        log.warning("TIME_EXPIRED share %.0f%% (%d/%d) - bookkeeping exits are a "
+                    "large share of this run", 100 * share, n_time, n_total)
+    cap = _max_time_expired_share()
+    if cap is not None and share > cap:
+        for r in rows:
+            if isinstance(r, dict) and _is_time_exit_row(r):
+                r["_time_expired_over_cap"] = True
+        log.warning("TIME_EXPIRED share %.0f%% exceeds cap %.0f%% - time-exit rows "
+                    "flagged _time_expired_over_cap (not dropped)",
+                    100 * share, 100 * cap)
+    return rows, n_time, share
+
+
 def _build_resolved_row(pick: dict, reason: str, exit_price: float, pnl_pct: float,
                         res_method: str | None, pp_price: float | None, now) -> dict:
     """The CLOSED row this resolver appends, from one resolution.
@@ -105,6 +175,9 @@ def _build_resolved_row(pick: dict, reason: str, exit_price: float, pnl_pct: flo
         "exit_reason": reason,
         "status": "CLOSED",
         "resolution_method": res_method,  # "intrabar" (accurate) | "close_approx" (Bug 1B)
+        # Public consumption key for the same-bar TP+SL flag: SL-first, so pnl_pct is a
+        # LOWER bound. Downstream WR/PF can exclude or discount these rows.
+        "intrabar_ambiguous": bool(pick.get("_intrabar_ambiguous")),
         "resolved_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "current_price_at_resolve": pp_price if pp_price is not None else exit_price,
         "_resolver_version": RESOLVER_VERSION,
@@ -1464,6 +1537,31 @@ def _heal_no_price_row(row):
     return row
 
 
+BACKFILL_QUARANTINE_REASON = f"backfill:resolver_version<{RESOLVER_VERSION}"
+
+
+def _quarantine_backfill_rows(rows):
+    """Flag rows written by an older resolver as backfill-quarantined.
+
+    Every row the resolver writes is stamped with ``_resolver_version``, but
+    nothing ever read it back: rows backfilled by pre-universal_v2.1 code were
+    indistinguishable from current-quality resolutions (audit finding,
+    resolver audit e1e0c57f). Quarantined rows are KEPT - dedupe must not
+    re-resolve them - but carry ``_backfill_quarantined: True`` plus a reason
+    so downstream trust stats can exclude them.
+    Returns (rows, n_quarantined).
+    """
+    out, n = [], 0
+    for r in rows:
+        if isinstance(r, dict) and r.get("_resolver_version") != RESOLVER_VERSION:
+            r = dict(r)
+            r["_backfill_quarantined"] = True
+            r["_quarantine_reason"] = BACKFILL_QUARANTINE_REASON
+            n += 1
+        out.append(r)
+    return out, n
+
+
 def load_existing_resolved():
     """Load previously resolved picks to avoid duplicates."""
     if RESOLVED_FILE.exists():
@@ -1471,7 +1569,13 @@ def load_existing_resolved():
             data = json.loads(RESOLVED_FILE.read_text(encoding="utf-8"))
             rows = data if isinstance(data, list) else data.get("resolved", [])
             if isinstance(rows, list):
-                return [_heal_no_price_row(r) for r in rows]
+                healed = [_heal_no_price_row(r) for r in rows]
+                healed, n_quarantined = _quarantine_backfill_rows(healed)
+                if n_quarantined:
+                    log.info("Backfill quarantine: %d row(s) not at %s flagged "
+                             "(kept for dedupe, excluded from trust stats)",
+                             n_quarantined, RESOLVER_VERSION)
+                return healed
             return []
         except Exception:
             return []
@@ -1618,15 +1722,7 @@ def _write_outcomes_to_mysql(resolved_picks: list) -> int:
                     pnl_raw = float(pick.get("pnl_pct", pick.get("pnl", 0)) or 0)
                     pnl_pct = round(max(-100.0, min(100.0, pnl_raw)), 4)
 
-                    resolved_at = None
-                    for ts_key in ("resolved_at", "closed_at", "exit_date", "timestamp"):
-                        ts_val = pick.get(ts_key)
-                        if ts_val:
-                            try:
-                                resolved_at = str(ts_val).replace("T", " ").replace("Z", "")[:19]
-                            except Exception:
-                                pass
-                            break
+                    resolved_at = _resolution_timestamp(pick)
 
                     params = {
                         "symbol": symbol,
@@ -1785,7 +1881,7 @@ def main():
     resolved_ids = {make_pick_id(r) for r in existing_resolved if isinstance(r, dict)}
 
     newly_resolved = []
-    stats = defaultdict(lambda: {"checked": 0, "tp_hit": 0, "sl_hit": 0, "expired": 0, "no_price": 0, "no_entry": 0})
+    stats = defaultdict(lambda: {"checked": 0, "tp_hit": 0, "sl_hit": 0, "expired": 0, "no_price": 0, "no_entry": 0, "intrabar_ambiguous": 0})
 
     for system_name, rel_path in SYSTEM_SOURCES:
         path = ROOT / rel_path
@@ -2058,6 +2154,10 @@ def main():
                     stats[system_name]["tp_hit"] += 1
                 else:
                     stats[system_name]["sl_hit"] += 1
+                # Consume the same-bar TP+SL ambiguity flag set by _check_tp_sl_intrabar.
+                # Previously the flag was written onto the pick and never read by anything.
+                if pick.get("_intrabar_ambiguous"):
+                    stats[system_name]["intrabar_ambiguous"] += 1
 
                 log.info("  %s %s %s %s pnl=%+.2f%%", reason, system_name, pick["symbol"], pick["direction"], pnl_pct)
                 continue
@@ -2126,6 +2226,9 @@ def main():
                     (now - pick_dt).total_seconds() / 3600,
                 )
 
+    # TIME_EXPIRED share cap (owner policy via env): flag, never drop.
+    newly_resolved, _n_time, _te_share = _flag_time_expired_over_cap(newly_resolved)
+
     # Save resolved picks
     all_resolved = existing_resolved + newly_resolved
 
@@ -2171,11 +2274,14 @@ def main():
     total_tp = sum(s["tp_hit"] for s in stats.values())
     total_sl = sum(s["sl_hit"] for s in stats.values())
     total_expired = sum(s["expired"] for s in stats.values())
+    total_ambiguous = sum(s["intrabar_ambiguous"] for s in stats.values())
     total_resolved = total_tp + total_sl + total_expired
 
     log.info("Systems scanned: %d", len(stats))
     log.info("Active picks checked: %d", total_checked)
     log.info("Newly resolved: %d (TP: %d, SL: %d, Expired: %d)", total_resolved, total_tp, total_sl, total_expired)
+    if total_ambiguous:
+        log.info("  same-bar TP+SL ambiguous (SL-first, pnl is a lower bound): %d", total_ambiguous)
     log.info("Total resolved (cumulative): %d", len(all_resolved))
 
     if stats:
@@ -2184,8 +2290,8 @@ def main():
         for sys_name in sorted(stats):
             s = stats[sys_name]
             resolved = s["tp_hit"] + s["sl_hit"] + s["expired"]
-            log.info("  %-30s checked=%d resolved=%d (TP:%d SL:%d EXP:%d) no_price=%d",
-                    sys_name, s["checked"], resolved, s["tp_hit"], s["sl_hit"], s["expired"], s["no_price"])
+            log.info("  %-30s checked=%d resolved=%d (TP:%d SL:%d EXP:%d ambig:%d) no_price=%d",
+                    sys_name, s["checked"], resolved, s["tp_hit"], s["sl_hit"], s["expired"], s["intrabar_ambiguous"], s["no_price"])
 
     log.info("=" * 70)
     log.info("Resolved picks saved to: %s", RESOLVED_FILE)
