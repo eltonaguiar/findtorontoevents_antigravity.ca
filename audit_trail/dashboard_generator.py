@@ -4937,6 +4937,30 @@ def _pick_hold_duration_seconds(pick: dict) -> float | None:
     return (ex - en).total_seconds()
 
 
+# Ledgers quarantined as unmeasurable (2026-12-19).
+# genome/data/closed_picks.json: all 1,420 mega_mutation_* rows carry no
+# entry_time (0/1420), so hold duration and exit-bar replay cannot be checked;
+# a Binance kline replay found 0/887 TP rows verifiable, and 1,419 rows had
+# ~56% pnl/price mismatches. Until the ledger is regenerated with entry times
+# and intrabar-resolvable rows, its resolved picks must not feed WR/PF/PnL.
+# Opt back in for inspection with FTE_INCLUDE_QUARANTINED_LEDGERS=1.
+_QUARANTINED_LEDGER_PREFIXES = ("mega_mutation",)
+
+
+def _include_quarantined_ledgers() -> bool:
+    """Opt-in switch: let quarantined ledgers feed metrics again."""
+    return os.environ.get("FTE_INCLUDE_QUARANTINED_LEDGERS", "0").strip().lower() in (
+        "1", "true", "yes")
+
+
+def _is_quarantined_ledger_row(pick: dict) -> bool:
+    """True when the row belongs to a ledger retired as unmeasurable."""
+    strategy = str(pick.get("strategy") or pick.get("strategy_name") or "").strip().lower()
+    source = str(pick.get("source_system") or pick.get("system") or "").strip().lower()
+    return (strategy.startswith(_QUARANTINED_LEDGER_PREFIXES)
+            or source.startswith(_QUARANTINED_LEDGER_PREFIXES))
+
+
 def _is_valid_resolved_pick(pick: dict) -> bool:
     """Return True only for picks that should count in performance metrics.
 
@@ -5043,6 +5067,9 @@ def _is_valid_resolved_pick(pick: dict) -> bool:
             "CLOSED",
         }:
             return False
+
+    if not _include_quarantined_ledgers() and _is_quarantined_ledger_row(pick):
+        return False
 
     return True
 
