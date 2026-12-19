@@ -10,6 +10,8 @@ underneath is not:
   * **P/L = 0.0% outliers**: a resolved row whose recorded return is exactly
     zero is almost always "price never moved / price never fetched", not a
     breakeven trade, and it skews win rate and profit factor
+  * **zero-mass profit factor**: a strategy whose resolved rows are mostly
+    exactly flat displays a PF that is not a measured ratio
   * **censored profit factor** (the 99.x sentinel) presented as a measurement
   * **rows with no sample** (``decided_trades == 0``) rendered as performance
   * **stale sources**: a producer whose newest artifact is older than its budget
@@ -60,6 +62,15 @@ SOURCE_BUDGETS = (
 CRITICAL = "critical"
 WARN = "warning"
 INFO = "info"
+
+# Zero-mass PF guard. A profit factor is a ratio of real outcomes only when
+# most resolved trades actually moved. Across this pick book 64.7% of
+# resolved rows carry pnl_pct exactly 0.0, so a strategy can show PF > 2 from
+# a handful of wins while its expectancy is ~0. Flag a strategy when its flat
+# share is at least half and its PF excluding the flat rows is still high.
+ZERO_MASS_MIN_ROWS = 30
+ZERO_MASS_FLAT_SHARE = 0.5
+ZERO_MASS_PF = 1.5
 
 
 def _load(path: Path) -> List[dict]:
@@ -183,6 +194,43 @@ def check_closed() -> Dict[str, Any]:
             "pct_of_resolved": round(100.0 * len(zero_pl) / max(len(resolved), 1), 2),
             "by_exit_reason": dict(by_exit.most_common(8)),
             "by_source": dict(by_src.most_common(8)),
+        })
+
+    by_strategy: Dict[str, List[float]] = defaultdict(list)
+    for r in resolved:
+        pnl = _num(r.get("pnl_pct"))
+        if pnl is None:
+            continue
+        key = str(r.get("strategy") or r.get("source_system") or "?")
+        by_strategy[key].append(pnl)
+
+    zero_mass = []
+    for key, pnls in by_strategy.items():
+        if len(pnls) < ZERO_MASS_MIN_ROWS:
+            continue
+        flat = sum(1 for p in pnls if p == 0.0)
+        share = flat / len(pnls)
+        if share < ZERO_MASS_FLAT_SHARE:
+            continue
+        wins = sum(p for p in pnls if p > 0)
+        losses = -sum(p for p in pnls if p < 0)
+        pf = (wins / losses) if losses > 0 else None
+        if pf is not None and pf < ZERO_MASS_PF:
+            continue
+        zero_mass.append({
+            "strategy": key,
+            "n": len(pnls),
+            "flat_share": round(share, 3),
+            "pf_ex_flat": None if pf is None else round(pf, 2),
+        })
+    if zero_mass:
+        findings.append({
+            "severity": WARN,
+            "kind": "zero_mass_profit_factor",
+            "count": len(zero_mass),
+            "note": "PF is not a measured ratio when most resolved trades are exactly "
+                    "flat; audit intrabar truth before promoting any of these",
+            "detail": sorted(zero_mass, key=lambda x: x["flat_share"], reverse=True)[:10],
         })
 
     missing_pl = [r for r in resolved if _num(r.get("pnl_pct")) is None]
