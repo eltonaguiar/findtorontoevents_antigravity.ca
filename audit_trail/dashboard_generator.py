@@ -4007,7 +4007,7 @@ JSON_PICK_SOURCES = [
         "deploy_riseoftheclaw/riseoftheclaw/data/active_picks.json",
         None,
     ),
-    ("forward_signals", "incubator/backtest_results/forward_signals.json", None),
+    ("incubator_fwd", "incubator/backtest_results/forward_signals.json", None),  # canonical label (refs #2472); JSON file name unchanged
     # ── LuxAlgo-Inspired Confluence Filters (RSI Prediction + Breakout + Streak + Vol + SVM) ──
     (
         "luxalgo_filters",

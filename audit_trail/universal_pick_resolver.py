@@ -346,7 +346,7 @@ SYSTEM_SOURCES = [
     # ── Signal Validation DB ──
     ("signal_validation",        "signals_database.json"),
     # ── Incubator forward signals ──
-    ("forward_signals",          "incubator/backtest_results/forward_signals.json"),
+    ("incubator_fwd",            "incubator/backtest_results/forward_signals.json"),  # canonical label (refs #2472); JSON file name unchanged
     # ── Prediction market agents ──
     ("polymarket_signals",       "alpha_engine/data/polymarket_signals.json"),
     ("pm_momentum_signals",      "prediction_market_agents/data/momentum_signals.json"),
