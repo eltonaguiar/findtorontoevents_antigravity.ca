@@ -19,6 +19,7 @@
 #   tools/ai_menu.sh strata-models         # list installed Strata models
 #   tools/ai_menu.sh strata-status [--url URL] # check Strata server status
 #   tools/ai_menu.sh strata-qwen4 [--plan] # plan or launch isolated Qwen4 Ultra
+#   tools/ai_menu.sh searxng [--n N] "query"  # keyless web search via fleet SearXNG (gx10)
 
 set -uo pipefail
 
@@ -57,6 +58,7 @@ PROJECT_CMDS=(
   "strata-models|tools/strata_ai_menu.sh|bash|List installed Strata models|models"
   "strata-status|tools/strata_ai_menu.sh|bash|Check Strata server status|status"
   "strata-qwen4|tools/strata_ai_menu.sh|bash|Plan or launch isolated Qwen4 Ultra|qwen4"
+  "searxng|tools/searxng_search.py|python3|Keyless web search via fleet SearXNG"
 )
 
 # --- Full-autonomy ("YOLO") flag injection -------------------------------------

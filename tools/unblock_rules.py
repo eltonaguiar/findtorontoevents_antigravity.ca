@@ -336,6 +336,91 @@ def r_cr08():
     return trades
 
 
+def _write_json_atomic(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump(data, fh)
+    os.replace(tmp, path)
+
+
+def refresh_funding(sym):
+    """Refresh the funding cache, keeping all older prints.
+
+    fapi caps one page at 500 prints even when limit=1000 is asked for, so an
+    unpaged call covers only ~5.5 months. On 2026-12-18 the cache was rebuilt
+    that way and CR-08 lost 2 recent trades (panel freshness regression). Page
+    back over the recent window, merge by fundingTime, never shrink the cache
+    and never write an empty list over a good one. When fapi is blocked (HTTP
+    451 on the runner) and there is no cache yet, use the Vision archive.
+    """
+    os.makedirs(FUND, exist_ok=True)
+    p = os.path.join(FUND, sym + "_funding.json")
+    existing = []
+    if os.path.exists(p) and os.path.getsize(p) > 2:
+        try:
+            with open(p) as fh:
+                existing = json.load(fh)
+        except Exception:
+            existing = []
+    fresh, start = [], None
+    for _ in range(6):
+        url = "https://fapi.binance.com/fapi/v1/fundingRate?symbol=%s&limit=1000" % sym
+        if start:
+            url += "&endTime=%d" % start
+        try:
+            page = json.loads(_get(url))
+        except Exception:
+            break
+        if not page:
+            break
+        fresh = page + fresh
+        start = page[0]["fundingTime"] - 1
+    if not fresh and not existing:
+        fresh = _vision_funding(sym)
+    by_ts = {int(r["fundingTime"]): r for r in existing}
+    for r in fresh:
+        by_ts[int(r["fundingTime"])] = r
+    merged = [by_ts[k] for k in sorted(by_ts)]
+    if merged and len(merged) >= len(existing):
+        _write_json_atomic(p, merged)
+    return p, len(merged), len(fresh)
+
+
+def refresh_klines(sym="BTCUSDT", interval="8h", pages=4):
+    """Refresh 8h spot klines, keeping older bars and never shrinking."""
+    os.makedirs(FUND, exist_ok=True)
+    p = os.path.join(FUND, sym + "_" + interval + ".json")
+    existing = []
+    if os.path.exists(p):
+        try:
+            with open(p) as fh:
+                existing = json.load(fh)
+        except Exception:
+            existing = []
+    fresh, end = [], None
+    for _ in range(pages):
+        url = "https://api.binance.com/api/v3/klines?symbol=%s&interval=%s&limit=1000" % (sym, interval)
+        if end:
+            url += "&endTime=%d" % end
+        try:
+            page = json.loads(_get(url))
+        except Exception:
+            break
+        if not page:
+            break
+        fresh = page + fresh
+        end = page[0][0] - 1
+    if not fresh and not existing:
+        fresh = _vision_klines(sym, interval)
+    by_ts = {int(r[0]): r for r in existing}
+    for r in fresh:
+        by_ts[int(r[0])] = r
+    merged = [by_ts[k] for k in sorted(by_ts)]
+    if merged and len(merged) >= len(existing):
+        _write_json_atomic(p, merged)
+    return p, len(merged), len(fresh)
+
+
 # -------------------------------------------------------------------- bond
 def _as_date(v):
     """ISO day from a panel/WRDS-style stamp (`2005-05-19 04:00:00` -> `2005-05-19`).

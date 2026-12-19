@@ -219,27 +219,25 @@ for s in ['DGS2','DGS5','DGS10','T10YIE','T10Y2Y','DFII10','DFF']:
     run([
         sys.executable, "-c",
         """
-import urllib.request, json, os
+import os, sys
 os.makedirs('data/cache/funding', exist_ok=True)
+sys.path.insert(0, 'tools')
+import unblock_rules as u
 for sym in ['BTCUSDT','ETHUSDT','SOLUSDT']:
-    p = f'data/cache/funding/{sym}_funding.json'
-    if os.path.exists(p) and os.path.getsize(p) > 2:
-        print(f'  {sym}: cached ({os.path.getsize(p)} bytes)')
-        continue
-    url = f'https://fapi.binance.com/fapi/v1/fundingRate?symbol={sym}&limit=1000'
+    # Refresh and MERGE into the cache. A single fapi page holds only 500
+    # prints (~5.5 months); overwriting the cache with it dropped CR-08's
+    # earlier trades (panel freshness regression 2026-12-18).
     try:
-        with urllib.request.urlopen(url, timeout=30) as r:
-            data = json.loads(r.read())
-        if data:
-            with open(p, 'w') as f:
-                json.dump(data, f)
-            print(f'  {sym}: {len(data)} prints')
-        else:
-            print(f'  {sym}: empty response, cache kept')
+        _, total, new = u.refresh_funding(sym)
+        print(f'  {sym}: {total} prints ({new} refreshed)')
     except Exception as e:
-        # HTTP 451 on the GitHub runner: tools/unblock_rules.py falls back to
-        # the public data.binance.vision archive. Never overwrite a good cache.
-        print(f'  {sym} FAILED: {e} (unblock_rules.py will use the Vision archive)')
+        print(f'  {sym} FAILED: {e} (existing cache kept)')
+for sym in ['BTCUSDT']:
+    try:
+        _, total, new = u.refresh_klines(sym, '8h')
+        print(f'  {sym} 8h klines: {total} bars ({new} refreshed)')
+    except Exception as e:
+        print(f'  {sym} 8h klines FAILED: {e} (existing cache kept)')
 """
     ], "Binance funding refresh", 60)
 
