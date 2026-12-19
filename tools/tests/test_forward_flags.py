@@ -62,6 +62,8 @@ FORWARD_TEST_SOURCE_SYSTEMS = {
     "regime_terminal",
     "feature_signals",
     "alpha_engine",
+    "forward_signals",
+    "incubator_fwd",
     "incubator_battleground",
 }
 
@@ -111,19 +113,25 @@ class TestForwardFlagLogic:
             print(f"Note: Source systems in both sets: {intersection}")
 
     def test_unverified_suspect_systems_removed(self):
-        """PR #2465 review: names with no live writer must not be forward-marked.
+        """PR #2472: dna_* aliases removed; live forward names kept.
 
-        Genome mutation files reach the ledger as genome_mutations (integrator
-        relabel), which stays. alpha_engine stays (positive emitter evidence).
+        Removed (alias cleanup): genome mutation files reach the ledger as
+        genome_mutations (integrator relabel), which stays. alpha_engine
+        stays (positive emitter evidence).
+        Kept (correction): forward_signals + incubator_fwd both label the
+        same live forward-paper file/scanner (ledger rows under both names,
+        435 / 964 at 2026-12-19 read); dropping either reclassifies real
+        forward paper.
         """
         removed = {
             "dna_winner_picks", "dna_rapid_fire_mutations",
             "dna_confluence_mutations", "signal_engine_mutations",
-            "forward_signals", "incubator_fwd",
         }
         assert removed.isdisjoint(FORWARD_TEST_SOURCE_SYSTEMS)
         assert "genome_mutations" in FORWARD_TEST_SOURCE_SYSTEMS
         assert "alpha_engine" in FORWARD_TEST_SOURCE_SYSTEMS
+        assert "forward_signals" in FORWARD_TEST_SOURCE_SYSTEMS
+        assert "incubator_fwd" in FORWARD_TEST_SOURCE_SYSTEMS
 
     def test_banned_sources_not_in_forward_sets(self):
         """Banned sources should not be classified as forward."""
