@@ -34,6 +34,8 @@ _SUMMARY_REASONS = (
     "non_performance_exit",
     "resolver_breakeven_fallback",
     "quarantined_ledger",
+
+    "approx_resolution",
 )
 _SUMMARY_NOTES = [
     "cohorts overlap; by_reason may sum to more than total",

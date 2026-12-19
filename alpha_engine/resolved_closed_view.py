@@ -154,6 +154,14 @@ def default_exclusion_reason(pick: Any) -> str | None:
             or str(pick.get("source_system") or pick.get("system") or "").strip().lower() \
             .startswith("mega_mutation"):
         return "quarantined_ledger"
+
+    # Approximate resolution (close-snapshot check or fallback-priced exit).
+    # Mirrors audit_trail.dashboard_generator._is_approx_resolution without
+    # importing the dashboard (this module must stay import-light).
+    if str(pick.get("resolution_method") or "").strip().lower() == "close_approx" \
+            or str(pick.get("_mtm") or "").strip().lower() in {
+                "fallback", "breakeven_fallback", "unresolved"}:
+        return "approx_resolution"
     # None means "nothing visibly wrong with this row" — the caller's predicate may
     # still have rejected it for a reason this coarse classifier does not model
     # (corrupt prices, micro-hold, blocked symbol), and build_view attributes those
