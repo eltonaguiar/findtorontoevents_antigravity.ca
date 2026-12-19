@@ -2,17 +2,33 @@
   "alerts": [
     {
       "type": "PSI_SHIFT",
+      "severity": "CRITICAL",
+      "message": "PSI = 0.475 (threshold 0.2) -- prediction distribution has shifted significantly, retrain needed",
+      "timestamp": "2026-12-19T20:28:59.029927+00:00"
+    },
+    {
+      "type": "CONSECUTIVE_LOSSES",
       "severity": "WARNING",
-      "message": "PSI = 0.382 (threshold 0.2) -- prediction distribution has shifted significantly, retrain needed",
-      "timestamp": "2026-12-19T18:28:28.625060+00:00"
+      "message": "Strategy 'vwap_deviation_reversion_eth_v1' has 6 consecutive losses -- should be auto-paused for 24h (verify risk_controls.py)",
+      "strategy": "vwap_deviation_reversion_eth_v1",
+      "streak": 6,
+      "timestamp": "2026-12-19T20:28:59.119214+00:00"
+    },
+    {
+      "type": "CONSECUTIVE_LOSSES",
+      "severity": "CRITICAL",
+      "message": "Strategy 'luxalgo_confluence' has 13 consecutive losses -- should be auto-paused for 24h (verify risk_controls.py)",
+      "strategy": "luxalgo_confluence",
+      "streak": 13,
+      "timestamp": "2026-12-19T20:28:59.119228+00:00"
     }
   ],
   "summary": {
-    "total_alerts": 1,
-    "critical": 0,
+    "total_alerts": 3,
+    "critical": 2,
     "warning": 1,
     "info": 0,
-    "sizing_multiplier": 1.0
+    "sizing_multiplier": 0.5
   },
   "spc": {
     "status": "ERROR",
@@ -20,9 +36,9 @@
     "center_line": null
   },
   "prediction_dist": {
-    "psi": 0.3822,
-    "mean_shift": 0.0189,
-    "current_var": 0.0152
+    "psi": 0.4752,
+    "mean_shift": 0.0312,
+    "current_var": 0.0162
   },
-  "updated_at": "2026-12-19T18:28:28.625060+00:00"
+  "updated_at": "2026-12-19T20:28:59.029927+00:00"
 }
