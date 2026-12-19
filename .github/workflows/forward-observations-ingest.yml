@@ -39,12 +39,23 @@ jobs:
       # on that host instead, through scripts/db_read_runner.php.
       FORWARD_READ_URL: "https://findtorontoevents.ca/_fwd_read_tmp.php"
       FORWARD_READ_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
+      DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           ref: main          # never push a feature branch's files to main
           fetch-depth: 1
+
+      - name: Require DB_SCRIPT_TOKEN
+        # An empty token is injected into the PHP as an empty token and then every read
+        # answers HTTP 403 {"error":"Forbidden"} -- indistinguishable from a WAF block.
+        # Fail with the real cause, and never deploy a tokenless endpoint over a working one.
+        run: |
+          if [ -z "$DB_SCRIPT_TOKEN" ]; then
+            echo "::error title=forward-observations::DB_SCRIPT_TOKEN repo secret is missing/empty - reads will 403. Set it to the token _fwd_read_tmp.php expects."
+            exit 1
+          fi
 
       - name: Setup Python
         uses: actions/setup-python@v7
