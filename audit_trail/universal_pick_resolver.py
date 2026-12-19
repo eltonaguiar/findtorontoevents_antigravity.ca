@@ -979,7 +979,9 @@ def _check_tp_sl_intrabar(pick: dict, ohlcv_bars: list[dict]):
 
     When RESOLVER_ENTRY_ANCHORED=1 (Bug 1A fix): a valid-geometry guard + a pre-entry-bar filter +
     a partial-window degrade (earliest bar after entry -> None -> caller's close_approx) eliminate
-    the stale-window look-ahead. Flag OFF = legacy behavior, byte-identical.
+    the stale-window look-ahead. Bars are also bounded at the pick's max-hold horizon (2026-12-19),
+    so a touch after the position would have time-exited can not be reported as TP/SL.
+    Flag OFF = legacy behavior, byte-identical.
     """
     direction = pick["direction"]
     entry = pick["entry_price"]
@@ -1017,6 +1019,15 @@ def _check_tp_sl_intrabar(pick: dict, ohlcv_bars: list[dict]):
             if not bars:
                 pick["_intrabar_no_postentry_bars"] = True
                 return None
+            # Horizon bound (2026-12-19): a touch after the pick's max-hold is not a
+            # TP/SL resolution - the position would already have closed at time exit,
+            # so a later TP can not win and a later SL can not lose. Bars are kept
+            # only while their open time is before the horizon; the bar straddling
+            # the horizon is dropped because an intra-bar hit inside it can not be
+            # proven to pre-date expiry (SL-first ordering would otherwise credit a
+            # post-horizon stop just as happily as a post-horizon target).
+            expiry_ms = entry_ms + int(_max_hold_hours_for(pick)) * 3_600_000
+            bars = [b for b in bars if b.get("timestamp") is None or b["timestamp"] < expiry_ms]
 
     for bar in bars:
         high = bar.get("high", 0)
