@@ -19,3 +19,13 @@ the pick as a win (or a loss) even though the position would already have closed
 -> 32 passed. Four new tests pin: post-horizon TP does not win, post-horizon SL does not
 lose either, an all-post-horizon window still degrades to None (partial-window guard), and
 a pre-horizon touch still resolves exactly as before.
+
+## Second fix (same PR): TIME_EXIT priced at the horizon
+`_per_pick_price` returns the FIRST bar close at/after entry - right as a close_approx
+snapshot, wrong as a time-exit fill (a bar after expiry is a price the position never
+could have exited at). It now takes `not_after_ms`: the window is bounded and the LAST
+in-window close wins; the TIME_EXIT path passes `pick_dt + max_hold`. Empty window ->
+the snapshot, unchanged.
+
+Verification: same command -> 34 passed (2 more tests pin the horizon price, the
+post-horizon bar exclusion, and the empty-window fallback).
