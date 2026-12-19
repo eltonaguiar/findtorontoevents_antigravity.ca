@@ -1096,6 +1096,46 @@ def _per_pick_price(pick, norm_sym, ohlc_bars_cache, current_price):
     return current_price
 
 
+def _price_at_expiry(pick, norm_sym, ohlc_bars_cache, current_price, max_hold_h):
+    """Price a TIME_EXIT at the EXPIRY moment, not at the entry-hour bar.
+
+    P0-1 fix (2026-12-19, confirmed by an independent audit against fresh
+    origin/main): ``_per_pick_price`` returns the FIRST bar at/after entry, so a
+    time-expired pick was priced at the entry-hour close - i.e. roughly its own
+    entry - making TIME_EXIT pnl ~0 by construction and understating the hold's
+    real move.
+
+    Here the target is ``entry + max_hold_h``: prefer the LAST bar at/before the
+    expiry (the bar containing it), else the FIRST bar after it, else the live
+    snapshot. Returns a float price or ``current_price`` (may be None).
+    """
+    bars = ohlc_bars_cache.get(norm_sym) or []
+    entry_ms = _parse_ts_ms(pick.get("timestamp"))
+    if entry_ms is None or not bars:
+        return current_price
+    try:
+        expiry_ms = entry_ms + int(float(max_hold_h) * 3600_000)
+    except (TypeError, ValueError):
+        return current_price
+    before = None
+    after = None
+    for b in bars:
+        ts = b.get("timestamp")
+        close = b.get("close")
+        if ts is None or not close:
+            continue
+        if ts <= expiry_ms:
+            before = float(close)
+        elif after is None:
+            after = float(close)
+            break
+    if before is not None:
+        return before
+    if after is not None:
+        return after
+    return current_price
+
+
 def _normalize_symbol(sym):
     """Normalize symbol for price lookup (BTC-USD -> BTCUSDT)."""
     if not sym:
@@ -2034,9 +2074,11 @@ def main():
             pick_dt = _parse_timestamp(pick["timestamp"])
             _max_hold = _max_hold_hours_for(pick)
             if pick_dt and (now - pick_dt).total_seconds() > _max_hold * 3600:
-                # Time exit — compute PnL at the PICK's OWN price (frozen-exit fix
-                # 2026-10-22), falling back to the run-wide snapshot when no bars.
-                pp_price = _per_pick_price(pick, norm_sym, ohlc_bars_cache, current_price)
+                # Time exit — price at the EXPIRY moment (P0-1 fix 2026-12-19):
+                # previously _per_pick_price returned the entry-hour bar close,
+                # making TIME_EXIT pnl ~0 by construction. Falls back to the
+                # live snapshot when no usable bars exist.
+                pp_price = _price_at_expiry(pick, norm_sym, ohlc_bars_cache, current_price, _max_hold)
                 pnl = _compute_pnl(entry, pp_price, pick["direction"])
                 # 2026-10-18: a failed price fetch must not be published as a
                 # flat 0% close (see _priceless_close).

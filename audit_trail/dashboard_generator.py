@@ -5000,6 +5000,17 @@ def _is_valid_resolved_pick(pick: dict) -> bool:
         if _exit_f <= 0:
             return False
 
+    # Quarantine non-first-touch resolutions (P0-2 fix 2026-12-19, confirmed by an
+    # independent audit against fresh origin/main): a close_approx exit is a
+    # single-snapshot price check, NOT intrabar first-touch (it can mark a TP
+    # "win" on a pick that hit SL intrabar), and _mtm fallback/breakeven rows
+    # carry a fabricated exit price. Both inflate WR/PF if pooled with real fills.
+    _res_method = str(pick.get("resolution_method") or pick.get("_resolution_method") or "").lower()
+    if _res_method == "close_approx":
+        return False
+    if str(pick.get("_mtm") or "").lower() in {"fallback", "breakeven_fallback", "unresolved"}:
+        return False
+
     # Reject historical rows from strategies/symbols we've since blocked.
     # These rows can't be re-traded but stay in the ledger and drag down
     # current performance metrics. Example: 7 historical TRXUSDT trades
