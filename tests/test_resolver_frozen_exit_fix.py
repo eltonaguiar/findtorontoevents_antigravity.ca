@@ -96,3 +96,31 @@ def test_per_pick_price_handles_unparseable_timestamp() -> None:
         pick, "BTCUSDT", {"BTCUSDT": bars}, 64700.0
     )
     assert price == 64700.0
+
+
+def test_per_pick_price_at_horizon_uses_last_bar_within_window() -> None:
+    """TIME_EXIT pricing (2026-12-19): with not_after_ms the exit price is the LAST
+    close inside the hold window - not the first post-entry bar and never a
+    post-horizon bar the position could not have exited at."""
+    bars = _bars([(_ms("2026-10-22T12:00:00Z"), 65100.0),
+                  (_ms("2026-10-22T13:00:00Z"), 65200.0),
+                  (_ms("2026-10-22T16:00:00Z"), 68000.0)])  # after the window
+    pick = _pick("2026-10-22T12:05:00Z")
+    price = universal_pick_resolver._per_pick_price(
+        pick, "BTCUSDT", {"BTCUSDT": bars}, 65000.0,
+        not_after_ms=_ms("2026-10-22T14:05:00Z"),
+    )
+    assert price == 65200.0   # last in-window close
+    assert price != 68000.0   # not the post-horizon bar
+    assert price != 65100.0   # not the first post-entry bar
+
+
+def test_per_pick_price_at_horizon_falls_back_when_window_empty() -> None:
+    """No bar inside [entry, horizon] -> the snapshot, same as the legacy path."""
+    bars = _bars([(_ms("2026-10-22T16:00:00Z"), 68000.0)])
+    pick = _pick("2026-10-22T12:05:00Z")
+    price = universal_pick_resolver._per_pick_price(
+        pick, "BTCUSDT", {"BTCUSDT": bars}, 65000.0,
+        not_after_ms=_ms("2026-10-22T14:05:00Z"),
+    )
+    assert price == 65000.0

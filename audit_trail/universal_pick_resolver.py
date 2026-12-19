@@ -1071,7 +1071,7 @@ def _check_tp_sl_intrabar(pick: dict, ohlcv_bars: list[dict]):
     return None
 
 
-def _per_pick_price(pick, norm_sym, ohlc_bars_cache, current_price):
+def _per_pick_price(pick, norm_sym, ohlc_bars_cache, current_price, not_after_ms=None):
     """Resolve a PER-PICK reference price instead of reusing one frozen
     snapshot for every pick of a symbol (Bug: frozen-exit stamping).
 
@@ -1087,19 +1087,38 @@ def _per_pick_price(pick, norm_sym, ohlc_bars_cache, current_price):
          byte-identical to legacy behavior in that case.
 
     Returns a float price, or the passed ``current_price`` (may be None).
+
+    ``not_after_ms`` (2026-12-19, TIME_EXIT pricing): when given, only bars in
+    ``[entry, not_after_ms]`` are considered and the LAST usable close wins -
+    the price at expiry, not the first bar's close. Without it the first
+    at/after-entry close is the entry-anchored snapshot (close_approx path).
     """
     bars = ohlc_bars_cache.get(norm_sym) or []
     entry_ms = _parse_ts_ms(pick.get("timestamp"))
     if entry_ms is not None and bars:
-        # Chronological: the FIRST bar at/after entry is the pick's own close
-        # (entry-anchored; different entries anchor to different bars, so each
-        # pick resolves against its own price, not one shared snapshot).
-        for b in bars:
-            ts = b.get("timestamp")
-            if ts is not None and ts >= entry_ms:
+        if not_after_ms is None:
+            # Chronological: the FIRST bar at/after entry is the pick's own close
+            # (entry-anchored; different entries anchor to different bars, so each
+            # pick resolves against its own price, not one shared snapshot).
+            for b in bars:
+                ts = b.get("timestamp")
+                if ts is not None and ts >= entry_ms:
+                    close = b.get("close")
+                    if close:
+                        return float(close)
+        else:
+            # Horizon-bounded: the last close inside the hold window is the one
+            # a time exit would actually have filled at.
+            anchor = None
+            for b in bars:
+                ts = b.get("timestamp")
+                if ts is None or ts < entry_ms or ts > not_after_ms:
+                    continue
                 close = b.get("close")
                 if close:
-                    return float(close)
+                    anchor = float(close)
+            if anchor is not None:
+                return anchor
     return current_price
 
 
@@ -2037,9 +2056,13 @@ def main():
             pick_dt = _parse_timestamp(pick["timestamp"])
             _max_hold = _max_hold_hours_for(pick)
             if pick_dt and (now - pick_dt).total_seconds() > _max_hold * 3600:
-                # Time exit — compute PnL at the PICK's OWN price (frozen-exit fix
+                # Time exit - compute PnL at the PICK's OWN price (frozen-exit fix
                 # 2026-10-22), falling back to the run-wide snapshot when no bars.
-                pp_price = _per_pick_price(pick, norm_sym, ohlc_bars_cache, current_price)
+                # 2026-12-19: price at the horizon, not at the first post-entry bar -
+                # a bar after expiry is a price the position never could have exited at.
+                _horizon_end_ms = int((pick_dt + timedelta(hours=_max_hold)).timestamp() * 1000)
+                pp_price = _per_pick_price(pick, norm_sym, ohlc_bars_cache, current_price,
+                                           not_after_ms=_horizon_end_ms)
                 pnl = _compute_pnl(entry, pp_price, pick["direction"])
                 # 2026-10-18: a failed price fetch must not be published as a
                 # flat 0% close (see _priceless_close).
