@@ -56,7 +56,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
+          # deploy-findcryptopairs-ftp.yml is a workflow_run deploy gated on
+          # `conclusion == 'success'` of Rapid Fire - NOW Scanner: when that upstream
+          # fails the deploy is INTENDED to skip (never publish a half-updated tree).
+          # The skip is reported by the gate's own output; it is not a silent green.
           python3 tools/gha_skipped_latest_gate.py \
+            --allow deploy-findcryptopairs-ftp.yml \
             --json reports/gha_skipped_latest_gate.json | tee /tmp/gate.out
           status=${PIPESTATUS[0]}
           {
