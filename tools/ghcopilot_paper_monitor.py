@@ -280,8 +280,15 @@ def advance_trade(trade, bars, now):
                 trade.update(status="CANCELLED", error="No tradable entry within seven days")
             return
         first = ready[0]
-        if utc(first["time"]) - utc(trade["observed_at"]) > timedelta(hours=1):
-            raise ValueError("missing next-entry market candle or unverified session closure")
+        gap = utc(first["time"]) - utc(trade["observed_at"])
+        if gap > timedelta(hours=1):
+            if trade.get("asset_class") == "CRYPTO":
+                # 24/7 market: a >1h hole after the signal is missing data, not a session break.
+                raise ValueError("missing next-entry market candle")
+            # Session markets (EQUITY/ETF/FOREX/FUTURES/COMMODITY/BOND) legitimately wait for the
+            # next open (overnight, weekend). Entry is still the first tradable bar's open.
+            # Post-entry gaps stay strict: resolve_leg still blocks on unverified closures.
+            trade["entry_wait_hours"] = round(gap.total_seconds() / 3600, 2)
         trade["entry_at"], trade["entry"] = first["time"], number(first["open"])
         trade["expires_at"] = (utc(first["time"]) + timedelta(hours=48)).isoformat()
         trade["status"] = "OPEN"

@@ -218,3 +218,21 @@ def test_market_bars_retries_transient_yahoo_failure(monkeypatch):
     out = m.market_bars("PG", NOW, NOW + timedelta(hours=2))
     assert len(out) == 2
     assert len(calls) == 3               # 2 failed in pass 1, 1st host of pass 2 succeeds
+
+
+def test_equity_overnight_signal_enters_at_next_session_open():
+    trade = {"observed_at": NOW.isoformat(), "status": "PENDING_ENTRY", "asset_class": "EQUITY",
+             "direction": "LONG", "control_direction": "LONG", "tp_distance": .04,
+             "sl_distance": .02, "notional_usd": 1000, "cost_pp": .1}
+    advance_trade(trade, [bar(19, opening=101, high=102, low=100)], NOW + timedelta(hours=20))
+    assert trade["status"] == "OPEN"
+    assert trade["entry"] == 101
+    assert trade["entry_wait_hours"] == 19.0
+
+
+def test_crypto_missing_next_entry_candle_still_explicit():
+    trade = {"observed_at": NOW.isoformat(), "status": "PENDING_ENTRY", "asset_class": "CRYPTO",
+             "direction": "LONG", "control_direction": "LONG", "tp_distance": .04,
+             "sl_distance": .02, "notional_usd": 1000, "cost_pp": .3}
+    with pytest.raises(ValueError, match="missing next-entry"):
+        advance_trade(trade, [bar(3, high=105, low=99)], NOW + timedelta(hours=4))
