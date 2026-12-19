@@ -604,6 +604,16 @@ def _top_sleeves_from_outcomes(asset_class: str, min_n: int = 30) -> list[dict]:
                 WHERE apo.asset_class = %s
                   AND apo.status IN ('WON', 'LOST')
                   AND apo.pnl_pct IS NOT NULL
+                  -- BACKFILL QUARANTINE (2026-12-19): same rule as
+                  -- tools/build_pf_registry.py (2026-06-06). Retroactive backfill_*
+                  -- resolver labels were never validated against live price and
+                  -- the same rows yield a 4-6x PF spread by resolver version, so
+                  -- including them launders measurement artifacts into a
+                  -- money-ready verdict. Measured 2026-12-19 on live
+                  -- at_pick_outcomes: 7,669 of 36,388 resolved WON/LOST rows
+                  -- (21.1%) carry a backfill_* label or a NULL resolved_at.
+                  AND apo.resolved_at IS NOT NULL
+                  AND (apo.resolver_version IS NULL OR apo.resolver_version NOT LIKE 'backfill%%')
             ) z
             GROUP BY strategy
             HAVING n >= %s

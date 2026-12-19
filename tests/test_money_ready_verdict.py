@@ -949,3 +949,38 @@ class TestWatchRequiresPublishedPfAtLeastOne:
         v = self._v(wr=0.62, pf=1.9, published_pf=1.9,
                     dsr={"ok": True}, pbo={"ok": True}, spa={"ok": True})
         assert v == "MONEY_READY"
+
+
+def test_outcomes_query_quarantines_backfill_rows():
+    """The T2+ sleeve query must drop retroactive backfill_* resolutions and
+    NULL-resolved_at rows - the same quarantine tools/build_pf_registry.py
+    applies. Without it a backfill artifact can enter a money-ready verdict."""
+    import sys
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from alpha_engine.money_ready_verdict import _top_sleeves_from_outcomes
+
+    captured = {}
+
+    class _Cur:
+        def execute(self, sql, params=None):
+            captured["sql"] = sql
+            captured["params"] = params
+        def fetchall(self):
+            return []
+        def close(self):
+            pass
+
+    fake_conn = SimpleNamespace(cursor=lambda: _Cur(), close=lambda: None)
+    fake_pymysql = SimpleNamespace(connect=lambda **kw: fake_conn,
+                                   cursors=SimpleNamespace(DictCursor=object))
+    fake_db_env = SimpleNamespace(get_stocks_creds=lambda: {})
+    with patch.dict(sys.modules, {"pymysql": fake_pymysql,
+                                  "tools": SimpleNamespace(db_env=fake_db_env),
+                                  "tools.db_env": fake_db_env}):
+        assert _top_sleeves_from_outcomes("CRYPTO") == []
+
+    sql = captured["sql"]
+    assert "backfill%%" in sql          # %% is the literal % pymysql would unescape
+    assert "apo.resolved_at IS NOT NULL" in sql
+    assert "status IN ('WON', 'LOST')" in sql   # the quarantine is additive
