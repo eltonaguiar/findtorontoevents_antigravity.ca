@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 427 (parse errors: 0)
-- aggregate score: 98.4/100
+- aggregate score: 98.5/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -18,7 +18,7 @@
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 16 |
-| Q10 | dead-schedule | P2 | 26 |
+| Q10 | dead-schedule | P2 | 32 |
 | Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
@@ -31,21 +31,21 @@ _None._
 
 | Workflow | Score |
 |---|---|
+| Polymarket Prediction Market Signals (Multi-Asset) | 72 |
+| Claude Code Gainer ML Tracker | 81 |
 | Hourly Master Picks to Discord | 81 |
 | Verified pilot daily | 82 |
-| Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Buy Now Analysis & Tracking | 87 |
-| Coinglass DNA Scanner | 87 |
-| Regime Terminal  HMM Live Scanner | 87 |
-| Signal Tracking & Validation - Beat the Market | 87 |
-| [torontoevent.net] Deploy Rise of the Claw | 87 |
-| Traditional Test Portfolios (5-8) | 87 |
+| Claude's Test - Portfolio Manager | 84 |
+| Consensus Outcome Tracker | 84 |
+| Market Beating System - Crypto & Forex Priority | 84 |
+| [torontoevent.net] Deploy Rise of the Claw | 84 |
+| Unified Audit Dashboard | 87 |
+| GHA log archive (quota-friendly) | 87 |
+| Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 87 |
+| OBI Hourly Snapshot | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| Auto-Shutdown Source Monitor | 90 |
 | Backfill Missing Audit Trail Sources | 90 |
-| Clean Ledger v2 Rebuild | 90 |
-| Forex Smart Picks Scanner | 90 |
-| forward observations ingest | 90 |
+| CI Tests | 90 |
 
 ## Advisory findings (P2)
 
