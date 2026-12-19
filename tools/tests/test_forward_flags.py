@@ -19,7 +19,10 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 sys.path.insert(0, REPO_ROOT)
 
 from tools.build_clean_ledger_v2 import (
+    FORWARD_TEST_SOURCE_SYSTEMS as LEDGER_FORWARD_TEST_SOURCE_SYSTEMS,
+    SOURCE_SYSTEM_ALIASES as LEDGER_SOURCE_SYSTEM_ALIASES,
     create_pick_outcomes_v2,
+    populate_forward_flags,
     populate_pick_outcomes_v2,
     get_conn,
     run_sql,
@@ -62,10 +65,19 @@ FORWARD_TEST_SOURCE_SYSTEMS = {
     "regime_terminal",
     "feature_signals",
     "alpha_engine",
-    "forward_signals",
     "incubator_fwd",
     "incubator_battleground",
 }
+
+# Input alias -> canonical label (mirrors SOURCE_SYSTEM_ALIASES in
+# build_clean_ledger_v2.py): accepted on read, never emitted in the tuple.
+SOURCE_SYSTEM_ALIASES = {
+    "forward_signals": "incubator_fwd",
+}
+
+
+def _canonical(source_system):
+    return SOURCE_SYSTEM_ALIASES.get(source_system, source_system)
 
 # Source systems with strategy-level ledger evidence (forward_validated = 1)
 FORWARD_VALIDATED_SOURCE_SYSTEMS = {
@@ -113,15 +125,17 @@ class TestForwardFlagLogic:
             print(f"Note: Source systems in both sets: {intersection}")
 
     def test_unverified_suspect_systems_removed(self):
-        """PR #2472: dna_* aliases removed; live forward names kept.
+        """PR #2472 + follow-up: dna_* aliases removed; forward label single.
 
         Removed (alias cleanup): genome mutation files reach the ledger as
         genome_mutations (integrator relabel), which stays. alpha_engine
         stays (positive emitter evidence).
-        Kept (correction): forward_signals + incubator_fwd both label the
-        same live forward-paper file/scanner (ledger rows under both names,
-        435 / 964 at 2026-12-19 read); dropping either reclassifies real
-        forward paper.
+        Single canonical label (was KEPT-both in #2472): forward_signals and
+        incubator_fwd labelled the same live forward-paper file/scanner
+        (ledger rows under both names, 435 / 964 at 2026-12-19 read). Now
+        incubator_fwd is the sole tuple entry; forward_signals survives
+        only as an input alias (DB-table/file name) mapping to it, so
+        legacy-labelled rows keep the forward flag.
         """
         removed = {
             "dna_winner_picks", "dna_rapid_fire_mutations",
@@ -130,8 +144,33 @@ class TestForwardFlagLogic:
         assert removed.isdisjoint(FORWARD_TEST_SOURCE_SYSTEMS)
         assert "genome_mutations" in FORWARD_TEST_SOURCE_SYSTEMS
         assert "alpha_engine" in FORWARD_TEST_SOURCE_SYSTEMS
-        assert "forward_signals" in FORWARD_TEST_SOURCE_SYSTEMS
+        assert "forward_signals" not in FORWARD_TEST_SOURCE_SYSTEMS
         assert "incubator_fwd" in FORWARD_TEST_SOURCE_SYSTEMS
+        assert SOURCE_SYSTEM_ALIASES["forward_signals"] == "incubator_fwd"
+        assert _canonical("forward_signals") in FORWARD_TEST_SOURCE_SYSTEMS
+
+    def test_ledger_module_single_canonical_label(self):
+        """The ledger tuple emits one label; forward_signals is input alias only."""
+        assert "incubator_fwd" in LEDGER_FORWARD_TEST_SOURCE_SYSTEMS
+        assert "forward_signals" not in LEDGER_FORWARD_TEST_SOURCE_SYSTEMS
+        assert LEDGER_SOURCE_SYSTEM_ALIASES == {"forward_signals": "incubator_fwd"}
+        assert set(FORWARD_TEST_SOURCE_SYSTEMS) == set(LEDGER_FORWARD_TEST_SOURCE_SYSTEMS)
+        assert SOURCE_SYSTEM_ALIASES == LEDGER_SOURCE_SYSTEM_ALIASES
+
+    def test_populate_forward_flags_normalises_alias_in_sql(self, capsys):
+        """populate_forward_flags SQL maps forward_signals -> incubator_fwd."""
+        mock_cursor = MagicMock()
+        mock_cursor.fetchone.return_value = {
+            "forward_test_only_count": 1399, "forward_validated_count": 0,
+        }
+        populate_forward_flags(mock_cursor, dry_run=True)
+        out = capsys.readouterr().out
+        # run_sql truncates the dry-run preview at 180 chars, so assert on the
+        # SQL actually handed to the cursor (the count query is untruncated).
+        count_sql = mock_cursor.execute.call_args[0][0]
+        assert "WHEN 'forward_signals' THEN 'incubator_fwd'" in count_sql
+        assert "'incubator_fwd'" in count_sql
+        assert "forward_test_only would be set for 1399 rows" in out
 
     def test_banned_sources_not_in_forward_sets(self):
         """Banned sources should not be classified as forward."""
@@ -196,11 +235,13 @@ class TestForwardFlagsInBuildCleanLedger:
             ("proven_edge", 1, 0),  # Forward test
             ("regime_terminal", 1, 0),  # Forward test
             ("feature_signals", 1, 0),  # Forward test
+            ("incubator_fwd", 1, 0),  # Canonical forward label
+            ("forward_signals", 1, 0),  # Alias -> incubator_fwd (canonicalised)
             ("UNKNOWN", 0, 0),
         ]
 
         for source_sys, exp_ft, exp_fv in test_cases:
-            ft = 1 if source_sys in FORWARD_TEST_SOURCE_SYSTEMS else 0
+            ft = 1 if _canonical(source_sys) in FORWARD_TEST_SOURCE_SYSTEMS else 0
             fv = 1 if source_sys in FORWARD_VALIDATED_SOURCE_SYSTEMS else 0
             assert ft == exp_ft, f"{source_sys}: forward_test_only expected {exp_ft}, got {ft}"
             assert fv == exp_fv, f"{source_sys}: forward_validated expected {exp_fv}, got {fv}"
