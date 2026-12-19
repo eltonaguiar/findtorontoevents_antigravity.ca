@@ -4995,6 +4995,55 @@ def _degraded_resolved_reason(pick) -> str | None:
         return "degraded_intrabar_ambiguous"
     return None
 
+# Ledgers quarantined as unmeasurable (2026-12-19).
+# genome/data/closed_picks.json: all 1,420 mega_mutation_* rows carry no
+# entry_time (0/1420), so hold duration and exit-bar replay cannot be checked;
+# a Binance kline replay found 0/887 TP rows verifiable, and 1,419 rows had
+# ~56% pnl/price mismatches. Until the ledger is regenerated with entry times
+# and intrabar-resolvable rows, its resolved picks must not feed WR/PF/PnL.
+# Opt back in for inspection with FTE_INCLUDE_QUARANTINED_LEDGERS=1.
+_QUARANTINED_LEDGER_PREFIXES = ("mega_mutation",)
+
+
+def _include_quarantined_ledgers() -> bool:
+    """Opt-in switch: let quarantined ledgers feed metrics again."""
+    return os.environ.get("FTE_INCLUDE_QUARANTINED_LEDGERS", "0").strip().lower() in (
+        "1", "true", "yes")
+
+
+def _is_quarantined_ledger_row(pick: dict) -> bool:
+    """True when the row belongs to a ledger retired as unmeasurable."""
+    strategy = str(pick.get("strategy") or pick.get("strategy_name") or "").strip().lower()
+    source = str(pick.get("source_system") or pick.get("system") or "").strip().lower()
+    return (strategy.startswith(_QUARANTINED_LEDGER_PREFIXES)
+            or source.startswith(_QUARANTINED_LEDGER_PREFIXES))
+
+_APPROX_MTM_VALUES = frozenset({"fallback", "breakeven_fallback", "unresolved"})
+
+
+def _include_approx_resolved_rows() -> bool:
+    """Opt-in switch: pool approximate resolutions with intrabar rows again."""
+    return os.environ.get("FTE_INCLUDE_APPROX_RESOLVED", "0").strip().lower() in (
+        "1", "true", "yes")
+
+
+def _is_approx_resolution(pick: dict) -> bool:
+    """True when the row was resolved approximately, not from intrabar replay.
+
+    The resolver tags rows it could not resolve honestly:
+    ``resolution_method="close_approx"`` (single-snapshot close check, can mark
+    a TP "win" on a pick that hit SL intrabar) and ``_mtm`` in
+    fallback/breakeven_fallback/unresolved (the exit price is a run-wide
+    snapshot or the entry, not the pick's own bar). Until 2026-12-19 nothing
+    consumed those tags, so they were pooled with intrabar rows in every
+    WR/PF/PnL aggregate.
+    """
+    res_method = str(pick.get("resolution_method") or "").strip().lower()
+    if res_method == "close_approx":
+        return True
+    mtm = str(pick.get("_mtm") or "").strip().lower()
+    return mtm in _APPROX_MTM_VALUES
+
 
 def _is_valid_resolved_pick(pick: dict) -> bool:
     """Return True only for picks that should count in performance metrics.
@@ -5019,7 +5068,9 @@ def _is_valid_resolved_pick(pick: dict) -> bool:
     # pnl_pct values the checks below accept. Exclusion is by explicit
     # tag only (see _degraded_resolved_reason); attributed reporting is
     # in _collect_excluded_cohort_rows / the canonical view.
-    if _degraded_resolved_reason(pick) is not None:
+    _deg = _degraded_resolved_reason(pick)
+    if _deg is not None and not (_deg in ("degraded_close_approx", "degraded_unmeasured_mtm")
+                                and _include_approx_resolved_rows()):
         return False
 
     pnl_raw = pick.get("pnl_pct")
@@ -5061,6 +5112,14 @@ def _is_valid_resolved_pick(pick: dict) -> bool:
             _exit_f = 0.0
         if _exit_f <= 0:
             return False
+
+    # Reject approximate resolutions: rows priced from a single close snapshot
+    # (close_approx) or from a fallback snapshot instead of the pick's own
+    # bars (_mtm fallback/breakeven_fallback/unresolved) can turn an intrabar
+    # SL into a booked TP win, or a failed price fetch into a flat close.
+    # Opt back in for inspection with FTE_INCLUDE_APPROX_RESOLVED=1.
+    if not _include_approx_resolved_rows() and _is_approx_resolution(pick):
+        return False
 
     # Reject historical rows from strategies/symbols we've since blocked.
     # These rows can't be re-traded but stay in the ledger and drag down
@@ -5112,6 +5171,9 @@ def _is_valid_resolved_pick(pick: dict) -> bool:
             "CLOSED",
         }:
             return False
+
+    if not _include_quarantined_ledgers() and _is_quarantined_ledger_row(pick):
+        return False
 
     return True
 
