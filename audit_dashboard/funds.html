@@ -98,6 +98,8 @@ a:hover { text-decoration:underline; }
 .pnl-pos { color:var(--green); font-weight:600; }
 .pnl-neg { color:var(--red); font-weight:600; }
 .pnl-zero { color:var(--text-dim); }
+.pnl-quarantined { color:var(--text-dim); font-weight:600; }
+.pnl-quarantined-chip { display:inline-block; font-size:9px; font-weight:700; color:var(--gold); border:1px solid var(--gold); border-radius:4px; padding:1px 5px; margin-left:4px; vertical-align:middle; }
 
 /* Entry Score */
 .entry-score { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:12px; font-size:11px; font-weight:700; }
@@ -883,14 +885,61 @@ function getLivePrice(symbol) {
   return _livePrices[sym+'USDT'] || _livePrices[sym] || 0;
 }
 
+// ===== PNL QUARANTINE (R1, hub sanitization audit 2026-12-19) =====
+// Mirror of the writer bounds in audit_trail/pnl_ingest_sanity.py (L12/L14):
+// crypto-like picks (-99, +500), all others (-100, +200). The writer clamps
+// stored pnl_pct, but this page recomputes P/L in the browser, so the same
+// bounds are re-applied here: an over-bound recompute is quarantined
+// (pnl = null + pnl_quarantined chip), never printed as a raw %.
+const PNL_CLAMP_CRYPTO = [-99.0, 500.0];
+const PNL_CLAMP_NON_CRYPTO = [-100.0, 200.0];
+
+function pnlBoundsForPick(pick) {
+  const ac = String((pick && (pick.asset_class || pick.category)) || '').toUpperCase().trim();
+  if (ac === 'CRYPTO' || ac === 'MEME') return PNL_CLAMP_CRYPTO;
+  const sym = String((pick && pick.symbol) || '').toUpperCase();
+  if (sym.endsWith('USDT') || sym.endsWith('USDC') || sym.endsWith('BUSD')) return PNL_CLAMP_CRYPTO;
+  return PNL_CLAMP_NON_CRYPTO;
+}
+
+// Returns {pnl, quarantined, preSanitizer}. Null/unparseable input stays a
+// plain null (not quarantined); a finite value outside the writer bounds
+// for the pick's class is quarantined with the raw value preserved.
+function quarantinePnl(rawPnl, pick) {
+  if (rawPnl == null || rawPnl === '') return {pnl: null, quarantined: false, preSanitizer: null};
+  const pnl = Number(rawPnl);
+  if (!isFinite(pnl)) return {pnl: null, quarantined: false, preSanitizer: null};
+  const bounds = pnlBoundsForPick(pick);
+  if (pnl < bounds[0] || pnl > bounds[1]) return {pnl: null, quarantined: true, preSanitizer: pnl};
+  return {pnl, quarantined: false, preSanitizer: null};
+}
+
+// Display text for a P/L value: signed % in bounds, 'n/a' + chip when
+// quarantined, em dash when there is no value at all.
+function formatPnlDisplay(rawPnl, pick) {
+  const q = quarantinePnl(rawPnl, pick);
+  if (q.quarantined) {
+    const b = pnlBoundsForPick(pick);
+    return {html: `n/a <span class="pnl-quarantined-chip" title="Raw P/L ${fmt(q.preSanitizer,2)}% outside writer bounds (${b[0]}, ${b[1]})">pnl_quarantined</span>`, pnl: null, quarantined: true, preSanitizer: q.preSanitizer};
+  }
+  if (q.pnl == null) return {html: '—', pnl: null, quarantined: false, preSanitizer: null};
+  return {html: `${q.pnl >= 0 ? '+' : ''}${fmt(q.pnl,2)}%`, pnl: q.pnl, quarantined: false, preSanitizer: null};
+}
+
 function calcLivePnl(pick) {
   const lp = getLivePrice(pick.symbol);
-  if (lp <= 0 || !pick.entry_price) return {pnl:pick.pnl_pct||0, price:0};
+  if (lp <= 0 || !pick.entry_price) {
+    const q = quarantinePnl(pick.pnl_pct, pick);
+    return {pnl: q.pnl, price: 0, quarantined: q.quarantined, preSanitizer: q.preSanitizer};
+  }
+  const entry = parseFloat(pick.entry_price) || 0;
+  if (!(entry > 0)) return {pnl: null, price: lp, quarantined: false, preSanitizer: null};
   const dir = (pick.direction||'LONG').toUpperCase();
-  const pnl = dir === 'LONG'
-    ? ((lp - pick.entry_price) / pick.entry_price) * 100
-    : ((pick.entry_price - lp) / pick.entry_price) * 100;
-  return {pnl, price:lp};
+  const rawPnl = dir === 'LONG'
+    ? ((lp - entry) / entry) * 100
+    : ((entry - lp) / entry) * 100;
+  const q = quarantinePnl(rawPnl, pick);
+  return {pnl: q.pnl, price: lp, quarantined: q.quarantined, preSanitizer: q.preSanitizer};
 }
 
 // ===== SORT =====
@@ -1009,15 +1058,15 @@ function showFundDetail(name) {
     </tr></thead><tbody>`;
 
     holdings.forEach(p => {
-      const {pnl, price} = calcLivePnl(p);
-      p._livePnl = pnl; p._livePrice = price;
+      const {pnl, price, quarantined} = calcLivePnl(p);
+      p._livePnl = pnl; p._livePrice = price; p._pnlQuarantined = !!quarantined;
       p._score = calcEntryScore(p);
       p._holdingScore = calcHoldingScore(p);
     });
 
     const sorted = [...holdings].sort((a,b) => (b._livePnl||0) - (a._livePnl||0));
     for (const p of sorted.slice(0, 30)) {
-      const pnl = p._livePnl||0;
+      const pnl = p._livePnl;
       const ep = parseFloat(p.entry_price||0);
       const dec = ep < 1 ? 6 : ep < 100 ? 4 : 2;
       const sg = scoreGrade(p._holdingScore);
@@ -1030,7 +1079,7 @@ function showFundDetail(name) {
         <td style="color:var(--cyan)">${p._livePrice > 0 ? fmt(p._livePrice, dec) : '—'}</td>
         <td>${fmt(parseFloat(p.take_profit||0), dec)}</td>
         <td>${fmt(parseFloat(p.stop_loss||0), dec)}</td>
-        <td class="${pnlClass(pnl)}" style="font-weight:700">${pnl >= 0 ? '+' : ''}${fmt(pnl,2)}%</td>
+        <td class="${p._pnlQuarantined ? 'pnl-quarantined' : pnlClass(pnl||0)}" style="font-weight:700">${formatPnlDisplay(pnl, p).html}</td>
         <td><span class="entry-score ${sg.cls}">${sg.grade}</span></td>
         <td style="font-size:11px;color:var(--text-dim)">${fmtDate(p.timestamp || p.opened_at || p.created_at)}</td>
         <td style="color:var(--text-dim);max-width:180px;overflow:hidden;text-overflow:ellipsis"${stratTip} class="${si?'strat-tip':''}">${p.strategy||''}</td>
@@ -1071,8 +1120,8 @@ function renderLivePicks() {
   // Compute age for all picks first
   let allPicks = D.picks.active.map(p => {
     p._age = computePickAge(p);
-    const {pnl, price} = calcLivePnl(p);
-    p._livePnl = pnl; p._livePrice = price;
+    const {pnl, price, quarantined} = calcLivePnl(p);
+    p._livePnl = pnl; p._livePrice = price; p._pnlQuarantined = !!quarantined;
     return p;
   });
 
@@ -1238,7 +1287,7 @@ function renderLivePicks() {
     const si = getStratInfo(p.strategy);
     const ep = parseFloat(p.entry_price||0);
     const dec = ep < 1 ? 6 : ep < 100 ? 4 : 2;
-    const pnl = p._livePnl||0;
+    const pnl = p._livePnl;
     const dir = (p.direction||'LONG').toUpperCase();
     const dirColor = dir === 'LONG' ? 'var(--green)' : 'var(--red)';
     const sys = D.systems?.find(s => s.name === p.source_system);
@@ -1279,7 +1328,7 @@ function renderLivePicks() {
         ${lpVerdict.verdict === 'SET LIMIT' ? `<div style="font-size:11px;color:var(--blue);background:rgba(59,130,246,0.08);padding:4px 10px;border-radius:5px;margin-top:4px;">📋 ${lpVerdict.action}</div>` : ''}
       </div>
       <div style="text-align:right;min-width:80px;">
-        <div class="${pnlClass(pnl)}" style="font-size:20px;font-weight:800;">${pnl >= 0 ? '+' : ''}${fmt(pnl,2)}%</div>
+        <div class="${p._pnlQuarantined ? 'pnl-quarantined' : pnlClass(pnl||0)}" style="font-size:20px;font-weight:800;">${formatPnlDisplay(pnl, p).html}</div>
         <div style="font-size:10px;color:var(--text-dim);">LIVE PnL</div>
       </div>
     </div>`;
@@ -1859,8 +1908,8 @@ function renderTop10() {
   // Get all scored picks (reuse from renderLivePicks logic)
   let allPicks = D.picks.active.map(p => {
     p._age = computePickAge(p);
-    const {pnl, price} = calcLivePnl(p);
-    p._livePnl = pnl; p._livePrice = price;
+    const {pnl, price, quarantined} = calcLivePnl(p);
+    p._livePnl = pnl; p._livePrice = price; p._pnlQuarantined = !!quarantined;
     return p;
   }).filter(p => {
     const entry = parseFloat(p.entry_price) || 0;
@@ -1922,7 +1971,7 @@ function renderTop10() {
 
   // Filter to top picks: PROVEN/RELIABLE only, age < 24h, score > 25
   const preDedup = allPicks
-    .filter(p => (p._trustTier === 'PROVEN' || p._trustTier === 'RELIABLE') && p._age < 24 && p._score > 25)
+    .filter(p => (p._trustTier === 'PROVEN' || p._trustTier === 'RELIABLE') && p._age < 24 && p._score > 25 && !p._pnlQuarantined)
     .sort((a, b) => b._score - a._score);
 
   // Deduplicate by symbol — keep only the highest-scored pick per symbol
@@ -1950,7 +1999,7 @@ function renderTop10() {
     const tp = parseFloat(p.take_profit) || 0;
     const sl = parseFloat(p.stop_loss) || 0;
     const dec = entry < 1 ? 6 : entry < 100 ? 4 : 2;
-    const pnl = p._livePnl || 0;
+    const pnl = p._livePnl;
     const sys = D.systems?.find(s => s.name === p.source_system);
     const symHist = getSymbolHistory(p.symbol);
     const verdict = getVerdict(p);
@@ -2004,7 +2053,7 @@ function renderTop10() {
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px;">
             <div style="text-align:center;"><div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;">Entry</div><div style="font-size:13px;font-weight:600;">$${fmt(entry,dec)}</div></div>
             <div style="text-align:center;"><div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;">Current</div><div style="font-size:13px;font-weight:600;color:var(--cyan);">$${p._livePrice > 0 ? fmt(p._livePrice,dec) : '—'}</div></div>
-            <div style="text-align:center;"><div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;">Live PnL</div><div style="font-size:13px;font-weight:700;" class="${pnlClass(pnl)}">${pnl >= 0 ? '+' : ''}${fmt(pnl,2)}%</div></div>
+            <div style="text-align:center;"><div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;">Live PnL</div><div style="font-size:13px;font-weight:700;" class="${p._pnlQuarantined ? 'pnl-quarantined' : pnlClass(pnl||0)}">${formatPnlDisplay(pnl, p).html}</div></div>
           </div>
 
           <div style="margin-top:10px;">
