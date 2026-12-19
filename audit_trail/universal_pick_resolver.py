@@ -112,6 +112,46 @@ def _build_resolved_row(pick: dict, reason: str, exit_price: float, pnl_pct: flo
     }
 
 
+def _clamp_tp_sl(pick: dict) -> None:
+    """Clamp a pick's own TP/SL into the 2-4% / 1-2.5% bands, in place.
+
+    Same logic as the inline block it replaces (2026-12-19 refactor), with one
+    addition: a rewrite is now recorded on the row as ``tp_sl_clamped`` plus
+    the strategy's original levels under ``tp_sl_clamp_original``. Both resolved
+    dicts spread ``**pick``, so the tags reach the closed row. Without them an
+    outcome is indistinguishable from one traded at the levels the strategy
+    actually specified - measured on the 2026-12-19 book, 25/40 TPs and 18/40
+    SLs were rewritten before resolution.
+    """
+    try:
+        entry = float(pick.get("entry_price") or 0)
+        tp = float(pick.get("take_profit") or 0)
+        sl = float(pick.get("stop_loss") or 0)
+    except (TypeError, ValueError):
+        return
+    if not (entry > 0 and tp and sl):
+        return
+    direction = str(pick.get("direction") or "").upper()
+    tp_pct = abs(tp - entry) / entry * 100
+    sl_pct = abs(sl - entry) / entry * 100
+
+    # Clamp TP to 2-4% range
+    if tp_pct < 2.0:
+        pick["take_profit"] = round(entry * (1.025 if direction == "LONG" else 0.975), 8)
+    elif tp_pct > 4.0:
+        pick["take_profit"] = round(entry * (1.035 if direction == "LONG" else 0.965), 8)
+
+    # Clamp SL to 1-2.5% range
+    if sl_pct < 1.0:
+        pick["stop_loss"] = round(entry * (0.99 if direction == "LONG" else 1.01), 8)
+    elif sl_pct > 2.5:
+        pick["stop_loss"] = round(entry * (0.98 if direction == "LONG" else 1.02), 8)
+
+    if pick["take_profit"] != tp or pick["stop_loss"] != sl:
+        pick["tp_sl_clamped"] = True
+        pick.setdefault("tp_sl_clamp_original", {"take_profit": tp, "stop_loss": sl})
+
+
 def _max_hold_hours_for(pick: dict) -> int:
     """Return the per-asset-class TIME_EXIT window in hours.
 
@@ -1960,37 +2000,7 @@ def main():
                     pick["stop_loss"] = round(entry + tp_dist / 2.0, 8)
 
             # ── TP/SL CLAMP ──
-            # Data shows: TP 2-3% = 40% WR (sweet spot), TP 5%+ = 0% WR (never hits)
-            # Enforce: min TP 2%, max TP 4%, min SL 1%, max SL 2.5%
-            tp = pick["take_profit"]
-            sl = pick["stop_loss"]
-            if entry > 0 and tp and sl:
-                tp_pct = abs(tp - entry) / entry * 100
-                sl_pct = abs(sl - entry) / entry * 100
-
-                # Clamp TP to 2-4% range
-                if tp_pct < 2.0:
-                    if pick["direction"] == "LONG":
-                        pick["take_profit"] = round(entry * 1.025, 8)
-                    else:
-                        pick["take_profit"] = round(entry * 0.975, 8)
-                elif tp_pct > 4.0:
-                    if pick["direction"] == "LONG":
-                        pick["take_profit"] = round(entry * 1.035, 8)
-                    else:
-                        pick["take_profit"] = round(entry * 0.965, 8)
-
-                # Clamp SL to 1-2.5% range
-                if sl_pct < 1.0:
-                    if pick["direction"] == "LONG":
-                        pick["stop_loss"] = round(entry * 0.99, 8)
-                    else:
-                        pick["stop_loss"] = round(entry * 1.01, 8)
-                elif sl_pct > 2.5:
-                    if pick["direction"] == "LONG":
-                        pick["stop_loss"] = round(entry * 0.98, 8)
-                    else:
-                        pick["stop_loss"] = round(entry * 1.02, 8)
+            _clamp_tp_sl(pick)
 
             # Check TP/SL - unified intrabar OHLC replay for ALL symbols
             result = None
