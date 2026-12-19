@@ -26,6 +26,7 @@ import datetime as dt
 import io
 import json
 import os
+import time
 import sys
 import urllib.request
 import zipfile
@@ -153,12 +154,26 @@ def _vision_klines(sym, interval):
     return rows
 
 
-def fetch_fred(series):
+def fetch_fred(series, attempts=3):
     os.makedirs(FRED, exist_ok=True)
     p = os.path.join(FRED, series + ".csv")
     if os.path.exists(p) and os.path.getsize(p) > 100:
         return p
-    data = _get("https://fred.stlouisfed.org/graph/fredgraph.csv?id=" + series).decode()
+    # A public endpoint on a shared runner: one 30 s timeout used to empty every
+    # row that reads the series (2026-12-19: BD-02/04/08/10 all BLOCKED_ON_DATA).
+    # Retry with a growing timeout before giving up, and never write a partial file.
+    last = None
+    for attempt in range(1, attempts + 1):
+        try:
+            data = _get("https://fred.stlouisfed.org/graph/fredgraph.csv?id=" + series,
+                        timeout=30 * attempt).decode()
+            break
+        except Exception as exc:  # timeout / DNS / 5xx on a public endpoint
+            last = exc
+            if attempt < attempts:
+                time.sleep(5 * attempt)
+    else:
+        raise last
     with open(p, "w") as fh:
         fh.write(data)
     return p
