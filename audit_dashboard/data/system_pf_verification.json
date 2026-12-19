@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-17T05:22:27.845656+00:00",
+  "generated_at": "2026-12-19T05:22:25.516847+00:00",
   "spec": "master-plan P0-#1 + 4-engine swarm Q2 BOTH consensus",
   "thresholds": {
     "pf_delta_ok": 0.5,
@@ -7,9 +7,10 @@
     "n_ratio_ok": 0.15
   },
   "verdict_counts": {
-    "DB_MISSING": 1
+    "DB_MISSING": 1,
+    "DIVERGENT": 1
   },
-  "n_audited": 1,
+  "n_audited": 2,
   "rows": [
     {
       "system": "copy_trader_clones",
@@ -30,6 +31,45 @@
         "toxic_symbol": null
       },
       "verdict": "DB_MISSING"
+    },
+    {
+      "system": "mega_mutation",
+      "db": {
+        "n": 340,
+        "wins": 227,
+        "losses": 113,
+        "win_rate_pct": 66.76,
+        "profit_factor": 3.4574,
+        "gross_win": 1259.76,
+        "gross_loss": 364.36,
+        "total_pnl_pct": 895.4,
+        "first_ts": "",
+        "last_ts": "2026-06-11 17:52:06"
+      },
+      "dashboard": {
+        "n": 2709,
+        "wins": 36,
+        "losses": 23,
+        "win_rate_pct": 61.0,
+        "profit_factor": 1.96,
+        "total_pnl_pct": 68.41,
+        "max_drawdown": 12.22,
+        "last_signal_at": "2026-12-17T12:40:38.647085+00:00",
+        "asset_classes": [
+          "CRYPTO"
+        ],
+        "toxic_concentration": true,
+        "toxic_symbol": "ADAUSDT"
+      },
+      "verdict": "DIVERGENT",
+      "flags": [
+        "PF_DIVERGENT_+1.50",
+        "WR_DIVERGENT_+5.8pp",
+        "N_DIVERGENT_87.4pct"
+      ],
+      "pf_delta": 1.4974,
+      "wr_delta_pp": 5.76,
+      "n_ratio_pct": 87.45
     }
   ],
   "nfa": "Read-only diagnostic. Does not modify DB or production gates."
