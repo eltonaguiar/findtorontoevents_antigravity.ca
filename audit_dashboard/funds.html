@@ -93,6 +93,7 @@ a:hover { text-decoration:underline; }
 .badge-watch { background:rgba(245,158,11,0.15); color:var(--gold); }
 .badge-sandbox { background:rgba(107,114,128,0.15); color:var(--text-muted); }
 .badge-probation { background:rgba(239,68,68,0.15); color:var(--red); }
+.badge-unrated { background:rgba(107,114,128,0.15); color:var(--text-muted); }
 
 /* PnL colors */
 .pnl-pos { color:var(--green); font-weight:600; }
@@ -587,6 +588,73 @@ function getTrustTier(p) {
   return {tier: 'SANDBOX', w: 0.35, reason: 'Unproven — insufficient closed trades'};
 }
 
+// ===== BADGE CRITERIA (R3) — badges only on measured forward evidence =====
+// Hub-sanitization audit 2026-12-19 (research/hub_sanitization_2026-12-19.md):
+// PROVEN/SAFE-style badges were unearned — a manual allowlist (PROVEN_SYSTEMS /
+// PROVEN_STRATEGIES), confidence-only Signal Quality, or rvol-only routing.
+// R3: a badge renders only when the pick's measured forward stats meet
+// n>=10, WR>=50 (%), PF>=1.0. Stats come from existing payload fields only:
+// intrabar sym-dir cohort (sym_dir_fwd_*, stamped from at_signal_outcomes
+// intrabar=true) first, then the strategy forward cohort (strat_fwd_* /
+// forward_*). WR scale: payloads carry percent (0-100); a 0-1 fraction is
+// normalised (WR<=1 -> x100) so either encoding passes the same bar.
+// Missing/unparseable stats -> UNRATED. Never fall back to confidence,
+// system totals, or the allowlist.
+const BADGE_MIN_N = 10;
+const BADGE_MIN_WR_PCT = 50;
+const BADGE_MIN_PF = 1.0;
+
+function _badgeNum(v) {
+  if (v == null || v === '') return null;
+  const n = Number(v);
+  return isFinite(n) ? n : null;
+}
+
+function _badgeWrPct(v) {
+  const n = _badgeNum(v);
+  if (n == null) return null;
+  return (n >= 0 && n <= 1) ? n * 100 : n;
+}
+
+// Pick the pick's measured forward stats from existing payload fields.
+// Returns {n, wrPct, pf, source} with nulls where the payload lacks them.
+function badgeStatsForPick(pick) {
+  const p = pick || {};
+  const intraSrc = String(p.sym_dir_fwd_source || p.intrabar_fwd_source || '');
+  if (intraSrc.includes('intrabar') || p.intrabar_fwd_n != null || p.sym_dir_fwd_n != null) {
+    return {
+      n: _badgeNum(p.intrabar_fwd_n != null ? p.intrabar_fwd_n : p.sym_dir_fwd_n),
+      wrPct: _badgeWrPct(p.intrabar_fwd_wr_pct != null ? p.intrabar_fwd_wr_pct : p.sym_dir_fwd_wr),
+      pf: _badgeNum(p.intrabar_fwd_pf != null ? p.intrabar_fwd_pf : p.sym_dir_fwd_pf),
+      source: 'at_signal_outcomes.intrabar',
+    };
+  }
+  return {
+    n: _badgeNum(p.strat_fwd_trades != null ? p.strat_fwd_trades : p.forward_trades),
+    wrPct: _badgeWrPct(p.strat_fwd_wr != null ? p.strat_fwd_wr : p.forward_wr),
+    pf: _badgeNum(p.strat_fwd_pf != null ? p.strat_fwd_pf : p.forward_pf),
+    source: 'strat_fwd',
+  };
+}
+
+function meetsBadgeCriteria(stats) {
+  if (!stats) return false;
+  return stats.n != null && stats.wrPct != null && stats.pf != null
+    && stats.n >= BADGE_MIN_N && stats.wrPct >= BADGE_MIN_WR_PCT && stats.pf >= BADGE_MIN_PF;
+}
+
+// Display badge for a trust tier: PROVEN/RELIABLE only with measured
+// evidence, else UNRATED. Non-badge tiers (WATCH/SANDBOX/PROBATION/
+// DEMOTED) pass through unchanged. Returns {label, cls, meets, stats}.
+function badgeLabelForTier(tier, pick) {
+  const stats = badgeStatsForPick(pick);
+  const meets = meetsBadgeCriteria(stats);
+  if ((tier === 'PROVEN' || tier === 'RELIABLE') && !meets) {
+    return {label: 'UNRATED', cls: 'unrated', meets: false, stats};
+  }
+  return {label: tier, cls: String(tier || 'SANDBOX').toLowerCase(), meets, stats};
+}
+
 function getTier(name) {
   const t = getTrustTier({source_system: name, strategy: ''});
   return t.tier;
@@ -784,6 +852,8 @@ function calcEntryScore(pick, _conflictSymbols) {
   pick._trustTier = trust.tier;
   pick._trustWeight = trust.w;
   pick._trustReason = trust.reason;
+  // R3: display badge gated on measured forward evidence (see badgeLabelForTier). _trustTier/_trustWeight unchanged for scoring/filters.
+  pick._badge = badgeLabelForTier(trust.tier, pick);
   const afterTrust = Math.round(rawTotal * trust.w);
   breakdown.trust = Math.round(trust.w * 100);
 
@@ -1243,7 +1313,8 @@ function renderLivePicks() {
     const dirColor = dir === 'LONG' ? 'var(--green)' : 'var(--red)';
     const sys = D.systems?.find(s => s.name === p.source_system);
     const bd = p._scoreBreakdown || {};
-    const tierColor = p._trustTier === 'PROVEN' ? 'var(--green)' : p._trustTier === 'RELIABLE' ? 'var(--blue)' : p._trustTier === 'WATCH' ? 'var(--gold)' : p._trustTier === 'PROBATION' ? 'var(--red)' : 'var(--text-muted)';
+    const _badge = p._badge || badgeLabelForTier(p._trustTier, p);
+    const tierColor = _badge.label === 'PROVEN' ? 'var(--green)' : _badge.label === 'RELIABLE' ? 'var(--blue)' : _badge.label === 'WATCH' ? 'var(--gold)' : _badge.label === 'PROBATION' ? 'var(--red)' : 'var(--text-muted)';
     const ageLabel = p._age < 1 ? Math.round(p._age*60)+'m' : p._age < 24 ? fmt(p._age,1)+'h' : fmt(p._age/24,1)+'d';
     const ageColor = p._age <= 4 ? 'var(--green)' : p._age <= 12 ? 'var(--gold)' : 'var(--red)';
     const conflictWarn = p._hasConflict ? '<span style="color:var(--red);font-size:10px;margin-left:4px;" data-tip="⚠️ Opposing LONG/SHORT signals exist for this symbol from different systems">⚠️ CONFLICT</span>' : '';
@@ -1260,7 +1331,7 @@ function renderLivePicks() {
           <span style="color:${dirColor};font-weight:700;font-size:12px;">${dir}</span>
           <span class="entry-score ${sg.cls}" data-tip="${breakdownTip}">${sg.grade} ${p._score}</span>
           ${lpVerdictBadge}
-          <span class="badge badge-${(p._trustTier||'sandbox').toLowerCase()}" style="font-size:9px">${p._trustTier||'SANDBOX'}</span>
+          <span class="badge badge-${_badge.cls}" style="font-size:9px" title="${_badge.label === 'UNRATED' ? 'No measured forward evidence (needs n>=10, WR>=50%, PF>=1.0)' : 'Measured forward evidence meets n>=10, WR>=50%, PF>=1.0'}">${_badge.label}</span>
           <span style="color:var(--text-dim);font-size:10px">${p.source_system?.replace(/_/g,' ')||'?'}</span>
           ${conflictWarn}
           <span style="color:${ageColor};font-size:10px;">${ageLabel} ago</span>
@@ -1547,7 +1618,7 @@ function renderConflictPanel(ci) {
           <span style="color:${dirColor};font-weight:700;font-size:11px;padding:1px 6px;border:1px solid ${dirColor};border-radius:3px;">${dir}</span>
           <span style="font-weight:600;font-size:12px;">${p._sysName}</span>
           ${countBadge}
-          <span class="badge badge-${(p._tier||'sandbox').toLowerCase()}" style="font-size:9px">${p._tier}</span>
+          <span class="badge badge-${(badgeLabelForTier(p._tier, p).cls)}" style="font-size:9px">${badgeLabelForTier(p._tier, p).label}</span>
           ${isMaster ? '<span style="font-size:9px;background:var(--cyan);color:#000;padding:1px 6px;border-radius:3px;font-weight:700;">★ RECOMMENDED</span>' : ''}
         </div>
         ${link}
@@ -1955,7 +2026,8 @@ function renderTop10() {
     const symHist = getSymbolHistory(p.symbol);
     const verdict = getVerdict(p);
     const faqs = generateFAQ(p, symHist);
-    const tierColor = p._trustTier === 'PROVEN' ? 'var(--green)' : 'var(--blue)';
+    const _badge = p._badge || badgeLabelForTier(p._trustTier, p);
+    const tierColor = _badge.label === 'PROVEN' ? 'var(--green)' : _badge.label === 'RELIABLE' ? 'var(--blue)' : 'var(--text-muted)';
     const ageLabel = p._age < 1 ? Math.round(p._age*60)+'m ago' : p._age < 24 ? fmt(p._age,1)+'h ago' : fmt(p._age/24,1)+'d ago';
 
     // Symbol history bar
@@ -1980,7 +2052,7 @@ function renderTop10() {
           <div style="display:flex;align-items:center;gap:10px;">
             <span class="t10-symbol">${p.symbol || '?'}</span>
             <span style="color:${dirColor};font-weight:700;font-size:14px;padding:2px 8px;border:1px solid ${dirColor};border-radius:4px;">${dir}</span>
-            <span class="badge badge-${(p._trustTier||'sandbox').toLowerCase()}">${p._trustTier}</span>
+            <span class="badge badge-${_badge.cls}" title="${_badge.label === 'UNRATED' ? 'No measured forward evidence (needs n>=10, WR>=50%, PF>=1.0)' : 'Measured forward evidence meets n>=10, WR>=50%, PF>=1.0'}">${_badge.label}</span>
             <span style="color:${p._age <= 4 ? 'var(--green)' : p._age <= 12 ? 'var(--gold)' : 'var(--red)'};font-size:11px;">⏱ ${ageLabel}</span>
           </div>
           <div class="t10-meta">

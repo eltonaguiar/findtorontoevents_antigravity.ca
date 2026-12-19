@@ -56,6 +56,8 @@
   .s-disputed  { background: #2e2a12; color: var(--disputed); }
   .s-rejected  { background: #3a1c1c; color: var(--red); }
   .s-safe      { background: #0d2137; color: var(--blue); }
+  .pick-card.unrated { border-left: 4px solid var(--muted); }
+  .s-unrated   { background: #262b33; color: var(--muted); }
 
   .card-prices { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; padding: 0 14px 10px; }
   .price-cell  { background: #0d1117; border-radius: 4px; padding: 6px 8px; text-align: center; }
@@ -923,6 +925,60 @@ function statChip(label, value, defKey, extra) {
 
 function $(sel) { return document.querySelector(sel); }
 
+// ===== BADGE CRITERIA (R3) — badges only on measured forward evidence =====
+// Hub-sanitization audit 2026-12-19 (research/hub_sanitization_2026-12-19.md):
+// SAFE/APPROVED were rvol-only (rvol<15 / rvol<35). R3: those badges render
+// only when the pick's measured forward stats meet n>=10, WR>=50 (%),
+// PF>=1.0, taken from the existing payload fields intrabar_fwd_* (stamped
+// from at_signal_outcomes intrabar=true by the picks-now generator) —
+// WR<=1 fractions normalised x100. Missing/unparseable stats -> UNRATED.
+// Never fall back to rvol, confidence, or score.
+const BADGE_MIN_N = 10;
+const BADGE_MIN_WR_PCT = 50;
+const BADGE_MIN_PF = 1.0;
+
+function _badgeNum(v) {
+  if (v == null || v === '') return null;
+  const n = Number(v);
+  return isFinite(n) ? n : null;
+}
+
+function _badgeWrPct(v) {
+  const n = _badgeNum(v);
+  if (n == null) return null;
+  return (n >= 0 && n <= 1) ? n * 100 : n;
+}
+
+function badgeStatsForPick(pick) {
+  const p = pick || {};
+  return {
+    n: _badgeNum(p.intrabar_fwd_n),
+    wrPct: _badgeWrPct(p.intrabar_fwd_wr_pct),
+    pf: _badgeNum(p.intrabar_fwd_pf),
+    source: 'at_signal_outcomes.intrabar',
+  };
+}
+
+function meetsBadgeCriteria(stats) {
+  if (!stats) return false;
+  return stats.n != null && stats.wrPct != null && stats.pf != null
+    && stats.n >= BADGE_MIN_N && stats.wrPct >= BADGE_MIN_WR_PCT && stats.pf >= BADGE_MIN_PF;
+}
+
+// rvol still picks WHICH badge a qualified pick earns (SAFE vs APPROVED vs
+// WATCH); R3 decides WHETHER any of them renders. Unqualified -> UNRATED
+// (neutral style), whatever the rvol.
+function pickNowBadge(pick) {
+  const p = pick || {};
+  const stats = badgeStatsForPick(p);
+  if (!meetsBadgeCriteria(stats)) {
+    return {cls: 'unrated', status: '⬜ UNRATED', badge: 's-unrated', meets: false, stats};
+  }
+  if (p.rvol < 15) return {cls: 'safe-haven', status: '🟢 SAFE', badge: 's-safe', meets: true, stats};
+  if (p.rvol < 35) return {cls: 'approved', status: '✅ APPROVED', badge: 's-approved', meets: true, stats};
+  return {cls: 'disputed', status: '⚠️ WATCH', badge: 's-disputed', meets: true, stats};
+}
+
 function renderPicks(data) {
   const picks = data.picks || [];
   const c = document.getElementById('picks-container');
@@ -955,7 +1011,7 @@ function renderPicks(data) {
   // Cards
   c.innerHTML = '';
   picks.forEach(p => {
-    const r = p.rvol < 15 ? {cls:'safe-haven',status:'🟢 SAFE',badge:'s-safe'} : p.rvol < 35 ? {cls:'approved',status:'✅ APPROVED',badge:'s-approved'} : {cls:'disputed',status:'⚠️ WATCH',badge:'s-disputed'};
+    const r = pickNowBadge(p);
     const cd = document.createElement('div');
     cd.className = 'pick-card ' + r.cls;
     const entry = Number(p.price) || 0;
