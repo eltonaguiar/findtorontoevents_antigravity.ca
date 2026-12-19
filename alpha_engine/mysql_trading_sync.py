@@ -21,6 +21,35 @@ from pathlib import Path
 from datetime import datetime, timezone
 from alpha_engine import config as _ae_config  # SSO for FOREX kill-switch
 
+# audit3 kill tribunal at the DB funnel. Every emitter eventually reaches this
+# INSERT path, including the ~9 that write active_picks.json directly instead
+# of going through active_picks_store. Import failure disables the filter
+# (fail open) so the sync can never be halted by a missing ledger module.
+try:
+    from alpha_engine.active_picks_store import audit3_gate as _audit3_gate
+except Exception:  # pragma: no cover - import-environment dependent
+    try:
+        from active_picks_store import audit3_gate as _audit3_gate  # type: ignore
+    except Exception:
+        _audit3_gate = None
+
+
+def audit3_filter(pick):
+    """Return the audit3 denial reason for a NEW open pick, else None.
+
+    Terminal rows are never filtered: their outcomes must keep resolving and
+    syncing so the tribunal's own measurements stay accurate. The class gate's
+    paper exemption and the AUDIT3_DENYLIST_DISABLED kill switch are applied
+    inside denied_reason(); this wrapper only decides *which* rows it applies to.
+    """
+    if _audit3_gate is None:
+        return None
+    status = str(pick.get("status") or "OPEN").strip().upper()
+    if status not in ("", "OPEN", "ACTIVE"):
+        return None
+    _kept, denied = _audit3_gate([pick])
+    return denied[0]["reason"] if denied else None
+
 logger = logging.getLogger("mysql_trading_sync")
 
 # 2026-05-31 — pnl_pct verification. Per
@@ -1152,6 +1181,12 @@ def sync(dry_run=False):
                     continue
             except Exception:
                 pass
+        # audit3 kill tribunal at the DB funnel (covers emitters that bypass
+        # active_picks_store). Applies to new open rows only; terminal rows
+        # keep syncing so outcomes resolve. Fails open.
+        if audit3_filter(pick):
+            _audit3_skipped = locals().get("_audit3_skipped", 0) + 1
+            continue
         try:
             rows.append(pick_to_row(pick))
         except Exception as e:
@@ -1170,6 +1205,10 @@ def sync(dry_run=False):
     _clean_skipped = locals().get("_clean_skipped", 0)
     if _clean_skipped:
         log_info(f"[CLEAN_INGEST_V2] suppressed {_clean_skipped} picks (set CLEAN_INGEST_V2_ENFORCE=0 to disable)")
+    _audit3_skipped = locals().get("_audit3_skipped", 0)
+    if _audit3_skipped:
+        log_info(f"[AUDIT3_DENYLIST] suppressed {_audit3_skipped} open picks from killed cells "
+                 f"(set AUDIT3_DENYLIST_DISABLED=1 to disable)")
     log_ok(f"Prepared {len(rows)} unique rows for upsert")
 
     # ── Bracket geometry validation (2026-11-28) ────────────────────────────
