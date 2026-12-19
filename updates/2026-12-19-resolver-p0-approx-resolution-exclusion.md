@@ -66,3 +66,22 @@ sha and this branch's base.
 Headline n drops (only rows that were tagged approximate), WR/PF should move
 toward intrabar-only truth. Class cells near the MIN_N=100 floor may lose
 money-ready eligibility - that is the honest outcome, not a regression.
+
+## Measured reality on 2026-12-19 (why the effect is 0 today, not negative)
+
+Applying the real predicate to the current snapshots:
+
+- `audit_trail/data/universal_resolved_picks.json` (661 rows, stale since
+  March): pooled n=528, WR 0.5568, PF 1.94 - and **0 rows carry any tag**
+  (`resolution_method` / `_mtm` absent from every row).
+- `audit_trail/data/dashboard_payload.json`: no tagged rows either.
+- The dashboard metric path reads no MySQL outcomes table, so
+  `at_pick_outcomes.resolution_method` (written by the resolver) is never
+  visible to `_is_valid_resolved_pick`.
+
+So today the fix excludes nothing from the JSON-fed metrics. Its value is
+closing the write-only gap: the resolver already writes the tags into
+`universal_resolved_picks.json` and MySQL, and the moment any consumer ingests
+those rows, approximate resolutions can no longer silently pool into WR/PF.
+Quantifying the actual inflation requires rows resolved by the current
+resolver (post-tag) - re-measure once the ledger is regenerated.
