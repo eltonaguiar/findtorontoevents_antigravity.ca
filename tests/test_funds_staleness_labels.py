@@ -196,3 +196,128 @@ def test_pick_age_chip_renders_all_classes():
     assert "function pickAgeChip" in source
     assert "UNKNOWN AGE" in source
     assert "EXPIRED" in source and "STALE" in source and "FRESH" in source
+
+
+# ---------------------------------------------------------------------------
+# End-to-end: writer payload (tools/live_pnl_tracker.build) -> page helper
+#
+# Regression for the R2 caveat on #2473: the picks payload carried no
+# timestamp/opened_at/created_at, so every pick classified UNKNOWN AGE.
+# build() now emits opened_at (from picks_now_tracker.generated_at,
+# ISO-8601 UTC) plus the top-level generated_at. These tests run the real
+# writer against fake DB rows and feed its picks through the exact page
+# helpers with Date.now pinned, so FRESH/STALE/EXPIRED are verified
+# end-to-end rather than assumed.
+# ---------------------------------------------------------------------------
+
+NOW_ISO = "2026-12-19T12:00:00+00:00"
+
+
+def _writer_payload(monkeypatch, ages_days):
+    """Build a real payload via live_pnl_tracker.build() with fake rows.
+
+    ages_days: list of (symbol, age_in_days_before_NOW). Returns the payload.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    import tools.live_pnl_tracker as lpt
+
+    now = datetime(2026, 12, 19, 12, 0, 0, tzinfo=timezone.utc)
+    rows = []
+    prices = {}
+    for i, (symbol, age_days) in enumerate(ages_days, start=1):
+        generated = now - timedelta(days=age_days)
+        rows.append({
+            "id": i, "symbol": symbol, "asset_class": "ETF",
+            "direction": "LONG", "entry_price": 100.0,
+            "generated_at": generated,
+            "suggested_tp": 110.0, "suggested_sl": 95.0, "score": 1.0,
+        })
+        prices[symbol] = (101.0, "test")
+
+    class _Cursor:
+        def __init__(self, conn):
+            self.conn = conn
+
+        def execute(self, sql, params=None):
+            pass
+
+        def fetchall(self):
+            return rows
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    class _Conn:
+        def __init__(self):
+            self.closed = False
+
+        def cursor(self):
+            return _Cursor(self)
+
+        def commit(self):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    conns = [_Conn(), _Conn()]
+    monkeypatch.setattr(lpt, "_connect", lambda: conns.pop(0))
+    monkeypatch.setattr(lpt, "ensure_columns", lambda conn: None)
+    monkeypatch.setattr(
+        lpt, "fetch_price", lambda symbol, asset_class: prices[symbol]
+    )
+    monkeypatch.setattr(lpt, "dedupe_open_rows", lambda r: r)
+    monkeypatch.setattr(
+        lpt, "_apply_updates", lambda conn, updates, connect=None: len(updates)
+    )
+    return lpt.build(apply_db=False)
+
+
+def _classify_payload_picks(js_helpers, payload):
+    """Feed writer picks through the exact page helpers at pinned now."""
+    picks_json = json.dumps(payload["picks"])
+    body = (
+        f"const _realNow = Date.now; Date.now = () => Date.parse({json.dumps(NOW_ISO)});\n"
+        f"const picks = {picks_json};\n"
+        "const out = picks.map(p => classifyPickAge(computePickAge(p)));\n"
+        "Date.now = _realNow;\n"
+        "console.log(JSON.stringify(out))"
+    )
+    return _run_js(js_helpers, body)
+
+
+def test_writer_payload_classifies_fresh_stale_expired(monkeypatch, js_helpers):
+    payload = _writer_payload(
+        monkeypatch,
+        [("FRESH1", 1), ("STALE1", 10), ("EXPIRED1", 45), ("OLD90", 90)],
+    )
+    assert payload["generated_at"]
+    for pick in payload["picks"]:
+        assert pick["opened_at"] and pick["opened_at"].endswith("+00:00")
+        assert pick["generated_at"]  # legacy field preserved
+    assert _classify_payload_picks(js_helpers, payload) == [
+        "FRESH", "STALE", "EXPIRED", "EXPIRED",
+    ]
+
+
+def test_writer_payload_boundary_ages(monkeypatch, js_helpers):
+    # 6d FRESH, exactly 7d STALE, exactly 30d STALE, 31d EXPIRED (page rule:
+    # FRESH <7d, STALE 7-30d inclusive, EXPIRED >30d).
+    payload = _writer_payload(
+        monkeypatch,
+        [("D6", 6), ("D7", 7), ("D30", 30), ("D31", 31)],
+    )
+    assert _classify_payload_picks(js_helpers, payload) == [
+        "FRESH", "STALE", "STALE", "EXPIRED",
+    ]
+
+
+def test_legacy_payload_without_opened_at_still_unknown(js_helpers):
+    # Pre-fix payload shape (only generated_at per pick): must stay UNKNOWN,
+    # proving the classification above comes from the new opened_at field.
+    legacy = {"picks": [{"symbol": "SPY", "generated_at": "2026-12-18 01:41:33"}]}
+    assert _classify_payload_picks(js_helpers, legacy) == ["UNKNOWN"]

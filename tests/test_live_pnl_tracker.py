@@ -18,6 +18,7 @@ import pytest
 
 from tools.live_pnl_tracker import (
     UPDATE_BATCH_SIZE,
+    _pick_timestamp,
     _apply_split_adjustment,
     _apply_updates,
     _should_quarantine,
@@ -392,3 +393,95 @@ def test_build_uses_a_fresh_connection_after_the_pricing_loop(monkeypatch):
     assert seen["updates"] == [(101.0, 1.0, 7)]
     assert select_conn.closed is True
     assert payload["n_open"] == 1
+
+
+# ---------------------------------------------------------------------------
+# picks payload timestamps (R2 caveat follow-up to #2473)
+#
+# The page helper computePickAge (funds.html) reads
+# timestamp/opened_at/created_at — never generated_at. build() must emit
+# opened_at copied from the source column picks_now_tracker.generated_at
+# (the real per-pick creation time) on every pick branch, normalised to
+# ISO-8601 UTC, without dropping the existing generated_at field.
+# ---------------------------------------------------------------------------
+
+
+def test_pick_timestamp_naive_datetime_is_utc_iso():
+    assert _pick_timestamp(datetime(2026, 12, 16, 1, 41, 33)) == "2026-12-16T01:41:33+00:00"
+
+
+def test_pick_timestamp_aware_datetime_is_converted_to_utc():
+    from datetime import timedelta
+
+    aware = datetime(2026, 12, 16, 6, 41, 33, tzinfo=timezone(timedelta(hours=5)))
+    assert _pick_timestamp(aware) == "2026-12-16T01:41:33+00:00"
+
+
+def test_pick_timestamp_string_passthrough_and_empty_is_none():
+    assert _pick_timestamp("2026-12-16 01:41:33") == "2026-12-16 01:41:33"
+    assert _pick_timestamp("  ") is None
+    assert _pick_timestamp(None) is None
+
+
+def _build_payload_with(monkeypatch, rows, prices):
+    """Run build() against fake DB rows; prices maps symbol -> (price, src)."""
+    import tools.live_pnl_tracker as lpt
+
+    select_conn = _SelectConn(rows)
+    connections = [select_conn, _FakeConn()]
+    monkeypatch.setattr(lpt, "_connect", lambda: connections.pop(0))
+    monkeypatch.setattr(lpt, "ensure_columns", lambda conn: None)
+    monkeypatch.setattr(
+        lpt, "fetch_price", lambda symbol, asset_class: prices[symbol]
+    )
+    monkeypatch.setattr(lpt, "dedupe_open_rows", lambda r: r)
+    monkeypatch.setattr(
+        lpt, "_apply_updates", lambda conn, updates, connect=None: len(updates)
+    )
+    return lpt.build(apply_db=False)
+
+
+def _pick_row(pid, symbol, generated_at, entry_price=100.0):
+    return {
+        "id": pid, "symbol": symbol, "asset_class": "ETF", "direction": "LONG",
+        "entry_price": entry_price, "generated_at": generated_at,
+        "suggested_tp": 110.0, "suggested_sl": 95.0, "score": 1.0,
+    }
+
+
+def test_build_emits_opened_at_and_top_level_generated_at(monkeypatch):
+    naive = datetime(2026, 12, 16, 1, 41, 33)
+    rows = [_pick_row(1, "SPY", naive)]
+    payload = _build_payload_with(monkeypatch, rows, {"SPY": (101.0, "test")})
+
+    # Top-level generated_at already existed; must stay a real timestamp.
+    assert payload["generated_at"] and "T" in payload["generated_at"]
+    pick = payload["picks"][0]
+    assert pick["opened_at"] == "2026-12-16T01:41:33+00:00"
+    # Existing fields are preserved alongside the new one.
+    assert pick["generated_at"] == str(naive)
+    assert pick["symbol"] == "SPY" and pick["pnl_pct"] == 1.0
+
+
+def test_build_emits_opened_at_on_unpriced_and_quarantined_branches(monkeypatch):
+    rows = [
+        _pick_row(1, "NOPX", datetime(2026, 11, 1, 9, 30)),
+        # entry 100 -> price 10 is -90%: quarantined implausible move.
+        _pick_row(2, "QUAR", datetime(2026, 10, 2, 9, 30)),
+    ]
+    prices = {"NOPX": (None, "no price"), "QUAR": (10.0, "test")}
+    payload = _build_payload_with(monkeypatch, rows, prices)
+
+    by_symbol = {r["symbol"]: r for r in payload["picks"]}
+    assert by_symbol["NOPX"]["opened_at"] == "2026-11-01T09:30:00+00:00"
+    assert by_symbol["NOPX"]["error"] == "no price"
+    assert by_symbol["QUAR"]["opened_at"] == "2026-10-02T09:30:00+00:00"
+    assert by_symbol["QUAR"]["quarantined"] is True
+    for pick in by_symbol.values():
+        assert pick["generated_at"]  # legacy field kept on every branch
+
+
+def test_build_empty_payload_has_generated_at_and_no_picks(monkeypatch):
+    payload = _build_payload_with(monkeypatch, [], {})
+    assert payload["generated_at"]
+    assert payload["picks"] == [] and payload["n_open"] == 0
