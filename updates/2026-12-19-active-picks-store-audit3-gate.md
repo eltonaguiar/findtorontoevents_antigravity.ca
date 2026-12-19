@@ -77,3 +77,24 @@ Real-ledger smoke test (`AUDIT3_DENYLIST_HIT_LOG=0`):
   them. The gate stops new emissions.
 - Producers that dump picks to other JSON files without going through the
   store are covered only once their picks reach `active_picks.json`.
+
+## Second boundary: the MySQL funnel
+
+Inventorying writers of `active_picks.json` on origin/main found ~9 emitters
+that still do a whole-file replace and bypass the store (e.g.
+`copy_trader_intel/multi_asset_bridge.py`, `forex_smart_picks.py`,
+`prediction_market_agents/orchestrator.py`, `coinglass_strategies/signal_engine.py`,
+`top3_consensus_runner.py`). Refactoring each is a separate project, so the DB
+funnel was gated too: `alpha_engine/mysql_trading_sync.py` (the single INSERT
+path into `trading_picks`) now drops NEW open rows from killed cells via
+`audit3_filter()` before `pick_to_row`.
+
+- Terminal rows are never filtered - outcomes must keep resolving so the
+  tribunal's own measurements stay accurate.
+- Fails open when the ledger/module is unavailable; `AUDIT3_DENYLIST_DISABLED`
+  and the class-gate paper exemption still apply.
+- Summary line `[AUDIT3_DENYLIST] suppressed N open picks ...`.
+
+Tests: `tests/test_mysql_sync_audit3_gate.py` (5 tests: open denied, all
+terminal statuses pass, clean passes, kill switch, missing ledger fails open).
+Combined run: 50 passed.
