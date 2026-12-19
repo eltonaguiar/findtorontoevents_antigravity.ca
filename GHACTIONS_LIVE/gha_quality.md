@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 427 (parse errors: 0)
-- aggregate score: 98.5/100
+- aggregate score: 98.9/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -18,7 +18,7 @@
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 16 |
-| Q10 | dead-schedule | P2 | 32 |
+| Q10 | dead-schedule | P2 | 27 |
 | Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
@@ -31,21 +31,21 @@ _None._
 
 | Workflow | Score |
 |---|---|
-| Polymarket Prediction Market Signals (Multi-Asset) | 72 |
 | Claude Code Gainer ML Tracker | 81 |
-| Hourly Master Picks to Discord | 81 |
 | Verified pilot daily | 82 |
-| Claude's Test - Portfolio Manager | 84 |
-| Consensus Outcome Tracker | 84 |
-| Market Beating System - Crypto & Forex Priority | 84 |
-| [torontoevent.net] Deploy Rise of the Claw | 84 |
-| Unified Audit Dashboard | 87 |
-| GHA log archive (quota-friendly) | 87 |
-| Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities | 87 |
-| OBI Hourly Snapshot | 87 |
+| Polymarket Prediction Market Signals (Multi-Asset) | 85 |
+| Copy Trader Forward Test | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| Backfill Missing Audit Trail Sources | 90 |
-| CI Tests | 90 |
+| Daily Feed Summary | 90 |
+| GHA Skipped-Run Gate | 90 |
+| GHCOPILOT prospective paper monitor | 90 |
+| Strategy Exploration (Scheduled) | 90 |
+| Workflow lint (actionlint) | 90 |
+| Audit Impact Tracker | 91 |
+| Cross-System Signal Aggregator | 91 |
+| Hourly Master Picks to Discord | 91 |
+| Prediction Market Agents | 91 |
+| Spike Scanner | 91 |
 
 ## Advisory findings (P2)
 
