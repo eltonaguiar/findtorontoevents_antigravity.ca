@@ -925,3 +925,181 @@ verdict: REGRESSION  |  previous: git:HEAD (2026-12-14T12:42:08.702700+00:00)  |
 --- Run complete at 2026-12-19T13:45:58.016301+00:00 ---
 
 **RUN FAILED — panel freshness: a row's latest exit moved backwards. This regen must not be published as a fresh hub; see docs/strategy_hub/panel_freshness.json and the section above.**
+# Strategy Exploration Run — 2026-12-19T18:11:43.519053+00:00
+
+## 1. Refreshing cached data
+--- yfinance refresh ---
+$ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 -c 
+import yfinance as yf, urllib.request, csv, os, json
+# ETFs / equities / forex / crypto
+_pairs = [('SPY','SPY'),('QQQ','QQQ'),('IWM','IWM'),('GLD','GLD'),('TLT','TLT'),
+          ('HYG','HYG'),('LQD','LQD'),('IEF','IEF'),('SHY','SHY'),
+          ('AAPL','AAPL'),('MSFT','MSFT'),('NVDA','NVDA'),
+          ('EURUSD=X','EURUSD=X'),('GBPUSD=X','GBPUSD=X'),('USDJPY=X','USDJPY=X'),('AUDUSD=X','AUDUSD=X'),
+          ('BTC-USD','BTC-USD'),('ETH-USD','ETH-USD'),('SOL-USD','SOL-USD'),('DOGE-USD','DOGE-USD'),
+          ('CL=F','CL_F'),('GC=F','GC_F'),('HG=F','HG_F'),('NG=F','NG_F'),('SI=F','SI_F'),
+          ('^VIX','VIX'),('^VIX3M','VIX3M'),('VXX','VXX'),('^GSPC','SPX')]
+# Every buy-and-hold series DECLARED in tools/class_benchmarks.json must be fetched here,
+# because tools/strategy_hub.py's class_benchmark_gate is fail-closed: an unloadable class
+# panel makes the regen exit 1 BEFORE writing the hub. 2026-12-08T12:15Z..2026-12-09T01:23Z
+# ES=F (FUTURES) and IWC (PENNY) were declared in the map but absent from this hand-written
+# list, so every scheduled regen failed, no hub was written, and the gates above read the
+# unchanged file as canonical - the published board froze for 13h while runs reported success.
+# Derive the remainder from the map so a new class can never be added without its panel.
+_have = set(_s for _s, _n in _pairs)
+try:
+    with open('tools/class_benchmarks.json', encoding='utf-8') as _fh:
+        _cbmap = json.load(_fh)
+    for _cls, _v in (_cbmap.get('classes') or {}).items():
+        _sym = _v.get('series')
+        if not _sym or _sym in _have:
+            continue
+        _panel = str(_v.get('panel') or ('%s_1d.csv' % _sym)).replace('_1d.csv', '')
+        _pairs.append((_sym, _panel))
+        _have.add(_sym)
+        print('  class panel added from map: %s -> %s_1d.csv' % (_cls, _panel))
+except Exception as _e:
+    print('  class_benchmarks.json unreadable: %s' % _e)
+for sym, name in _pairs:
+    try:
+        d = yf.download(sym, period='max', interval='1d', progress=False, auto_adjust=False)
+        if d is not None and len(d):
+            d = d.reset_index()
+            d.columns = [c[0] if isinstance(c, tuple) else c for c in d.columns]
+            d = d.rename(columns={'Date':'Date','Open':'open','High':'high','Low':'low','Close':'close','Volume':'volume'})
+            d.to_csv(f'data/cache/hub_scan/{name}_1d.csv', index=False)
+            print(f'  {name}: {len(d)} rows')
+    except Exception as e:
+        print(f'  {name} FAILED: {e}')
+# Record the PRICE BASIS once, here, because every benchmark figure downstream is
+# measured on it. auto_adjust=False = price-only closes (dividends excluded). A
+# dividend-adjusted (auto_adjust=True) panel compounds dividends into the price and
+# annualises a dividend payer ~1-3 pp/yr higher; on 2026-12-09 the IWC panel was the
+# one adjusted panel among seven, which moved PC-09's baseline from 10.7 to 9.41 and
+# made every regen fail the anchor gate (the published hub froze 13h). Publishing the
+# basis with the panels lets tools/strategy_hub.py stamp it into the hub and stops the
+# next silent basis change.
+try:
+    import json as _json, datetime as _dt
+    with open('data/cache/hub_scan/PANEL_BASIS.json', 'w', encoding='utf-8') as _bfh:
+        _json.dump({'basis': 'price_only_close', 'auto_adjust': False,
+                    'adjusted': False,
+                    'note': ('Dividends excluded. Every class panel and every strategy return '
+                             'is measured on this basis; a total-return panel is a different basis '
+                             'and changes a dividend payer annualised baseline by roughly its yield.'),
+                    'fetched_at': _dt.datetime.now(_dt.timezone.utc).isoformat()}, _bfh, indent=2)
+    print('  panel basis: price_only_close (auto_adjust=False) -> data/cache/hub_scan/PANEL_BASIS.json')
+except Exception as _e:
+    print(f'  PANEL_BASIS write FAILED: {_e}')
+
+class panel added from map: FUTURES -> ES_F_1d.csv
+  class panel added from map: PENNY -> IWC_1d.csv
+  SPY: 8531 rows
+  QQQ: 6989 rows
+  IWM: 6681 rows
+  GLD: 5556 rows
+  TLT: 6138 rows
+  HYG: 4956 rows
+  LQD: 6138 rows
+  IEF: 6138 rows
+  SHY: 6138 rows
+  AAPL: 11598 rows
+  MSFT: 10272 rows
+  NVDA: 7021 rows
+  EURUSD=X: 5982 rows
+  GBPUSD=X: 5994 rows
+  USDJPY=X: 7815 rows
+  AUDUSD=X: 5358 rows
+  BTC-USD: 4477 rows
+  ETH-USD: 3328 rows
+  SOL-USD: 2445 rows
+  DOGE-USD: 3328 rows
+  CL_F: 6610 rows
+  GC_F: 6602 rows
+  HG_F: 6606 rows
+  NG_F: 6607 rows
+  SI_F: 6603 rows
+  VIX: 9313 rows
+  VIX3M: 5140 rows
+  VXX: 2238 rows
+  SPX: 24851 rows
+  ES_F: 6629 rows
+  IWC: 5370 rows
+  panel basis: price_only_close (auto_adjust=False) -> data/cache/hub_scan/PANEL_BASIS.json
+OK (exit 0)
+--- FRED refresh ---
+$ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 -c 
+import urllib.request, os
+os.makedirs('data/cache/fred', exist_ok=True)
+for s in ['DGS2','DGS5','DGS10','T10YIE','T10Y2Y','DFII10','DFF']:
+    try:
+        urllib.request.urlretrieve(f'https://fred.stlouisfed.org/graph/fredgraph.csv?id={s}', f'data/cache/fred/{s}.csv')
+        print(f'  {s}: OK')
+    except Exception as e:
+        print(f'  {s} FAILED: {e}')
+
+DGS2 FAILED: HTTP Error 403: Forbidden
+  DGS5 FAILED: HTTP Error 403: Forbidden
+  DGS10 FAILED: HTTP Error 403: Forbidden
+  T10YIE FAILED: HTTP Error 403: Forbidden
+  T10Y2Y FAILED: HTTP Error 403: Forbidden
+  DFII10: OK
+  DFF FAILED: HTTP Error 403: Forbidden
+OK (exit 0)
+--- Binance funding refresh ---
+$ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 -c 
+import os, sys
+os.makedirs('data/cache/funding', exist_ok=True)
+sys.path.insert(0, 'tools')
+import unblock_rules as u
+for sym in ['BTCUSDT','ETHUSDT','SOLUSDT']:
+    # Refresh and MERGE into the cache. A single fapi page holds only 500
+    # prints (~5.5 months); overwriting the cache with it dropped CR-08's
+    # earlier trades (panel freshness regression 2026-12-18).
+    try:
+        _, total, new = u.refresh_funding(sym)
+        print(f'  {sym}: {total} prints ({new} refreshed)')
+    except Exception as e:
+        print(f'  {sym} FAILED: {e} (existing cache kept)')
+for sym in ['BTCUSDT']:
+    try:
+        _, total, new = u.refresh_klines(sym, '8h')
+        print(f'  {sym} 8h klines: {total} bars ({new} refreshed)')
+    except Exception as e:
+        print(f'  {sym} 8h klines FAILED: {e} (existing cache kept)')
+
+TIMEOUT after 60s
+
+## 2. Registry measurement
+--- registry_measure.py ---
+$ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/registry_measure.py
+  FX-10  FOREX     n=1651 mean=  -0.0385 t= -1.84 pf= 0.89 wr= 48.1
+  CM-03  COMMODITY n=  27 mean=  16.8104 t=  3.06 pf= 3.89 wr= 66.7
+  CM-05  COMMODITY n= 171 mean=   1.8194 t=  3.28 pf= 1.89 wr= 57.9
+  CM-07  COMMODITY n=  83 mean=   0.9352 t=  1.09 pf= 1.41 wr= 50.6
+  CM-09  COMMODITY n= 167 mean=   1.2263 t=  0.76 pf= 1.37 wr= 50.3
+  CM-12  COMMODITY n= 602 mean=  -0.5407 t= -1.09 pf= 0.68 wr= 46.7
+  BD-01  BOND      n= 118 mean=     -0.1 t= -0.26 pf= 0.89 wr= 20.3
+  BD-03  BOND      n= 118 mean=  -0.3535 t=  -1.9 pf= 0.61 wr= 44.9
+  BD-05  BOND      n=  48 mean=  -0.8396 t= -1.76 pf= 0.51 wr= 33.3
+  BD-06  BOND      n= 293 mean=  -0.0874 t= -1.07 pf= 0.85 wr= 44.7
+  BD-07  BOND      n= 351 mean=   0.0133 t=   0.1 pf= 1.01 wr= 51.9
+  BD-09  BOND      n= 108 mean=  -0.2604 t= -1.43 pf= 0.56 wr= 43.5
+  MC-08  MEMECOIN  n= 162 mean=   0.8629 t=  0.94 pf= 1.22 wr= 57.4
+  MC-09  MEMECOIN  n=   1 mean= -53.2468 t=  None pf=  0.0 wr=  0.0
+  FU-01  FUTURES   n=15187 mean=  -0.0678 t= -3.91 pf= 0.91 wr= 46.3
+  FU-05  FUTURES   n=6499 mean=   0.0844 t=  1.49 pf= 1.11 wr= 47.1
+  FU-06  FUTURES   n=1818 mean=   0.2096 t=  1.97 pf= 1.14 wr= 52.2
+  OP-07  OPTIONS   n=  58 mean=  -1.6437 t= -0.71 pf= 0.77 wr= 39.7
+wrote /home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/research/theory_lab/registry_daily_ledger.json
+wrote /home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/docs/strategy_hub/submissions/buffy_registry_daily.json
+OK (exit 0)
+
+## 3. Previously-blocked rules on free feeds
+--- unblock_rules.py ---
+$ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/unblock_rules.py
+TIMEOUT after 600s
+
+## 3b. Exploration sweep
+--- strategy_explorer.py ---
+$ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/strategy_explorer.py
