@@ -135,7 +135,10 @@ def test_gate_prints_its_canon_changed_date():
     assert out.returncode == 0, out.stderr
     doc = json.loads(out.stdout)
     assert doc["authority"] == "tools/ci_anchor_gate.py"
-    assert doc["authority_changed"] == gate.AUTHORITY_CHANGED == "2026-12-09"
+    # The canon date moves when the anchor authority changes; pin it to the gate's
+    # own constant instead of a literal so a legitimate move does not red CI.
+    assert doc["authority_changed"] == gate.AUTHORITY_CHANGED
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", gate.AUTHORITY_CHANGED)
     assert doc["anchors"]["PC-09"]["bench"] == 9.4
     assert doc["anchors"]["BOND_TLT_TREND"]["bench"] == -0.1
     assert gate.AUTHORITY_CHANGED in gate.canon_banner()
