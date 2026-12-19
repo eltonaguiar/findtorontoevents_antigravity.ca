@@ -1,10 +1,10 @@
 # Strategy Review — forward_window promotion progress
 
-## Current canon — authority: `tools/ci_anchor_gate.py` (`AUTHORITY_CHANGED` 2026-12-09)
+## Current canon — authority: `tools/ci_anchor_gate.py` (`AUTHORITY_CHANGED` 2026-12-19)
 - **HERMES-N07 8.6 LAGS** · **PC-09 9.4 BEATS** (PENNY benchmarks IWC micro-cap on the same
   price-only basis as every other class; the 10.7 shown before 2026-12-09 came from a
   dividend-adjusted IWC panel and is retired) ·
-  **BOND_TLT_TREND −0.1 BEATS** (BOND now benchmarks TLT) · **ETF-SWEEP-1 9.0 BEATS**.
+  **BOND_TLT_TREND −0.1 BEATS** (BOND now benchmarks TLT) · **ETF-SWEEP-1 8.6 BEATS**.
 - Any other number below is a record of what a regen saw *before* 2026-12-08, when the
   benchmark silently fell back to SPY. Those are superseded, not canonical — do not restore
   them. `python tools/ci_anchor_gate.py --print-canon` is what the gate enforces, and

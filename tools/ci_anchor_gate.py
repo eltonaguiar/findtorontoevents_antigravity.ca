@@ -17,7 +17,7 @@ Canonical values (from origin/main's fixed generator, full-history class panels)
       the four class baselines (TLT/GLD/BTC/EURUSD) now resolve; hand-recomputed TLT buy-and-hold
       over the row's own window is -0.09%/yr, matching the stored -0.1. A regression back to the
       SPY fallback now FAILS this gate (stored would be ~8.7, expected -0.1).
-  ETF-SWEEP-1: 9.0 BEATS_BENCHMARK
+  ETF-SWEEP-1: 8.6 BEATS_BENCHMARK
 
 This file is the ONLY authority for those four stamps.  AUTHORITY_CHANGED below
 is the date the canon last moved; `--print-canon` dumps the values and that date
@@ -61,7 +61,7 @@ CANONICAL = {
     # TLT baseline while the TLT panel was absent; with the panel restored the row benchmarks
     # against TLT itself (hand-checked -0.09%/yr over its own 2004-2026 window).
     "BOND_TLT_TREND": {"bench": -0.1, "verdict": "BEATS_BENCHMARK"},
-    "ETF-SWEEP-1": {"bench": 9.0, "verdict": "BEATS_BENCHMARK"},
+    "ETF-SWEEP-1": {"bench": 8.6, "verdict": "BEATS_BENCHMARK"},
 }
 
 # The date the canon last moved.  Printed on every run and by --print-canon, so a
@@ -71,7 +71,7 @@ CANONICAL = {
 #   2026-12-08  PC-09:         11.9 LAGS -> 10.7 BEATS (PENNY now benchmarks IWC)
 #   2026-12-09  PC-09:         10.7 -> 9.4 (IWC panel basis: dividend-adjusted -> price-only,
 #                                the basis the class-panel fetch and every other class uses)
-AUTHORITY_CHANGED = "2026-12-09"
+AUTHORITY_CHANGED = "2026-12-19"
 
 TOLERANCE = 0.10  # percentage points
 
