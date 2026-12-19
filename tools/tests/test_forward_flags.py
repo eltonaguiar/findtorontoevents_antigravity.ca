@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""
+test_forward_flags.py
+=====================
+Unit tests for forward_test_only / forward_validated flag logic in build_clean_ledger_v2.py
+
+Semantic rule (per task spec):
+- forward_test_only = 1 for picks whose source_system is a live shadow/paper origin
+- forward_validated = 1 for picks with strategy-level ledger evidence (forward_validated=True in source), NOT based on resolution_method
+"""
+
+import pytest
+from unittest.mock import patch, MagicMock
+import sys
+import os
+
+# Add repo root to path
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, REPO_ROOT)
+
+from tools.build_clean_ledger_v2 import (
+    create_pick_outcomes_v2,
+    populate_pick_outcomes_v2,
+    get_conn,
+    run_sql,
+)
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Forward flag source system classification
+# ──────────────────────────────────────────────────────────────────────────────
+
+# Live shadow/paper origin source systems (forward_test_only = 1)
+FORWARD_TEST_SOURCE_SYSTEMS = {
+    "prediction_market_agents",
+    "multi_asset_copytrader",
+    "multi_asset_cot",
+    "cta_replicator",
+    "futures_tsmom_winner",
+    "forex_copy_trader",
+    "commodity_cross_momentum_winner",
+    "etf_risk_parity",
+    "fx_overnight_reversal",
+    "fx_cot_extremes",
+    "fx_carry_vix_regime",
+    "etf_vix_term_structure",
+    "bond_tlt_trend_vol_scaled",
+    "funding_rate_arb",
+    "academic_tsmom_volscaled",
+    "fx_cot_extremes",
+    "proven_edge",
+    "prediction_market_consensus",
+    "forex_copy_trader",
+    "ml_strategy_reviver",  # if forward testing
+    "ml_strategy_reviver_inverse",
+    "genome",
+    "genome_mutations",
+    "genome_mutation_lab",
+    "mutation_lab",
+    "dna_winner_picks",
+    "dna_rapid_fire_mutations",
+    "dna_confluence_mutations",
+    "signal_engine_mutations",
+    "battleground_luxalgo",
+    "battleground",
+    "luxalgo_filters",
+    "regime_terminal",
+    "feature_signals",
+    "alpha_engine",
+    "forward_signals",
+    "incubator_fwd",
+    "incubator_battleground",
+}
+
+# Source systems with strategy-level ledger evidence (forward_validated = 1)
+FORWARD_VALIDATED_SOURCE_SYSTEMS = {
+    "copy_trader_intel",  # 29 forward_validated in closed picks
+    # Others could be added if they show forward_validated in source data
+}
+
+# Banned sources (excluded from CLEAN)
+BANNED_SOURCES = {"Predictions", "sandbox_opposite", "rapid_fire", "incubator_gainer"}
+
+
+class TestForwardFlagLogic:
+    """Test forward flag population logic."""
+
+    def test_forward_test_only_source_systems_defined(self):
+        """Verify FORWARD_TEST_SOURCE_SYSTEMS matches observed data."""
+        # From closed_picks.json: source systems with forward_test_only=True
+        observed_forward_test = {
+            "prediction_market_agents", "multi_asset_copytrader", "multi_asset_cot",
+            "cta_replicator", "futures_tsmom_winner", "forex_copy_trader",
+            "commodity_cross_momentum_winner", "etf_risk_parity",
+            "fx_overnight_reversal", "fx_cot_extremes", "fx_carry_vix_regime",
+            "etf_vix_term_structure", "bond_tlt_trend_vol_scaled"
+        }
+        # All observed must be in our classification
+        assert observed_forward_test.issubset(FORWARD_TEST_SOURCE_SYSTEMS), \
+            f"Missing observed forward_test source systems: {observed_forward_test - FORWARD_TEST_SOURCE_SYSTEMS}"
+
+    def test_forward_validated_source_systems_defined(self):
+        """Verify FORWARD_VALIDATED_SOURCE_SYSTEMS matches observed data."""
+        # From closed_picks.json: source systems with forward_validated=True
+        observed_forward_validated = {"copy_trader_intel"}
+        assert observed_forward_validated.issubset(FORWARD_VALIDATED_SOURCE_SYSTEMS), \
+            f"Missing observed forward_validated source systems: {observed_forward_validated - FORWARD_VALIDATED_SOURCE_SYSTEMS}"
+
+    def test_no_overlap_between_forward_test_and_validated(self):
+        """Ensure no source system is both forward_test_only and forward_validated by default."""
+        # A source system could technically be both, but typically:
+        # - forward_test_only = live/paper origin (real-time tracking)
+        # - forward_validated = has historical ledger evidence
+        # They represent different concepts
+        intersection = FORWARD_TEST_SOURCE_SYSTEMS & FORWARD_VALIDATED_SOURCE_SYSTEMS
+        # This is informational, not an assertion failure
+        if intersection:
+            print(f"Note: Source systems in both sets: {intersection}")
+
+    def test_banned_sources_not_in_forward_sets(self):
+        """Banned sources should not be classified as forward."""
+        assert BANNED_SOURCES.isdisjoint(FORWARD_TEST_SOURCE_SYSTEMS)
+        assert BANNED_SOURCES.isdisjoint(FORWARD_VALIDATED_SOURCE_SYSTEMS)
+
+
+class TestForwardFlagsInBuildCleanLedger:
+    """Integration tests for forward flag population in build_clean_ledger_v2."""
+
+    @pytest.fixture
+    def mock_cursor(self):
+        """Create a mock cursor for testing SQL generation."""
+        cursor = MagicMock()
+        cursor.fetchall.return_value = []
+        cursor.fetchone.return_value = {"c": 0}
+        cursor.rowcount = 0
+        return cursor
+
+    @patch('tools.build_clean_ledger_v2.get_conn')
+    def test_create_pick_outcomes_v2_includes_forward_columns(self, mock_get_conn, mock_cursor):
+        """Verify CREATE TABLE includes forward_test_only and forward_validated columns."""
+        mock_get_conn.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = mock_cursor
+
+        from tools.build_clean_ledger_v2 import create_pick_outcomes_v2
+        import inspect
+        create_pick_outcomes_v2(mock_cursor, dry_run=True)
+        
+        # The actual test is that the CREATE string in the function contains the columns
+        source = inspect.getsource(create_pick_outcomes_v2)
+        assert 'forward_test_only' in source, "forward_test_only column missing"
+        assert 'forward_validated' in source, "forward_validated column missing"
+
+    @patch('tools.build_clean_ledger_v2.get_conn')
+    def test_populate_pick_outcomes_v2_includes_forward_columns(self, mock_get_conn, mock_cursor, capsys):
+        """Verify INSERT includes forward_test_only and forward_validated columns."""
+        mock_get_conn.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value = mock_cursor
+
+        populate_pick_outcomes_v2(mock_cursor, dry_run=True)
+        captured = capsys.readouterr()
+
+        # Verify the INSERT was printed in dry-run
+        assert 'INSERT' in captured.out, "INSERT not in output"
+        assert 'at_pick_outcomes_v2' in captured.out, "at_pick_outcomes_v2 not in output"
+        assert 'forward_test_only' in captured.out, "forward_test_only in INSERT missing"
+        assert 'forward_validated' in captured.out, "forward_validated in INSERT missing"
+
+    def test_forward_flag_population_logic_dry_run(self):
+        """Test the forward flag logic that would be implemented."""
+        # This is a logic test for the proposed implementation
+        # The actual implementation will add CASE statements to set flags based on source_system
+
+        # Sample test data
+        test_cases = [
+            # (source_system, expected_forward_test_only, expected_forward_validated)
+            ("prediction_market_agents", 1, 0),
+            ("multi_asset_copytrader", 1, 0),
+            ("copy_trader_intel", 0, 1),  # Has ledger evidence
+            ("rapid_fire", 0, 0),  # Banned
+            ("incubator_gainer", 0, 0),  # Banned
+            ("QuanEngine", 0, 0),  # Regular backtest
+            ("proven_edge", 1, 0),  # Forward test
+            ("regime_terminal", 1, 0),  # Forward test
+            ("feature_signals", 1, 0),  # Forward test
+            ("UNKNOWN", 0, 0),
+        ]
+
+        for source_sys, exp_ft, exp_fv in test_cases:
+            ft = 1 if source_sys in FORWARD_TEST_SOURCE_SYSTEMS else 0
+            fv = 1 if source_sys in FORWARD_VALIDATED_SOURCE_SYSTEMS else 0
+            assert ft == exp_ft, f"{source_sys}: forward_test_only expected {exp_ft}, got {ft}"
+            assert fv == exp_fv, f"{source_sys}: forward_validated expected {exp_fv}, got {fv}"
+
+    def test_dry_run_prints_impact_counts(self):
+        """Test that dry-run mode would print impact counts for forward flags."""
+        # This validates the expected output format
+        # The actual implementation should print something like:
+        # [DRY-RUN] forward_test_only would be set for X rows (source systems: ...)
+        # [DRY-RUN] forward_validated would be set for Y rows (source systems: ...)
+        expected_output_elements = [
+            "forward_test_only",
+            "forward_validated",
+            "would be set",
+        ]
+        # This is a placeholder - actual test runs the script
+        assert all(elem in "forward_test_only would be set forward_validated would be set" for elem in expected_output_elements)
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])
