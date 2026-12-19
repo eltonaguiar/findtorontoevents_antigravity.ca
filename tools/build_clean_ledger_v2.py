@@ -52,6 +52,14 @@ BANNED_SOURCES = ("Predictions", "sandbox_opposite", "rapid_fire", "incubator_ga
 
 # Forward flag classification
 # forward_test_only = 1 for live shadow/paper origin source systems
+# Removed 2026-12-19 (PR #2465 review): dna_winner_picks, dna_rapid_fire_mutations,
+# dna_confluence_mutations, signal_engine_mutations, forward_signals, incubator_fwd
+# -- no live writer emits these exact source_system values. Genome mutation files
+# are relabelled to "genome_mutations" by alpha_engine/isolated_signal_integrator.py
+# (already in this tuple); the incubator file is read as incubator_fwd in
+# aggregators but no writer stamps either forward_signals/incubator_fwd.
+# alpha_engine stays: many alpha_engine/*.py modules emit
+# "source_system": "alpha_engine" and mysql_trading_sync defaults to it.
 FORWARD_TEST_SOURCE_SYSTEMS = (
     "prediction_market_agents",
     "multi_asset_copytrader",
@@ -76,18 +84,12 @@ FORWARD_TEST_SOURCE_SYSTEMS = (
     "genome_mutations",
     "genome_mutation_lab",
     "mutation_lab",
-    "dna_winner_picks",
-    "dna_rapid_fire_mutations",
-    "dna_confluence_mutations",
-    "signal_engine_mutations",
     "battleground_luxalgo",
     "battleground",
     "luxalgo_filters",
     "regime_terminal",
     "feature_signals",
     "alpha_engine",
-    "forward_signals",
-    "incubator_fwd",
     "incubator_battleground",
 )
 

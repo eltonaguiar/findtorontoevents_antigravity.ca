@@ -56,18 +56,12 @@ FORWARD_TEST_SOURCE_SYSTEMS = {
     "genome_mutations",
     "genome_mutation_lab",
     "mutation_lab",
-    "dna_winner_picks",
-    "dna_rapid_fire_mutations",
-    "dna_confluence_mutations",
-    "signal_engine_mutations",
     "battleground_luxalgo",
     "battleground",
     "luxalgo_filters",
     "regime_terminal",
     "feature_signals",
     "alpha_engine",
-    "forward_signals",
-    "incubator_fwd",
     "incubator_battleground",
 }
 
@@ -115,6 +109,21 @@ class TestForwardFlagLogic:
         # This is informational, not an assertion failure
         if intersection:
             print(f"Note: Source systems in both sets: {intersection}")
+
+    def test_unverified_suspect_systems_removed(self):
+        """PR #2465 review: names with no live writer must not be forward-marked.
+
+        Genome mutation files reach the ledger as genome_mutations (integrator
+        relabel), which stays. alpha_engine stays (positive emitter evidence).
+        """
+        removed = {
+            "dna_winner_picks", "dna_rapid_fire_mutations",
+            "dna_confluence_mutations", "signal_engine_mutations",
+            "forward_signals", "incubator_fwd",
+        }
+        assert removed.isdisjoint(FORWARD_TEST_SOURCE_SYSTEMS)
+        assert "genome_mutations" in FORWARD_TEST_SOURCE_SYSTEMS
+        assert "alpha_engine" in FORWARD_TEST_SOURCE_SYSTEMS
 
     def test_banned_sources_not_in_forward_sets(self):
         """Banned sources should not be classified as forward."""
