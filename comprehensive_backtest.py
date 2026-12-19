@@ -540,27 +540,69 @@ class StrategyRunner:
         return self._simulate_trades()
     
     def _run_orb(self, params: Dict) -> PerformanceMetrics:
-        """Run Opening Range Breakout strategy"""
-        or_minutes = params.get('opening_range_minutes', 15)
-        
+        """Run Opening Range Breakout strategy.
+
+        Parameters:
+            opening_range_minutes / opening_range_bars: width of the
+                opening range in bars (default 15). On daily data this
+                is the first N trading days of the month -- the legacy
+                "simplified ORB for daily data" semantics, kept so the
+                parameter name/value meaning does not silently change.
+            pooling: "per_year_month" (default, honest) groups by
+                (year, month): each month's opening range uses only
+                that month's first N bars. "legacy_month_of_year"
+                reproduces the old pooled-by-month-of-year behavior
+                for regression comparison only.
+            fill_timing: "next_open" (default) fills at the breakout
+                bar's open; "close" reproduces the legacy same-bar
+                close fill.
+        """
+        or_bars = int(params.get('opening_range_bars',
+                                 params.get('opening_range_minutes', 15)))
+        or_bars = max(or_bars, 1)
+        pooling = params.get('pooling', 'per_year_month')
+        fill_timing = params.get('fill_timing', 'next_open')
+        if pooling not in ('per_year_month', 'legacy_month_of_year'):
+            raise ValueError(
+                f"pooling must be 'per_year_month' or 'legacy_month_of_year', got {pooling!r}")
+
         # For daily data, use first N days of month as "opening range"
         self.data['month'] = self.data.index.month
         self.data['day'] = self.data.index.day
-        
-        # Simplified ORB for daily data
-        self.data['monthly_high'] = self.data.groupby('month')['high'].transform(
-            lambda x: x.iloc[:min(or_minutes, len(x))].max())
-        self.data['monthly_low'] = self.data.groupby('month')['low'].transform(
-            lambda x: x.iloc[:min(or_minutes, len(x))].min())
-        
+
+        if pooling == 'legacy_month_of_year':
+            # Legacy (defective) pooling, kept behind the flag: grouping
+            # by month-of-year pools the same calendar month across ALL
+            # years, so one month's range can be set by other years'
+            # bars, and signals could fire inside the opening range.
+            self.data['monthly_high'] = self.data.groupby('month')['high'].transform(
+                lambda x: x.iloc[:min(or_bars, len(x))].max())
+            self.data['monthly_low'] = self.data.groupby('month')['low'].transform(
+                lambda x: x.iloc[:min(or_bars, len(x))].min())
+        else:
+            # Honest pooling: per (year, month), the range is the max/min
+            # of that month's own first N bars only -- data available
+            # within the month being traded, no cross-month/cross-year
+            # leak, and no signal until the range is complete.
+            self.data['year_month'] = self.data.index.to_period('M')
+            bar_in_month = self.data.groupby('year_month').cumcount()
+            self.data['monthly_high'] = self.data.groupby('year_month')['high'].transform(
+                lambda x: x.iloc[:min(or_bars, len(x))].max())
+            self.data['monthly_low'] = self.data.groupby('year_month')['low'].transform(
+                lambda x: x.iloc[:min(or_bars, len(x))].min())
+
         # Generate signals after opening range
         self.data['signal'] = 0
-        self.data.loc[self.data['close'] > self.data['monthly_high'], 'signal'] = 1
-        self.data.loc[self.data['close'] < self.data['monthly_low'], 'signal'] = -1
-        
+        if pooling == 'legacy_month_of_year':
+            after_opening_range = pd.Series(True, index=self.data.index)
+        else:
+            after_opening_range = bar_in_month >= or_bars
+        self.data.loc[after_opening_range & (self.data['close'] > self.data['monthly_high']), 'signal'] = 1
+        self.data.loc[after_opening_range & (self.data['close'] < self.data['monthly_low']), 'signal'] = -1
+
         self.data['position'] = self.data['signal'].shift(1).fillna(0)
-        
-        return self._simulate_trades()
+
+        return self._simulate_trades(fill_timing=fill_timing)
     
     def _run_ict_smc(self, params: Dict) -> PerformanceMetrics:
         """Run ICT Smart Money Concept strategy (simplified)"""
@@ -611,12 +653,28 @@ class StrategyRunner:
         self.data['position'] = self.data['signal'].shift(1).fillna(0)
         return self._simulate_trades()
     
-    def _simulate_trades(self) -> PerformanceMetrics:
-        """Simulate trades based on positions"""
+    def _simulate_trades(self, fill_timing: str = "close") -> PerformanceMetrics:
+        """Simulate trades based on positions.
+
+        fill_timing="close" (default, legacy behavior for all strategies):
+            fills at the signal bar's close.
+        fill_timing="next_open":
+            fills at the signal bar's open -- i.e. the decision made on
+            bar t is executed at bar t's open, never at bar t's close
+            after bar t's close is already known. Requires an 'open'
+            column. Used by ORB so its breakout close cannot fill at
+            that same close.
+        """
         trades = []
         equity = self.config.initial_capital
         equity_curve = [equity]
         
+        if fill_timing not in ("close", "next_open"):
+            raise ValueError(f"fill_timing must be 'close' or 'next_open', got {fill_timing!r}")
+        use_next_open = fill_timing == "next_open"
+        if use_next_open and 'open' not in self.data.columns:
+            raise ValueError("fill_timing='next_open' requires an 'open' column")
+
         position = 0
         entry_price = 0
         entry_date = None
@@ -631,7 +689,8 @@ class StrategyRunner:
             if current_pos != position:
                 # Close existing position
                 if position != 0:
-                    exit_price = row['close'] * (1 - self.config.slippage * np.sign(position))
+                    _exit_px = row['open'] if use_next_open else row['close']
+                    exit_price = _exit_px * (1 - self.config.slippage * np.sign(position))
                     pnl = (exit_price - entry_price) / entry_price * position
                     
                     # Apply commission
@@ -651,7 +710,8 @@ class StrategyRunner:
                 
                 # Open new position
                 if current_pos != 0:
-                    entry_price = row['close'] * (1 + self.config.slippage * np.sign(current_pos))
+                    _entry_px = row['open'] if use_next_open else row['close']
+                    entry_price = _entry_px * (1 + self.config.slippage * np.sign(current_pos))
                     entry_date = date
                 
                 position = current_pos
