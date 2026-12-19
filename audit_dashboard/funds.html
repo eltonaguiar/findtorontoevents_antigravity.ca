@@ -315,6 +315,7 @@ a:hover { text-decoration:underline; }
     <!-- Market Regime Banner -->
     <div id="lp-regime-banner" style="display:none;"></div>
     <div id="live-picks-container"></div>
+    <div id="expired-picks-container"></div>
   </div>
 
   <!-- TAB: Fact Sheets -->
@@ -711,16 +712,51 @@ function growth10k(sys) {
 let _marketRegime = 'UNKNOWN';
 let _lpFilter = 'all'; // 'all', 'best_crypto', 'proven'
 
+// Age in hours, or null when the pick carries no usable timestamp.
+// R2 (hub sanitization): unknown age must NOT masquerade as a number (the old
+// 999h sentinel rendered as "41.6d ago"). Callers classify via classifyPickAge.
 function computePickAge(pick) {
   const ts = pick.timestamp || pick.opened_at || pick.created_at;
-  if (!ts) return 999;
+  if (!ts) return null;
   try {
     let tsStr = String(ts).trim();
     if (!/[Z+-]\d{2}:?\d{2}$/.test(tsStr) && !tsStr.endsWith('Z')) tsStr += 'Z';
     const ms = Date.parse(tsStr);
     if (!isNaN(ms)) return Math.max(0, (Date.now() - ms) / 3600000);
   } catch(e) {}
-  return 999;
+  return null;
+}
+
+// R2 staleness classes: FRESH <7d, STALE 7-30d, EXPIRED >30d, UNKNOWN (no ts).
+function classifyPickAge(ageHours) {
+  if (ageHours == null || isNaN(ageHours)) return 'UNKNOWN';
+  const days = ageHours / 24;
+  if (days < 7) return 'FRESH';
+  if (days <= 30) return 'STALE';
+  return 'EXPIRED';
+}
+
+function formatPickAge(ageHours) {
+  if (ageHours == null || isNaN(ageHours)) return 'UNKNOWN AGE';
+  if (ageHours < 1) return Math.round(ageHours * 60) + 'm';
+  if (ageHours < 24) return fmt(ageHours, 1) + 'h';
+  return fmt(ageHours / 24, 1) + 'd';
+}
+
+function pickAgeChip(pick) {
+  const cls = pick._ageClass || classifyPickAge(pick._age);
+  const lbl = formatPickAge(pick._age);
+  if (cls === 'UNKNOWN') return '<span style="color:var(--text-muted);font-size:10px;" title="No timestamp on this pick — age cannot be determined">⏱ UNKNOWN AGE</span>';
+  if (cls === 'EXPIRED') return `<span style="color:var(--red);font-size:10px;font-weight:700;" title="Pick is over 30 days old — shown in the expired section, not LIVE">⏱ ${lbl} EXPIRED</span>`;
+  if (cls === 'STALE') return `<span style="color:var(--gold);font-size:10px;font-weight:700;" title="Pick is 7-30 days old — treat with caution">⏱ ${lbl} STALE</span>`;
+  return `<span style="color:var(--green);font-size:10px;" title="Pick is under 7 days old">⏱ ${lbl} FRESH</span>`;
+}
+
+function expiredSectionHTML(picks) {
+  if (!picks || picks.length === 0) return '';
+  const rows = picks.slice(0, 20).map(q => `<div style="display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--border);font-size:11px;"><span><strong>${q.symbol || '?'}</strong> ${(q.direction || '').toUpperCase()} · ${String(q.source_system || '?').replace(/_/g, ' ')}</span><span>${formatPickAge(q._age)} ago · EXPIRED</span></div>`).join('');
+  const more = picks.length > 20 ? `<div style="font-size:11px;color:var(--text-dim);margin-top:6px;">…and ${picks.length - 20} more expired pick(s) not shown.</div>` : '';
+  return `<div style="background:rgba(239,68,68,0.06);border:1px solid rgba(239,68,68,0.35);border-radius:8px;padding:12px 16px;margin:16px 0;"><div style="font-size:13px;font-weight:700;color:var(--red);margin-bottom:8px;">⏰ Expired picks (${picks.length}) — over 30 days old, hidden from LIVE</div>${rows}${more}</div>`;
 }
 
 function calcEntryScore(pick, _conflictSymbols) {
@@ -780,7 +816,7 @@ function calcEntryScore(pick, _conflictSymbols) {
   breakdown.signal = Math.round(conf * 0.6 + rrScore * 0.4);
 
   // 3. Freshness (15%)
-  const age = pick._age ?? 999;
+  const age = pick._age ?? 999; // null (unknown age) scores like very old: no freshness credit
   breakdown.freshness = Math.round(Math.max(0, Math.min(100, age <= 1 ? 100 : age <= 4 ? 85 : age <= 12 ? 65 : age <= 24 ? 45 : age <= 48 ? 25 : 10)));
 
   // 4. Forward Performance (15%)
@@ -1190,6 +1226,7 @@ function renderLivePicks() {
   // Compute age for all picks first
   let allPicks = D.picks.active.map(p => {
     p._age = computePickAge(p);
+    p._ageClass = classifyPickAge(p._age); // R2: FRESH / STALE / EXPIRED / UNKNOWN
     const {pnl, price, quarantined} = calcLivePnl(p);
     p._livePnl = pnl; p._livePrice = price; p._pnlQuarantined = !!quarantined;
     return p;
@@ -1204,11 +1241,16 @@ function renderLivePicks() {
   // Filter out BLOCKED systems — proven losers that should never appear as recommendations
   allPicks = allPicks.filter(p => !isBlockedSystem(p.source_system));
 
-  // Auto-remove stale low-impact picks (>48h, <1% PnL)
+  // Auto-remove stale low-impact picks (>48h, <1% PnL). Unknown age (null) is
+  // NOT old — those picks stay visible with an UNKNOWN AGE chip (R2).
   allPicks = allPicks.filter(p => {
-    if (p._age > 48 && Math.abs(p._livePnl ?? p.pnl_pct ?? 0) < 1) return false;
+    if (p._age != null && p._age > 48 && Math.abs(p._livePnl ?? p.pnl_pct ?? 0) < 1) return false;
     return true;
   });
+
+  // R2: EXPIRED (>30d) leaves the LIVE list; it stays visible in the expired section below.
+  const expiredPicks = allPicks.filter(p => p._ageClass === 'EXPIRED');
+  allPicks = allPicks.filter(p => p._ageClass !== 'EXPIRED');
 
   // Market Regime Detection (fixed: uses cleaned data + capped PnL + median)
   const _cryptoLongs = allPicks.filter(p => {
@@ -1308,7 +1350,7 @@ function renderLivePicks() {
       if (!isCrypto) return false;
       const tier = p._trustTier;
       if (tier !== 'PROVEN' && tier !== 'RELIABLE') return false;
-      if (p._age > 12) return false;
+      if (p._age == null || p._age > 12) return false; // unknown age fails the fresh-pick gate
       const pnl = p._livePnl ?? p.pnl_pct ?? 0;
       if (pnl < -2 || pnl > 8) return false;
       return true;
@@ -1347,6 +1389,10 @@ function renderLivePicks() {
   const top = filtered.slice(0, 50);
   const container = document.getElementById('live-picks-container');
 
+  // R2: expired (>30d) picks are excluded from LIVE counts/cards but remain visible here.
+  const _expiredEl = document.getElementById('expired-picks-container');
+  if (_expiredEl) _expiredEl.innerHTML = expiredSectionHTML(expiredPicks);
+
   if (top.length === 0) {
     container.innerHTML = `<div style="text-align:center;padding:48px 20px;color:var(--text-dim);"><div style="font-size:32px;margin-bottom:12px;">🔍</div><div style="font-size:14px;">No picks match your filters.</div><div style="font-size:12px;margin-top:8px;">Try relaxing the Min Score or switching to "All Picks".</div></div>`;
     return;
@@ -1364,8 +1410,7 @@ function renderLivePicks() {
     const bd = p._scoreBreakdown || {};
     const _badge = p._badge || badgeLabelForTier(p._trustTier, p);
     const tierColor = _badge.label === 'PROVEN' ? 'var(--green)' : _badge.label === 'RELIABLE' ? 'var(--blue)' : _badge.label === 'WATCH' ? 'var(--gold)' : _badge.label === 'PROBATION' ? 'var(--red)' : 'var(--text-muted)';
-    const ageLabel = p._age < 1 ? Math.round(p._age*60)+'m' : p._age < 24 ? fmt(p._age,1)+'h' : fmt(p._age/24,1)+'d';
-    const ageColor = p._age <= 4 ? 'var(--green)' : p._age <= 12 ? 'var(--gold)' : 'var(--red)';
+    const ageChip = pickAgeChip(p); // R2: FRESH / STALE / UNKNOWN AGE (EXPIRED is filtered out above)
     const conflictWarn = p._hasConflict ? '<span style="color:var(--red);font-size:10px;margin-left:4px;" data-tip="⚠️ Opposing LONG/SHORT signals exist for this symbol from different systems">⚠️ CONFLICT</span>' : '';
     const rrGateLabel = p._rrGate === 'reject' ? ' ❌ R:R<1.0' : p._rrGate === 'marginal' ? ' ⚠️ Low R:R' : '';
     const breakdownTip = `Strategy: ${bd.strategy||0} | Signal: ${bd.signal||0} | Fresh: ${bd.freshness||0} | Forward: ${bd.forward||0} | Consensus: ${bd.consensus||0} | Trust: ${bd.trust||25}% | Decay: ${bd.timeDecay||100}% | Regime: ${bd.dirPenalty||100}% | Drift: ${bd.entryDrift||100}%${p._rrGateWarning ? ' | ⚠️ ' + p._rrGateWarning : ''}`;
@@ -1383,7 +1428,7 @@ function renderLivePicks() {
           <span class="badge badge-${_badge.cls}" style="font-size:9px" title="${_badge.label === 'UNRATED' ? 'No measured forward evidence (needs n>=10, WR>=50%, PF>=1.0)' : 'Measured forward evidence meets n>=10, WR>=50%, PF>=1.0'}">${_badge.label}</span>
           <span style="color:var(--text-dim);font-size:10px">${p.source_system?.replace(/_/g,' ')||'?'}</span>
           ${conflictWarn}
-          <span style="color:${ageColor};font-size:10px;">${ageLabel} ago</span>
+          ${ageChip}
         </div>
         <div class="meta">${si ? `<strong>${si.cat}</strong>: ${p.strategy}` : p.strategy||'—'} ${si ? `<br><em>${si.desc}</em>` : ''}</div>
         <div class="price-row">
@@ -1758,7 +1803,7 @@ function getSymbolHistory(symbol) {
 // ===== VERDICT LOGIC =====
 function getVerdict(pick) {
   const score = pick._score || 0;
-  const age = pick._age || 999;
+  const age = pick._age ?? null; // null = UNKNOWN AGE (handled explicitly below)
   const pnl = pick._livePnl ?? pick.pnl_pct ?? 0;
   const tier = pick._trustTier || 'SANDBOX';
   const entry = parseFloat(pick.entry_price) || 0;
@@ -1790,6 +1835,11 @@ function getVerdict(pick) {
     verdict: 'AVOID', cls: 'verdict-avoid', icon: '🚫',
     reason: `Composite score ${score}/100 is below minimum threshold (35). Multiple risk factors present.`,
     action: 'Do not enter. Wait for a higher-quality setup.'
+  };
+  if (age == null) return {
+    verdict: 'WAIT', cls: 'verdict-wait', icon: '❓',
+    reason: 'Pick has no timestamp — its age is UNKNOWN AGE and cannot be verified as fresh. Entry conditions cannot be confirmed.',
+    action: 'Do not enter until a fresh, timestamped signal is issued.'
   };
   if (age > 24) return {
     verdict: 'AVOID', cls: 'verdict-avoid', icon: '⏰',
@@ -1918,7 +1968,6 @@ function generateFAQ(pick, symHist) {
   const sysTrades = sys?.closed_picks || 0;
   const sysPF = sys?.profit_factor || 0;
   const sysExp = sys?.expectancy || 0;
-  const age = pick._age || 999;
   const strat = getStratInfo(pick.strategy);
   const faqs = [];
 
@@ -2042,7 +2091,7 @@ function renderTop10() {
 
   // Filter to top picks: PROVEN/RELIABLE only, age < 24h, score > 25
   const preDedup = allPicks
-    .filter(p => (p._trustTier === 'PROVEN' || p._trustTier === 'RELIABLE') && p._age < 24 && p._score > 25 && !p._pnlQuarantined)
+    .filter(p => (p._trustTier === 'PROVEN' || p._trustTier === 'RELIABLE') && p._age != null && p._age < 24 && p._ageClass !== 'EXPIRED' && p._score > 25 && !p._pnlQuarantined)
     .sort((a, b) => b._score - a._score);
 
   // Deduplicate by symbol — keep only the highest-scored pick per symbol
@@ -2077,7 +2126,7 @@ function renderTop10() {
     const faqs = generateFAQ(p, symHist);
     const _badge = p._badge || badgeLabelForTier(p._trustTier, p);
     const tierColor = _badge.label === 'PROVEN' ? 'var(--green)' : _badge.label === 'RELIABLE' ? 'var(--blue)' : 'var(--text-muted)';
-    const ageLabel = p._age < 1 ? Math.round(p._age*60)+'m ago' : p._age < 24 ? fmt(p._age,1)+'h ago' : fmt(p._age/24,1)+'d ago';
+    const ageChip = pickAgeChip(p); // R2
 
     // Symbol history bar
     const histBarW = symHist.total > 0 ? symHist.wins / symHist.total * 100 : 50;
@@ -2102,7 +2151,7 @@ function renderTop10() {
             <span class="t10-symbol">${p.symbol || '?'}</span>
             <span style="color:${dirColor};font-weight:700;font-size:14px;padding:2px 8px;border:1px solid ${dirColor};border-radius:4px;">${dir}</span>
             <span class="badge badge-${_badge.cls}" title="${_badge.label === 'UNRATED' ? 'No measured forward evidence (needs n>=10, WR>=50%, PF>=1.0)' : 'Measured forward evidence meets n>=10, WR>=50%, PF>=1.0'}">${_badge.label}</span>
-            <span style="color:${p._age <= 4 ? 'var(--green)' : p._age <= 12 ? 'var(--gold)' : 'var(--red)'};font-size:11px;">⏱ ${ageLabel}</span>
+            ${ageChip}
           </div>
           <div class="t10-meta">
             <span style="font-size:11px;color:var(--text-dim);">${p.source_system?.replace(/_/g,' ') || '?'}</span>
