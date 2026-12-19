@@ -71,7 +71,23 @@ jobs:
         run: python3 -m pip install --quiet ruff
 
       - name: Gate -- no undefined names
-        run: python3 tools/f821_gate.py --root .
+        run: |
+          # Self-hosted runners reuse this workspace. A previous job can leave
+          # sparse-checkout state behind (run 50461292247: checkout warned
+          # "left despite sparse patterns", then python3 could not open
+          # tools/f821_gate.py although it exists at HEAD). Recover from the
+          # checked-out commit only -- never from origin/main, which would
+          # gate the wrong tree on a PR -- then fail closed if still absent.
+          if [ ! -f tools/f821_gate.py ]; then
+            echo "tools/f821_gate.py missing in $PWD - stale runner workspace; recovering from HEAD $(git rev-parse HEAD 2>/dev/null || echo unknown)" >&2
+            git sparse-checkout disable 2>/dev/null || true
+            git checkout HEAD -- tools/f821_gate.py 2>/dev/null || git restore --source=HEAD -- tools/f821_gate.py 2>/dev/null || true
+          fi
+          if [ ! -f tools/f821_gate.py ]; then
+            echo "::error::tools/f821_gate.py missing in $PWD after recovery - stale runner workspace; refusing to pass an unrun gate"
+            exit 2
+          fi
+          python3 tools/f821_gate.py --root .
 
       - name: Publish the boundary
         if: always()
