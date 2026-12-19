@@ -146,6 +146,14 @@ def default_exclusion_reason(pick: Any) -> str | None:
     status = str(pick.get("status", "") or "").upper().strip()
     if status in ("OPEN", "PENDING", "CANCELLED", "CANCELED", "INVALID"):
         return "not_resolved"
+    # Ledger retired as unmeasurable (no entry_time, unverifiable exits).
+    # Mirrors audit_trail.dashboard_generator._is_quarantined_ledger_row
+    # without importing the dashboard (this module must stay import-light).
+    if str(pick.get("strategy") or pick.get("strategy_name") or "").strip().lower() \
+            .startswith("mega_mutation") \
+            or str(pick.get("source_system") or pick.get("system") or "").strip().lower() \
+            .startswith("mega_mutation"):
+        return "quarantined_ledger"
     # None means "nothing visibly wrong with this row" — the caller's predicate may
     # still have rejected it for a reason this coarse classifier does not model
     # (corrupt prices, micro-hold, blocked symbol), and build_view attributes those
