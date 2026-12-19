@@ -19,7 +19,7 @@ import pytest
 from audit_trail.excluded_cohorts import summarize_excluded, summarize_excluded_rows
 
 REASONS = ("invalid_row", "mirror_duplicate", "non_performance_exit",
-           "resolver_breakeven_fallback")
+           "resolver_breakeven_fallback", "approx_resolution")
 
 
 def _row(asset_class="CRYPTO", reason="invalid_row", symbol="BTCUSDT", pnl=1.0):

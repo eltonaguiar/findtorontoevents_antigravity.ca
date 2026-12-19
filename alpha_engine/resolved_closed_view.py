@@ -128,6 +128,13 @@ def default_exclusion_reason(pick: Any) -> str | None:
     status = str(pick.get("status", "") or "").upper().strip()
     if status in ("OPEN", "PENDING", "CANCELLED", "CANCELED", "INVALID"):
         return "not_resolved"
+    # Approximate resolution (close-snapshot check or fallback-priced exit).
+    # Mirrors audit_trail.dashboard_generator._is_approx_resolution without
+    # importing the dashboard (this module must stay import-light).
+    if str(pick.get("resolution_method") or "").strip().lower() == "close_approx" \
+            or str(pick.get("_mtm") or "").strip().lower() in {
+                "fallback", "breakeven_fallback", "unresolved"}:
+        return "approx_resolution"
     # None means "nothing visibly wrong with this row" — the caller's predicate may
     # still have rejected it for a reason this coarse classifier does not model
     # (corrupt prices, micro-hold, blocked symbol), and build_view attributes those

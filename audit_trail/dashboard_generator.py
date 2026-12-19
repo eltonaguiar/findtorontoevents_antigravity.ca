@@ -4937,6 +4937,33 @@ def _pick_hold_duration_seconds(pick: dict) -> float | None:
     return (ex - en).total_seconds()
 
 
+_APPROX_MTM_VALUES = frozenset({"fallback", "breakeven_fallback", "unresolved"})
+
+
+def _include_approx_resolved_rows() -> bool:
+    """Opt-in switch: pool approximate resolutions with intrabar rows again."""
+    return os.environ.get("FTE_INCLUDE_APPROX_RESOLVED", "0").strip().lower() in (
+        "1", "true", "yes")
+
+
+def _is_approx_resolution(pick: dict) -> bool:
+    """True when the row was resolved approximately, not from intrabar replay.
+
+    The resolver tags rows it could not resolve honestly:
+    ``resolution_method="close_approx"`` (single-snapshot close check, can mark
+    a TP "win" on a pick that hit SL intrabar) and ``_mtm`` in
+    fallback/breakeven_fallback/unresolved (the exit price is a run-wide
+    snapshot or the entry, not the pick's own bar). Until 2026-12-19 nothing
+    consumed those tags, so they were pooled with intrabar rows in every
+    WR/PF/PnL aggregate.
+    """
+    res_method = str(pick.get("resolution_method") or "").strip().lower()
+    if res_method == "close_approx":
+        return True
+    mtm = str(pick.get("_mtm") or "").strip().lower()
+    return mtm in _APPROX_MTM_VALUES
+
+
 def _is_valid_resolved_pick(pick: dict) -> bool:
     """Return True only for picks that should count in performance metrics.
 
@@ -4992,6 +5019,14 @@ def _is_valid_resolved_pick(pick: dict) -> bool:
             _exit_f = 0.0
         if _exit_f <= 0:
             return False
+
+    # Reject approximate resolutions: rows priced from a single close snapshot
+    # (close_approx) or from a fallback snapshot instead of the pick's own
+    # bars (_mtm fallback/breakeven_fallback/unresolved) can turn an intrabar
+    # SL into a booked TP win, or a failed price fetch into a flat close.
+    # Opt back in for inspection with FTE_INCLUDE_APPROX_RESOLVED=1.
+    if not _include_approx_resolved_rows() and _is_approx_resolution(pick):
+        return False
 
     # Reject historical rows from strategies/symbols we've since blocked.
     # These rows can't be re-traded but stay in the ledger and drag down
