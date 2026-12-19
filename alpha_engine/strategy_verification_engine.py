@@ -88,17 +88,77 @@ TIER_THRESHOLDS = {
 # DATA LOADING (same as rigorous_backtest_harness.py)
 # ============================================================
 
+def _count_registry_trials(registry) -> int:
+    """Count hypothesis rows in a parsed hypothesis_registry.json.
+
+    Handles every shape the registry has actually taken:
+    - {"hypotheses": [{...}, ...], ...}  -> rows in the hypotheses list
+      (the live file shape; also check sibling list buckets such as
+      fork2_new_signals / archived_failures for distinct `id`s)
+    - [ {...}, {...} ]                    -> len(rows)
+    - {"H-001": {...}, "H-002": {...}}    -> dict-valued entries
+    """
+    if isinstance(registry, list):
+        return sum(1 for row in registry if isinstance(row, dict))
+    if isinstance(registry, dict):
+        hypotheses = registry.get("hypotheses")
+        if isinstance(hypotheses, list):
+            seen_ids = set()
+            count = 0
+            for row in hypotheses:
+                if not isinstance(row, dict):
+                    continue
+                count += 1
+                hid = row.get("id")
+                if hid:
+                    seen_ids.add(hid)
+            # Sibling buckets hold further pre-registrations (some IDs
+            # duplicate hypotheses[] entries); count only unseen IDs,
+            # plus dict rows without an ID.
+            for key, value in registry.items():
+                if key == "hypotheses" or not isinstance(value, list):
+                    continue
+                for row in value:
+                    if not isinstance(row, dict):
+                        continue
+                    hid = row.get("id")
+                    if hid and hid in seen_ids:
+                        continue
+                    if hid:
+                        seen_ids.add(hid)
+                    count += 1
+            return count
+        return sum(1 for h in registry.values() if isinstance(h, dict))
+    return 0
+
+
 def _load_real_n_trials() -> int:
     registry_path = os.path.join(REPO, 'reports', 'hypothesis_registry.json')
     try:
         if os.path.exists(registry_path):
             with open(registry_path) as f:
                 registry = json.load(f)
-            count = len([h for h in registry.values() if isinstance(h, dict)])
+            count = _count_registry_trials(registry)
             if count > 0:
                 return max(count, 100)
-    except Exception:
-        pass
+            print(
+                f"WARNING: _load_real_n_trials: no hypothesis rows counted in "
+                f"{registry_path} (parsed type={type(registry).__name__}); "
+                f"falling back to n_trials=500",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"WARNING: _load_real_n_trials: registry not found at "
+                f"{registry_path}; falling back to n_trials=500",
+                file=sys.stderr,
+            )
+    except Exception as e:
+        print(
+            f"WARNING: _load_real_n_trials: failed to load {registry_path}: "
+            f"{type(e).__name__}: {e}; falling back to n_trials=500",
+            file=sys.stderr,
+        )
     return 500
 
 
