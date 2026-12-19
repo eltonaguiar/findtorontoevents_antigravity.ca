@@ -113,6 +113,46 @@ FOREIGN_SOURCE_OWNERS: Tuple[Tuple[str, str], ...] = (
 HUMAN_TIME = "%Y-%m-%dT%H:%M:%SZ"
 
 
+# ── audit3 tribunal gate ─────────────────────────────────────────────────────
+def audit3_gate(rows: Sequence[dict]) -> Tuple[List[dict], List[dict]]:
+    """Split ``rows`` into (kept, denied) using the audit3 kill tribunal.
+
+    The store is the one choke point every producer of active_picks.json goes
+    through, so the tribunal check lives here: a pick from a cell, symbol or
+    class the tribunal proved harmful is not persisted, whichever producer
+    emitted it. Direct cell/symbol kills bind regardless of paper status; the
+    class gate keeps its own paper exemption (see audit3_denylist).
+
+    Fails open by construction: a missing/stale ledger denies nothing and the
+    audit modules never raise into the write path. ``AUDIT3_DENYLIST_DISABLED=1``
+    is the kill switch.
+    """
+    try:
+        from alpha_engine.audit3_denylist import denied_reason
+        from alpha_engine.audit3_denylist_hits import record as record_hit
+    except Exception:  # pragma: no cover - audit modules must never block writes
+        return list(rows), []
+
+    kept: List[dict] = []
+    denied: List[dict] = []
+    for row in rows:
+        reason = denied_reason(row) if isinstance(row, dict) else ""
+        if not reason:
+            kept.append(row)
+            continue
+        denied.append({
+            "strategy": row.get("strategy"),
+            "symbol": row.get("symbol"),
+            "direction": row.get("direction"),
+            "reason": reason,
+        })
+        try:
+            record_hit(row, reason)
+        except Exception:  # pragma: no cover
+            pass
+    return kept, denied
+
+
 # ── ownership ────────────────────────────────────────────────────────────────
 def infer_owner(row: Any) -> str:
     """Return the owner of ``row``.
@@ -417,6 +457,7 @@ def merge_write(
             foreign = keep
 
         owned, dupes = dedupe(tag_owner(incoming, owner))
+        owned, denied = audit3_gate(owned)
 
         rows: List[dict] = foreign + owned
 
@@ -430,6 +471,8 @@ def merge_write(
             "rows_incoming": len(incoming),
             "rows_owned": len(owned),
             "duplicates_collapsed": dupes,
+            "denied_by_audit3": len(denied),
+            "denied_by_audit3_detail": denied[:10],
             "replaced_owned_rows": mine_old,
             "foreign_preserved": len(foreign),
             "foreign_expired_dropped": len(expired_foreign),
