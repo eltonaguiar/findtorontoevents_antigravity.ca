@@ -78,6 +78,33 @@ ATR_STOP = 2.0
 SLIPPAGE_BPS = 8.0      # EQUITY/ETF round-trip, the tribunal's per-class constant
 VOL_MULT = 1.5         # sig_donchian_breakout's own threshold
 
+# --- vol-scaled sizing + liquid-large-cap gate (POD-EQUITY-BREAKOUT re-registration
+# 2026-12-19). Before this, the emitter sized every name identically at 1 unit and
+# traded whatever was in the cache, so the pod's registered expression
+# ("vol-scaled size", "liquid US large caps") was not what the code did.
+VOL_LOOKBACK = 20          # realised-vol window, matching the ATR window
+VOL_TARGET_ANN = 0.15      # per-name vol target (15% annualised)
+SIZE_MIN, SIZE_MAX = 0.25, 2.0   # clip so one quote cannot set the book's risk
+MIN_PRICE = 5.0            # $5 minimum price
+MIN_ADV_USD = 5_000_000.0  # $5M 20-day average dollar volume
+MIN_HISTORY_BARS = 252     # 12 months at entry
+PIT_PATH = "reports/pit_equity_universe_20261122.json"
+
+# The PIT artifact is an "equity/ETF" universe and includes bonds, commodities and
+# non-US funds. The pod is registered for *liquid US large caps* only, so those
+# sleeves are excluded explicitly rather than by re-wording the claim.
+EXCLUDED_SYMBOLS = {
+    # fixed income
+    "AGG", "BND", "SHY", "TIP", "TLH", "IEF", "LQD", "JNK", "HYG", "TLT",
+    # commodity
+    "GLD", "SLV",
+    # non-US equity
+    "EFA", "EEM",
+    # not large cap (small cap / thematic growth)
+    "IWM", "ARKK",
+}
+
+
 # strategy key -> (audit strategy name, minimum bars needed)
 STRATEGIES = {
     "donchian": ("donchian-stock-breakout", 40),
@@ -184,6 +211,64 @@ def atr(df: pd.DataFrame, n: int = 20) -> pd.Series:
     return _true_range(df).rolling(n).mean()
 
 
+def load_pit_universe(path: Path | None = None) -> dict:
+    """Point-in-time universe snapshot written by the H-201 pod's PIT builder.
+
+    Returns ``{"symbols": set, "window": {...}, "survivorship": {...}}`` or an empty
+    dict when the artifact is missing. It is a snapshot, not a live screen: callers
+    must treat a missing artifact as "PIT unavailable" rather than silently trading
+    the whole cache, because the pod's registration promises a PIT universe.
+    """
+    p = path or (REPO / PIT_PATH)
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    syms = {str(s).upper() for s in (d.get("universe") or [])}
+    return {"symbols": syms, "window": d.get("window") or {},
+            "survivorship": d.get("survivorship") or {},
+            "membership_per_date": d.get("membership_per_date") or {}}
+
+
+def liquidity_ok(df: pd.DataFrame, sig_idx: int) -> bool:
+    """Liquid-large-cap gate evaluated at the signal bar, using only bars it saw.
+
+    Three conditions, each a stated registration parameter rather than a tuned one:
+    at least 12 months of history, a close >= $5, and a 20-day average dollar
+    volume >= $5M. Reads ``df.iloc[:sig_idx+1]`` on purpose -- looking further
+    would be look-ahead on a gate that decides whether the name may be traded.
+    """
+    hist = df.iloc[: sig_idx + 1]
+    if len(hist) < MIN_HISTORY_BARS:
+        return False
+    close = float(hist["Close"].iloc[-1])
+    if not math.isfinite(close) or close < MIN_PRICE:
+        return False
+    tail = hist.tail(20)
+    adv = float((tail["Close"].astype(float) * tail["Volume"].astype(float)).mean())
+    return math.isfinite(adv) and adv >= MIN_ADV_USD
+
+
+def vol_size(df: pd.DataFrame, sig_idx: int) -> float:
+    """Inverse-vol size multiplier: target_ann_vol / realised_ann_vol, clipped.
+
+    Vol-scaled sizing is risk transformation, not alpha (C-001/C-008 in
+    ``plans/2026-11-22-fleet-programme-of-record.md``), so this changes the size
+    carried into the pod's return, never the entry rule.
+    """
+    hist = df["Close"].iloc[: sig_idx + 1]
+    if len(hist) < VOL_LOOKBACK + 1:
+        return 1.0
+    rets = hist.pct_change().tail(VOL_LOOKBACK).dropna()
+    if rets.empty:
+        return 1.0
+    realised = float(rets.std(ddof=1)) * math.sqrt(252.0)
+    if not math.isfinite(realised) or realised <= 0:
+        return 1.0
+    return float(min(SIZE_MAX, max(SIZE_MIN, VOL_TARGET_ANN / realised)))
+
+
+
 def build_row(strategy: str, symbol: str, df: pd.DataFrame, sig_idx: int) -> dict:
     """One real forward row from a real historical signal. No placeholder math."""
     entry = float(df["Close"].iloc[sig_idx])
@@ -208,7 +293,10 @@ def build_row(strategy: str, symbol: str, df: pd.DataFrame, sig_idx: int) -> dic
         # NaN pnl is worse than no pick (it counts toward n with no evidence).
         return None
     gross_pct = (exit_px / entry - 1.0) * 100.0
-    net_pct = gross_pct - SLIPPAGE_BPS / 100.0
+    size = vol_size(df, sig_idx)
+    # pnl_pct carries the vol-scaled position: a 2x-sized name moves the pod's
+    # return twice as far as a 1x name. Friction is charged on the notional traded.
+    net_pct = gross_pct * size - (SLIPPAGE_BPS / 100.0) * size
     if not math.isfinite(stop):
         stop = entry * 0.92
     status = "CLOSED" if end < len(df) - 1 or exit_reason == "stop" else "ACTIVE"
@@ -235,6 +323,7 @@ def build_row(strategy: str, symbol: str, df: pd.DataFrame, sig_idx: int) -> dic
         "exit_reason": exit_reason if status == "CLOSED" else None,
         # audit trail, not DB columns:
         "_gross_pct": round(gross_pct, 4),
+        "_size": round(size, 4),
         "_bars_held": int(end - sig_idx),
         "_signal_date": str(opened.date()),
     }
@@ -252,8 +341,18 @@ def _signal_fn(strategy_key: str, df: pd.DataFrame, spy: pd.DataFrame | None) ->
     raise ValueError(f"unknown strategy {strategy_key!r}")
 
 
-def collect(strategy_key: str = DEFAULT_STRATEGY) -> list[dict]:
+def collect(strategy_key: str = DEFAULT_STRATEGY, pit: dict | None = None,
+            pit_required: bool = True) -> list[dict]:
     strategy_name, min_bars = STRATEGIES[strategy_key]
+    pit = pit if pit is not None else load_pit_universe()
+    pit_symbols = pit.get("symbols") or set()
+    if pit_required and not pit_symbols:
+        raise SystemExit(
+            f"refusing to emit: PIT universe {PIT_PATH} is missing or empty. "
+            "The pod's registration promises a point-in-time universe; emitting "
+            "from the raw cache would silently widen it."
+        )
+    min_bars = max(min_bars, MIN_HISTORY_BARS)
     spy = None
     if strategy_key == "rs-breakout":
         spy_path = REPO / "data/cache/asset_class_review/SPY_5y.csv"
@@ -263,6 +362,10 @@ def collect(strategy_key: str = DEFAULT_STRATEGY) -> list[dict]:
     for path in sorted(glob.glob(str(REPO / CACHE_GLOB))):
         symbol = os.path.basename(path)[:-len("_5y.csv")]
         if not _is_equity(symbol):
+            continue
+        if symbol.upper() in EXCLUDED_SYMBOLS:
+            continue
+        if pit_symbols and symbol.upper() not in pit_symbols:
             continue
         df = pd.read_csv(path)
         if not {"Date", "Close", "Volume", "High", "Low"}.issubset(df.columns) or len(df) < min_bars:
@@ -276,6 +379,9 @@ def collect(strategy_key: str = DEFAULT_STRATEGY) -> list[dict]:
             continue
         sig = _signal_fn(strategy_key, df, spy)
         idxs = [i for i in sig[sig].index if i < len(df) - 1]  # need >=1 forward bar
+        # Liquidity gate applied to the *most recent* eligible signal only: an
+        # older bar that fails today's ADV test is a name we would not have traded.
+        idxs = [i for i in idxs if liquidity_ok(df, i)]
         if not idxs:
             continue
         row = build_row(strategy_name, symbol, df, max(idxs))

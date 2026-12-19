@@ -9,9 +9,46 @@
  },
  "pods": [
   {
-   "id": "POD-EQUITY-BREAKOUT",
+   "id": "POD-EQUITY-H201-XSMOM-6M",
    "status": "declined",
+   "registered_at": "2026-11-22",
+   "hypothesis_id": "H-201",
+   "strategies": [
+    "xsmom_top3_6m"
+   ],
+   "asset_classes": [
+    "EQUITY"
+   ],
+   "directions": [
+    "LONG"
+   ],
+   "thesis": "H-201 was the programme's closest arithmetic path to an equity verdict: backtest CI-LB +7.246 bp/day over 3,744 days, DSR 0.9469 against a 0.95 bar, failing by one declared trial and 76.7 trading days of data. A forward pod was the only legitimate way to settle it without adding trials to the family.",
+   "expression": "Monthly rank on 6-month total return, long the top 3 equal-weight, next-session-open fills at 11 bp/side assumed, point-in-time liquid US equity/ETF universe.",
+   "acceptance_criteria": "Forward rows dated after 2026-11-22: at day 40 or any later checkpoint the CI lower bound of mean daily excess <= 0 ends the pod (REFUTED). Day-77+ CI-LB > 0 with a positive vol-matched excess promotes the cell to CANDIDATE only.",
+   "evidence_at_registration": "Backtest CI-LB +7.246 bp/day, 3,744 days, 179 trades, DSR 0.9469; vol-matched CI-LB -0.533 bp/day (a warning that the raw CI-LB may be volatility rather than selection).",
+   "kill_executed": true,
+   "kill_executed_at": "2026-12-19",
+   "kill_rule_applied": "Pre-registered day-40 kill: forward CI-LB <= 0 on the pod's own forward rows. Row 33 (2026-12-17) is the last forward observation; 40 calendar days from the 2026-11-02 anchor lands inside the 2026-12-19 review, so the rule is applied here rather than waiting for a passive clock.",
+   "evidence": {
+    "forward_rows": 33,
+    "first_forward_date": "2026-11-02",
+    "last_forward_date": "2026-12-17",
+    "n_trades": 6,
+    "cum_excess_bps": -784.39,
+    "mean_excess_bps": -23.769,
+    "ci_lb_bps_block5": -94.111,
+    "ci_ub_bps_block5": 61.664,
+    "ci_lb_le_zero": true,
+    "kill_triggered_by": "CI-LB <= 0 at the day-40 checkpoint"
+   },
+   "decline_reason": "Killed by its own pre-registered day-40 rule, not by a re-run: 33 forward rows to 2026-12-17 carry mean daily excess -23.77 bp, cumulative -784.4 bp over 6 trades, and a block-5 bootstrap CI of [-94.11, +61.66] bp/day, so the lower bound is negative and the pod is REFUTED. The vol-matched CI-LB was already -0.533 bp/day at registration, so the most likely reading is that the raw backtest CI-LB was volatility, not selection. This clears H-201 as the equity owner and frees the forward-row budget for the re-registered breakout pod.",
+   "revisit_if": "A new hypothesis id with (a) a survivorship-free point-in-time universe, (b) a vol-matched CI-LB that is positive in backtest, and (c) at least 77 days of fresh forward data. Do not re-point this pod id at a re-tuned rank/threshold."
+  },
+  {
+   "id": "POD-EQUITY-BREAKOUT",
+   "status": "observe",
    "registered_at": "2026-11-19",
+   "re_registered_at": "2026-12-19",
    "hypothesis_id": "H-BABY-EQUITY-VT-PATTERN-SWEEP-001",
    "strategies": [
     "donchian-stock-breakout",
@@ -20,32 +57,56 @@
     "adx-trend-scout"
    ],
    "asset_classes": [
-    "EQUITY",
-    "ETF"
+    "EQUITY"
    ],
    "directions": [
     "LONG"
    ],
-   "thesis": "Breakout continuation on liquid US equities/ETFs is the one family where this system already shows positive out-of-sample statistics (EQUITY OOS Sharpe +0.61 on 33 folds, ETF +0.21 on 53).",
-   "expression": "Monthly/weekly cadence only. Exit on time or a 2-3 ATR trail, vol-scaled size, no fixed take-profit. ETF daily cadence is ruled out: measured slippage is 234% of per-trade PnL.",
-   "acceptance_criteria": "Forward rows dated after 2026-11-19: n>=100, net CI lower bound > 0 at 2x measured slippage, IR>=0.5 vs a matched SPY leg, split-half stable. CI-LB<=0 at day 30 or 60 ends the pod.",
-   "evidence_at_registration": "EQUITY is the only class with positive walk-forward OOS Sharpe; individual breakout cells straddle zero.",
+   "thesis": "Breakout continuation on liquid US large caps is the only equity family in this programme with a positive walk-forward out-of-sample figure: EQUITY class OOS Sharpe +0.61 on 33 folds, versus +0.21 on 53 ETF folds and negative OOS for every other class (AUDIT3_FEEDBACK_2026-11-19.md). That figure is a CLASS-level statistic, not this pod's expectancy: at the pod level the family measured -2.70% mean trade over 56 closed rows, so the registration is a shadow clock, not an edge claim.",
+   "expression": "Monthly/weekly cadence only. Entry on the four measured breakout rules (donchian / rs-breakout / vol-contraction / adx-trend) evaluated on the signal bar only. Position size is inverse-vol scaled: 15% annualised target over 20-day realised vol, clipped to 0.25x-2.0x. Exit on time (20 bars) or a 2.0 ATR trail, no fixed take-profit. ETF daily cadence stays ruled out: measured slippage was 234% of per-trade PnL.",
+   "acceptance_criteria": "Forward rows dated after 2026-12-19 only: n>=100, net CI lower bound > 0 at 2x measured slippage, IR>=0.5 vs a matched SPY leg, split-half stable. CI-LB<=0 at day 30 or 60 ends the pod. Rows emitted before 2026-12-19 are void for this run: they were produced by an unvol-scaled, un-gated emitter and describe a different rule.",
+   "evidence_at_registration": "EQUITY is the only class with a positive OOS Sharpe (+0.61 / 33 folds). The pod's own forward record is negative: 59 emitted rows, 56 closed, 14.3% win rate, -2.70% expectancy, and a 24-combo exit sweep (stop 2.0/2.5/3.0 ATR x TP none/2/3/4 ATR x hold 10/20) with no positive configuration, best -0.934%/trade.",
+   "parameters": {
+    "vol_target_ann": 0.15,
+    "vol_lookback_bars": 20,
+    "size_clip": [
+     0.25,
+     2.0
+    ],
+    "min_price_usd": 5.0,
+    "min_adv_usd": 5000000.0,
+    "min_history_bars": 252,
+    "stop_atr": 2.0,
+    "hold_bars": 20,
+    "slippage_bps_per_round_trip": 8.0,
+    "universe": "point-in-time US large caps (see universe)",
+    "universe_artifact": "reports/pit_equity_universe_20261122.json",
+    "excluded_symbols": [
+     "AGG",
+     "BND",
+     "SHY",
+     "TIP",
+     "TLH",
+     "IEF",
+     "LQD",
+     "JNK",
+     "HYG",
+     "TLT",
+     "GLD",
+     "SLV",
+     "EFA",
+     "EEM",
+     "IWM",
+     "ARKK"
+    ]
+   },
+   "universe": "Point-in-time: the 44-name snapshot in reports/pit_equity_universe_20261122.json, intersected with the daily price cache and reduced to US large caps. Fixed income (AGG BND SHY TIP TLH IEF LQD JNK HYG TLT), commodity (GLD SLV), non-US equity (EFA EEM) and non-large-cap (IWM ARKK) sleeves are excluded in code by EXCLUDED_SYMBOLS, leaving the snapshot's US single names and US sector/benchmark ETFs. The emitter refuses to run when the PIT artifact is missing or empty rather than silently widening to the whole cache. Survivorship status stays PARTIAL_NON_DELISTING_AWARE (delisting bias still upward), so a pass caps at CANDIDATE_SURVIVORSHIP_FLAGGED, never PROVEN_T2.",
    "emitter": "tools/emit_equity_breakout_pod.py",
    "emitter_scheduled_by": ".github/workflows/pod-equity-breakout-emit.yml",
-   "emitter_note": "The emitter existed from 2026-11-26 but no workflow ran it, which is why the pod had 0 forward rows. Scheduled rather than declined: retiring a pod whose implementation is complete and dry-run verified would abandon the only pod able to mint a PROVEN_T2 verdict.",
-   "decline_reason": "Declined on measured evidence, not on absence of an emitter. The emitter (tools/emit_equity_breakout_pod.py) was scheduled and produced 59 real rows; 56 closed at a 14.3% win rate, -2.70% expectancy and -151.4% cumulative. A 24-combo exit sweep (stop 2.0/2.5/3.0 ATR x take-profit none/2/3/4 ATR x hold 10/20, 71 closed trades, 20 symbols, ~5y) found NO configuration with positive expectancy - the best was -0.934%/trade (stop 2.0 ATR, TP 4.0 ATR, hold 20). The breakout family also went 0 wins in 63 trades over 30 days. So the loss is not an exit-rule defect that a take-profit would fix: the entry signal family carries no edge on this universe. Re-serving it every day would keep minting losing picks against a live board.",
-   "evidence": {
-    "emitter_rows": 59,
-    "closed": 56,
-    "win_rate_pct": 14.3,
-    "expectancy_pct": -2.704,
-    "total_pnl_pct": -151.42,
-    "exit_sweep_combos": 24,
-    "best_combo": "stop 2.0 ATR / TP 4.0 ATR / hold 20",
-    "best_expectancy_pct": -0.934,
-    "family_last_30d": "0 wins in 63 trades",
-    "swept_on": "2026-11-27"
-   }
+   "implementation_status": "Vol scaling, the liquid-large-cap gate and the PIT universe read were added to the emitter on 2026-12-19; before that the pod's registered expression was not what the code did. Verified end-to-end on real yfinance prices over 7 PIT names: the PIT filter, the ADV/price/history gate and clipped inverse-vol sizes (0.25-1.16) all bind, and net PnL carries the size. The workflow's cron stays removed: manual dispatch only until a forward run turns positive.",
+   "observe_reason": "Registered before forward data exists for the new expression, and the family's own measured expectancy is negative, so it emits shadow/paper rows only. It cannot confer confirmatory until it is explicitly promoted to pre_registered on n>=100 forward rows under the new parameters.",
+   "decline_reason": "Superseded, not erased. The previous declined status was earned by measured evidence from the old unvol-scaled, un-gated emitter (56 closed rows, 14.3% win rate, -2.70% expectancy, 24-combo sweep with no positive configuration). Re-registering does not refute that: it records that the pod now runs a different, parameterised rule and must earn a fresh forward record before anything is claimed for it.",
+   "revisit_if": "Kill at day 30/60 on CI-LB<=0 under the new parameters. Promote to pre_registered only if the new run reaches n>=100 with a positive net CI-LB at 2x slippage and a positive vol-matched excess; a re-tuned threshold is a new hypothesis, not a promotion."
   },
   {
    "id": "POD-LUXALGO-SHORT",
@@ -250,7 +311,8 @@
    "expression": "4h RSI+MACD confluence long on BTC/ETH/SOL with TP/SL and time exit, run as a live paper slot (crypto_intraday_sim).",
    "acceptance_criteria": "Forward rows dated after 2026-11-19: n>=100, net CI lower bound > 0 at 2x measured slippage, IR>=0.5 vs a matched BTC leg, split-half stable.",
    "evidence_at_registration": "audit3_ledger 2026-11-19 cell btc-4h-rsi-macd-scout LONG n=35 WR 57% PF 2.15 DSR 0.118 verdict WEAK.",
-   "observe_reason": "discovery-namespace WEAK; n=35 lab rows only."  },
+   "observe_reason": "discovery-namespace WEAK; n=35 lab rows only."
+  },
   {
    "id": "POD-CRYPTO-RSI5070-US",
    "status": "declined",

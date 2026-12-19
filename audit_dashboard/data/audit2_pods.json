@@ -1,13 +1,26 @@
 {
- "generated_at": "2026-11-27T18:14:50.956438+00:00",
+ "generated_at": "2026-12-19T23:17:23.564405+00:00",
  "source": "reports/audit3_confirmatory.json",
- "n_pods": 12,
+ "n_pods": 13,
  "pods": [
   {
-   "id": "POD-EQUITY-BREAKOUT",
+   "id": "POD-EQUITY-H201-XSMOM-6M",
    "status": "declined",
+   "hypothesis": "H-201",
+   "klass": "EQUITY",
+   "dir": "LONG",
+   "strategies": [
+    "xsmom_top3_6m"
+   ],
+   "thesis": "H-201 was the programme's closest arithmetic path to an equity verdict: backtest CI-LB +7.246 bp/day over 3,744 days, DSR 0.9469 against a 0.95 bar, failing by one declared trial and 76.7 trading days of data. A forward pod was the only legitimate way to settle it without adding trials to the family.",
+   "gate": "Forward rows dated after 2026-11-22: at day 40 or any later checkpoint the CI lower bound of mean daily excess <= 0 ends the pod (REFUTED). Day-77+ CI-LB > 0 with a positive vol-matched excess promotes the cell to CANDIDATE only.",
+   "observe_reason": null
+  },
+  {
+   "id": "POD-EQUITY-BREAKOUT",
+   "status": "observe",
    "hypothesis": "H-BABY-EQUITY-VT-PATTERN-SWEEP-001",
-   "klass": "EQUITY / ETF",
+   "klass": "EQUITY",
    "dir": "LONG",
    "strategies": [
     "donchian-stock-breakout",
@@ -15,9 +28,9 @@
     "vol-contraction-scout",
     "adx-trend-scout"
    ],
-   "thesis": "Breakout continuation on liquid US equities/ETFs is the one family where this system already shows positive out-of-sample statistics (EQUITY OOS Sharpe +0.61 on 33 folds, ETF +0.21 on 53).",
-   "gate": "Forward rows dated after 2026-11-19: n>=100, net CI lower bound > 0 at 2x measured slippage, IR>=0.5 vs a matched SPY leg, split-half stable. CI-LB<=0 at day 30 or 60 ends the pod.",
-   "observe_reason": null
+   "thesis": "Breakout continuation on liquid US large caps is the only equity family in this programme with a positive walk-forward out-of-sample figure: EQUITY class OOS Sharpe +0.61 on 33 folds, versus +0.21 on 53 ETF folds and negative OOS for every other class (AUDIT3_FEEDBACK_2026-11-19.md). That figure is a CLASS-level statistic, not this pod's expectancy: at the pod level the family measured -2.70% mean trade over 56 closed rows, so the registration is a shadow clock, not an edge claim.",
+   "gate": "Forward rows dated after 2026-12-19 only: n>=100, net CI lower bound > 0 at 2x measured slippage, IR>=0.5 vs a matched SPY leg, split-half stable. CI-LB<=0 at day 30 or 60 ends the pod. Rows emitted before 2026-12-19 are void for this run: they were produced by an unvol-scaled, un-gated emitter and describe a different rule.",
+   "observe_reason": "Registered before forward data exists for the new expression, and the family's own measured expectancy is negative, so it emits shadow/paper rows only. It cannot confer confirmatory until it is explicitly promoted to pre_registered on n>=100 forward rows under the new parameters."
   },
   {
    "id": "POD-LUXALGO-SHORT",
