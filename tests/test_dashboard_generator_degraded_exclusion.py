@@ -111,7 +111,7 @@ def test_close_approx_rejected_and_named():
     pick = _base_pick(resolution_method="close_approx")
     assert dg._is_valid_resolved_pick(pick) is False
     assert dg._degraded_resolved_reason(pick) == "degraded_close_approx"
-    assert rcv.default_exclusion_reason(pick) == "degraded_close_approx"
+    assert rcv.default_exclusion_reason(pick) == "approx_resolution"  # coarse classifier (union #2484+#2486)
 
 
 # ---------------------------------------------------------------------------
@@ -125,7 +125,7 @@ def test_degraded_mtm_values_rejected_and_named(mtm):
     pick = _clean_time_exit(_mtm=mtm, pnl_pct=0.0)
     assert dg._is_valid_resolved_pick(pick) is False
     assert dg._degraded_resolved_reason(pick) == "degraded_unmeasured_mtm"
-    assert rcv.default_exclusion_reason(pick) == "degraded_unmeasured_mtm"
+    assert rcv.default_exclusion_reason(pick) == "approx_resolution"  # coarse classifier (union #2484+#2486)
 
 
 # ---------------------------------------------------------------------------
@@ -164,6 +164,9 @@ def test_multi_bucket_row_excluded_once_first_bucket_names_it():
 
 def test_flag_off_readmits_degraded_rows(monkeypatch):
     monkeypatch.setattr(dg, "_DASHBOARD_EXCLUDE_DEGRADED_RESOLVED", False)
+    # second layer (union #2484+#2486): close_approx/_mtm rows are also behind
+    # the FTE_INCLUDE_APPROX_RESOLVED env opt-in
+    monkeypatch.setenv("FTE_INCLUDE_APPROX_RESOLVED", "1")
     assert (
         dg._is_valid_resolved_pick(
             _base_pick(resolution_method="close_approx")
@@ -204,8 +207,8 @@ def test_collect_excluded_cohort_rows_names_degraded_buckets():
         for row in cohorts["integrity_excluded"]
     }
     assert reasons == {
-        "AAAUSDT": "degraded_close_approx",
-        "BBBUSDT": "degraded_unmeasured_mtm",
+        "AAAUSDT": "approx_resolution",
+        "BBBUSDT": "approx_resolution",
         "CCCUSDT": "degraded_intrabar_ambiguous",
     }
     # The tag values travel with the projected row for downstream counts.
