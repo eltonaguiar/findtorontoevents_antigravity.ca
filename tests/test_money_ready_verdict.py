@@ -81,6 +81,12 @@ def _isolate_from_live_state_and_unrelated_gates(monkeypatch):
     monkeypatch.setattr(mrv, "_INTRABAR_TRUTH_ENABLED", False)
     monkeypatch.setattr(mrv, "_FDR_GATE_ENFORCE", False)
     monkeypatch.setattr(mrv, "_SINGLE_SOURCE_GATE_ENFORCE", False)
+    # Same isolation for the forward-only gate (2026-12-19): its census reads
+    # the live at_pick_outcomes table, where forward_test_only is still 0 for
+    # every row, so leaving it enforced would downgrade every fixture that
+    # reaches MONEY_READY. The gate itself is covered in
+    # tests/test_money_ready_forward_only_gate.py.
+    monkeypatch.setattr(mrv, "_FORWARD_ONLY_GATE_ENFORCE", False)
 
 
 class TestMoneyReadyVerdict:

@@ -208,6 +208,21 @@ _SINGLE_SOURCE_GATE_ENFORCE: bool = (
     os.environ.get("MONEY_READY_SINGLE_SOURCE_GATE", "1").strip().lower()
     in ("1", "true", "yes", "on")
 )
+
+# MEASUREMENT-LAYER P0 (2026-12-19): a MONEY_READY verdict must rest on
+# forward-only resolutions. `forward_test_only` marks picks that were measured
+# in the forward lane and never sized; until 2026-12-19 the resolver did not
+# even persist the flag (alpha_engine/outcome_resolver.py UPSERT now writes it),
+# and no gate consumed it. Counted over the same clean population as the sleeve
+# query (WON/LOST, resolved_at present, no backfill_* resolver label), a class
+# with fewer than MIN_N_CLASS forward-only rows cannot be MONEY_READY.
+# Monotone-conservative and fail-open: None (DB unavailable / CI mode) never
+# blocks; only an explicit False downgrades. Set
+# MONEY_READY_FORWARD_ONLY_GATE=0 for shadow mode (stamps the fields only).
+_FORWARD_ONLY_GATE_ENFORCE: bool = (
+    os.environ.get("MONEY_READY_FORWARD_ONLY_GATE", "1").strip().lower()
+    in ("1", "true", "yes", "on")
+)
 # M-070: a class whose resolved picks are dominated by ONE symbol is not a
 # class-level edge — it is a single-name bet. When the top symbol exceeds this
 # share of resolved picks, the verdict is capped at WATCH (cannot be
@@ -668,6 +683,55 @@ def _top_sleeves_from_outcomes(asset_class: str, min_n: int = 30) -> list[dict]:
         })
     sleeves.sort(key=lambda s: (s["policy_blocked"], -s["pf"]))
     return sleeves[:5]
+
+
+def _forward_only_census(asset_class: str) -> dict | None:
+    """Count clean at_pick_outcomes rows and how many are forward-only.
+
+    Same clean population as the sleeve query above (WON/LOST, pnl present,
+    resolved_at present, no backfill_* resolver label) so the forward-only
+    count can never be inflated by quarantined rows. Returns
+    {"n_clean": int, "n_forward": int} or None on any DB error (fail-open:
+    callers treat None as "unknown", which never blocks a verdict).
+    """
+    ac = asset_class.upper()
+    try:
+        import pymysql
+        from tools.db_env import get_stocks_creds
+
+        creds = {
+            k: v for k, v in get_stocks_creds().items()
+            if k not in ("cursorclass", "connect_timeout")
+        }
+        conn = pymysql.connect(
+            **creds, connect_timeout=10, cursorclass=pymysql.cursors.DictCursor,
+        )
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT COUNT(*) AS n_clean,
+                           SUM(CASE WHEN COALESCE(apo.forward_test_only, 0) = 1
+                                    THEN 1 ELSE 0 END) AS n_forward
+                    FROM at_pick_outcomes apo
+                    WHERE apo.asset_class = %s
+                      AND apo.status IN ('WON', 'LOST')
+                      AND apo.pnl_pct IS NOT NULL
+                      AND apo.resolved_at IS NOT NULL
+                      AND (apo.resolver_version IS NULL
+                           OR apo.resolver_version NOT LIKE 'backfill%%')
+                    """,
+                    (ac,),
+                )
+                row = cur.fetchone() or {}
+        finally:
+            conn.close()
+    except Exception:
+        return None
+    return {
+        "n_clean": int(row.get("n_clean") or 0),
+        "n_forward": int(row.get("n_forward") or 0),
+    }
 
 
 def _merge_top_sleeves(
@@ -1395,6 +1459,7 @@ def _verdict(n: int, wr: float, pf: float, dsr: dict, pbo: dict, spa: dict,
              mdd_cvar_gate_ok: bool | None = None,
              fdr_gate_ok: bool | None = None,
              single_source_gate_ok: bool | None = None,
+             forward_only_ok: bool | None = None,
              recency_ok: bool = True) -> str:
     def _watch_label() -> str:
         # 2026-11-20: WATCH means "near miss", and a book whose PUBLISHED
@@ -1461,6 +1526,11 @@ def _verdict(n: int, wr: float, pf: float, dsr: dict, pbo: dict, spa: dict,
         # class whose entire profitable edge is single-source -> NOT_READY.
         # Monotone-conservative + fail-open (None never blocks). Default OFF.
         if _SINGLE_SOURCE_GATE_ENFORCE and single_source_gate_ok is False:
+            return "NOT_READY"
+        # MEASUREMENT-LAYER P0: no MONEY_READY label off rows that were never
+        # forward-only resolutions. Fail-open: None (CI / DB unavailable) does
+        # not block; only an explicit False (census ran, too few forward rows).
+        if _FORWARD_ONLY_GATE_ENFORCE and forward_only_ok is False:
             return "NOT_READY"
         return "MONEY_READY"
     # A profit factor below 1.0 means the book loses money gross — never WATCH.
@@ -1822,6 +1892,14 @@ def money_ready_verdict(asset_class: str | None = None, n_boot: int = 500, ci_mo
             _policy_n, _policy_wr, _policy_pf, _ib_row
         )
 
+        # MEASUREMENT-LAYER P0: forward-only census over the same clean rows.
+        # ci_mode and DB failure both yield None -> gate is a no-op (fail-open).
+        fo_census = _forward_only_census(ac) if not ci_mode else None
+        forward_only_ok: bool | None = (
+            None if fo_census is None
+            else fo_census["n_forward"] >= MIN_N_CLASS
+        )
+
         verdict = _verdict(_sizing_n, _sizing_wr, _sizing_pf, dsr, pbo, spa, asset_class=ac,
                            published_pf=pf,   # the PF the page prints (policy-clean)
                            top_symbol_share=top_symbol_share,
@@ -1830,6 +1908,7 @@ def money_ready_verdict(asset_class: str | None = None, n_boot: int = 500, ci_mo
                            mdd_cvar_gate_ok=mdd_cvar.get("gate_ok"),
                            fdr_gate_ok=fdr.get("ok"),
                            single_source_gate_ok=single_src.get("ok"),
+                           forward_only_ok=forward_only_ok,
                            recency_ok=recency.get("ok") is True)
         
         wr_floor = MIN_WR_BY_CLASS.get(ac.upper(), MIN_WR)
@@ -1903,6 +1982,12 @@ def money_ready_verdict(asset_class: str | None = None, n_boot: int = 500, ci_mo
             "sizing_wr_ok": _sizing_wr >= wr_floor,
             "verdict_basis": _sizing_source,
             "pf_ok": _sizing_pf >= MIN_PF,
+            # MEASUREMENT-LAYER P0: forward-only census (same clean population).
+            # None = not measured (CI mode / DB unavailable), never "0 forward".
+            "forward_only_n": (fo_census or {}).get("n_forward"),
+            "forward_only_clean_n": (fo_census or {}).get("n_clean"),
+            "forward_only_ok": forward_only_ok,
+            "forward_only_gate": "enforced" if _FORWARD_ONLY_GATE_ENFORCE else "shadow",
             "dsr_ok": dsr.get("ok"),
             "dsr_score": dsr.get("dsr_score"),
             "dsr_nb_trials": dsr.get("nb_trials"),
