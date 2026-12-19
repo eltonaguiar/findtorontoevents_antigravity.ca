@@ -2827,6 +2827,12 @@ BLOCKED_ASSET_STRATEGY_PAIRS = {
     # No profitable per-symbol subset found in FUTURES class (copper/platinum monitor-only).
     # Escalation criterion met: monitoring confirms no rescue path.
     ("FUTURES", "multi_asset_copytrader"),  # re-blocked 2026-05-19 — WR=2.5% escalation
+    # 2026-12-17 (opencode-financial): COMMODITY re-blocked. Ground truth in
+    #   closed_picks.json: all 186 COMMODITY multi_asset_copytrader picks are
+    #   CLOSED/force-closed toxic (pnl=0, _wr_excluded) -> 0 resolved trades.
+    #   DB-level: commodity multi_asset_copytrader n=635 WR=34.3% PF=0.74.
+    #   The 93.8% WR that once un-blocked it was retracted as a pre-dedup artifact.
+    ("COMMODITY", "multi_asset_copytrader"),
 
     # ── 2026-05-14 Money-Maker-Ready P0: dragger quarantine ──
     # mercury2_fast (CRYPTO): n=32, -140% PnL, PF 0.07
