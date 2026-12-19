@@ -99,3 +99,27 @@ def test_existing_cache_is_not_overwritten_by_empty_fetch(tmp_path, monkeypatch)
     k.write_text(json.dumps([[1, "1", "1", "1", "1", "1"]]))
     unblock_rules.crypto_klines("BTCUSDT", "8h")
     assert json.loads(k.read_text()) == [[1, "1", "1", "1", "1", "1"]]
+
+
+def test_refresh_merges_new_rows_and_never_shrinks_cache(tmp_path, monkeypatch):
+    monkeypatch.setattr(unblock_rules, "FUND", str(tmp_path))
+    p = tmp_path / "BTCUSDT_funding.json"
+    old = {"fundingTime": 1, "fundingRate": "0.5", "markPrice": "1"}
+    p.write_text(json.dumps([old]))
+    new = {"fundingTime": 1793491200000, "fundingRate": "0.1", "markPrice": "2"}
+
+    def fake(url, timeout=30):
+        if "endTime" in url:
+            return b"[]"
+        return json.dumps([new]).encode()
+
+    monkeypatch.setattr(unblock_rules, "_get", fake)
+    _, total, fresh = unblock_rules.refresh_funding("BTCUSDT")
+    rows = json.loads(p.read_text())
+    assert [r["fundingTime"] for r in rows] == [1, 1793491200000]
+    assert total == 2 and fresh == 1
+
+    # an empty refresh leaves the cache intact
+    monkeypatch.setattr(unblock_rules, "_get", lambda url, timeout=30: b"[]")
+    unblock_rules.refresh_funding("BTCUSDT")
+    assert [r["fundingTime"] for r in json.loads(p.read_text())] == [1, 1793491200000]
