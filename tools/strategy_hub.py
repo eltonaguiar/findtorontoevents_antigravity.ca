@@ -1137,9 +1137,17 @@ def apply_falsifiers(rows):
         ev = s.get("evidence") or {}
         _text = str(s.get("falsifier") or "").lower()
         if "spy" in _text:
-            excess = (s.get("benchmark") or {}).get("excess_ann_pct")
+            b = s.get("benchmark")
+            excess = b.get("excess_ann_pct") if isinstance(b, dict) else None
         else:
             excess = class_excess.get(s["id"])
+        # Fallback: read the row's own declared excess from evidence when the
+        # class leaderboard couldn't supply it (malformed benchmark, missing
+        # class baseline, or the row was skipped by the leaderboard). Without
+        # this, an "excess <= 0 at n>=N" falsifier reports "not evaluable" and
+        # the row survives when it should be eliminated.
+        if excess is None:
+            excess = ev.get("excess_1x_pp") or ev.get("excess_ann_pct")
         trig, why, note = falsifier_check(
             s, ev.get("n") or 0, ev.get("mean_net_pct"), ev.get("t"), ev.get("pf"),
             excess)
@@ -5272,7 +5280,7 @@ def publish_from_rows(rows):
 
 CLASS_BASELINE = {"CRYPTO": "BH-BTC", "EQUITY": "BH-SPY", "ETF": "BH-SPY",
                   "COMMODITY": "BH-GLD", "MEMECOIN": "BH-BTC",
-                  "BOND": "BH-TLT", "FUTURES": "BH-ES"}
+                  "BOND": "BH-TLT", "FUTURES": "BH-ES", "FOREX": "BH-EURUSD"}
 
 
 def trade_shape_panel(rows):

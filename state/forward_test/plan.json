@@ -21,6 +21,35 @@
    "backtest_max_dd": -0.636,
    "thesis": "200d SMA on BTC: promising, DSR 0.84"
   },
+  "HERMES-EQUITY-RSI-PM14-25": {
+   "class": "EQUITY",
+   "hold_type": "long",
+   "trades_per_year": 15,
+   "start": "2026-12-19",
+   "backtest_max_dd": null,
+   "auto_sync": true,
+   "fee_bps_per_side": 15.0,
+   "thesis": "RSI(14)<25 oversold mean reversion on PM (Altria), 10-trading-day time stop. Backtest 2009-02-06..2026-12-04: n=269, t=6.31, mean_net_pct=+1.54, PF=3.51, WR=63.6, cost 30bps rt. Clean HOLD candidate with +10.2pp excess vs SPY baseline.",
+   "prior": {
+    "source": "docs/strategy_hub/submissions/hermes-ooshunt-nextgen-equity-2026-12-05.json",
+    "measured_on": "2026-12-05",
+    "n": 269,
+    "mean_net_pct": 1.5363,
+    "t": 6.3121,
+    "pf": 3.5063,
+    "winrate_pct": 63.57,
+    "cost_bps_rt": 30,
+    "excess_vs_spy_pp": 10.2,
+    "status": "BACKTEST_CLEAN_HOLD - forward registration only; no capital until PBO/WFE/breakeven/capacity/MinTRL/costs-x2 are measured"
+   },
+   "measurement_design": {
+    "primary": "Excess vs SPY buy-and-hold over each pick holding window, computed by tools/forward_test_tracker.py; n>=30 decision point per FORWARD_TEST_PROTOCOL.md.",
+    "alpha": 0.05,
+    "n_decision": 30,
+    "cost_basis": "30 bps round trip (from backtest), charged per trade."
+   },
+   "kill_rule": "At n=30: pct closed trades with excess > 0 below 45% or median excess < 0 -> ELIMINATE. At n=60: Sharpe (weekly) < 0.4 or max DD > 20% -> ELIMINATE. Else HOLD/extend."
+  },
   "vwap-reversion-scout": {
    "class": "EQUITY",
    "hold_type": "long",

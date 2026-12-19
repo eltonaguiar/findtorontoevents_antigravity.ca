@@ -1001,9 +1001,13 @@ def _check_tp_sl_intrabar(pick: dict, ohlcv_bars: list[dict]):
             if (sl and sl <= entry) or (tp and tp >= entry):
                 pick["_intrabar_bad_geometry"] = True
                 return None
-        # Entry-anchored window. Unparseable entry -> None (close_approx), NEVER unfiltered.
+        # Entry-anchored window. Unparseable entry -> None, flagged UNRESOLVED so the
+        # caller does NOT fall back to close_approx and fabricate a resolution on a
+        # pick we cannot anchor in time. Empty timestamp = fail closed.
         entry_ms = _parse_ts_ms(pick.get("timestamp"))
         if entry_ms is None:
+            pick["_intrabar_no_timestamp"] = True
+            pick["_resolution_method"] = "UNRESOLVED_INSUFFICIENT_DATA"
             return None
         stamped = [b["timestamp"] for b in ohlcv_bars if b.get("timestamp") is not None]
         if stamped:
@@ -1991,7 +1995,11 @@ def main():
             # intrabar). Tagged resolution_method="close_approx" so downstream WR/PF can
             # exclude/flag these. (Bug 1A: when bars exist but are older-than-pick stale,
             # intrabar replays the wrong window — entry-anchored fetch fix is pending.)
-            if result is None and not pick.get("_intrabar_no_postentry_bars"):
+            # Fail-closed: never fabricate a close_approx resolution when the pick has no
+            # anchorable timestamp, or no intrabar bars at all.
+            if result is None and not pick.get("_intrabar_no_postentry_bars") \
+                    and not pick.get("_intrabar_no_timestamp") \
+                    and intrabar_bars:
                 # Frozen-exit fix (2026-10-22): resolve this pick against its own
                 # price, not the single run-wide snapshot reused for every symbol pick.
                 # 2026-11-14: gated — skip close_approx for fresh picks with no

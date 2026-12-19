@@ -113,6 +113,24 @@ def test_offset_timestamp_entry_is_handled():
     assert _check_tp_sl_intrabar(p, [bar(0, 111, 89)]) is None
 
 
+def test_empty_timestamp_fail_closed_no_close_approx():
+    # Empty timestamp: intrabar returns None AND flags _intrabar_no_timestamp so the
+    # caller does NOT fall back to close_approx and fabricate a resolution.
+    p = pick("LONG", 100, 110, 90)
+    p["timestamp"] = ""
+    assert _check_tp_sl_intrabar(p, [bar(0, 111, 89)]) is None
+    assert p.get("_intrabar_no_timestamp") is True
+    assert p.get("_resolution_method") == "UNRESOLVED_INSUFFICIENT_DATA"
+
+
+def test_none_timestamp_fail_closed_no_close_approx():
+    # None timestamp (missing key): same fail-closed behavior.
+    p = pick("LONG", 100, 110, 90)
+    p["timestamp"] = None
+    assert _check_tp_sl_intrabar(p, [bar(0, 111, 89)]) is None
+    assert p.get("_intrabar_no_timestamp") is True
+
+
 def test_partial_api_window_after_entry_does_not_fake_resolve():
     # Old pick (entry bar 0) but the API could only return bars 100+; window starts long after entry
     # -> early bars missing -> must NOT fake-resolve on a partial window.
