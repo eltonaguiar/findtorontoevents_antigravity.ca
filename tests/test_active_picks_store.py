@@ -91,8 +91,18 @@ class TestIdentity(unittest.TestCase):
 
 class TestMergeWrite(unittest.TestCase):
     def setUp(self):
+        # The store now consults the audit3 denylist. These fixtures must not
+        # depend on the checked-in ledger (BTCUSDT LONG is a killed symbol).
+        self._deny_prev = os.environ.get("AUDIT3_DENYLIST_DISABLED")
+        os.environ["AUDIT3_DENYLIST_DISABLED"] = "1"
         self.tmp = tempfile.mkdtemp()
         self.path = Path(self.tmp) / "active_picks.json"
+
+    def tearDown(self):
+        if self._deny_prev is None:
+            os.environ.pop("AUDIT3_DENYLIST_DISABLED", None)
+        else:
+            os.environ["AUDIT3_DENYLIST_DISABLED"] = self._deny_prev
 
     def _seed(self, rows):
         self.path.write_text(json.dumps(rows), encoding="utf-8")
