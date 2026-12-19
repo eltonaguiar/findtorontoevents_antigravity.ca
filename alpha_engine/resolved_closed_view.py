@@ -111,6 +111,14 @@ def default_exclusion_reason(pick: Any) -> str | None:
     It is deliberately coarser than the predicate: a row rejected for corrupt
     prices is reported as ``invalid_row`` rather than pretending to a precision
     this function does not have.
+
+    P0-2 (2026-12-19): degraded-resolver tags are named explicitly so the
+    canonical view attributes them instead of folding them into the
+    generic ``invalid_row`` bucket. This is naming only — the keep/drop
+    decision stays with the caller's predicate, and a row already invalid
+    for another reason keeps that earlier reason below. Tag values are
+    the exact strings universal_pick_resolver writes; a missing ``_mtm``
+    is NOT degraded (only TIME_EXIT-priced rows carry one).
     """
     if not isinstance(pick, dict):
         return "not_a_record"
@@ -120,6 +128,16 @@ def default_exclusion_reason(pick: Any) -> str | None:
         return "auto_expired"
     if _f(pick.get("pnl_pct")) is None:
         return "no_numeric_pnl"
+    if str(pick.get("resolution_method") or "").strip().lower() == "close_approx":
+        return "degraded_close_approx"
+    if str(pick.get("_mtm") or "").strip().lower() in (
+        "fallback",
+        "breakeven_fallback",
+        "unresolved",
+    ):
+        return "degraded_unmeasured_mtm"
+    if pick.get("_intrabar_ambiguous"):
+        return "degraded_intrabar_ambiguous"
     exit_reason = str(pick.get("exit_reason", "") or "").upper().strip()
     if exit_reason in _NON_PERFORMANCE_EXITS or exit_reason.startswith("STALE"):
         return "non_performance_exit"
