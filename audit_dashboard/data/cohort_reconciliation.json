@@ -1,23 +1,23 @@
 {
   "schema_version": "1.1.0",
-  "generated_utc": "2026-12-20T13:11:22Z",
+  "generated_utc": "2026-12-20T17:10:40Z",
   "comparison_scope": "published-file-vs-published-file",
   "inputs": {
     "dashboard_data": {
       "path": "audit_dashboard/data/dashboard_data.json",
       "present": true,
-      "generated_utc": "2026-12-20T13:05:26.614936+00:00",
+      "generated_utc": "2026-12-20T17:04:24.292467+00:00",
       "records": 3500
     },
     "summary_stats_14d": {
       "path": "audit_dashboard/data/pick_summary_stats_14d.json",
       "present": true,
-      "generated_utc": "2026-12-20T13:11:13+00:00"
+      "generated_utc": "2026-12-20T17:10:33+00:00"
     },
     "summary_stats_48h": {
       "path": "audit_dashboard/data/pick_summary_stats_48h.json",
       "present": true,
-      "generated_utc": "2026-12-20T13:11:14+00:00"
+      "generated_utc": "2026-12-20T17:10:33+00:00"
     }
   },
   "rolling_metrics_by_window": {
@@ -25,18 +25,26 @@
       "window_hours": 336,
       "coverage": {
         "oldest_closed_at": "2026-02-21T07:08:50+00:00",
-        "window_start_utc": "2026-12-06T13:05:26.614936+00:00",
+        "window_start_utc": "2026-12-06T17:04:24.292467+00:00",
         "covers_window": true,
         "status": "complete"
       },
       "by_class": {
         "CRYPTO": {
-          "n": 532,
-          "wins": 254,
-          "losses": 278,
-          "win_rate": 0.4774436090225564,
+          "n": 555,
+          "wins": 264,
+          "losses": 291,
+          "win_rate": 0.4756756756756757,
           "win_rate_hidden": false,
-          "pf": 1.4152646227094614
+          "pf": 1.4143131461072698
+        },
+        "EQUITY": {
+          "n": 146,
+          "wins": 34,
+          "losses": 112,
+          "win_rate": 0.2328767123287671,
+          "win_rate_hidden": false,
+          "pf": 0.2392940908706631
         },
         "FOREX": {
           "n": 67,
@@ -45,14 +53,6 @@
           "win_rate": 0.05970149253731343,
           "win_rate_hidden": false,
           "pf": 0.10930519247750856
-        },
-        "EQUITY": {
-          "n": 145,
-          "wins": 34,
-          "losses": 111,
-          "win_rate": 0.23448275862068965,
-          "win_rate_hidden": false,
-          "pf": 0.2394754897095801
         },
         "ETF": {
           "n": 24,
@@ -80,13 +80,53 @@
         }
       },
       "by_strategy": {
-        "luxalgo_confluence": {
-          "n": 351,
-          "wins": 144,
-          "losses": 207,
-          "win_rate": 0.41025641025641024,
+        "Order Book Imbalance": {
+          "n": 1,
+          "wins": 0,
+          "losses": 1,
+          "win_rate": null,
+          "win_rate_hidden": true,
+          "pf": 0.0
+        },
+        "dlinear_baseline_v1": {
+          "n": 3,
+          "wins": 0,
+          "losses": 3,
+          "win_rate": null,
+          "win_rate_hidden": true,
+          "pf": 0.0
+        },
+        "smc_fair_value_gap_v1": {
+          "n": 2,
+          "wins": 0,
+          "losses": 2,
+          "win_rate": null,
+          "win_rate_hidden": true,
+          "pf": 0.0
+        },
+        "prediction_market_consensus": {
+          "n": 68,
+          "wins": 44,
+          "losses": 24,
+          "win_rate": 0.6470588235294118,
           "win_rate_hidden": false,
-          "pf": 0.9133105027379635
+          "pf": 2.281369969374112
+        },
+        "luxalgo_confluence": {
+          "n": 355,
+          "wins": 147,
+          "losses": 208,
+          "win_rate": 0.4140845070422535,
+          "win_rate_hidden": false,
+          "pf": 0.9276446699849827
+        },
+        "vt_equity_two_day_rsi_reversal": {
+          "n": 2,
+          "wins": 0,
+          "losses": 2,
+          "win_rate": null,
+          "win_rate_hidden": true,
+          "pf": 0.0
         },
         "mean_reversion_momentum": {
           "n": 10,
@@ -105,20 +145,12 @@
           "pf": 0.4606693769499859
         },
         "strong consensus (coinglass_strategies, quan_engine)": {
-          "n": 3,
+          "n": 4,
           "wins": 1,
-          "losses": 2,
+          "losses": 3,
           "win_rate": null,
           "win_rate_hidden": true,
-          "pf": 0.5962072669358124
-        },
-        "prediction_market_consensus": {
-          "n": 61,
-          "wins": 43,
-          "losses": 18,
-          "win_rate": 0.7049180327868853,
-          "win_rate_hidden": false,
-          "pf": 3.1593184870724826
+          "pf": 0.5952702327903407
         },
         "strong consensus (alpha_engine, kimi)": {
           "n": 10,
@@ -250,35 +282,43 @@
         },
         "genesis_momentum_blend": {
           "n": 3,
-          "wins": 1,
-          "losses": 2,
+          "wins": 3,
+          "losses": 0,
           "win_rate": null,
           "win_rate_hidden": true,
-          "pf": 2.105
+          "pf": "inf"
         },
         "B_flip_PriceRocMeanReversion": {
           "n": 4,
-          "wins": 2,
-          "losses": 2,
+          "wins": 0,
+          "losses": 4,
           "win_rate": null,
           "win_rate_hidden": true,
-          "pf": 0.5158095631093
+          "pf": 0.0
         },
         "confluence_keltner_vwap_combo_btc": {
           "n": 1,
-          "wins": 0,
+          "wins": 1,
+          "losses": 0,
+          "win_rate": null,
+          "win_rate_hidden": true,
+          "pf": "inf"
+        },
+        "signal_engine_momentum_mut": {
+          "n": 5,
+          "wins": 4,
           "losses": 1,
           "win_rate": null,
           "win_rate_hidden": true,
-          "pf": 0.0
+          "pf": 11.1625
         },
         "signal_engine_no_premium_mut": {
           "n": 1,
-          "wins": 0,
-          "losses": 1,
+          "wins": 1,
+          "losses": 0,
           "win_rate": null,
           "win_rate_hidden": true,
-          "pf": 0.0
+          "pf": "inf"
         },
         "signal_engine_wide_net_mut": {
           "n": 1,
@@ -399,14 +439,6 @@
           "win_rate": null,
           "win_rate_hidden": true,
           "pf": 1.6488359348759922
-        },
-        "vt_equity_two_day_rsi_reversal": {
-          "n": 1,
-          "wins": 0,
-          "losses": 1,
-          "win_rate": null,
-          "win_rate_hidden": true,
-          "pf": 0.0
         },
         "moderate consensus (claude_gainer_st, kimi, incubator_fwd)": {
           "n": 4,
@@ -630,18 +662,26 @@
       "window_hours": 48,
       "coverage": {
         "oldest_closed_at": "2026-02-21T07:08:50+00:00",
-        "window_start_utc": "2026-12-18T13:05:26.614936+00:00",
+        "window_start_utc": "2026-12-18T17:04:24.292467+00:00",
         "covers_window": true,
         "status": "complete"
       },
       "by_class": {
         "CRYPTO": {
-          "n": 113,
-          "wins": 55,
-          "losses": 58,
-          "win_rate": 0.48672566371681414,
+          "n": 138,
+          "wins": 64,
+          "losses": 74,
+          "win_rate": 0.463768115942029,
           "win_rate_hidden": false,
-          "pf": 1.0629616178738202
+          "pf": 1.0547154450674576
+        },
+        "EQUITY": {
+          "n": 8,
+          "wins": 5,
+          "losses": 3,
+          "win_rate": null,
+          "win_rate_hidden": true,
+          "pf": 0.6942683588101632
         },
         "FOREX": {
           "n": 37,
@@ -650,14 +690,6 @@
           "win_rate": 0.02702702702702703,
           "win_rate_hidden": false,
           "pf": 0.10063779791876469
-        },
-        "EQUITY": {
-          "n": 7,
-          "wins": 5,
-          "losses": 2,
-          "win_rate": null,
-          "win_rate_hidden": true,
-          "pf": 0.7170367950504357
         },
         "ETF": {
           "n": 3,
@@ -685,21 +717,61 @@
         }
       },
       "by_strategy": {
-        "luxalgo_confluence": {
-          "n": 46,
-          "wins": 17,
-          "losses": 29,
-          "win_rate": 0.3695652173913043,
-          "win_rate_hidden": false,
-          "pf": 0.33114348907996427
-        },
-        "mean_reversion_momentum": {
-          "n": 2,
-          "wins": 1,
+        "Order Book Imbalance": {
+          "n": 1,
+          "wins": 0,
           "losses": 1,
           "win_rate": null,
           "win_rate_hidden": true,
-          "pf": 0.7389632583309599
+          "pf": 0.0
+        },
+        "dlinear_baseline_v1": {
+          "n": 3,
+          "wins": 0,
+          "losses": 3,
+          "win_rate": null,
+          "win_rate_hidden": true,
+          "pf": 0.0
+        },
+        "smc_fair_value_gap_v1": {
+          "n": 2,
+          "wins": 0,
+          "losses": 2,
+          "win_rate": null,
+          "win_rate_hidden": true,
+          "pf": 0.0
+        },
+        "prediction_market_consensus": {
+          "n": 21,
+          "wins": 9,
+          "losses": 12,
+          "win_rate": 0.42857142857142855,
+          "win_rate_hidden": false,
+          "pf": 0.7270424296171374
+        },
+        "luxalgo_confluence": {
+          "n": 54,
+          "wins": 21,
+          "losses": 33,
+          "win_rate": 0.3888888888888889,
+          "win_rate_hidden": false,
+          "pf": 0.388518783994603
+        },
+        "vt_equity_two_day_rsi_reversal": {
+          "n": 1,
+          "wins": 0,
+          "losses": 1,
+          "win_rate": null,
+          "win_rate_hidden": true,
+          "pf": 0.0
+        },
+        "mean_reversion_momentum": {
+          "n": 1,
+          "wins": 0,
+          "losses": 1,
+          "win_rate": null,
+          "win_rate_hidden": true,
+          "pf": 0.0
         },
         "funding_rate_arb": {
           "n": 10,
@@ -710,24 +782,16 @@
           "pf": 0.4606693769499859
         },
         "strong consensus (coinglass_strategies, quan_engine)": {
-          "n": 3,
+          "n": 4,
           "wins": 1,
-          "losses": 2,
+          "losses": 3,
           "win_rate": null,
           "win_rate_hidden": true,
-          "pf": 0.5962072669358124
-        },
-        "prediction_market_consensus": {
-          "n": 14,
-          "wins": 8,
-          "losses": 6,
-          "win_rate": null,
-          "win_rate_hidden": true,
-          "pf": 1.3518168654761082
+          "pf": 0.5952702327903407
         },
         "strong consensus (alpha_engine, kimi)": {
-          "n": 2,
-          "wins": 2,
+          "n": 1,
+          "wins": 1,
           "losses": 0,
           "win_rate": null,
           "win_rate_hidden": true,
@@ -807,35 +871,43 @@
         },
         "genesis_momentum_blend": {
           "n": 3,
-          "wins": 1,
-          "losses": 2,
+          "wins": 3,
+          "losses": 0,
           "win_rate": null,
           "win_rate_hidden": true,
-          "pf": 2.105
+          "pf": "inf"
         },
         "B_flip_PriceRocMeanReversion": {
           "n": 4,
-          "wins": 2,
-          "losses": 2,
+          "wins": 0,
+          "losses": 4,
           "win_rate": null,
           "win_rate_hidden": true,
-          "pf": 0.5158095631093
+          "pf": 0.0
         },
         "confluence_keltner_vwap_combo_btc": {
           "n": 1,
-          "wins": 0,
+          "wins": 1,
+          "losses": 0,
+          "win_rate": null,
+          "win_rate_hidden": true,
+          "pf": "inf"
+        },
+        "signal_engine_momentum_mut": {
+          "n": 5,
+          "wins": 4,
           "losses": 1,
           "win_rate": null,
           "win_rate_hidden": true,
-          "pf": 0.0
+          "pf": 11.1625
         },
         "signal_engine_no_premium_mut": {
           "n": 1,
-          "wins": 0,
-          "losses": 1,
+          "wins": 1,
+          "losses": 0,
           "win_rate": null,
           "win_rate_hidden": true,
-          "pf": 0.0
+          "pf": "inf"
         },
         "signal_engine_wide_net_mut": {
           "n": 1,
@@ -2068,69 +2140,25 @@
         }
       },
       {
-        "closed_at": "2026-10-22T08:42:08.806144+00:00",
-        "count": 9,
-        "strategy": "luxalgo_confluence",
-        "source_system": "luxalgo_filters",
-        "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
-          "win_rate_hidden": false,
-          "pf": 0.9587508432709058
-        },
-        "metrics_excl_batch": {
-          "n": 1406,
-          "wins": 567,
-          "losses": 839,
-          "win_rate": 0.40327169274537694,
-          "win_rate_hidden": false,
-          "pf": 0.9663473602624115
-        }
-      },
-      {
-        "closed_at": "2026-10-23T22:32:35.997352+00:00",
-        "count": 7,
-        "strategy": "luxalgo_confluence",
-        "source_system": "luxalgo_filters",
-        "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
-          "win_rate_hidden": false,
-          "pf": 0.9587508432709058
-        },
-        "metrics_excl_batch": {
-          "n": 1408,
-          "wins": 567,
-          "losses": 841,
-          "win_rate": 0.40269886363636365,
-          "win_rate_hidden": false,
-          "pf": 0.9658219389944672
-        }
-      },
-      {
         "closed_at": "2026-10-24T14:32:32.534116+00:00",
         "count": 8,
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1407,
-          "wins": 567,
-          "losses": 840,
-          "win_rate": 0.40298507462686567,
+          "n": 1387,
+          "wins": 570,
+          "losses": 817,
+          "win_rate": 0.410958904109589,
           "win_rate_hidden": false,
-          "pf": 0.9670099028568742
+          "pf": 0.9922392797246156
         }
       },
       {
@@ -2139,20 +2167,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1407,
-          "wins": 567,
-          "losses": 840,
-          "win_rate": 0.40298507462686567,
+          "n": 1387,
+          "wins": 570,
+          "losses": 817,
+          "win_rate": 0.410958904109589,
           "win_rate_hidden": false,
-          "pf": 0.9651453369345778
+          "pf": 0.990284066187841
         }
       },
       {
@@ -2161,20 +2189,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1410,
-          "wins": 562,
-          "losses": 848,
-          "win_rate": 0.39858156028368796,
+          "n": 1390,
+          "wins": 565,
+          "losses": 825,
+          "win_rate": 0.4064748201438849,
           "win_rate_hidden": false,
-          "pf": 0.9547411558015814
+          "pf": 0.9794828411652647
         }
       },
       {
@@ -2183,20 +2211,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1410,
-          "wins": 566,
-          "losses": 844,
-          "win_rate": 0.4014184397163121,
+          "n": 1390,
+          "wins": 569,
+          "losses": 821,
+          "win_rate": 0.4093525179856115,
           "win_rate_hidden": false,
-          "pf": 0.9590633772433621
+          "pf": 0.9839584278155361
         }
       },
       {
@@ -2205,20 +2233,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1410,
-          "wins": 562,
-          "losses": 848,
-          "win_rate": 0.39858156028368796,
+          "n": 1390,
+          "wins": 565,
+          "losses": 825,
+          "win_rate": 0.4064748201438849,
           "win_rate_hidden": false,
-          "pf": 0.9554597332971994
+          "pf": 0.9802170868587341
         }
       },
       {
@@ -2227,20 +2255,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1409,
-          "wins": 563,
-          "losses": 846,
-          "win_rate": 0.39957416607523066,
+          "n": 1389,
+          "wins": 566,
+          "losses": 823,
+          "win_rate": 0.40748740100791936,
           "win_rate_hidden": false,
-          "pf": 0.9564834945918335
+          "pf": 0.9813007452901646
         }
       },
       {
@@ -2249,20 +2277,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1410,
-          "wins": 563,
-          "losses": 847,
-          "win_rate": 0.399290780141844,
+          "n": 1390,
+          "wins": 566,
+          "losses": 824,
+          "win_rate": 0.4071942446043165,
           "win_rate_hidden": false,
-          "pf": 0.9548664330029287
+          "pf": 0.9796356444400658
         }
       },
       {
@@ -2271,20 +2299,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1401,
-          "wins": 557,
-          "losses": 844,
-          "win_rate": 0.3975731620271235,
+          "n": 1381,
+          "wins": 560,
+          "losses": 821,
+          "win_rate": 0.4055032585083273,
           "win_rate_hidden": false,
-          "pf": 0.9409380105401145
+          "pf": 0.9654524684233382
         }
       },
       {
@@ -2293,20 +2321,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1406,
-          "wins": 558,
-          "losses": 848,
-          "win_rate": 0.3968705547652916,
+          "n": 1386,
+          "wins": 561,
+          "losses": 825,
+          "win_rate": 0.40476190476190477,
           "win_rate_hidden": false,
-          "pf": 0.94344945372145
+          "pf": 0.9679449295623596
         }
       },
       {
@@ -2315,20 +2343,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1408,
-          "wins": 561,
-          "losses": 847,
-          "win_rate": 0.3984375,
+          "n": 1388,
+          "wins": 564,
+          "losses": 824,
+          "win_rate": 0.40634005763688763,
           "win_rate_hidden": false,
-          "pf": 0.9514329296359855
+          "pf": 0.9761214296301075
         }
       },
       {
@@ -2337,20 +2365,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1402,
-          "wins": 563,
-          "losses": 839,
-          "win_rate": 0.4015691868758916,
+          "n": 1382,
+          "wins": 566,
+          "losses": 816,
+          "win_rate": 0.40955137481910275,
           "win_rate_hidden": false,
-          "pf": 0.9608119279622511
+          "pf": 0.9859802687318608
         }
       },
       {
@@ -2359,20 +2387,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1402,
-          "wins": 567,
-          "losses": 835,
-          "win_rate": 0.4044222539229672,
+          "n": 1382,
+          "wins": 570,
+          "losses": 812,
+          "win_rate": 0.41244573082489144,
           "win_rate_hidden": false,
-          "pf": 0.9793337691616893
+          "pf": 1.0051664542716756
         }
       },
       {
@@ -2381,20 +2409,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1410,
-          "wins": 565,
-          "losses": 845,
-          "win_rate": 0.40070921985815605,
+          "n": 1390,
+          "wins": 568,
+          "losses": 822,
+          "win_rate": 0.40863309352517985,
           "win_rate_hidden": false,
-          "pf": 0.9600511017669224
+          "pf": 0.9849816606898332
         }
       },
       {
@@ -2403,20 +2431,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1409,
-          "wins": 566,
-          "losses": 843,
-          "win_rate": 0.40170333569907735,
+          "n": 1389,
+          "wins": 569,
+          "losses": 820,
+          "win_rate": 0.40964722822174227,
           "win_rate_hidden": false,
-          "pf": 0.9608557273595107
+          "pf": 0.985803459256194
         }
       },
       {
@@ -2425,20 +2453,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1408,
-          "wins": 562,
-          "losses": 846,
-          "win_rate": 0.3991477272727273,
+          "n": 1388,
+          "wins": 565,
+          "losses": 823,
+          "win_rate": 0.40706051873198845,
           "win_rate_hidden": false,
-          "pf": 0.9532958819009769
+          "pf": 0.978042458431897
         }
       },
       {
@@ -2447,20 +2475,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1408,
-          "wins": 562,
-          "losses": 846,
-          "win_rate": 0.3991477272727273,
+          "n": 1388,
+          "wins": 565,
+          "losses": 823,
+          "win_rate": 0.40706051873198845,
           "win_rate_hidden": false,
-          "pf": 0.9559514151101078
+          "pf": 0.9807691427158556
         }
       },
       {
@@ -2469,20 +2497,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1410,
-          "wins": 563,
-          "losses": 847,
-          "win_rate": 0.399290780141844,
+          "n": 1390,
+          "wins": 566,
+          "losses": 824,
+          "win_rate": 0.4071942446043165,
           "win_rate_hidden": false,
-          "pf": 0.9546356640891868
+          "pf": 0.9793987433599373
         }
       },
       {
@@ -2491,20 +2519,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1409,
-          "wins": 564,
-          "losses": 845,
-          "win_rate": 0.40028388928317954,
+          "n": 1389,
+          "wins": 567,
+          "losses": 822,
+          "win_rate": 0.408207343412527,
           "win_rate_hidden": false,
-          "pf": 0.957126750027461
+          "pf": 0.981973632179924
         }
       },
       {
@@ -2513,20 +2541,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1403,
-          "wins": 566,
-          "losses": 837,
-          "win_rate": 0.4034212401995723,
+          "n": 1383,
+          "wins": 569,
+          "losses": 814,
+          "win_rate": 0.41142443962400577,
           "win_rate_hidden": false,
-          "pf": 0.9728283511139368
+          "pf": 0.9984009832778978
         }
       },
       {
@@ -2535,20 +2563,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1401,
-          "wins": 556,
-          "losses": 845,
-          "win_rate": 0.396859386152748,
+          "n": 1381,
+          "wins": 559,
+          "losses": 822,
+          "win_rate": 0.4047791455467053,
           "win_rate_hidden": false,
-          "pf": 0.9328954309291413
+          "pf": 0.957316235275506
         }
       },
       {
@@ -2557,20 +2585,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1402,
-          "wins": 566,
-          "losses": 836,
-          "win_rate": 0.4037089871611983,
+          "n": 1382,
+          "wins": 569,
+          "losses": 813,
+          "win_rate": 0.4117221418234443,
           "win_rate_hidden": false,
-          "pf": 0.9720188858894857
+          "pf": 0.9975374347521188
         }
       },
       {
@@ -2579,20 +2607,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1410,
-          "wins": 567,
-          "losses": 843,
-          "win_rate": 0.4021276595744681,
+          "n": 1390,
+          "wins": 570,
+          "losses": 820,
+          "win_rate": 0.41007194244604317,
           "win_rate_hidden": false,
-          "pf": 0.9631863296191876
+          "pf": 0.9882299985523896
         }
       },
       {
@@ -2601,20 +2629,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1410,
-          "wins": 563,
-          "losses": 847,
-          "win_rate": 0.399290780141844,
+          "n": 1390,
+          "wins": 566,
+          "losses": 824,
+          "win_rate": 0.4071942446043165,
           "win_rate_hidden": false,
-          "pf": 0.9512669323208687
+          "pf": 0.975965091579423
         }
       },
       {
@@ -2623,20 +2651,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1405,
-          "wins": 563,
-          "losses": 842,
-          "win_rate": 0.400711743772242,
+          "n": 1385,
+          "wins": 566,
+          "losses": 819,
+          "win_rate": 0.4086642599277978,
           "win_rate_hidden": false,
-          "pf": 0.9568560970453915
+          "pf": 0.9817777812490244
         }
       },
       {
@@ -2645,20 +2673,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1407,
-          "wins": 561,
-          "losses": 846,
-          "win_rate": 0.39872068230277186,
+          "n": 1387,
+          "wins": 564,
+          "losses": 823,
+          "win_rate": 0.40663302090843545,
           "win_rate_hidden": false,
-          "pf": 0.9541913875791257
+          "pf": 0.9789979525458372
         }
       },
       {
@@ -2667,20 +2695,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1408,
-          "wins": 567,
-          "losses": 841,
-          "win_rate": 0.40269886363636365,
+          "n": 1388,
+          "wins": 570,
+          "losses": 818,
+          "win_rate": 0.4106628242074928,
           "win_rate_hidden": false,
-          "pf": 0.9648409776152721
+          "pf": 0.9899649259010223
         }
       },
       {
@@ -2689,20 +2717,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1409,
-          "wins": 567,
-          "losses": 842,
-          "win_rate": 0.4024130589070263,
+          "n": 1389,
+          "wins": 570,
+          "losses": 819,
+          "win_rate": 0.4103671706263499,
           "win_rate_hidden": false,
-          "pf": 0.9632986386420344
+          "pf": 0.9883477523951115
         }
       },
       {
@@ -2711,20 +2739,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1404,
-          "wins": 566,
-          "losses": 838,
-          "win_rate": 0.4031339031339031,
+          "n": 1384,
+          "wins": 569,
+          "losses": 815,
+          "win_rate": 0.4111271676300578,
           "win_rate_hidden": false,
-          "pf": 0.9674186106925903
+          "pf": 0.9927032699922658
         }
       },
       {
@@ -2733,20 +2761,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1403,
-          "wins": 562,
-          "losses": 841,
-          "win_rate": 0.4005702066999287,
+          "n": 1383,
+          "wins": 565,
+          "losses": 818,
+          "win_rate": 0.40853217642805495,
           "win_rate_hidden": false,
-          "pf": 0.955435912377266
+          "pf": 0.9804041375018919
         }
       },
       {
@@ -2755,20 +2783,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1407,
-          "wins": 567,
-          "losses": 840,
-          "win_rate": 0.40298507462686567,
+          "n": 1387,
+          "wins": 570,
+          "losses": 817,
+          "win_rate": 0.410958904109589,
           "win_rate_hidden": false,
-          "pf": 0.9674179925347405
+          "pf": 0.9926672311858079
         }
       },
       {
@@ -2777,20 +2805,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1404,
-          "wins": 567,
-          "losses": 837,
-          "win_rate": 0.40384615384615385,
+          "n": 1384,
+          "wins": 570,
+          "losses": 814,
+          "win_rate": 0.41184971098265893,
           "win_rate_hidden": false,
-          "pf": 0.9745906110807546
+          "pf": 1.0001902393549378
         }
       },
       {
@@ -2799,20 +2827,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1405,
-          "wins": 567,
-          "losses": 838,
-          "win_rate": 0.40355871886121,
+          "n": 1385,
+          "wins": 570,
+          "losses": 815,
+          "win_rate": 0.41155234657039713,
           "win_rate_hidden": false,
-          "pf": 0.9760039862393715
+          "pf": 1.00167294889248
         }
       },
       {
@@ -2821,20 +2849,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1410,
-          "wins": 562,
-          "losses": 848,
-          "win_rate": 0.39858156028368796,
+          "n": 1390,
+          "wins": 565,
+          "losses": 825,
+          "win_rate": 0.4064748201438849,
           "win_rate_hidden": false,
-          "pf": 0.9524407955066105
+          "pf": 0.9771323227447596
         }
       },
       {
@@ -2843,20 +2871,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1407,
-          "wins": 565,
-          "losses": 842,
-          "win_rate": 0.4015636105188344,
+          "n": 1387,
+          "wins": 568,
+          "losses": 819,
+          "win_rate": 0.40951694304253783,
           "win_rate_hidden": false,
-          "pf": 0.960520515843993
+          "pf": 0.9855218718321737
         }
       },
       {
@@ -2865,20 +2893,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1409,
-          "wins": 562,
-          "losses": 847,
-          "win_rate": 0.3988644428672818,
+          "n": 1389,
+          "wins": 565,
+          "losses": 824,
+          "win_rate": 0.40676745860331176,
           "win_rate_hidden": false,
-          "pf": 0.9533123629718142
+          "pf": 0.9780610945448054
         }
       },
       {
@@ -2887,20 +2915,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1408,
-          "wins": 562,
-          "losses": 846,
-          "win_rate": 0.3991477272727273,
+          "n": 1388,
+          "wins": 565,
+          "losses": 823,
+          "win_rate": 0.40706051873198845,
           "win_rate_hidden": false,
-          "pf": 0.9548376821800968
+          "pf": 0.9796329432167118
         }
       },
       {
@@ -2909,20 +2937,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1410,
-          "wins": 566,
-          "losses": 844,
-          "win_rate": 0.4014184397163121,
+          "n": 1390,
+          "wins": 569,
+          "losses": 821,
+          "win_rate": 0.4093525179856115,
           "win_rate_hidden": false,
-          "pf": 0.9630316070560204
+          "pf": 0.9881045134948077
         }
       },
       {
@@ -2931,20 +2959,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1403,
-          "wins": 567,
-          "losses": 836,
-          "win_rate": 0.40413399857448323,
+          "n": 1383,
+          "wins": 570,
+          "losses": 813,
+          "win_rate": 0.4121475054229935,
           "win_rate_hidden": false,
-          "pf": 0.9791800767295008
+          "pf": 1.0050051932668
         }
       },
       {
@@ -2953,20 +2981,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1404,
-          "wins": 567,
-          "losses": 837,
-          "win_rate": 0.40384615384615385,
+          "n": 1384,
+          "wins": 570,
+          "losses": 814,
+          "win_rate": 0.41184971098265893,
           "win_rate_hidden": false,
-          "pf": 0.9769786268940109
+          "pf": 1.0026954569657178
         }
       },
       {
@@ -2975,20 +3003,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1406,
-          "wins": 558,
-          "losses": 848,
-          "win_rate": 0.3968705547652916,
+          "n": 1386,
+          "wins": 561,
+          "losses": 825,
+          "win_rate": 0.40476190476190477,
           "win_rate_hidden": false,
-          "pf": 0.9309012696076558
+          "pf": 0.955123139007269
         }
       },
       {
@@ -2997,20 +3025,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1409,
-          "wins": 566,
-          "losses": 843,
-          "win_rate": 0.40170333569907735,
+          "n": 1389,
+          "wins": 569,
+          "losses": 820,
+          "win_rate": 0.40964722822174227,
           "win_rate_hidden": false,
-          "pf": 0.9594009047519138
+          "pf": 0.9843305908030702
         }
       },
       {
@@ -3019,20 +3047,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1408,
-          "wins": 565,
-          "losses": 843,
-          "win_rate": 0.4012784090909091,
+          "n": 1388,
+          "wins": 568,
+          "losses": 820,
+          "win_rate": 0.4092219020172911,
           "win_rate_hidden": false,
-          "pf": 0.957915081850416
+          "pf": 0.9828400012339583
         }
       },
       {
@@ -3041,20 +3069,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1401,
-          "wins": 566,
-          "losses": 835,
-          "win_rate": 0.4039971448965025,
+          "n": 1381,
+          "wins": 569,
+          "losses": 812,
+          "win_rate": 0.41202027516292544,
           "win_rate_hidden": false,
-          "pf": 0.9876190498204029
+          "pf": 1.0139551145007282
         }
       },
       {
@@ -3063,20 +3091,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1406,
-          "wins": 566,
-          "losses": 840,
-          "win_rate": 0.40256045519203415,
+          "n": 1386,
+          "wins": 569,
+          "losses": 817,
+          "win_rate": 0.41053391053391053,
           "win_rate_hidden": false,
-          "pf": 0.964684493029813
+          "pf": 0.9898275696266859
         }
       },
       {
@@ -3085,20 +3113,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1404,
-          "wins": 556,
-          "losses": 848,
-          "win_rate": 0.396011396011396,
+          "n": 1384,
+          "wins": 559,
+          "losses": 825,
+          "win_rate": 0.40390173410404623,
           "win_rate_hidden": false,
-          "pf": 0.9439018516518496
+          "pf": 0.968407191787598
         }
       },
       {
@@ -3107,20 +3135,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1407,
-          "wins": 566,
-          "losses": 841,
-          "win_rate": 0.40227434257285005,
+          "n": 1387,
+          "wins": 569,
+          "losses": 818,
+          "win_rate": 0.4102379235760634,
           "win_rate_hidden": false,
-          "pf": 0.9610609105521015
+          "pf": 0.9860439748573775
         }
       },
       {
@@ -3129,20 +3157,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1407,
-          "wins": 567,
-          "losses": 840,
-          "win_rate": 0.40298507462686567,
+          "n": 1387,
+          "wins": 570,
+          "losses": 817,
+          "win_rate": 0.410958904109589,
           "win_rate_hidden": false,
-          "pf": 0.963257520546609
+          "pf": 0.9883046407958915
         }
       },
       {
@@ -3151,20 +3179,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1406,
-          "wins": 558,
-          "losses": 848,
-          "win_rate": 0.3968705547652916,
+          "n": 1386,
+          "wins": 561,
+          "losses": 825,
+          "win_rate": 0.40476190476190477,
           "win_rate_hidden": false,
-          "pf": 0.9469605911583397
+          "pf": 0.9715326254725953
         }
       },
       {
@@ -3173,20 +3201,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1405,
-          "wins": 561,
-          "losses": 844,
-          "win_rate": 0.399288256227758,
+          "n": 1385,
+          "wins": 564,
+          "losses": 821,
+          "win_rate": 0.4072202166064982,
           "win_rate_hidden": false,
-          "pf": 0.9537709904236734
+          "pf": 0.9786110918258988
         }
       },
       {
@@ -3195,20 +3223,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1404,
-          "wins": 566,
-          "losses": 838,
-          "win_rate": 0.4031339031339031,
+          "n": 1384,
+          "wins": 569,
+          "losses": 815,
+          "win_rate": 0.4111271676300578,
           "win_rate_hidden": false,
-          "pf": 0.9678416173514095
+          "pf": 0.9931576231632689
         }
       },
       {
@@ -3217,20 +3245,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1410,
-          "wins": 563,
-          "losses": 847,
-          "win_rate": 0.399290780141844,
+          "n": 1390,
+          "wins": 566,
+          "losses": 824,
+          "win_rate": 0.4071942446043165,
           "win_rate_hidden": false,
-          "pf": 0.9546824169228394
+          "pf": 0.9794536558396083
         }
       },
       {
@@ -3239,20 +3267,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1404,
-          "wins": 565,
-          "losses": 839,
-          "win_rate": 0.4024216524216524,
+          "n": 1384,
+          "wins": 568,
+          "losses": 816,
+          "win_rate": 0.41040462427745666,
           "win_rate_hidden": false,
-          "pf": 0.966864454083775
+          "pf": 0.992186755637587
         }
       },
       {
@@ -3261,20 +3289,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1410,
-          "wins": 567,
-          "losses": 843,
-          "win_rate": 0.4021276595744681,
+          "n": 1390,
+          "wins": 570,
+          "losses": 820,
+          "win_rate": 0.41007194244604317,
           "win_rate_hidden": false,
-          "pf": 0.9629608385360795
+          "pf": 0.9879935773205486
         }
       },
       {
@@ -3283,20 +3311,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1403,
-          "wins": 567,
-          "losses": 836,
-          "win_rate": 0.40413399857448323,
+          "n": 1383,
+          "wins": 570,
+          "losses": 813,
+          "win_rate": 0.4121475054229935,
           "win_rate_hidden": false,
-          "pf": 0.97462610049299
+          "pf": 1.0002274685648442
         }
       },
       {
@@ -3305,20 +3333,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1406,
-          "wins": 566,
-          "losses": 840,
-          "win_rate": 0.40256045519203415,
+          "n": 1386,
+          "wins": 569,
+          "losses": 817,
+          "win_rate": 0.41053391053391053,
           "win_rate_hidden": false,
-          "pf": 0.9699138463193273
+          "pf": 0.9953448813277302
         }
       },
       {
@@ -3327,20 +3355,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1407,
-          "wins": 560,
-          "losses": 847,
-          "win_rate": 0.39800995024875624,
+          "n": 1387,
+          "wins": 563,
+          "losses": 824,
+          "win_rate": 0.40591204037490985,
           "win_rate_hidden": false,
-          "pf": 0.9410974048021096
+          "pf": 0.9655912442348842
         }
       },
       {
@@ -3349,20 +3377,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1409,
-          "wins": 565,
-          "losses": 844,
-          "win_rate": 0.40099361249112847,
+          "n": 1389,
+          "wins": 568,
+          "losses": 821,
+          "win_rate": 0.4089272858171346,
           "win_rate_hidden": false,
-          "pf": 0.9582616590149525
+          "pf": 0.983254560826016
         }
       },
       {
@@ -3371,20 +3399,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1409,
-          "wins": 566,
-          "losses": 843,
-          "win_rate": 0.40170333569907735,
+          "n": 1389,
+          "wins": 569,
+          "losses": 820,
+          "win_rate": 0.40964722822174227,
           "win_rate_hidden": false,
-          "pf": 0.9631219096275054
+          "pf": 0.988231592297751
         }
       },
       {
@@ -3393,20 +3421,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1407,
-          "wins": 567,
-          "losses": 840,
-          "win_rate": 0.40298507462686567,
+          "n": 1387,
+          "wins": 570,
+          "losses": 817,
+          "win_rate": 0.410958904109589,
           "win_rate_hidden": false,
-          "pf": 0.9702434986131873
+          "pf": 0.9956304730101787
         }
       },
       {
@@ -3415,20 +3443,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1401,
-          "wins": 565,
-          "losses": 836,
-          "win_rate": 0.403283369022127,
+          "n": 1381,
+          "wins": 568,
+          "losses": 813,
+          "win_rate": 0.4112961622013034,
           "win_rate_hidden": false,
-          "pf": 0.978463014997653
+          "pf": 1.0045861112677243
         }
       },
       {
@@ -3437,20 +3465,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1410,
-          "wins": 565,
-          "losses": 845,
-          "win_rate": 0.40070921985815605,
+          "n": 1390,
+          "wins": 568,
+          "losses": 822,
+          "win_rate": 0.40863309352517985,
           "win_rate_hidden": false,
-          "pf": 0.9545111721980017
+          "pf": 0.9793634991935034
         }
       },
       {
@@ -3459,20 +3487,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1410,
-          "wins": 566,
-          "losses": 844,
-          "win_rate": 0.4014184397163121,
+          "n": 1390,
+          "wins": 569,
+          "losses": 821,
+          "win_rate": 0.4093525179856115,
           "win_rate_hidden": false,
-          "pf": 0.9589130233982339
+          "pf": 0.9838496633577957
         }
       },
       {
@@ -3481,20 +3509,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1407,
-          "wins": 560,
-          "losses": 847,
-          "win_rate": 0.39800995024875624,
+          "n": 1387,
+          "wins": 563,
+          "losses": 824,
+          "win_rate": 0.40591204037490985,
           "win_rate_hidden": false,
-          "pf": 0.9499183794382038
+          "pf": 0.9745971129058865
         }
       },
       {
@@ -3503,20 +3531,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1404,
-          "wins": 564,
-          "losses": 840,
-          "win_rate": 0.4017094017094017,
+          "n": 1384,
+          "wins": 567,
+          "losses": 817,
+          "win_rate": 0.4096820809248555,
           "win_rate_hidden": false,
-          "pf": 0.9596702716239647
+          "pf": 0.9847154905900444
         }
       },
       {
@@ -3525,20 +3553,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1409,
-          "wins": 566,
-          "losses": 843,
-          "win_rate": 0.40170333569907735,
+          "n": 1389,
+          "wins": 569,
+          "losses": 820,
+          "win_rate": 0.40964722822174227,
           "win_rate_hidden": false,
-          "pf": 0.9619081987797325
+          "pf": 0.986930999068039
         }
       },
       {
@@ -3547,20 +3575,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1409,
-          "wins": 566,
-          "losses": 843,
-          "win_rate": 0.40170333569907735,
+          "n": 1389,
+          "wins": 569,
+          "losses": 820,
+          "win_rate": 0.40964722822174227,
           "win_rate_hidden": false,
-          "pf": 0.96087103291597
+          "pf": 0.985849049244898
         }
       },
       {
@@ -3569,20 +3597,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1407,
-          "wins": 561,
-          "losses": 846,
-          "win_rate": 0.39872068230277186,
+          "n": 1387,
+          "wins": 564,
+          "losses": 823,
+          "win_rate": 0.40663302090843545,
           "win_rate_hidden": false,
-          "pf": 0.9507640615752418
+          "pf": 0.9754727631665966
         }
       },
       {
@@ -3591,20 +3619,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1409,
-          "wins": 565,
-          "losses": 844,
-          "win_rate": 0.40099361249112847,
+          "n": 1389,
+          "wins": 568,
+          "losses": 821,
+          "win_rate": 0.4089272858171346,
           "win_rate_hidden": false,
-          "pf": 0.9595292712985528
+          "pf": 0.9844535862687873
         }
       },
       {
@@ -3613,20 +3641,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1406,
-          "wins": 565,
-          "losses": 841,
-          "win_rate": 0.4018492176386913,
+          "n": 1386,
+          "wins": 568,
+          "losses": 818,
+          "win_rate": 0.4098124098124098,
           "win_rate_hidden": false,
-          "pf": 0.9616641559383559
+          "pf": 0.9867004845922576
         }
       },
       {
@@ -3635,20 +3663,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1403,
-          "wins": 566,
-          "losses": 837,
-          "win_rate": 0.4034212401995723,
+          "n": 1383,
+          "wins": 569,
+          "losses": 814,
+          "win_rate": 0.41142443962400577,
           "win_rate_hidden": false,
-          "pf": 0.9659596110155068
+          "pf": 0.9912009848522835
         }
       },
       {
@@ -3657,20 +3685,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1409,
-          "wins": 567,
-          "losses": 842,
-          "win_rate": 0.4024130589070263,
+          "n": 1389,
+          "wins": 570,
+          "losses": 819,
+          "win_rate": 0.4103671706263499,
           "win_rate_hidden": false,
-          "pf": 0.9634386396144109
+          "pf": 0.9884945415548068
         }
       },
       {
@@ -3679,20 +3707,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1408,
-          "wins": 560,
-          "losses": 848,
-          "win_rate": 0.3977272727272727,
+          "n": 1388,
+          "wins": 563,
+          "losses": 825,
+          "win_rate": 0.40561959654178675,
           "win_rate_hidden": false,
-          "pf": 0.9466634646409834
+          "pf": 0.9712290202704913
         }
       },
       {
@@ -3701,20 +3729,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1408,
-          "wins": 566,
-          "losses": 842,
-          "win_rate": 0.40198863636363635,
+          "n": 1388,
+          "wins": 569,
+          "losses": 819,
+          "win_rate": 0.4099423631123919,
           "win_rate_hidden": false,
-          "pf": 0.9630478883327886
+          "pf": 0.9881317021182563
         }
       },
       {
@@ -3723,20 +3751,20 @@
         "strategy": "prediction_market_consensus",
         "source_system": "alpha_engine",
         "metrics": {
-          "n": 61,
-          "wins": 43,
-          "losses": 18,
-          "win_rate": 0.7049180327868853,
+          "n": 68,
+          "wins": 44,
+          "losses": 24,
+          "win_rate": 0.6470588235294118,
           "win_rate_hidden": false,
-          "pf": 3.1593184870724826
+          "pf": 2.281369969374112
         },
         "metrics_excl_batch": {
-          "n": 55,
-          "wins": 43,
-          "losses": 12,
-          "win_rate": 0.7818181818181819,
+          "n": 62,
+          "wins": 44,
+          "losses": 18,
+          "win_rate": 0.7096774193548387,
           "win_rate_hidden": false,
-          "pf": 4.326784423860205
+          "pf": 2.8308622812182214
         }
       },
       {
@@ -3745,20 +3773,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1405,
-          "wins": 560,
-          "losses": 845,
-          "win_rate": 0.398576512455516,
+          "n": 1385,
+          "wins": 563,
+          "losses": 822,
+          "win_rate": 0.4064981949458484,
           "win_rate_hidden": false,
-          "pf": 0.9487504156605181
+          "pf": 0.9734484181154305
         }
       },
       {
@@ -3767,20 +3795,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1406,
-          "wins": 567,
-          "losses": 839,
-          "win_rate": 0.40327169274537694,
+          "n": 1386,
+          "wins": 570,
+          "losses": 816,
+          "win_rate": 0.41125541125541126,
           "win_rate_hidden": false,
-          "pf": 0.967707599404367
+          "pf": 0.9929709380833887
         }
       },
       {
@@ -3789,20 +3817,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1405,
-          "wins": 563,
-          "losses": 842,
-          "win_rate": 0.400711743772242,
+          "n": 1385,
+          "wins": 566,
+          "losses": 819,
+          "win_rate": 0.4086642599277978,
           "win_rate_hidden": false,
-          "pf": 0.960091137531208
+          "pf": 0.9851966031436757
         }
       },
       {
@@ -3811,20 +3839,20 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1406,
-          "wins": 565,
-          "losses": 841,
-          "win_rate": 0.4018492176386913,
+          "n": 1386,
+          "wins": 568,
+          "losses": 818,
+          "win_rate": 0.4098124098124098,
           "win_rate_hidden": false,
-          "pf": 0.965006868464142
+          "pf": 0.9902536818161157
         }
       },
       {
@@ -3833,24 +3861,68 @@
         "strategy": "luxalgo_confluence",
         "source_system": "luxalgo_filters",
         "metrics": {
-          "n": 1415,
-          "wins": 567,
-          "losses": 848,
-          "win_rate": 0.4007067137809187,
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
           "win_rate_hidden": false,
-          "pf": 0.9587508432709058
+          "pf": 0.9835799577246667
         },
         "metrics_excl_batch": {
-          "n": 1410,
-          "wins": 563,
-          "losses": 847,
-          "win_rate": 0.399290780141844,
+          "n": 1390,
+          "wins": 566,
+          "losses": 824,
+          "win_rate": 0.4071942446043165,
           "win_rate_hidden": false,
-          "pf": 0.9540600260581239
+          "pf": 0.9788060256277875
         }
       },
       {
-        "closed_at": "2026-12-20T12:25:34Z",
+        "closed_at": "2026-12-20T16:28:39Z",
+        "count": 11,
+        "strategy": "luxalgo_confluence",
+        "source_system": "alpha_engine",
+        "metrics": {
+          "n": 1395,
+          "wins": 570,
+          "losses": 825,
+          "win_rate": 0.40860215053763443,
+          "win_rate_hidden": false,
+          "pf": 0.9835799577246667
+        },
+        "metrics_excl_batch": {
+          "n": 1384,
+          "wins": 564,
+          "losses": 820,
+          "win_rate": 0.407514450867052,
+          "win_rate_hidden": false,
+          "pf": 0.9793091604703479
+        }
+      },
+      {
+        "closed_at": "2026-12-20T16:28:39Z",
+        "count": 5,
+        "strategy": "signal_engine_momentum_mut",
+        "source_system": "signal_engine_mutations",
+        "metrics": {
+          "n": 5,
+          "wins": 4,
+          "losses": 1,
+          "win_rate": null,
+          "win_rate_hidden": true,
+          "pf": 11.1625
+        },
+        "metrics_excl_batch": {
+          "n": 0,
+          "wins": 0,
+          "losses": 0,
+          "win_rate": null,
+          "win_rate_hidden": true,
+          "pf": null
+        }
+      },
+      {
+        "closed_at": "2026-12-20T16:28:39Z",
         "count": 29,
         "strategy": "MeanReversionBB",
         "source_system": "signal_validation",
@@ -3880,8 +3952,8 @@
         "file": "14d",
         "cohort": "336h/CRYPTO",
         "status": "sample_not_full_cohort",
-        "dashboard_n": 532,
-        "summary_n": 8371,
+        "dashboard_n": 555,
+        "summary_n": 8392,
         "disagree": false
       },
       {
@@ -3896,10 +3968,10 @@
         "file": "14d",
         "cohort": "336h/EQUITY",
         "coverage_status": "complete",
-        "dashboard_n": 145,
-        "dashboard_pf": 0.2394754897095801,
-        "summary_n": 249,
-        "summary_pf": 1.14,
+        "dashboard_n": 146,
+        "dashboard_pf": 0.2392940908706631,
+        "summary_n": 250,
+        "summary_pf": 1.138,
         "disagree": true
       },
       {
@@ -3930,8 +4002,8 @@
         "file": "48h",
         "cohort": "48h/CRYPTO",
         "status": "sample_not_full_cohort",
-        "dashboard_n": 113,
-        "summary_n": 455,
+        "dashboard_n": 138,
+        "summary_n": 472,
         "disagree": false
       },
       {
@@ -3939,41 +4011,49 @@
         "cohort": "48h/FOREX",
         "status": "low_n",
         "dashboard_n": 37,
-        "summary_n": 14,
+        "summary_n": 11,
         "dashboard_pf": 0.10063779791876469,
-        "summary_pf": 0.531,
+        "summary_pf": 0.661,
         "disagree": false
       },
       {
         "file": "48h",
         "cohort": "48h/EQUITY",
-        "status": "sample_not_full_cohort",
-        "dashboard_n": 7,
-        "summary_n": 25,
+        "status": "low_n",
+        "dashboard_n": 8,
+        "summary_n": 5,
+        "dashboard_pf": 0.6942683588101632,
+        "summary_pf": 0.0,
         "disagree": false
       },
       {
         "file": "48h",
         "cohort": "48h/BOND",
-        "status": "sample_not_full_cohort",
+        "status": "low_n",
         "dashboard_n": 2,
-        "summary_n": 9,
+        "summary_n": 3,
+        "dashboard_pf": 0.0,
+        "summary_pf": 0.0,
         "disagree": false
       },
       {
         "file": "48h",
         "cohort": "48h/COMMODITY",
-        "status": "sample_not_full_cohort",
+        "status": "low_n",
         "dashboard_n": 1,
-        "summary_n": 3,
+        "summary_n": 2,
+        "dashboard_pf": "inf",
+        "summary_pf": "inf",
         "disagree": false
       },
       {
         "file": "48h",
         "cohort": "48h/ETF",
-        "status": "sample_not_full_cohort",
+        "status": "low_n",
         "dashboard_n": 3,
-        "summary_n": 8,
+        "summary_n": 5,
+        "dashboard_pf": 0.5015499999999999,
+        "summary_pf": 0.0,
         "disagree": false
       }
     ],
@@ -3981,7 +4061,7 @@
   },
   "notes": [
     "comparison_scope=published-file-vs-published-file; no live DB read performed",
-    "summary_stats_14d generated_at=2026-12-20T13:11:13+00:00",
-    "summary_stats_48h generated_at=2026-12-20T13:11:14+00:00"
+    "summary_stats_14d generated_at=2026-12-20T17:10:33+00:00",
+    "summary_stats_48h generated_at=2026-12-20T17:10:33+00:00"
   ]
 }
