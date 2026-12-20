@@ -12,7 +12,7 @@ live outcome table.
 
 ## Method
 
-Direct SQL on `ejaguiar1_stocks.at_pick_outcomes` (MySQL, host mysql.50webs.com), clean-row
+Direct SQL on the `at_pick_outcomes` table (MySQL), clean-row
 predicate:
 
 ```
