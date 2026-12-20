@@ -83,13 +83,28 @@ def check_h1(stage: str = "replay") -> list[str]:
         flips = cur.fetchone()[0]
         if flips:
             problems.append(f"H1: {flips} sign-incoherent WON rows (must be 0)")
-        # terminal NULL-pnl regrowth
+        # terminal NULL-pnl regrowth.
+        # 2026-12-20: count only MEASURABLE-but-missing pnl. The honesty fix
+        # (universal_pick_resolver, 2026-10-18) deliberately NULLs fabricated
+        # "flat 0%" closes whose exit_price equals entry_price, so those rows
+        # are unmeasurable BY DESIGN and must not trip the guard - counting
+        # them made H1 permanently red on honest data. Measured 2026-12-20:
+        # 2,160 terminal NULLs = 1,944 exit==entry + 131 no-exit-price + 85
+        # with a genuine exit difference (mostly implausible-scale prices).
         cur.execute(
-            "SELECT COUNT(*) FROM trading_picks WHERE status IN "
+            "SELECT SUM(exit_price IS NOT NULL AND entry_price IS NOT NULL "
+            "AND ABS(exit_price - entry_price) > 1e-9), "
+            "SUM(exit_price IS NULL), "
+            "SUM(exit_price IS NOT NULL AND entry_price IS NOT NULL "
+            "AND ABS(exit_price - entry_price) <= 1e-9) "
+            "FROM trading_picks WHERE status IN "
             "('TP_HIT','SL_HIT','LOST','TIME_EXIT') AND pnl_pct IS NULL")
-        nulls = cur.fetchone()[0]
+        nulls, no_exit, flat = (int(x or 0) for x in cur.fetchone())
         if nulls > NULL_PNL_MAX:
-            problems.append(f"H1: terminal NULL-pnl regrew to {nulls} (>{NULL_PNL_MAX})")
+            problems.append(
+                f"H1: terminal NULL-pnl regrew to {nulls} (>{NULL_PNL_MAX}) "
+                f"[measurable-but-missing; excluded {flat} unmeasurable exit==entry "
+                f"and {no_exit} no-exit-price rows]")
         # 7d duplicate-emission rate — WARNING only: replay batches dedup
         # internally (per-symbol-day), so emission dups cannot contaminate a
         # replay; they DO affect forward-lane n quality, so surface loudly.
