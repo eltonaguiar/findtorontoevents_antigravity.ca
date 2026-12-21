@@ -83,7 +83,11 @@ workflow after the fact (`gha_logs`, `data/kalshi_snapshots`,
      `::error::workspace index still empty after recovery`;
   2. disables a leftover `core.sparseCheckout`, clears every stale
      `skip-worktree` bit, and restores any tracked path that is still absent
-     on disk from `HEAD` (logged as `::warning::`, with the count);
+     on disk from `HEAD` (logged as `::warning::`, with the count). Paths are
+     handled NUL-delimited (`git ls-files -z`): this repo tracks 26 paths
+     `git ls-files` C-quotes by default, and a quoted string is not a
+     pathspec; a first version read them line-wise and, under `set -e`,
+     aborted on every healthy workspace;
   3. with `required-files:` (optional, space-separated), exits 2 if one of
      the paths the job needs is still missing after recovery.
 - **18 workflow files** call it after their checkout step (one insertion per
@@ -115,11 +119,16 @@ Each file keeps its own indentation and CRLF line endings.
   `python scripts/schedule_guard_lint.py --root .` (0 findings),
   `python scripts/lint_workflow_masking.py --fail-on-new` (0 NEW),
   `python -m pytest tests/test_schedule_guard_invariant.py -q` (38 passed).
-- The composite's script was extracted from `action.yml` and run against five
+- The composite's script was extracted from `action.yml` and run against
   throwaway git states: stale `skip-worktree` bit + file absent (restored,
-  exit 0); file absent without the bit (restored, exit 0); unborn `HEAD` with
-  no remote (exit 2 with `::error::`); empty index with a reachable remote
-  (tree rebuilt, exit 0); required file truly absent from `HEAD`
-  (exit 2 with `::error::`). A clean clone is a no-op.
+  exit 0); unborn `HEAD` with no remote (exit 2 with `::error::`); empty
+  index with a reachable remote (tree rebuilt, exit 0); required file absent
+  after recovery (exit 2 with `::error::`).
+- Healthy clone of this repo (59,873 tracked files, 26 C-quoted paths): the
+  action reports no stale and no missing path, writes nothing, exits 0, and
+  leaves the tree unchanged (`git status` shows only the edit under test).
+  On the same clone, deleting a required file (`alpha_engine/__init__.py`) and
+  a non-ASCII tracked path on disk: both are restored, exit 0. The temp
+  files it uses under `$RUNNER_TEMP` are removed.
 - [INFERENCE] The live effect on the gx10 runners is confirmed only by the next
   scheduled runs of the workflows above after merge; the reproduction is local.
