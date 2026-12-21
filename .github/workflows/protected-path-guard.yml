@@ -77,6 +77,21 @@ jobs:
           fetch-depth: 1
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
 
+      - name: Recover from a stale sparse checkout on the runner
+        # Self-hosted runners reuse this workspace. A previous job can leave a
+        # sparse-checkout cone behind; checkout then warns "left despite sparse
+        # patterns" and the tree misses files that exist at this commit. Run
+        # 50704160412 (PR #2502) died on exactly that: "can't open file
+        # tests/test_protected_path_guard.py" while the file is in the branch
+        # tree (git cat-file). Disable the cone, then fail closed if the file
+        # is still absent - the unit-test step must never pass unrun.
+        run: |
+          if [ "$(git config --bool core.sparseCheckout 2>/dev/null || echo false)" = "true" ]; then
+            echo "sparse checkout present, disabling it: $(git sparse-checkout list 2>/dev/null | tr '\n' ' ')"
+            git sparse-checkout disable
+          fi
+          test -f tests/test_protected_path_guard.py || { echo "::error::tests/test_protected_path_guard.py missing in $PWD after checkout - stale runner workspace"; exit 2; }
+
       - name: Resolve the range this push or PR introduced
         id: rng
         env:

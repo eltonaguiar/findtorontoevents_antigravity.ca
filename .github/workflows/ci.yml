@@ -217,8 +217,8 @@ jobs:
           # gate the wrong tree on a PR -- then fail closed if still absent.
           if [ ! -f tools/f821_gate.py ]; then
             echo "tools/f821_gate.py missing in $PWD - stale runner workspace; recovering from HEAD $(git rev-parse HEAD 2>/dev/null || echo unknown)" >&2
-            git sparse-checkout disable 2>/dev/null || true
-            git checkout HEAD -- tools/f821_gate.py 2>/dev/null || git restore --source=HEAD -- tools/f821_gate.py 2>/dev/null || true
+            git sparse-checkout disable 2>/dev/null || echo "::warning::sparse-checkout disable failed - continuing with the current tree"
+            git checkout HEAD -- tools/f821_gate.py 2>/dev/null || git restore --source=HEAD -- tools/f821_gate.py 2>/dev/null || echo "::warning::could not restore tools/f821_gate.py from HEAD"
           fi
           if [ ! -f tools/f821_gate.py ]; then
             echo "::error::tools/f821_gate.py missing in $PWD after recovery - stale runner workspace; refusing to pass an unrun gate"
