@@ -2588,11 +2588,24 @@ def run():
     log.info("Saved %d smart picks to %s", len(top), out_path)
     return output
 
+def _fmt_btc_price(value):
+    """``$96,543`` for a price, ``n/a`` for anything unmeasurable.
+
+    The live-price fetch can leave btc_price as 0/None. Formatting that
+    with ``:,.0f`` raised TypeError in run 50768601402 (2026-12-21) AFTER
+    the engine had saved its output, so a missing BTC price turned a
+    completed run into a red job.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not value:
+        return "n/a"
+    return f"${value:,.0f}"
+
+
 if __name__ == "__main__":
     result = run()
     if not result: print("No smart picks generated."); sys.exit(1)
     print(f"\n{'='*60}")
-    print(f"SMART PICKS | Regime: {result['regime']} | F&G: {result['fear_greed']} | BTC: ${result['btc_price']:,.0f}")
+    print(f"SMART PICKS | Regime: {result['regime']} | F&G: {result['fear_greed']} | BTC: {_fmt_btc_price(result.get('btc_price'))}")
     print(f"{'='*60}")
     for tier_key, tier_label in [("scalp_picks", "SCALP"), ("swing_picks", "SWING"), ("position_picks", "POSITION")]:
         tier_list = result.get(tier_key, [])
