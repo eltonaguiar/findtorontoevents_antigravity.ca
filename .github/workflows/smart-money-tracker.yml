@@ -32,7 +32,7 @@ jobs:
   #  Job 1: Fetch Finnhub analyst ratings + insider sentiment (PHP-side) 
   finnhub-data:
     needs: [schedule-fields]
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     if: ${{ !(needs.schedule-fields.outputs.dow == '0' && needs.schedule-fields.outputs.hour == '14') }}
     steps:
@@ -108,7 +108,7 @@ jobs:
   #  Job 2: SEC 13F filings (weekly, Sunday only) 
   sec-13f:
     needs: [schedule-fields]
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     if: "(needs.schedule-fields.outputs.dow == '0' && needs.schedule-fields.outputs.hour == '14') || github.event_name == 'workflow_dispatch'"
     steps:
@@ -141,7 +141,7 @@ jobs:
   #  Job 3: Social sentiment (daily, if Reddit credentials exist) 
   social-sentiment:
     needs: [schedule-fields]
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     if: ${{ !(needs.schedule-fields.outputs.dow == '0' && needs.schedule-fields.outputs.hour == '14') }}
     steps:
@@ -175,7 +175,7 @@ jobs:
 
   #  Job 4: Calculate consensus + generate challenger signals 
   consensus:
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     needs: [finnhub-data]
     if: always() && (needs.finnhub-data.result == 'success' || needs.finnhub-data.result == 'skipped')

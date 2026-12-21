@@ -36,7 +36,7 @@ jobs:
       github.event.schedule == '15 */4 * * *' ||
       (github.event_name == 'workflow_dispatch' && 
        (github.event.inputs.mode == 'scrape' || github.event.inputs.mode == 'both' || github.event.inputs.mode == 'seed'))
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -128,7 +128,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' &&
       (github.event.inputs.mode == 'validate' || github.event.inputs.mode == 'both')
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
