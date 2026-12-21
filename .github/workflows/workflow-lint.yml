@@ -57,7 +57,7 @@ concurrency:
 
 jobs:
   actionlint:
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -73,11 +73,13 @@ jobs:
       # recoverable: exiting now" - a truncated download reported as a lint failure.
       # Three attempts, and the binary must print its version before the lint step
       # is allowed to use it, so a broken download can never masquerade as a verdict.
-      # 2026-12-19: asset must match the runner arch. This job runs on the
-      # self-hosted gx10 pool (ARM64: gx10-arm64-linux*) via
-      # vars.ACTIONS_RUNNER_LABEL, and hardcoding linux_amd64 failed there with
+      # 2026-12-19: asset must match the runner arch. This job runs on
+      # GitHub-hosted ubuntu-latest (x86_64), which takes the x86_64 branch
+      # below. On 2026-12-19 it ran on the self-hosted gx10 pool (ARM64) and
+      # hardcoding linux_amd64 failed there with
       # "cannot execute binary file: Exec format error" (exit 126, PR #2479) -
       # a correct download of the wrong architecture. Select by uname -m.
+      # The arm64 branch stays for any self-hosted ARM64 caller of this step.
       - name: Install actionlint 1.7.7
         run: |
           set -euo pipefail
