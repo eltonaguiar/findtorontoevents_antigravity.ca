@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 427 (parse errors: 0)
-- aggregate score: 98.2/100
+- aggregate score: 98.9/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -18,7 +18,7 @@
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 16 |
-| Q10 | dead-schedule | P2 | 27 |
+| Q10 | dead-schedule | P2 | 26 |
 | Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
@@ -33,19 +33,19 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Consensus Outcome Tracker | 87 |
-| GHA log archive (quota-friendly) | 87 |
-| gha-quality-framework | 87 |
-| Market Beating System - Crypto & Forex Priority | 87 |
-| Test Portfolios  Hourly Strategy Validation | 87 |
-| [torontoevent.net] Deploy Rise of the Claw | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| Analyst Tracker  Top 20 Crypto Analysts | 90 |
-| Auto-Shutdown Source Monitor | 90 |
 | Backfill Missing Audit Trail Sources | 90 |
 | CI Tests | 90 |
-| Copy Trader Intelligence  Scrape + Analyze + Track | 90 |
 | Daily Feed Summary | 90 |
+| DB Freshness Guardian | 90 |
+| Live Trading Bot - Canada Edition | 90 |
+| ML Battleground System F (Claws of Doom) | 90 |
+| Outcome Resolver  Validate Unresolved Picks | 90 |
+| Weekly score quartile spread | 90 |
+| Workflow lint (actionlint) | 90 |
+| Audit Impact Tracker | 91 |
+| Claude Code Gainer ML Tracker | 91 |
+| Cross-System Signal Aggregator | 91 |
 
 ## Advisory findings (P2)
 
