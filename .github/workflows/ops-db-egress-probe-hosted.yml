@@ -3,6 +3,12 @@ name: DB Connectivity Probe (GitHub-hosted runner)
 # Hosted-runner half of the gx10 probe (ops-db-egress-probe.yml). Read-only: it
 # attempts one MySQL login and reports what the server said.
 #
+# 2026-12-21 correction: GitHub-hosted jobs CAN log in to mysql.50webs.com, shown
+# by `forward-observations-ingest.yml` run 50872187387 and by
+# `mysql-trading-sync.yml` run 50886260174. The 1045 refusal in issue #1917 no
+# longer holds. No run of this probe has itself reached a login; the hosted login
+# is shown by the two runs just named.
+#
 # Issue #1917: mysql.50webs.com answered GitHub-hosted runners with
 #   1045 Access denied for user 'ejaguiar1_stocks'@'<rotating IP>'
 # and the header of the gx10 probe states that the grant is host-scoped and
