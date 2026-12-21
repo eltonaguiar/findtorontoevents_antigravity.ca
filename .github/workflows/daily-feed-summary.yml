@@ -62,7 +62,40 @@ jobs:
           "
           echo "==========================="
 
+      # This job asks checkout for a sparse tree, which leaves core.sparseCheckout=true
+      # and skip-worktree bits in .git/config + the index. On a REUSED self-hosted
+      # runner (vars.ACTIONS_RUNNER_LABEL == gx10, which is where the FTP credentials
+      # live) those survive into the NEXT job's workspace. That job then asks for a
+      # full checkout, gets exit 0, and silently has a tree missing every path this
+      # job excluded - the failure appears as "No such file or directory" or a doubled
+      # PYTHONPATH somewhere else entirely.
+      # Measured 2026-12-22 in a scratch repo: after a sparse job, clearing only the
+      # index bits left 1/4 files, clearing only the config left 1/4, clearing BOTH
+      # restored 4/4. So clear our own mess here rather than making every downstream
+      # job carry a repair step.
+      - name: Clear this job's sparse-checkout state
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          cd "${GITHUB_WORKSPACE:-$PWD}" 2>/dev/null || exit 0
+          [ -d .git ] || exit 0
+          if [ "$(git config --local --bool core.sparseCheckout 2>/dev/null || echo unset)" = "true" ]; then
+            echo "clearing core.sparseCheckout left by this job's sparse checkout"
+            git config --local --unset-all core.sparseCheckout || true
+            git config --local --unset-all core.sparseCheckoutCone || true
+            rm -f "$(git rev-parse --git-path info/sparse-checkout)" 2>/dev/null || true
+          fi
+          n=$(git ls-files -v 2>/dev/null | grep -c '^S' || true)
+          if [ "${n:-0}" -gt 0 ]; then
+            echo "clearing $n skip-worktree bit(s)"
+            git ls-files -v | awk '$1=="S"{$1="";sub(/^ /,"");print}' | tr '\n' '\0' \
+              | xargs -0 -r -- git update-index --no-skip-worktree || true
+          fi
+          echo "sparse state now: $(git config --local --bool core.sparseCheckout || echo unset); skip-worktree bit(s): $(git ls-files -v | grep -c '^S' || true)"
+
       - name: Deploy to production via FTP
+
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
