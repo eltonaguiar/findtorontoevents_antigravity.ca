@@ -22,6 +22,11 @@ jobs:
         uses: actions/checkout@v7
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+        with:
+          required-files: regime_terminal/live_regime.py
+
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -76,7 +81,14 @@ jobs:
           git config user.email "regime-bot@findtorontoevents.ca"
           git add regime_terminal/data/regime_state.json || echo "No regime_state.json changes"
           git add regime_terminal/data/active_signals.json || echo "No active_signals.json changes"
-          git add STOCKS/competition/.regime_cache.json || echo "No regime_cache.json changes"
+          # The cache is gitignored output of the bridge; add it only when the bridge
+          # produced it, otherwise `git add` fails "pathspec did not match any files"
+          # (runs 50752941881, 50782180197).
+          if [ -f STOCKS/competition/.regime_cache.json ]; then
+            git add -f STOCKS/competition/.regime_cache.json
+          else
+            echo "No regime_cache.json changes"
+          fi
           git add alpha_engine/data/hmm_regime.json || echo "No hmm_regime.json changes"
           if git diff --staged --quiet; then
             echo "No changes to commit"

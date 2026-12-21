@@ -1,0 +1,83 @@
+name: "Recover a stale runner workspace"
+description: >-
+  Clear stale skip-worktree index bits left behind on a reused self-hosted
+  runner workspace and re-materialise the tracked files that checkout could
+  not write, then fail closed if tracked files are still missing.
+inputs:
+  required-files:
+    description: "Space-separated tracked paths this job needs on disk. Checked after recovery; the step fails if any is still absent."
+    required: false
+    default: ""
+runs:
+  using: "composite"
+  steps:
+    - name: Clear stale skip-worktree bits and restore missing tracked files
+      shell: bash
+      run: |
+        set -euo pipefail
+        # Why: on a reused self-hosted workspace a previous job can leave
+        # skip-worktree bits set in the index. `git clean`/`reset --hard`
+        # skip those paths, so every later actions/checkout reports
+        # "Path '...' not uptodate; will not remove from working tree" and the
+        # tree stays short of files that exist at HEAD (runs 50782954650,
+        # 50769586078, 50766971098 on 2026-12-21: checkout "succeeded", then
+        # python could not open tools/coingecko_adv_fetcher.py).
+        REQUIRED="${{ inputs.required-files }}"
+        # State 2: an empty or unborn index. Nothing here can be materialised
+        # from HEAD, and a no-op would let the job run against a blank tree
+        # (runner-b was observed on 2026-12-21 with 0 index entries). Rebuild
+        # the tree from the remote tip, then fail closed if it is still blank.
+        if [ -z "$(git rev-parse --verify -q HEAD)" ] || [ "$(git ls-files -z | tr -cd '\0' | wc -c)" -eq 0 ]; then
+          echo "::warning::workspace index is empty or unborn in $PWD - rebuilding the tree from origin/${GITHUB_REF_NAME:-main}"
+          git fetch --depth=1 origin "${GITHUB_REF_NAME:-main}" \
+            && git checkout --force -B "${GITHUB_REF_NAME:-main}" FETCH_HEAD \
+            && git reset --hard FETCH_HEAD \
+            || echo "::warning::tree rebuild from origin/${GITHUB_REF_NAME:-main} failed"
+        fi
+        if [ "$(git ls-files -z | tr -cd '\0' | wc -c)" -eq 0 ]; then
+          echo "::error::workspace index still empty after recovery in $PWD - refusing to run against a blank tree"
+          exit 2
+        fi
+        # State 1: stale skip-worktree bits. git clean / reset --hard skip those
+        # paths, so every later actions/checkout reports "not uptodate; will not
+        # remove" and files that exist at HEAD stay absent on disk.
+        if git config --bool core.sparseCheckout >/dev/null 2>&1; then
+          git sparse-checkout disable
+        fi
+        # Paths are handled NUL-delimited: `git ls-files` C-quotes non-ASCII
+        # paths (this repo has 26, plus a file named with an emoji), and a
+        # quoted string is not a pathspec. One failing path never aborts the
+        # rest. A clean tree writes nothing and restores nothing.
+        LIST="$RUNNER_TEMP/recover-workspace-paths"
+        git ls-files -z -v > "$LIST"
+        : > "$LIST.stale"
+        while IFS= read -r -d '' entry; do
+          flag=${entry:0:1}; path=${entry:2}
+          if [ "$flag" = "S" ]; then
+            printf '%s\0' "$path" >> "$LIST.stale"
+          fi
+        done < "$LIST"
+        if [ -s "$LIST.stale" ]; then
+          echo "::warning::clearing $(tr -cd '\0' < "$LIST.stale" | wc -c) stale skip-worktree path(s)"
+          xargs -0 -r -- git update-index --no-skip-worktree < "$LIST.stale" \
+            || echo "::warning::could not clear every stale skip-worktree bit"
+        fi
+        : > "$LIST.missing"
+        while IFS= read -r -d '' path; do
+          [ -e "$path" ] || printf '%s\0' "$path" >> "$LIST.missing"
+        done < <(cut -z -c3- "$LIST")
+        if [ -s "$LIST.missing" ]; then
+          echo "::warning::restoring $(tr -cd '\0' < "$LIST.missing" | wc -c) tracked path(s) missing from the working tree"
+          while IFS= read -r -d '' path; do
+            git checkout --force HEAD -- "$path" || echo "::warning::could not restore $path"
+          done < "$LIST.missing"
+        fi
+        rm -f "$LIST" "$LIST.stale" "$LIST.missing"
+        if [ -n "$REQUIRED" ]; then
+          for f in $REQUIRED; do
+            if [ ! -e "$f" ]; then
+              echo "::error::$f missing from $PWD after recovery - stale runner workspace"
+              exit 2
+            fi
+          done
+        fi
