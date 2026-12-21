@@ -23,6 +23,27 @@ jobs:
     timeout-minutes: 25  # 2026-05-06: was 15 — checkout step consumed the entire 15-min budget on run 25454039887; 15 min checkout is abnormally long (usually <2 min); raising to 25 gives the full pipeline (checkout+install+analysis+commit+Discord) room to complete even under GC pressure
     
     steps:
+      # 2026-12-22: fourth instance today of the reused-workspace class (after
+      # db-sync-to-mirror #2541 and clean-ledger #2543). On gx10-arm64-linux-3 the tree was left
+      # half-materialised, so the redirect target did not exist:
+      #   line 1: signal_aggregator/data/buy_now_report.txt: No such file or directory
+      # The directory AND the file exist in the repo, and the 12:38Z run passed on
+      # gx10-arm64-linux-2 while the 18:34Z run failed on -3. Same commit family, different
+      # workspace. Clearing stale skip-worktree bits before checkout fixes the root cause.
+      - name: Clear stale skip-worktree bits before checkout
+        shell: bash
+        run: |
+          set -uo pipefail
+          cd "${GITHUB_WORKSPACE:-$PWD}" 2>/dev/null || exit 0
+          [ -d .git ] || { echo "no .git yet (fresh workspace); nothing to clear"; exit 0; }
+          n=$(git ls-files -v 2>/dev/null | grep -c '^S' || true)
+          if [ "${n:-0}" -gt 0 ]; then
+            echo "::warning::clearing $n stale skip-worktree path(s) before checkout"
+            git ls-files -v | awk '$1=="S"{$1="";sub(/^ /,"");print}' | tr '\n' '\0' \
+              | xargs -0 -r -- git update-index --no-skip-worktree \
+              || echo "::warning::could not clear every skip-worktree bit"
+          fi
+          git checkout --force -- . 2>/dev/null || true
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
