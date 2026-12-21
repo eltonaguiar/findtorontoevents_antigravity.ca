@@ -719,6 +719,64 @@ def mysql_record_filter(
     ))
 
 
+def canonical_close_status(
+    reason: str,
+    pnl: Optional[float],
+    on_contradiction=None,
+) -> str:
+    """Map an exit reason + PnL to a CANONICAL trading_picks.status value.
+
+    Canonical set (keep in sync with tools/standardize_statuses.py,
+    tools/db_freshness_check.py CANONICAL_STATUSES and
+    alpha_engine/outcome_resolver.canonical_status_for_pick): TP_HIT, SL_HIT,
+    LOST, EXPIRED, TIME_EXIT, ACTIVE, OPEN.
+
+    2026-12-21: this mapping lived inline in mysql_close_trade and emitted the
+    legacy label "WON" for every profitable close. mysql_close_trade is the
+    preferred close path of alpha_engine/outcome_resolver._sync_resolved_to_mysql_trading_picks,
+    so each resolver pass re-seeded status="WON" rows into trading_picks faster
+    than the hourly standardize_statuses.py --apply sweep could rewrite them, and
+    the hourly DB Freshness Guardian failed its status_standardization check on
+    every run of the day (2-3 non-canonical WON rows per run). This is the same
+    rule canonical_status_for_pick already applies on the resolver's fallback
+    path, so both writer paths now agree:
+
+      TP reason   + pnl<0   -> LOST      (contradiction: trust the pnl sign)
+      TP reason   + pnl>=0  -> TP_HIT
+      SL reason   + pnl>0   -> TIME_EXIT (contradiction; a profitable close with
+                                         no TP reason is not a confirmed TP hit)
+      SL reason   + pnl<=0  -> SL_HIT
+      TIME_EXIT / MAX_HOLD / EXPIRED / FORCE_CLOSED_TOXIC -> EXPIRED
+      anything else: pnl>0 -> TIME_EXIT, pnl<0 -> LOST, pnl=0/NULL -> EXPIRED
+
+    `reason` must already be upper-cased and stripped (mysql_close_trade does so).
+    `on_contradiction(reason, pnl)` is called when the reason and the pnl sign
+    disagree; it exists only so the caller can log, and has no effect on the result.
+    """
+    signed = pnl or 0
+    tp_reasons = ("TP", "TP_HIT", "TP_HIT_RESOLVED", "TP1_HIT", "TP2_HIT")
+    sl_reasons = ("SL", "SL_HIT", "SL_HIT_RESOLVED", "STOP_LOSS", "ATR_TRAIL", "TRAIL", "TRAIL_SL")
+    if reason in tp_reasons:
+        if signed < 0:
+            if on_contradiction:
+                on_contradiction(reason, signed)
+            return "LOST"
+        return "TP_HIT"
+    if reason in sl_reasons:
+        if signed > 0:
+            if on_contradiction:
+                on_contradiction(reason, signed)
+            return "TIME_EXIT"
+        return "SL_HIT"
+    if reason in ("TIME_EXIT", "MAX_HOLD", "EXPIRED", "FORCE_CLOSED_TOXIC"):
+        return "EXPIRED"
+    if signed > 0:
+        return "TIME_EXIT"
+    if signed < 0:
+        return "LOST"
+    return "EXPIRED"
+
+
 def mysql_close_trade(
     symbol: str,
     direction: str,
@@ -771,34 +829,12 @@ def mysql_close_trade(
                         symbol, _dir, _entry, _exit, _category, _reason,
                     )
 
-    # Canonical terminal status mapping with sign-coherence guard.
-    # If exit_reason claims TP but pnl is negative (or SL but pnl is positive),
-    # trust the pnl sign — source supplied contradictory reason+pnl, which
-    # produced the WON-vs-PnL contradiction flagged at db_health.json.
-    _pnl_signed = _pnl or 0
-    if _reason in ("TP", "TP_HIT", "TP_HIT_RESOLVED", "TP1_HIT", "TP2_HIT"):
-        if _pnl_signed < 0:
-            logger.warning("mysql_close_trade won_pnl_contradiction: reason=%s but pnl=%s for %s/%s — trusting pnl sign",
-                        _reason, _pnl_signed, symbol, _dir)
-            _status = "LOST"
-        else:
-            _status = "WON"
-    elif _reason in ("SL", "SL_HIT", "SL_HIT_RESOLVED", "STOP_LOSS", "ATR_TRAIL", "TRAIL", "TRAIL_SL"):
-        if _pnl_signed > 0:
-            logger.warning("mysql_close_trade won_pnl_contradiction: reason=%s but pnl=%s for %s/%s — trusting pnl sign",
-                        _reason, _pnl_signed, symbol, _dir)
-            _status = "WON"
-        else:
-            _status = "LOST"
-    elif _reason in ("TIME_EXIT", "MAX_HOLD", "EXPIRED", "FORCE_CLOSED_TOXIC"):
-        _status = "EXPIRED"
-    else:
-        if _pnl_signed > 0:
-            _status = "WON"
-        elif _pnl_signed < 0:
-            _status = "LOST"
-        else:
-            _status = "EXPIRED"
+    _status = canonical_close_status(
+        _reason, _pnl,
+        on_contradiction=lambda reason, pnl: logger.warning(
+            "mysql_close_trade won_pnl_contradiction: reason=%s but pnl=%s for %s/%s — trusting pnl sign",
+            reason, pnl, symbol, _dir),
+    )
 
     _closed_at = closed_at
     if isinstance(_closed_at, str) and "T" in _closed_at:
