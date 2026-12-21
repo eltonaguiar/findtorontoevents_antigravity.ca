@@ -17,7 +17,7 @@ import numpy as np
 import requests
 import time
 from typing import Optional, Dict, List, Tuple
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 
 logging.basicConfig(level=logging.INFO)
@@ -301,7 +301,7 @@ class EnhancedDataFetcher:
             
             df = self.fetch_ccxt_crypto(symbol, exchange_name, timeframe, limit)
             
-            if df is not None and self.validate_data_freshness(df):
+            if df is not None and self.validate_data_freshness(df, interval_minutes=self._interval_minutes(timeframe)):
                 logger.info(f"✓ Successfully fetched from {exchange_name}")
                 return df
         
@@ -328,7 +328,7 @@ class EnhancedDataFetcher:
             else:
                 continue  # Other sources not yet implemented
             
-            if df is not None and self.validate_data_freshness(df):
+            if df is not None and self.validate_data_freshness(df, interval_minutes=self._interval_minutes(interval)):
                 logger.info(f"✓ Successfully fetched intraday forex from {source_name}")
                 return df
         
@@ -346,7 +346,7 @@ class EnhancedDataFetcher:
         logger.info(f"Trying yfinance for {symbol}...")
         df = self.fetch_yfinance(symbol, interval=interval)
         
-        if df is not None and self.validate_data_freshness(df):
+        if df is not None and self.validate_data_freshness(df, interval_minutes=self._interval_minutes(interval)):
             logger.info("✓ Successfully fetched from yfinance")
             return df
         
@@ -354,37 +354,66 @@ class EnhancedDataFetcher:
         logger.info("yfinance failed, trying Alpha Vantage...")
         df = self.fetch_alpha_vantage(symbol, interval)
         
-        if df is not None and self.validate_data_freshness(df):
+        if df is not None and self.validate_data_freshness(df, interval_minutes=self._interval_minutes(interval)):
             logger.info("✓ Successfully fetched from Alpha Vantage")
             return df
         
         logger.error(f"All equity sources failed for {symbol}")
         return None
     
+    @staticmethod
+    def _interval_minutes(timeframe: str) -> int:
+        """Length of one candle in minutes for a ccxt-style timeframe such as '1h', '15m', '1d'."""
+        timeframe = str(timeframe or '1h').strip().lower()
+        unit = timeframe[-1:]
+        try:
+            n = int(timeframe[:-1] or 1)
+        except ValueError:
+            return 60
+        return n * {'m': 1, 'h': 60, 'd': 1440, 'w': 10080}.get(unit, 60)
+
     def validate_data_freshness(self,
                                df: pd.DataFrame,
-                               max_age_minutes: int = 15) -> bool:
+                               max_age_minutes: Optional[int] = None,
+                               interval_minutes: int = 60) -> bool:
         """
         Validate that data is fresh.
-        
+
+        The last row of an OHLCV frame is stamped at the OPEN of its candle (ccxt), so a 1h
+        candle opened 21 minutes ago is the live candle, not stale data. Unless the caller
+        gives an explicit `max_age_minutes`, the accepted age is one candle plus 15 minutes of
+        grace: a 1h frame is fresh up to 75 minutes after the last candle opened. Comparing
+        against 15 minutes alone made every source look stale from minute 16 of each hour, so
+        the "Data Pipeline Reliability Test" logged "Data stale: 21.4 minutes old" and got
+        0 rows for BTC/USDT and ETH/USDT while still concluding success.
+
+        The index is compared in UTC when it is timezone-naive (ccxt returns UTC naive
+        timestamps), so the result does not depend on the machine's local timezone.
+
         Args:
-            df: DataFrame with datetime index
-            max_age_minutes: Maximum acceptable age
-            
+            df: DataFrame with datetime index (UTC naive from ccxt, or tz-aware)
+            max_age_minutes: Total allowed age; None = interval_minutes + 15
+            interval_minutes: Length of one candle in minutes (default 60 = 1h)
+
         Returns:
             True if data is fresh
         """
         if df.empty:
             logger.warning("Empty dataframe")
             return False
-        
+
         last_timestamp = df.index[-1]
-        age = datetime.now() - last_timestamp
-        
-        if age > timedelta(minutes=max_age_minutes):
-            logger.warning(f"Data stale: {age.total_seconds()/60:.1f} minutes old")
+        if last_timestamp.tzinfo is None:
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
+        else:
+            now = datetime.now(last_timestamp.tzinfo)
+        age = now - last_timestamp
+
+        limit_minutes = (interval_minutes + 15) if max_age_minutes is None else max_age_minutes
+        if age > timedelta(minutes=limit_minutes):
+            logger.warning(f"Data stale: {age.total_seconds()/60:.1f} minutes old (limit {limit_minutes} minutes)")
             return False
-        
+
         logger.debug(f"Data fresh: {age.total_seconds()/60:.1f} minutes old")
         return True
     
