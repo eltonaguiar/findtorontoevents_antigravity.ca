@@ -23,6 +23,22 @@ runs:
         # 50769586078, 50766971098 on 2026-12-21: checkout "succeeded", then
         # python could not open tools/coingecko_adv_fetcher.py).
         REQUIRED="${{ inputs.required-files }}"
+        # Why sparse too: a job that ran `actions/checkout` with `sparse-checkout:`
+        # leaves `core.sparseCheckout=true` in .git/config AND sets skip-worktree bits
+        # in the index. A LATER job on the same runner that asks for a full checkout
+        # does not clear either, so its checkout exits 0 and the tree is silently
+        # short the excluded files - no error, no annotation. Reproduced 2026-12-22
+        # in a scratch repo: after a sparse job, clearing ONLY skip-worktree left
+        # 1 of 4 files on disk (core.sparseCheckout still true); clearing ONLY the
+        # sparse config also left 1 of 4 (skip-worktree bits still set); clearing
+        # BOTH restored 4 of 4. So both must be cleared, and clearing must happen
+        # before the checkout that would otherwise inherit the state.
+        if [ "$(git config --local --bool core.sparseCheckout 2>/dev/null || echo unset)" = "true" ]; then
+          echo "::warning::stale core.sparseCheckout=true left by an earlier job; clearing it so this checkout is complete"
+          git config --local --unset-all core.sparseCheckout || true
+          git config --local --unset-all core.sparseCheckoutCone || true
+          rm -f "$(git rev-parse --git-path info/sparse-checkout)" 2>/dev/null || true
+        fi
         # State 2: an empty or unborn index. Nothing here can be materialised
         # from HEAD, and a no-op would let the job run against a blank tree
         # (runner-b was observed on 2026-12-21 with 0 index entries). Rebuild
