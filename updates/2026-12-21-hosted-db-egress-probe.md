@@ -31,9 +31,11 @@ address is the one case that was never in question.
 - The first hosted runs (50884710749, 50884715149) never reached a login. The
   hosted image has no `mysql-connector-python` and `pip install --user` fails
   on it, and `fromJSON()` on the absent `DB_PASSWORDS_JSON` failed the run at
-  template expansion. The probe now installs the driver with
-  `--break-system-packages` and parses the raw JSON secret inside the step, so
-  a missing secret reports `password_present=False` instead of failing the run.
+  template expansion. The probe now parses the raw JSON secret inside the step,
+  so a missing secret reports `password_present=False` instead of failing the run.
+- Run 50887964344 still could not install `mysql-connector-python` on the
+  hosted image (Ubuntu 26.04, Python 3.14). The probe now connects with
+  `pymysql`, installed the way `db-credentials-test.yml` installs it.
 - `password_source=json_sportsbet` reads `DB_PASSWORDS_JSON`, which is not
   among the repository's secrets; the run for it reports
   `password_present=False` and cannot measure a login until that secret exists.
