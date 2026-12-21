@@ -775,6 +775,14 @@ def mysql_close_trade(
     # If exit_reason claims TP but pnl is negative (or SL but pnl is positive),
     # trust the pnl sign — source supplied contradictory reason+pnl, which
     # produced the WON-vs-PnL contradiction flagged at db_health.json.
+    #
+    # 2026-12-21: ONLY emit canonical trading_picks.status values
+    # (TP_HIT, SL_HIT, LOST, EXPIRED, TIME_EXIT, ACTIVE, OPEN). This path
+    # used to write legacy "WON", which re-seeded the hourly DB Freshness
+    # Guardian status_standardization RED even after the fallback raw-UPDATE
+    # path was fixed to use outcome_resolver.canonical_status_for_pick().
+    # Keep this mapping in sync with
+    # alpha_engine/outcome_resolver.py::canonical_status_for_pick.
     _pnl_signed = _pnl or 0
     if _reason in ("TP", "TP_HIT", "TP_HIT_RESOLVED", "TP1_HIT", "TP2_HIT"):
         if _pnl_signed < 0:
@@ -782,19 +790,22 @@ def mysql_close_trade(
                         _reason, _pnl_signed, symbol, _dir)
             _status = "LOST"
         else:
-            _status = "WON"
+            _status = "TP_HIT"
     elif _reason in ("SL", "SL_HIT", "SL_HIT_RESOLVED", "STOP_LOSS", "ATR_TRAIL", "TRAIL", "TRAIL_SL"):
         if _pnl_signed > 0:
             logger.warning("mysql_close_trade won_pnl_contradiction: reason=%s but pnl=%s for %s/%s — trusting pnl sign",
                         _reason, _pnl_signed, symbol, _dir)
-            _status = "WON"
+            # Profitable close with an SL reason is not a confirmed TP hit —
+            # TIME_EXIT preserves WR/PF semantics (same rule as
+            # alpha_engine/mysql_trading_sync.py).
+            _status = "TIME_EXIT"
         else:
-            _status = "LOST"
+            _status = "SL_HIT"
     elif _reason in ("TIME_EXIT", "MAX_HOLD", "EXPIRED", "FORCE_CLOSED_TOXIC"):
         _status = "EXPIRED"
     else:
         if _pnl_signed > 0:
-            _status = "WON"
+            _status = "TIME_EXIT"
         elif _pnl_signed < 0:
             _status = "LOST"
         else:
