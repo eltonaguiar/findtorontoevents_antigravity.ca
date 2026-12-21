@@ -43,7 +43,5 @@ release page and runs Python lint scripts.
   `tests/test_schedule_guard_invariant.py`,
   `tools/check_workflow_pythonpath.py`, `tools/guard_bare_git_add.py`,
   `tests/test_protected_path_guard.py`.
-- The actionlint check on this pull request's own head commit still ran on
-  `gx10`, because the workflow file on `main` kept the variable until the
-  merge. The first run on `main` after the merge is the one that shows the
-  hosted runner.
+- The actionlint check on the pull request that made this change ran on
+  `ubuntu-latest` (runner `GitHub Actions 1001267517`), not on `gx10`.
