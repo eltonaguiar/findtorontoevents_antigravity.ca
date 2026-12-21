@@ -80,11 +80,16 @@ jobs:
           python3 - <<'PYEOF'
           import json, os, subprocess, sys
           print("installing pymysql")
-          inst = subprocess.run([sys.executable, "-m", "pip", "install",
-                                  "--break-system-packages", "pymysql"],
+          # Install into an explicit target and put it on sys.path: on the hosted
+          # image pip can report "Successfully installed" into a site the running
+          # interpreter does not import from (run 50890773606: INSTALL: FAIL).
+          target = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "pymysql_site")
+          inst = subprocess.run([sys.executable, "-m", "pip", "install", "--quiet",
+                                  "--target", target, "pymysql"],
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
           for line in (inst.stdout or "").splitlines()[-3:]:
               print("  pip: %s" % line)
+          sys.path.insert(0, target)
           try:
               import pymysql as my
               print("INSTALL: OK pymysql %s" % my.__version__)

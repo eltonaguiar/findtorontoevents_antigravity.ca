@@ -64,7 +64,10 @@ jobs:
             echo "::notice title=gha-log-archive::nothing new to commit"
             exit 0
           fi
-          bash .github/scripts/safe_commit_push.sh \
+          # This repo's main moves every few seconds, so one push race is normal: the
+          # default 360 s budget ran out on 2026-12-21 (blobless fetch capped at 120 s,
+          # then a rebase pull) while the job may run 20 min. Give the retries room.
+          MAX_TOTAL_SECONDS=900 bash .github/scripts/safe_commit_push.sh \
             "chore(gha_logs): archive run logs [skip ci]" gha_logs
 
       - name: Summarise
