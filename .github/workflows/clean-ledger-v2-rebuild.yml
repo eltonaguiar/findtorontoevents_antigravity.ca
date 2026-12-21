@@ -35,6 +35,28 @@ jobs:
     timeout-minutes: 30
 
     steps:
+      # 2026-12-22: same class as db-sync-to-mirror (PR #2541). On a reused gx10 workspace a
+      # previous job leaves skip-worktree bits, and actions/checkout aborts inside its own
+      # force-checkout with "Path '...' not uptodate; will not remove from working tree".
+      # Evidence here: run 50797684190 succeeded at 12:11Z and 50865840400 failed at 18:09Z on
+      # the SAME runner (gx10-arm64-linux-3), and the failure surfaced as
+      #   python: can't open file '.../findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/tools/...'
+      # i.e. a doubled PYTHONPATH because the tree was left half-materialised. This must be inline;
+      # a composite action cannot run before checkout.
+      - name: Clear stale skip-worktree bits before checkout
+        shell: bash
+        run: |
+          set -uo pipefail
+          cd "${GITHUB_WORKSPACE:-$PWD}" 2>/dev/null || exit 0
+          [ -d .git ] || { echo "no .git yet (fresh workspace); nothing to clear"; exit 0; }
+          n=$(git ls-files -v 2>/dev/null | grep -c '^S' || true)
+          if [ "${n:-0}" -gt 0 ]; then
+            echo "::warning::clearing $n stale skip-worktree path(s) before checkout"
+            git ls-files -v | awk '$1=="S"{$1="";sub(/^ /,"");print}' | tr '\n' '\0' \
+              | xargs -0 -r -- git update-index --no-skip-worktree \
+              || echo "::warning::could not clear every skip-worktree bit"
+          fi
+          git checkout --force -- . 2>/dev/null || true
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
