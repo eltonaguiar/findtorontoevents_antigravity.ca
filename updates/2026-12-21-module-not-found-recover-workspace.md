@@ -21,7 +21,10 @@ checked out:
 
 ## Root cause
 
-Not `PYTHONPATH`, and not the workflow files. Two facts rule that out:
+Not `PYTHONPATH`, and not the workflow files. **Do not add a `PYTHONPATH` line to these
+steps as a fix for this error.** They already carry it where the guard requires it, it is
+set to the workspace path at run time, and adding or repeating it changes nothing: the files
+are absent from the working tree, not unreachable on the import path. Two facts rule that out:
 
 - The failing steps already set `PYTHONPATH: ${{ github.workspace }}` (job level in
   copy-trader-intelligence, step level in mercury2-scan / regime-terminal / portfolio-trackers,
