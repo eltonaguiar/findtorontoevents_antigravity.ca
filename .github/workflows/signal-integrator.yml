@@ -23,6 +23,10 @@ jobs:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 0
           filter: blob:none
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+        with:
+          required-files: alpha_engine/__init__.py alpha_engine/isolated_signal_integrator.py
 
       - name: Setup Python
         uses: actions/setup-python@v7

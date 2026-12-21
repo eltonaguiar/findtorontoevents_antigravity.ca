@@ -27,6 +27,10 @@ jobs:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 0
           filter: blob:none
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+        with:
+          required-files: skyrocket_detector/__init__.py skyrocket_detector/train.py skyrocket_detector/detector.py
 
       - uses: actions/setup-python@v7
         with:

@@ -21,6 +21,10 @@ jobs:
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+        with:
+          required-files: cross_aggregation/__init__.py cross_aggregation/conviction_picks.py
 
       - uses: actions/setup-python@v7
         with:

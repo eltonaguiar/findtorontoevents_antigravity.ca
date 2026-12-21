@@ -26,6 +26,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+        with:
+          required-files: ml_crypto_predictor/__init__.py ml_crypto_predictor/enhanced_models/orderbook_fetcher.py
       - uses: actions/setup-python@v7
         with:
           update-environment: true
