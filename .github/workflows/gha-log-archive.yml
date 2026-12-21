@@ -33,17 +33,13 @@ concurrency:
 
 jobs:
   archive:
-    runs-on: [self-hosted, gx10]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - name: Recover stale runner workspace
-        uses: ./.github/actions/recover-workspace
-        with:
-          required-files: tools/gha_log_archive.py
 
 
       - name: Archive recent run logs
