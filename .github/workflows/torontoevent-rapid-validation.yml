@@ -31,6 +31,16 @@ jobs:
           TORONTOEVENT_DB_PASS: ${{ secrets.TORONTOEVENT_DB_PASS }}
           TORONTOEVENT_DB_USER: ${{ secrets.TORONTOEVENT_DB_USER }}
         run: |
+          # Run 50920283309 (2026-12-21T23:00Z, gx10-arm64-linux) died here with
+          #   "rapid_validation/api/db_config.php: No such file or directory"
+          # because the directory was absent from that runner's workspace while it exists at
+          # HEAD (rapid_validation/api/ has rapid_signal_engine.php + run_validation.php).
+          # That is the reused-workspace class, not a code defect - but a redirect needs no
+          # directory to already exist, so create it instead of dying at line 2 of the script.
+          if [ ! -d rapid_validation/api ]; then
+            echo "::warning title=incomplete checkout::rapid_validation/api/ was absent from the workspace but exists at HEAD - creating it so this step can proceed"
+            mkdir -p rapid_validation/api
+          fi
           # Write a db_config.php for the new host (localhost on GoDaddy server)
           cat > rapid_validation/api/db_config.php << 'PHPEOF'
           <?php
