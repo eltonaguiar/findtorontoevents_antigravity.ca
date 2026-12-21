@@ -348,6 +348,10 @@ NB_TRIALS_BY_CLASS: dict[str, int] = {
     "BOND": 2,        # measured 2026-11-21: 2 strategy cells
     "FUTURES": 3,     # measured 2026-11-21: 3 strategy cells
     "PENNY_STOCK": 2, # measured 2026-12-16: 2 strategy cells (penny_stock_picks n=87, institutional_picks_engine n=4)
+    "MEME": 2,        # measured 2026-12-21: 2 strategy cells in the policy-unfiltered book
+                      # (UNKNOWN n=10, academic_meme_momentum_squeeze n=1); no audit3 ledger cells.
+                      # Without it the DSR gate skipped MEME entirely (test_dsr_trial_baselines
+                      # failed MISSING on main, CI Tests run 50702659132).
 }
 
 
