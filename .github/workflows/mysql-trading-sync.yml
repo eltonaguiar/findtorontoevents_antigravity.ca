@@ -15,7 +15,13 @@ permissions:
 
 jobs:
   sync:
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    # 2026-12-21: pinned to a hosted runner. The shared self-hosted pool is
+    # saturated, so this hourly sweep sat PENDING for a full hour and was then
+    # cancelled by the next trigger (runs 50863768544, 50852160437, 50816584059 --
+    # zero jobs ever started). tools/standardize_statuses.py --apply therefore
+    # never ran, legacy WON rows accumulated, and DB Freshness Guardian went red
+    # on every :01 tick. A ~2 minute CPU-only job does not need the ARM pool.
+    runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
