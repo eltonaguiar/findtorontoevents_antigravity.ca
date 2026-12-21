@@ -3446,8 +3446,10 @@ def heal_null_exit_prices_non_crypto(dry_run: bool = False) -> dict:
                         pick["exit_price"] = effective_exit
                         pnl_pct = compute_pnl(entry, effective_exit, direction)
                         pick["pnl_pct"] = round(pnl_pct, 6)
-                        pick["status"] = classify_outcome(pnl_pct, asset_class=asset_class)
                         pick["exit_reason"] = exit_reason
+                        # canonical status only: classify_outcome() can return WON,
+                        # which the DB freshness gate rejects (#status_standardization)
+                        pick["status"] = canonical_status_for_pick(pick)
                         pick["direction"] = direction
                         pick["resolved_at"] = datetime.now(timezone.utc).isoformat()
                         pick["resolved_by"] = "heal_null_exit_non_crypto"
