@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 427 (parse errors: 0)
-- aggregate score: 98.9/100
+- aggregate score: 98.2/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -31,21 +31,21 @@ _None._
 
 | Workflow | Score |
 |---|---|
-| Claude Code Gainer ML Tracker | 81 |
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Copy Trader Forward Test | 87 |
+| Consensus Outcome Tracker | 87 |
+| GHA log archive (quota-friendly) | 87 |
+| gha-quality-framework | 87 |
+| Market Beating System - Crypto & Forex Priority | 87 |
+| Test Portfolios  Hourly Strategy Validation | 87 |
+| [torontoevent.net] Deploy Rise of the Claw | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
+| Analyst Tracker  Top 20 Crypto Analysts | 90 |
+| Auto-Shutdown Source Monitor | 90 |
+| Backfill Missing Audit Trail Sources | 90 |
+| CI Tests | 90 |
+| Copy Trader Intelligence  Scrape + Analyze + Track | 90 |
 | Daily Feed Summary | 90 |
-| GHA Skipped-Run Gate | 90 |
-| GHCOPILOT prospective paper monitor | 90 |
-| Strategy Exploration (Scheduled) | 90 |
-| Workflow lint (actionlint) | 90 |
-| Audit Impact Tracker | 91 |
-| Cross-System Signal Aggregator | 91 |
-| Hourly Master Picks to Discord | 91 |
-| Prediction Market Agents | 91 |
-| Spike Scanner | 91 |
 
 ## Advisory findings (P2)
 

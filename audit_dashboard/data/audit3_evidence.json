@@ -1,24 +1,24 @@
 {
  "schema": "audit3.evidence.v1",
- "generated_at": "2026-12-14T05:49:53.711773+00:00",
+ "generated_at": "2026-12-21T05:45:06.892857+00:00",
  "module": "alpha_engine/audit3_evidence.py",
  "doctrine": {
   "name": "innocent-until-proven-guilty",
   "rule": "Prior evidence is registered, never deleted. A losing backtest and a missing backtest are different things; only the tribunal may retire a cell, and only on proven harm."
  },
  "summary": {
-  "n_records": 4520,
+  "n_records": 4604,
   "by_surface": {
-   "db:bt_backtest_runs": 2075,
+   "db:bt_backtest_runs": 2159,
    "db:at_incubator_backtest_results": 1285,
    "db:at_large_backtest_results": 1105,
    "backtest_json": 55
   },
   "by_class_derived": {
-   "CRYPTO": 4279,
-   "FOREX": 89,
-   "COMMODITY": 63,
-   "EQUITY": 54,
+   "CRYPTO": 4344,
+   "FOREX": 93,
+   "COMMODITY": 69,
+   "EQUITY": 63,
    "UNKNOWN": 24,
    "FUTURES": 3,
    "ETF": 3,
@@ -27,9 +27,9 @@
    "PENNY_STOCK": 1
   },
   "by_class_claimed": {
-   "CRYPTO": 1962,
+   "CRYPTO": 2042,
    "FOREX": 71,
-   "EQUITY": 56,
+   "EQUITY": 60,
    "ETF": 3,
    "BOND": 3,
    "FUTURES": 2,
@@ -38,11 +38,11 @@
    "CHEAP_STOCKS": 1,
    "IPO": 1
   },
-  "n_class_mismatches": 88,
-  "n_strategies": 466,
+  "n_class_mismatches": 103,
+  "n_strategies": 476,
   "n_retestable_with_trade_log": 12,
   "n_with_trial_count": 2,
-  "total_trades_covered": 73702,
+  "total_trades_covered": 73882,
   "n_sources": 53
  },
  "class_mismatches": [
@@ -184,6 +184,14 @@
   },
   {
    "strategy": "forex_zscore_200d_fade",
+   "symbol": "GBPJPY=X",
+   "claimed": "CRYPTO",
+   "derived": "FOREX",
+   "n": 3,
+   "surface": "db:bt_backtest_runs"
+  },
+  {
+   "strategy": "forex_zscore_200d_fade",
    "symbol": "USDJPY=X",
    "claimed": "CRYPTO",
    "derived": "FOREX",
@@ -271,6 +279,22 @@
    "surface": "db:bt_backtest_runs"
   },
   {
+   "strategy": "non_crypto_consensus",
+   "symbol": "EURUSD=X",
+   "claimed": "CRYPTO",
+   "derived": "FOREX",
+   "n": 2,
+   "surface": "db:bt_backtest_runs"
+  },
+  {
+   "strategy": "unknown",
+   "symbol": "NG=F",
+   "claimed": "CRYPTO",
+   "derived": "COMMODITY",
+   "n": 2,
+   "surface": "db:bt_backtest_runs"
+  },
+  {
    "strategy": "combined_confidence",
    "symbol": "ZW=F",
    "claimed": "CRYPTO",
@@ -327,23 +351,7 @@
    "surface": "db:bt_backtest_runs"
   },
   {
-   "strategy": "commodity_cross_momentum_winner",
-   "symbol": "SI=F",
-   "claimed": "CRYPTO",
-   "derived": "COMMODITY",
-   "n": 1,
-   "surface": "db:bt_backtest_runs"
-  },
-  {
-   "strategy": "commodity_cross_momentum_winner",
-   "symbol": "ZC=F",
-   "claimed": "CRYPTO",
-   "derived": "COMMODITY",
-   "n": 1,
-   "surface": "db:bt_backtest_runs"
-  },
-  {
-   "strategy": "commodity_cross_momentum_winner",
+   "strategy": "commodity_bollinger_squeeze",
    "symbol": "CL=F",
    "claimed": "CRYPTO",
    "derived": "COMMODITY",
@@ -351,16 +359,8 @@
    "surface": "db:bt_backtest_runs"
   },
   {
-   "strategy": "commodity_cross_momentum_winner",
-   "symbol": "NG=F",
-   "claimed": "CRYPTO",
-   "derived": "COMMODITY",
-   "n": 1,
-   "surface": "db:bt_backtest_runs"
-  },
-  {
-   "strategy": "commodity_momentum",
-   "symbol": "GC=F",
+   "strategy": "commodity_bollinger_squeeze",
+   "symbol": "HG=F",
    "claimed": "CRYPTO",
    "derived": "COMMODITY",
    "n": 1,
@@ -4224,6 +4224,36 @@
    ]
   },
   {
+   "evidence_id": "35a01359a2e75d69",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "COTYUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 14,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -2.144,
+   "sharpe": -377.643,
+   "mdd_pct": 2.144,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "b2428e80-0669-4cf6-aefa-abb2924b29cf",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "d915edbdef6e45f0",
    "surface": "backtest_json",
    "strategy": "forex_carry_g10",
@@ -4377,6 +4407,36 @@
     "column_class": "CRYPTO"
    },
    "generated_at": "2026-12-02 03:23:40",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "36c42cad08f07de1",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "DNUTUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 13,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -1.95,
+   "sharpe": -536595.204,
+   "mdd_pct": 1.95,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "ccbf8c9b-5747-4262-bca7-dc74488434ad",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -4955,6 +5015,36 @@
    ]
   },
   {
+   "evidence_id": "208f25db5c72592e",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "SFIXUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 11,
+   "wr": 0.2727,
+   "pf": 0.75,
+   "avg_net_bp": null,
+   "total_net_pct": -0.3,
+   "sharpe": -2.06,
+   "mdd_pct": 120.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "79ba104a-2035-4bfe-bb7d-20fc253f75c5",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "aa60949d469d68b7",
    "surface": "db:bt_backtest_runs",
    "strategy": "unknown",
@@ -5252,6 +5342,66 @@
    "generated_at": "2026-12-02 02:58:12",
    "notes": [
     "db row; extra={\"source_db\": \"ml_battleground/system_f_clawsofdoom/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "ae06ee7ba3aa3aa9",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "RPAYUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 10,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -1.5,
+   "sharpe": 0.0,
+   "mdd_pct": 150.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "0b215943-8699-4fa1-972a-cd67dde76750",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "6e7b54ed5094f4fe",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "regime_mild_bear",
+   "symbol": "IONQUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 10,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.3889,
+   "sharpe": -65.128,
+   "mdd_pct": 38.89,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "19648453-2516-4f7f-9a41-de8658791a0e",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
   },
   {
@@ -8345,6 +8495,66 @@
    ]
   },
   {
+   "evidence_id": "3b744f7852986667",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "MDXGUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 5,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.75,
+   "sharpe": 0.0,
+   "mdd_pct": 75.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "3a0e04ff-f3dd-4c24-a659-ed72b52bbae5",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "2b82e70076a77a10",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "REIUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 5,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.75,
+   "sharpe": 0.0,
+   "mdd_pct": 75.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "d6999e9a-ed38-4a66-802d-b21f9280f3f8",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "88a94eea139bd1c5",
    "surface": "db:bt_backtest_runs",
    "strategy": "prediction_market_consensus",
@@ -8430,6 +8640,36 @@
     "column_class": "CRYPTO"
    },
    "generated_at": "2026-03-06 23:58:10",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "d8d2f85855b8d11e",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "regime_mild_bear",
+   "symbol": "LCIDUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 5,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.25,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "62eeaf92-a835-4aef-86e7-b6385c3de4ad",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-15 05:19:26",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -36425,6 +36665,36 @@
    ]
   },
   {
+   "evidence_id": "86fa19a010a9a6ca",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "forex_zscore_200d_fade",
+   "symbol": "GBPJPY=X",
+   "asset_class_derived": "FOREX",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": true,
+   "n": 3,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.017,
+   "sharpe": -155.802,
+   "mdd_pct": 1.7,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "76470093-4f39-450b-9075-06c9011cf2be",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "05a114c4b7cf5f35",
    "surface": "db:bt_backtest_runs",
    "strategy": "forex_zscore_200d_fade",
@@ -37175,6 +37445,96 @@
    ]
   },
   {
+   "evidence_id": "fdaac0c14019370a",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "CVVY.TO",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 3,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.45,
+   "sharpe": 0.0,
+   "mdd_pct": 45.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "326d21c7-9d94-4824-b0d7-2b6226f5fabe",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "cbd145e673a89dc6",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "GRABUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 3,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.45,
+   "sharpe": 0.0,
+   "mdd_pct": 45.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "7cada87d-c416-457d-9142-8211946cb2c6",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "e285328475d76cc7",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "ITRGUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 3,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.45,
+   "sharpe": 0.0,
+   "mdd_pct": 45.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "7f391b91-ba19-4403-bce8-35bb97237a87",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "5161ca74860f03cd",
    "surface": "db:bt_backtest_runs",
    "strategy": "prediction_market_consensus",
@@ -37320,6 +37680,66 @@
     "column_class": "EQUITY"
    },
    "generated_at": "2026-12-02 03:24:12",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "7d5c8647fa54414f",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "regime_mild_bear",
+   "symbol": "LINKUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 3,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.0605,
+   "sharpe": -87.71,
+   "mdd_pct": 6.05,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "8eb57c79-38e8-4f41-8c1a-96c136c5ecfe",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-20 05:11:40",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "71ba9e4673a66938",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "regime_strong_bear",
+   "symbol": "SNDLUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 3,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.0903,
+   "sharpe": -2731.487,
+   "mdd_pct": 9.03,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "2b28cdf6-b7d6-4a1f-b638-b2e911d3e363",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-15 05:19:26",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -37920,6 +38340,36 @@
     "column_class": "CRYPTO"
    },
    "generated_at": "2026-12-02 03:17:25",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "c097b47e8d2895f2",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "stocks_ema_golden_cross",
+   "symbol": "AVGOUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 3,
+   "wr": 0.6667,
+   "pf": 9.093,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0156,
+   "sharpe": 13.373,
+   "mdd_pct": 0.19,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "f6350df5-885d-4d07-bc08-5542ebb589a2",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-15 05:19:26",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -75335,6 +75785,66 @@
    ]
   },
   {
+   "evidence_id": "0d329806c80da888",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "bond_yield_momentum",
+   "symbol": "BNDXUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 2,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.042,
+   "sharpe": -42888.578,
+   "mdd_pct": 4.2,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "642418bd-6230-45e5-bddb-20c83abc29fd",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "0b0a16bffa0fb6ed",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "bond_yield_momentum",
+   "symbol": "GOVTUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 2,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.4836,
+   "sharpe": -11.447,
+   "mdd_pct": 48.36,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "d4227b86-4e5b-4122-9138-389ddf6ff8ab",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "4dc0bcab20a84f42",
    "surface": "db:bt_backtest_runs",
    "strategy": "combined_confidence",
@@ -75902,6 +76412,96 @@
    "generated_at": "2026-12-02 03:23:40",
    "notes": [
     "db row; extra={\"source_db\": \"mercury2/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "652a5d97b171b9f7",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "etf_faber_tactical",
+   "symbol": "IEFUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 2,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.5597,
+   "sharpe": -11.394,
+   "mdd_pct": 55.97,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "0bee98cc-1a15-4dcd-8124-0a05498b1e6c",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "3321c8fe0b3f4971",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "etf_trend_following",
+   "symbol": "XLKUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 2,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.1077,
+   "sharpe": -1091.558,
+   "mdd_pct": 10.77,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "9416f765-aa39-4653-b93c-db6dfc7b6402",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "6ef7d2aa6a5e96de",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "etf_trend_following",
+   "symbol": "VUGUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 2,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.082,
+   "sharpe": -188.69,
+   "mdd_pct": 8.2,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "a1692b2d-7796-49d8-b516-897ca606ca8d",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
   },
   {
@@ -78485,6 +79085,36 @@
    ]
   },
   {
+   "evidence_id": "53614182785f56ab",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "non_crypto_consensus",
+   "symbol": "EURUSD=X",
+   "asset_class_derived": "FOREX",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": true,
+   "n": 2,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -1.1227,
+   "sharpe": -241.886,
+   "mdd_pct": 112.27,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "3d2a5d67-6ff6-426d-8dd9-3c4386d1f189",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "cc9a651db918c2d1",
    "surface": "db:bt_backtest_runs",
    "strategy": "opposite_day",
@@ -78512,6 +79142,186 @@
    "generated_at": "2026-03-06 23:58:10",
    "notes": [
     "db row; extra={\"source_db\": \"sandbox/data/opposite_day.db\", \"source_table\": \"opposite_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "904a738c0d087b29",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "GAUUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 2,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.3,
+   "sharpe": 0.0,
+   "mdd_pct": 30.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "02d919f4-2e07-4024-93ba-04977093d1f7",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "2c1b0c493b6fc404",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "CLVTUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 2,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.3,
+   "sharpe": 0.0,
+   "mdd_pct": 30.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "0aab88e3-79dd-4cd5-8032-2d0782cb17ea",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "926c31042e60292c",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "UROYUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 2,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.3,
+   "sharpe": 0.0,
+   "mdd_pct": 30.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "1d9fc05a-d785-4dc7-8c65-5cc1ca89d900",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "f4059f9115ebccf6",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "WOOFUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 2,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.4466,
+   "sharpe": -309.159,
+   "mdd_pct": 44.66,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "1fe47ea6-5b72-40e0-9e73-9b796cb72d11",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "44e7a7713d9294ce",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "ASMUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 2,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.3,
+   "sharpe": 0.0,
+   "mdd_pct": 30.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "241ac3f5-5884-47ee-8dec-4acf42997579",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "8907a3edc30609a4",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "YSXTUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 2,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.3737,
+   "sharpe": -56.89,
+   "mdd_pct": 37.37,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "ce3adfd4-ee0d-4ca9-977e-0e2b22bf1a57",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
   },
   {
@@ -78665,6 +79475,36 @@
    ]
   },
   {
+   "evidence_id": "9fbec35de6240fa8",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "regime_accumulation",
+   "symbol": "LCIDUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 2,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.1,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "af887bd1-9d45-40a0-b408-d31f303a737d",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "ed2fc335e382092f",
    "surface": "db:bt_backtest_runs",
    "strategy": "regime_accumulation",
@@ -78690,6 +79530,36 @@
     "column_class": "FOREX"
    },
    "generated_at": "2026-12-02 03:30:16",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "d0ad8a8b67030a29",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "regime_accumulation",
+   "symbol": "RIVNUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 2,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0998,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "e258a658-d51a-4f05-9b44-b291f1f270c0",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-19 05:11:34",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -78870,6 +79740,36 @@
     "column_class": "EQUITY"
    },
    "generated_at": "2026-12-02 03:17:25",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "97689ea8992546a0",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "regime_strong_bear",
+   "symbol": "PLTRUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 2,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.06,
+   "sharpe": 0.0,
+   "mdd_pct": 6.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "f2998f30-3f40-4f75-bbad-162db019d893",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -79470,6 +80370,36 @@
     "column_class": "CRYPTO"
    },
    "generated_at": "2026-12-10 05:17:29",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "1139d8fd407dc221",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "smart_money_accumulation",
+   "symbol": "AMCUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 2,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.1352,
+   "sharpe": 78.877,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "0e773ef2-dcc1-4919-bae7-736c58839418",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -80730,6 +81660,36 @@
     "column_class": "CRYPTO"
    },
    "generated_at": "2026-12-09 05:16:56",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "89d683fae6bd8660",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "unknown",
+   "symbol": "NG=F",
+   "asset_class_derived": "COMMODITY",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": true,
+   "n": 2,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0313,
+   "sharpe": 152.26,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "de3fd520-43f6-43d4-89c3-f7587e60bcab",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -99424,6 +100384,36 @@
    ]
   },
   {
+   "evidence_id": "9aff9630a3ec71df",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "atr_percentile_gate_scanner",
+   "symbol": "ATOMUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0229,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "4eb22ddf-3c11-429b-a316-361004fbc1b5",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "62424d502860b811",
    "surface": "db:bt_backtest_runs",
    "strategy": "autocorrelation_exploiter",
@@ -99599,6 +100589,36 @@
     "column_class": "CRYPTO"
    },
    "generated_at": "2026-03-06 23:58:10",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "d415c23b9d9ccd40",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "battleground_contrarian_sell_mut",
+   "symbol": "AVAXUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.0135,
+   "sharpe": 0.0,
+   "mdd_pct": 1.35,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "fc651035-a404-4559-b74a-ce29251b1318",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-19 05:11:34",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -101014,6 +102034,36 @@
    ]
   },
   {
+   "evidence_id": "33a623d65148d16c",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "bond_yield_momentum",
+   "symbol": "TLHUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.0092,
+   "sharpe": 0.0,
+   "mdd_pct": 0.92,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "39e539ff-082a-466f-ada1-45f5b47477d0",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "cb01b5acd3435fc6",
    "surface": "db:bt_backtest_runs",
    "strategy": "bond_yield_momentum",
@@ -101159,6 +102209,36 @@
     "column_class": "CRYPTO"
    },
    "generated_at": "2026-12-02 03:24:12",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "87b68d58be1ef58e",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "bond_yield_momentum",
+   "symbol": "LQDUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.601,
+   "sharpe": 0.0,
+   "mdd_pct": 60.1,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "f562fc00-e336-4720-81b9-5562c3815881",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -103624,6 +104704,66 @@
    ]
   },
   {
+   "evidence_id": "6fa9ba80b69919d3",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "commodity_bollinger_squeeze",
+   "symbol": "CL=F",
+   "asset_class_derived": "COMMODITY",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": true,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.0213,
+   "sharpe": 0.0,
+   "mdd_pct": 2.13,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "40aafc9b-93e1-4b40-b3a8-a30e9495274c",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "a5356f8c47122e02",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "commodity_bollinger_squeeze",
+   "symbol": "HG=F",
+   "asset_class_derived": "COMMODITY",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": true,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.0206,
+   "sharpe": 0.0,
+   "mdd_pct": 2.06,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "d08b6d3d-4d2e-4c41-98c6-cb106164f9d4",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "f5ae20cf2d191935",
    "surface": "db:bt_backtest_runs",
    "strategy": "commodity_cross_momentum_winner",
@@ -103774,6 +104914,66 @@
    ]
   },
   {
+   "evidence_id": "eff28aaea49c1a7a",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "commodity_momentum",
+   "symbol": "ETHUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0307,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "10966d67-2302-46ae-a71d-9eda025c58cb",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "be580e418ebcfdd2",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "commodity_momentum",
+   "symbol": "ZECUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0414,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "fbc95760-51f9-41dd-8afc-f44c2488a81d",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-19 05:11:34",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "12d288fabec66942",
    "surface": "db:bt_backtest_runs",
    "strategy": "commodity_rsi_divergence",
@@ -103799,6 +104999,36 @@
     "column_class": "CRYPTO"
    },
    "generated_at": "2026-12-12 05:15:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "3e198d31c99a21b2",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "commodity_rsi_divergence",
+   "symbol": "HG=F",
+   "asset_class_derived": "COMMODITY",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": true,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.016,
+   "sharpe": 0.0,
+   "mdd_pct": 1.6,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "8f6fe7ec-947e-4e42-975a-d60bdcdd863c",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -104344,6 +105574,36 @@
    ]
   },
   {
+   "evidence_id": "4af212f73faf338d",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "connors_rsi2",
+   "symbol": "SOXLUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.2656,
+   "sharpe": 0.0,
+   "mdd_pct": 26.56,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "81f90bd5-695d-44d4-93af-457e3a5f6223",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "ed8f9cb00059e16b",
    "surface": "db:bt_backtest_runs",
    "strategy": "connors_rsi2",
@@ -104399,6 +105659,36 @@
     "column_class": "EQUITY"
    },
    "generated_at": "2026-12-11 05:17:10",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "ef3ef0c01438592b",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "connors_rsi2",
+   "symbol": "NG=F",
+   "asset_class_derived": "COMMODITY",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": true,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0384,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "f1a9f0d7-d435-4205-b8ea-3b9be9ef6a31",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -105394,6 +106684,156 @@
    ]
   },
   {
+   "evidence_id": "27510bb13dcdbebf",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "crypto_funding_carry_winner",
+   "symbol": "EGLDUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0195,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "4fdfe39c-cc5a-44ef-9245-af596decf346",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "65308b8cc84f61b3",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "crypto_funding_carry_winner",
+   "symbol": "WOOUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0135,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "6da0c00d-1b43-4cf2-b106-b1e27911b4d5",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "0d85a61fc0540b05",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "crypto_funding_carry_winner",
+   "symbol": "JELLYJELLYUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0195,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "9211bcdc-eb98-4114-8df1-82e53028de4b",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "69b269a841c4801c",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "crypto_funding_carry_winner",
+   "symbol": "MMTUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.015,
+   "sharpe": 0.0,
+   "mdd_pct": 1.5,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "96321b8d-b5c8-4cba-b8f0-28149c6747c3",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "a3fe87fd1aa80413",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "crypto_funding_carry_winner",
+   "symbol": "OUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.0235,
+   "sharpe": 0.0,
+   "mdd_pct": 2.35,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "ae54056f-7217-41a9-a73d-f1ad55217457",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "f196c1280887a67c",
    "surface": "db:bt_backtest_runs",
    "strategy": "cta_commodity_momentum_term",
@@ -106144,6 +107584,36 @@
    ]
   },
   {
+   "evidence_id": "c4b012cce36fd1da",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "energy_sector_rotation",
+   "symbol": "UNGUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.0612,
+   "sharpe": 0.0,
+   "mdd_pct": 6.12,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "c60fdad2-1f74-4f3d-8f59-d7446177294d",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "a600c86aadbe04b5",
    "surface": "db:bt_backtest_runs",
    "strategy": "ensemble",
@@ -106654,6 +108124,66 @@
    ]
   },
   {
+   "evidence_id": "8d29d456d386f96f",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "etf_rsi2_pullback",
+   "symbol": "SOXXUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.02,
+   "sharpe": 0.0,
+   "mdd_pct": 2.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "80444d2d-28e7-430b-9760-94bf99519603",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "bd2fe058b38c98ff",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "etf_rsi2_pullback",
+   "symbol": "SMHUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.02,
+   "sharpe": 0.0,
+   "mdd_pct": 2.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "8bf9ae38-79b9-4018-8c1a-5c757cbcc1a5",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "9a11a1eb67f800fb",
    "surface": "db:bt_backtest_runs",
    "strategy": "etf_rsi2_pullback",
@@ -106804,6 +108334,36 @@
    ]
   },
   {
+   "evidence_id": "4c537c4355eeb306",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "etf_rsi2_pullback",
+   "symbol": "ARKKUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.02,
+   "sharpe": 0.0,
+   "mdd_pct": 2.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "f8286c43-9c6a-4f7d-865d-7e3a5c958396",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "32f0f324ae8daa0e",
    "surface": "db:bt_backtest_runs",
    "strategy": "etf_sector_dual_momentum",
@@ -106889,6 +108449,66 @@
     "column_class": "CRYPTO"
    },
    "generated_at": "2026-12-11 05:17:10",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "e8d6e285d3069a0e",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "etf_sector_momentum_rotation",
+   "symbol": "XLPUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.05,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "66523658-747f-484a-ad98-a7c8b6d4dfda",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "fa95c27ee29a0398",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "etf_sector_momentum_rotation",
+   "symbol": "XLUUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.03,
+   "sharpe": 0.0,
+   "mdd_pct": 3.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "6ff21e53-e458-4f28-aac7-041b00e3ec7f",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -107284,6 +108904,36 @@
    ]
   },
   {
+   "evidence_id": "63c09d4a8e3f3f98",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "forex_zscore_200d_fade",
+   "symbol": "EURJPY=X",
+   "asset_class_derived": "FOREX",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": true,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.006,
+   "sharpe": 0.0,
+   "mdd_pct": 0.6,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "928b956f-657d-41eb-9340-c4d114e83f5d",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "55b9dd9c1bc0b529",
    "surface": "db:bt_backtest_runs",
    "strategy": "forex_zscore_200d_fade",
@@ -107584,6 +109234,276 @@
    ]
   },
   {
+   "evidence_id": "0ca00016fdf2ef4e",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "funding_rate_arb",
+   "symbol": "OUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.0235,
+   "sharpe": 0.0,
+   "mdd_pct": 2.35,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "20d6343f-428c-44f2-87da-ae14be27a8d8",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-20 05:11:40",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "7c308c99bad2ba68",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "funding_rate_arb",
+   "symbol": "BTWUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "2f8fcb46-aaaa-4250-be2b-2805fd587eb7",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "12b95c0763763e35",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "funding_rate_arb",
+   "symbol": "STRNUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0195,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "7814ef8c-56ad-46d6-8c36-bd29d7d0788e",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-20 05:11:40",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "5990833fb816c9fc",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "funding_rate_arb",
+   "symbol": "AXISUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.015,
+   "sharpe": 0.0,
+   "mdd_pct": 1.5,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "835ba455-d085-48e8-948a-02d71311bd00",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "4e56dae656e0cae4",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "funding_rate_arb",
+   "symbol": "ANUUUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.016,
+   "sharpe": 0.0,
+   "mdd_pct": 1.6,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "b615e460-646d-44a5-b743-3fa5f3bb9224",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "546a12cbcfa37b60",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "funding_rate_arb",
+   "symbol": "H100USDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0195,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "c1435e21-2a68-4983-ba60-43e7e7e605bb",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "867a53817b9ed4cb",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "funding_rate_arb",
+   "symbol": "BWETUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0195,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "ca11ff7f-b92b-46a0-9f34-ffc5b3915162",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-20 05:11:40",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "02e13f5ac20d4d1c",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "funding_rate_arb",
+   "symbol": "EWZSUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0195,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "d9fa5a83-7b30-45c9-8eaf-cd4a4542a0ce",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "9658b8b947ed7071",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "funding_rate_arb",
+   "symbol": "CPUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.018,
+   "sharpe": 0.0,
+   "mdd_pct": 1.8,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "fb4d368f-9ddc-432e-baca-ca29fc5db218",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-20 05:11:40",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "c7bbcc4504b56d1c",
    "surface": "db:bt_backtest_runs",
    "strategy": "funding_rate_carry",
@@ -107699,6 +109619,36 @@
     "column_class": "CRYPTO"
    },
    "generated_at": "2026-12-14 05:19:40",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "4746677535e2992b",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "futures_bb_mean_reversion",
+   "symbol": "KC=F",
+   "asset_class_derived": "COMMODITY",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": true,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0342,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "3370516d-a516-4012-91b4-aef17423b2c3",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -107999,6 +109949,36 @@
     "column_class": "CRYPTO"
    },
    "generated_at": "2026-12-05 05:44:29",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "82f19fad8a83b2c1",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "fx_dxy_divergence",
+   "symbol": "AUDUSD=X",
+   "asset_class_derived": "FOREX",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": true,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.006,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "f80b9dd9-414b-4c02-84d3-bb8ce934b579",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-18 05:12:53",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -108784,6 +110764,36 @@
    ]
   },
   {
+   "evidence_id": "e1c6a6cb2b8dfaa9",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "growth_stock_screener",
+   "symbol": "PANWUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.0513,
+   "sharpe": 0.0,
+   "mdd_pct": 5.13,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "2c5eef57-50fc-4fd0-868e-2e79d39898ec",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-15 05:19:26",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "f4a66e1950495fa0",
    "surface": "db:bt_backtest_runs",
    "strategy": "growth_stock_screener",
@@ -109384,6 +111394,36 @@
    ]
   },
   {
+   "evidence_id": "a58b5b2d5d0a8f3a",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "kalshi_mtf_consensus",
+   "symbol": "AMZN",
+   "asset_class_derived": "EQUITY",
+   "asset_class_claimed": "EQUITY",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0254,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "066bd1cb-0b2d-41fb-b1af-f5d8760cfa95",
+    "column_class": "EQUITY"
+   },
+   "generated_at": "2026-12-18 05:12:53",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "6e4d08e353fb5a6c",
    "surface": "db:bt_backtest_runs",
    "strategy": "kalshi_mtf_consensus",
@@ -109439,6 +111479,36 @@
     "column_class": "CRYPTO"
    },
    "generated_at": "2026-12-11 05:17:10",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "c7265070947a03e8",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "kalshi_mtf_consensus",
+   "symbol": "TSLA",
+   "asset_class_derived": "EQUITY",
+   "asset_class_claimed": "EQUITY",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.0311,
+   "sharpe": 0.0,
+   "mdd_pct": 3.11,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "5e124652-542c-4b92-a960-d5102b70b056",
+    "column_class": "EQUITY"
+   },
+   "generated_at": "2026-12-17 04:56:49",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -115474,6 +117544,36 @@
    ]
   },
   {
+   "evidence_id": "1288746a31a7bb15",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "meme_momentum_squeeze",
+   "symbol": "BBUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.041,
+   "sharpe": 0.0,
+   "mdd_pct": 4.1,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "0880eb53-b555-4321-908c-41750c70a0a6",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "273ee95ba01bfd9a",
    "surface": "db:bt_backtest_runs",
    "strategy": "ml_enhanced_ARBUSDT_1h_D_ensemble_stack",
@@ -116614,6 +118714,306 @@
    ]
   },
   {
+   "evidence_id": "fe1fe219a95cb368",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "GGBUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.15,
+   "sharpe": 0.0,
+   "mdd_pct": 15.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "00fe0c08-cb29-4c46-b2a3-96b28fa820ef",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "0537a9fa9f9656d5",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "NXDRUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.3138,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "3c755333-41d1-425d-9522-510f3fc92afe",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "def07199fd2106ab",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "TROOUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.15,
+   "sharpe": 0.0,
+   "mdd_pct": 15.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "3fe5fbda-58f5-47e6-aadd-db7e2b23ae43",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-19 05:11:34",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "94bc47cf7c0d147e",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "ORE.TO",
+   "asset_class_derived": "EQUITY",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": true,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.3,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "85045ed5-7bf7-4b15-9033-798b4fdc3ceb",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "e0a9b0eb65a06121",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "ESI.TO",
+   "asset_class_derived": "EQUITY",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": true,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.15,
+   "sharpe": 0.0,
+   "mdd_pct": 15.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "95aab67a-0877-45b5-8e6b-963e1c587887",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "e2da8a3a38295c4a",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "CLNEUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.15,
+   "sharpe": 0.0,
+   "mdd_pct": 15.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "ab4249a6-5c05-45bd-a1bb-b40a83b0ca14",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "dc8741313096b459",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "EGHTUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.15,
+   "sharpe": 0.0,
+   "mdd_pct": 15.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "adea9190-b6c4-43c5-80c4-6711e65b82ad",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-19 05:11:34",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "303f94776a2405fe",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "ALK.TO",
+   "asset_class_derived": "EQUITY",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": true,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.3,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "dd84f9fb-6d48-4610-b218-b93cdd0d61f6",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "911e49622f6ccd05",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "DBIUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.15,
+   "sharpe": 0.0,
+   "mdd_pct": 15.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "e35ee5e4-0f94-4aab-b0fc-cf54450a38cd",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "7c2e1be58fe1da59",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "penny_stock_picks",
+   "symbol": "GGD.TO",
+   "asset_class_derived": "EQUITY",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": true,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.1596,
+   "sharpe": 0.0,
+   "mdd_pct": 15.96,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "f326c470-644b-498e-8bef-d8b92a291c89",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-17 04:56:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "ae9909ac4c6ec027",
    "surface": "db:bt_backtest_runs",
    "strategy": "pm_momentum_detector",
@@ -116669,6 +119069,36 @@
     "column_class": "CRYPTO"
    },
    "generated_at": "2026-12-12 05:15:49",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "d8a93660573deb0a",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "precious_metals_momentum",
+   "symbol": "SLV",
+   "asset_class_derived": "EQUITY",
+   "asset_class_claimed": "EQUITY",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.0512,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "d1c8d001-3369-4a5f-80ea-28b0bae27fe0",
+    "column_class": "EQUITY"
+   },
+   "generated_at": "2026-12-15 05:19:26",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -117869,6 +120299,36 @@
     "column_class": "CRYPTO"
    },
    "generated_at": "2026-12-10 05:17:29",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "3a412a095d47380d",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "regime_mild_bear",
+   "symbol": "MSFT",
+   "asset_class_derived": "EQUITY",
+   "asset_class_claimed": "EQUITY",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.02,
+   "sharpe": 0.0,
+   "mdd_pct": 2.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "5334e962-7189-4bcd-aa0b-0cf263c1c05d",
+    "column_class": "EQUITY"
+   },
+   "generated_at": "2026-12-20 05:11:40",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -122999,6 +125459,36 @@
     "column_class": "CRYPTO"
    },
    "generated_at": "2026-12-10 05:17:29",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
+   "evidence_id": "7a46d9e285b230cd",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "smart_money_accumulation",
+   "symbol": "V",
+   "asset_class_derived": "EQUITY",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": true,
+   "n": 1,
+   "wr": 1.0,
+   "pf": 999.999,
+   "avg_net_bp": null,
+   "total_net_pct": 0.3749,
+   "sharpe": 0.0,
+   "mdd_pct": 0.0,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "44d7968e-c89e-4eb2-85a1-dcbb93f97b9b",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
    "notes": [
     "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
    ]
@@ -130744,6 +133234,36 @@
    ]
   },
   {
+   "evidence_id": "9632d36b67ae5950",
+   "surface": "db:bt_backtest_runs",
+   "strategy": "volume_spike_breakout",
+   "symbol": "MMTUSDT",
+   "asset_class_derived": "CRYPTO",
+   "asset_class_claimed": "CRYPTO",
+   "class_mismatch": false,
+   "n": 1,
+   "wr": 0.0,
+   "pf": 0.0,
+   "avg_net_bp": null,
+   "total_net_pct": -0.0899,
+   "sharpe": 0.0,
+   "mdd_pct": 8.99,
+   "trial_count_N": null,
+   "source_verdict": null,
+   "split_half_pass": null,
+   "recomputed": null,
+   "provenance": {
+    "kind": "table",
+    "table": "bt_backtest_runs",
+    "row_id": "5d1f1949-4b6c-49ff-afaf-d585a0bc07f4",
+    "column_class": "CRYPTO"
+   },
+   "generated_at": "2026-12-21 05:14:45",
+   "notes": [
+    "db row; extra={\"source_db\": \"alpha_engine/data/closed_picks.json\", \"source_table\": \"closed_picks\"}"
+   ]
+  },
+  {
    "evidence_id": "4068f0a5ee2d78de",
    "surface": "db:bt_backtest_runs",
    "strategy": "volume_spike_breakout",
@@ -136326,7 +138846,7 @@
  "hypotheses": {
   "registry_path": "reports/hypothesis_registry.json",
   "available": true,
-  "total": 235,
+  "total": 236,
   "canonical_counts": {
    "REFUTED": 67,
    "SHADOW_BUILDING": 2,
@@ -136334,7 +138854,7 @@
    "DATA_GAP": 1,
    "TESTED_WEAK": 2,
    "UNKNOWN": 28,
-   "PRE_REGISTERED": 79,
+   "PRE_REGISTERED": 80,
    "PAPER_PILOT": 7,
    "BLOCKED": 3,
    "FORWARD_OBSERVING": 21,
@@ -136356,7 +138876,7 @@
    "DATA_GAP": 1,
    "TESTED_WEAK": 2,
    "NO_INCREMENTAL_SKILL": 3,
-   "PRE_REGISTERED": 75,
+   "PRE_REGISTERED": 76,
    "PRE-REGISTERED": 2,
    "PAPER_PILOT": 7,
    "REFUTED - baseline-battery audit: the entry's own recorded backtest does not survive the deflation / multiple-testing correction it was scored against": 1,
@@ -136485,7 +139005,7 @@
   "connected": true,
   "tables": {
    "bt_backtest_runs": {
-    "rows": 2075,
+    "rows": 2159,
     "columns_seen": 15
    },
    "at_large_backtest_results": {
@@ -136497,7 +139017,7 @@
     "columns_seen": 20
    }
   },
-  "records": 4465
+  "records": 4549
  },
  "known_gaps": [
   "bt_backtest_trades holds ~32.7M rows and is NOT scanned here; full scans time out. Pre-aggregate by (strategy, symbol, class, month) first.",
