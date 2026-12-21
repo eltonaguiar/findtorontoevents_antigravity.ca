@@ -21,17 +21,13 @@ concurrency:
 
 jobs:
   sync:
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10  # 5 min could not fit safe_commit_push.sh's 360 s retry budget (#2120)
     steps:
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
-      - name: Recover stale runner workspace
-        uses: ./.github/actions/recover-workspace
-
-
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
