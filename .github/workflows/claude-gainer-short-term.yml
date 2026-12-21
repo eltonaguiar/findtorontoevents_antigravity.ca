@@ -30,6 +30,10 @@ jobs:
         with:
           fetch-depth: 1
           token: ${{ secrets.GH_PAT || github.token }}
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+        with:
+          required-files: claude_gainer_ml/__init__.py claude_gainer_ml/short_term_scanner.py
 
       - name: Set up Python
         uses: actions/setup-python@v7

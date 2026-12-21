@@ -22,6 +22,10 @@ jobs:
         uses: actions/checkout@v7
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+        with:
+          required-files: strategy_health/__init__.py strategy_health/monitor.py
 
       - name: Setup Python
         uses: actions/setup-python@v7
