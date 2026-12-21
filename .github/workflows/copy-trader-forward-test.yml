@@ -17,7 +17,7 @@ env:
 
 jobs:
   forward-test:
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     # 2026-04-17 v2: bumped 25→35. First fix (15→25) got 2/3 runs green but
     # 20:31 run cancelled again, steps 1-8 passed, step 9 (Commit and push)
     # consumed the remaining ~11 min budget. safe_push.sh does up to 15
@@ -34,10 +34,6 @@ jobs:
         with:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
-      - name: Recover stale runner workspace
-        uses: ./.github/actions/recover-workspace
-
-
       - name: Set up Python
         uses: actions/setup-python@v7
         with:

@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   regime-detection:
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
 
     steps:
@@ -72,7 +72,7 @@ jobs:
           python position_sizer.py
 
   meta-labeler-training:
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: regime-detection
     # Only run on Sundays or manual trigger with meta_labeler=true
