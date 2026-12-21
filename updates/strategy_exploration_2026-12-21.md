@@ -1,4 +1,4 @@
-# Strategy Exploration Run — 2026-12-21T01:29:08.094304+00:00
+# Strategy Exploration Run — 2026-12-21T01:56:51.970164+00:00
 
 ## 1. Refreshing cached data
 --- yfinance refresh ---
@@ -115,7 +115,7 @@ DGS2: OK
   DGS5 FAILED: HTTP Error 403: Forbidden
   DGS10: OK
   T10YIE: OK
-  T10Y2Y: OK
+  T10Y2Y FAILED: HTTP Error 403: Forbidden
   DFII10 FAILED: HTTP Error 403: Forbidden
   DFF: OK
 OK (exit 0)
@@ -146,9 +146,9 @@ TIMEOUT after 60s
 ## 2. Registry measurement
 --- registry_measure.py ---
 $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/registry_measure.py
-  FX-10  FOREX     n=1651 mean=  -0.0384 t= -1.83 pf= 0.89 wr= 48.2
+  FX-10  FOREX     n=1651 mean=  -0.0383 t= -1.82 pf= 0.89 wr= 48.2
   CM-03  COMMODITY n=  27 mean=  16.8104 t=  3.06 pf= 3.89 wr= 66.7
-  CM-05  COMMODITY n= 171 mean=   1.8328 t=   3.3 pf=  1.9 wr= 57.9
+  CM-05  COMMODITY n= 171 mean=   1.8292 t=  3.29 pf=  1.9 wr= 57.9
   CM-07  COMMODITY n=  83 mean=   0.9352 t=  1.09 pf= 1.41 wr= 50.6
   CM-09  COMMODITY n= 167 mean=   1.2263 t=  0.76 pf= 1.37 wr= 50.3
   CM-12  COMMODITY n= 602 mean=  -0.5407 t= -1.09 pf= 0.68 wr= 46.7
@@ -171,17 +171,7 @@ OK (exit 0)
 ## 3. Previously-blocked rules on free feeds
 --- unblock_rules.py ---
 $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/unblock_rules.py
-CR-01  CRYPTO    n=   0 mean=     None t=  None pf= None wr= None
-  CR-08  CRYPTO    n= 217 mean=   0.7511 t=  1.62 pf= 1.36 wr= 55.8
-  BD-02  BOND      n= 106 mean=  -0.2263 t= -0.65 pf= 0.84 wr= 45.3
-  BD-04  BOND      n=  85 mean=   0.4836 t=  0.99 pf= 1.35 wr= 49.4
-  BD-08  BOND      n= 143 mean=   0.2718 t=  0.81 pf=  1.2 wr= 51.7
-  BD-10  BOND      n= 122 mean=  -0.1853 t= -0.45 pf= 0.89 wr= 54.9
-  CM-04  BLOCKED_ON_DATA TimeoutError: The read operation timed out
-wrote /home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/research/theory_lab/unblocked_ledger.json
-wrote /home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/docs/strategy_hub/submissions/buffy_unblocked.json
-7 rules emitted
-OK (exit 0)
+TIMEOUT after 600s
 
 ## 3b. Exploration sweep
 --- strategy_explorer.py ---
@@ -189,7 +179,7 @@ $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/strategy_explorer.py
 minervini_trend_template   COMMODITY    860   +0.703   +0.295   -0.085   0.346   True WEAK        
 engulfing_bull             EQUITY      1024   +0.437   +0.109   -0.170   0.335   True WEAK        
 cci_extreme                ETF          571   +0.386   +0.180   -0.080   0.331   True WEAK        
-dual_momentum_12_1         COMMODITY    980   +0.829   +0.300   -0.120   0.285   True WEAK        
+dual_momentum_12_1         COMMODITY    980   +0.830   +0.301   -0.120   0.286   True WEAK        
 connors_rsi2_uptrend       ETF         2085   +0.126   +0.031   -0.080   0.273   True WEAK        
 
 Best hub row per class (gates passed):
@@ -288,17 +278,17 @@ out-of-sample split: 182 rules checked
 oos provenance: 21 row(s) carry a submitted block superseded by the gated split; 1 submitted-only; 116 row(s) recorded why they have no gated holdout
 retired 8 stale ledger(s): tips_breakeven, carry_roll_down, post_pump_distribution, Long TLT when RSI<30 and above SMA200, 5d hold, Copper/gold ratio 60d z-score mean-reversion (30d hold), Treasury duration momentum: TLT-IEF 20d return spread >1% -> long TLT/short IEF 10d
 flagged 1 ledger(s) over a year old: ta_candle_vcp_break_h10
-code links: 88 row(s) relinked, 38 row(s) retagged from the registry BLOCKED table
+code links: 88 row(s) relinked, 37 row(s) retagged from the registry BLOCKED table
 re-minted evidence.dsr on 1 row(s) after the final ledger transform
 code links: every code_path resolves to a file in this repo
-pbo cscv artifact written (pbo=0.000, n=219, splits=70)
+pbo cscv artifact written (pbo=0.000, n=220, splits=70)
 pbo gate: 6 row(s) capped at OBSERVE (pbo above 0.05 x6)
 falsifier default applied to 1 row(s) that shipped a caveat at n>=100
 price-identity quarantine: 4 row(s) held out of evidence (ET-05, FU-04, HERMES-CRYPTO-VOLTREND20, R13_meme_rev)
-ledger twins: 226 row(s) compared, 23 pair(s) disclosed (5 identical, 1 near-identical, 6 containment, 11 overlap; 2 cross-class); 11 row(s) without a symbol excluded from pairing
+ledger twins: 227 row(s) compared, 23 pair(s) disclosed (5 identical, 1 near-identical, 6 containment, 11 overlap; 2 cross-class); 11 row(s) without a symbol excluded from pairing
 published 7 class benchmark panel(s): BTC-USD_1d.csv, ES_F_1d.csv, EURUSD_X_1d.csv, GLD_1d.csv, IWC_1d.csv, SPY_1d.csv, TLT_1d.csv
 296 strategies from 52 agent(s)
-status: {'ELIMINATED': 98, 'ACCUMULATING': 56, 'BLOCKED_ON_DATA': 35, 'OBSERVE': 72, 'GATE': 4, 'CANDIDATE': 19, 'QUARANTINED': 4, 'RETIRED': 8}
+status: {'ELIMINATED': 98, 'ACCUMULATING': 57, 'BLOCKED_ON_DATA': 34, 'OBSERVE': 72, 'GATE': 4, 'CANDIDATE': 19, 'QUARANTINED': 4, 'RETIRED': 8}
 wrote docs/strategy_hub/strategies.html and strategies_hub.json
 OK (exit 0)
 
@@ -316,12 +306,12 @@ gates (n>=100, t>=2, pf>=1.2, mean>0)
   falsifier TRIGGERED (board ELIMINATED): 85
   ...of which still pass all four gates:  7
 published population (invariant 4)
-  payload closed trades:                 106968
-  trade_log.csv rows:                    106968
+  payload closed trades:                 106868
+  trade_log.csv rows:                    106868
   missing from the CSV:                  0 trade(s) across 0 row(s)
   duplicated trade_ids in the CSV:       0
-  timestamp_view total vs CSV rows:      106968 vs 106968
-  stamp kinds json/csv:                  intraday 2712/2712  date_only 99359/99359  unknown 4897/4897
+  timestamp_view total vs CSV rows:      106868 vs 106868
+  stamp kinds json/csv:                  intraday 2582/2582  date_only 99389/99389  unknown 4897/4897
 
 integrity gate (WARN mode, invariants 1/3/4; 2 is delegated to hub_ledger_export.py --check)
   PASS  no violation in the invariants this tool owns
@@ -342,10 +332,10 @@ WORST OFFENDERS (top 10: DRIFT by gap, then NO_LEDGER by claim size, then SUBSET
   HERMES-CRYPTO-VOLTREND20   DRIFT         4412     4412    3.3024    3.3024     1.36     1.59  t 1.36!=10.346
   HERMES-EQUITY-RSI-LLY14-30 DRIFT          410      410    2.2448    2.2448     2.56     2.88  t 2.56!=7.657
 
-t basis of the published t: {"clustered": 73, "None": 124, "both": 96, "iid": 3}
+t basis of the published t: {"clustered": 73, "None": 123, "both": 97, "iid": 3}
 rows whose t_source label disagrees with the basis that reproduced it: 2
 DRIFT rows whose clustered stats are unreproducible because the ledger has no dates: 6
-refreshed manifest snapshot: hub_json e9c665204a484416, trade_log 35c93dbdb4faa954
+refreshed manifest snapshot: hub_json c6a2c0fd3c33ba05, trade_log 4c0349ddec034091
 
 CANARY FAILED: 38 DRIFT + 0 NO_LEDGER rows do not reconcile with the hub's own ledger
 FAILED (exit 2)
@@ -354,21 +344,7 @@ FAILED (exit 2)
 --- panel_freshness_gate.py ---
 $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/panel_freshness_gate.py --current docs/strategy_hub/strategies_hub.json --previous git:HEAD --panel-dir data/cache/hub_scan --table-out docs/strategy_hub/panel_freshness.json
 panel-freshness: previous=git:HEAD (2026-12-20T12:54:45.357546+00:00) current=docs/strategy_hub/strategies_hub.json (296 rows), 296 row(s) compared
-REGRESSION row=CM-04 symbol=(row) kind=row_emptied latest_exit 2026-11-25 -> None (n 97 -> 0)  # row kept no dated exits at all
-REGRESSION row=CR-08 symbol=BTCUSDT kind=symbol latest_exit 2026-12-08 -> 2026-11-24 (n 21 -> 217)
-data incident: 116 closed trade(s) lost, 0 re-dated backwards, 9 re-dated forwards (panel advanced), rows CM-04,CR-08
-  lost     CM-04 GC=F 2003-01-31..2003-03-04 MONTHLY x1
-  lost     CM-04 GC=F 2003-03-05..2003-04-03 MONTHLY x1
-  lost     CM-04 GC=F 2003-05-12..2003-06-11 MONTHLY x1
-  lost     CM-04 GC=F 2003-06-12..2003-07-14 MONTHLY x1
-  lost     CM-04 GC=F 2003-09-25..2003-10-24 MONTHLY x1
-  lost     CR-08 BTCUSDT 2026-07-01..2026-07-08 CONVERGENCE x1
-  lost     CR-08 BTCUSDT 2026-07-09..2026-07-16 CONVERGENCE x1
-  lost     CR-08 BTCUSDT 2026-07-16..2026-07-23 CONVERGENCE x1
-  lost     CR-08 BTCUSDT 2026-07-24..2026-07-31 CONVERGENCE x1
-  lost     CR-08 BTCUSDT 2026-08-01..2026-08-08 CONVERGENCE x1
-  lost by row: CM-04 x97
-  lost by row: CR-08 x19
+data incident: 0 closed trade(s) lost, 0 re-dated backwards, 9 re-dated forwards (panel advanced), rows -
 | symbol | rows | first | last | sessions behind | convention | file |
 |---|---:|---|---|---:|---|---|
 | ADA-USD | 3313 | 2017-11-09 | 2026-12-04 | 17 | ohlc | ADA-USD_1d.csv |
@@ -415,41 +391,26 @@ data incident: 116 closed trade(s) lost, 0 re-dated backwards, 9 re-dated forwar
 panel newest bar: 2026-12-21
 no panel file (289 symbol(s) the hub trades): ABEV, ACB, ACHR, ACN, ACP, ADAUSDT, ADBE, AEMD, AIRI, AKBA, AMAT, AMC ...
 wrote docs/strategy_hub/panel_freshness.json
-FAIL: 2 latest-exit regression(s) across 2 row(s) [CM-04, CR-08] - a regen may not publish a shorter history (see docs/strategy_hub/panel_freshness.json)
-FAILED (exit 1)
+PASS: every row's latest exit is >= the previous regen's
+OK (exit 0)
 
 ## 7. Summary
 Total strategies: 296
-Status breakdown: {'ELIMINATED': 98, 'ACCUMULATING': 56, 'BLOCKED_ON_DATA': 35, 'OBSERVE': 72, 'GATE': 4, 'CANDIDATE': 19, 'QUARANTINED': 4, 'RETIRED': 8}
+Status breakdown: {'ELIMINATED': 98, 'ACCUMULATING': 57, 'BLOCKED_ON_DATA': 34, 'OBSERVE': 72, 'GATE': 4, 'CANDIDATE': 19, 'QUARANTINED': 4, 'RETIRED': 8}
 Class performance:
-  CRYPTO     n=17716 mean=  3.7411 t=   5.0
+  CRYPTO     n=17520 mean=  3.7748 t=  4.99
   EQUITY     n=13180 mean=  1.2791 t= 10.73
   ETF        n=16050 mean=   0.653 t=  9.15
   FOREX      n=19492 mean= -0.0164 t= -0.58
-  COMMODITY  n= 4147 mean=  0.5859 t=  2.05
-  BOND       n= 5978 mean=  0.0535 t=   1.5
+  COMMODITY  n= 4244 mean=  0.5936 t=  2.13
+  BOND       n= 5977 mean=  0.0532 t=  1.49
   FUTURES    n=24240 mean=  0.0861 t=  2.53
   PENNY      n= 4165 mean=  0.5631 t=  2.78
   MEMECOIN   n=  618 mean=  3.9934 t=  3.41
   OPTIONS    n= 1235 mean=  0.2087 t=  0.81
 
 ### Data incident — panel freshness (not an off-by-one)
-verdict: REGRESSION  |  previous: git:HEAD (2026-12-20T12:54:45.357546+00:00)  |  current: 2026-12-21T01:49:47.453330+00:00
-116 closed trade(s) lost, 0 re-dated backwards, 9 re-dated forwards (panel advanced)
-  lost by row: CM-04 x97, CR-08 x19
-  CM-04 (row): latest exit 2026-11-25 -> None (row_emptied, n 97 -> 0)
-  CR-08 BTCUSDT: latest exit 2026-12-08 -> 2026-11-24 (symbol, n 21 -> 217)
-  LOST      CM-04 GC=F 2003-01-31..2003-03-04 MONTHLY x1
-  LOST      CM-04 GC=F 2003-03-05..2003-04-03 MONTHLY x1
-  LOST      CM-04 GC=F 2003-05-12..2003-06-11 MONTHLY x1
-  LOST      CM-04 GC=F 2003-06-12..2003-07-14 MONTHLY x1
-  LOST      CM-04 GC=F 2003-09-25..2003-10-24 MONTHLY x1
-  LOST      CR-08 BTCUSDT 2026-07-01..2026-07-08 CONVERGENCE x1
-  LOST      CR-08 BTCUSDT 2026-07-09..2026-07-16 CONVERGENCE x1
-  LOST      CR-08 BTCUSDT 2026-07-16..2026-07-23 CONVERGENCE x1
-  LOST      CR-08 BTCUSDT 2026-07-24..2026-07-31 CONVERGENCE x1
-  LOST      CR-08 BTCUSDT 2026-08-01..2026-08-08 CONVERGENCE x1
+verdict: PASS  |  previous: git:HEAD (2026-12-20T12:54:45.357546+00:00)  |  current: 2026-12-21T02:24:02.086066+00:00
+0 closed trade(s) lost, 0 re-dated backwards, 9 re-dated forwards (panel advanced)
 
---- Run complete at 2026-12-21T01:50:25.990036+00:00 ---
-
-**RUN FAILED — panel freshness: a row's latest exit moved backwards. This regen must not be published as a fresh hub; see docs/strategy_hub/panel_freshness.json and the section above.**
+--- Run complete at 2026-12-21T02:24:40.442965+00:00 ---
