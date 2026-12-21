@@ -32,6 +32,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+
 
       - name: Setup Python
         uses: actions/setup-python@v7
@@ -125,6 +128,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+
 
       - name: Download market data
         uses: actions/download-artifact@v8
@@ -179,6 +185,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+
 
       - name: Download results artifact
         uses: actions/download-artifact@v8
@@ -302,6 +311,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+
 
       - name: Deploy to findtorontoevents.ca
         uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287  # v4.4.0

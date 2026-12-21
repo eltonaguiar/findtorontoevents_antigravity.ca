@@ -43,6 +43,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+        with:
+          required-files: scripts/db_export_runner.php
+
 
       - name: Install dependencies
         run: sudo apt-get install -y lftp

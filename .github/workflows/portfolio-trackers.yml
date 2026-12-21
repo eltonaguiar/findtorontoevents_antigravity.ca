@@ -23,6 +23,9 @@ jobs:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
           filter: blob:none
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+
 
       - uses: actions/setup-python@v7
         with:

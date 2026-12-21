@@ -44,6 +44,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+        with:
+          required-files: tools/run_movies_refresh.py
+
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
