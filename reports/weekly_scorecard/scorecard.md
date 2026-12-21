@@ -1,6 +1,6 @@
 # Weekly scorecard
 
-_generated 2026-12-14 06:46 UTC by `tools/weekly_scorecard.py`_
+_generated 2026-12-21 06:35 UTC by `tools/weekly_scorecard.py`_
 
 T-bill hurdle used throughout: **3.50%/yr**
 
@@ -21,8 +21,7 @@ T-bill hurdle used throughout: **3.50%/yr**
 ## State notes
 
 - Provenance ledger is EMPTY - no pick has yet been recorded at emit time, so no result can be forward-credited.
-- provenance gate could not run: module 'provenance_resolver' has no attribute 'gate_problems'
-- provenance gate: gate could not run: module 'provenance_resolver' has no attribute 'gate_problems'
+- provenance gate: PASS (no picks emitted yet -- nothing to measure)
 - NOT RUN: harness certification (drift detector) (`reports/harness_certification/latest.json`)
 - NOT RUN: live ledger mine (leakage + per-class + attribution) (`reports/ledger_mine/ledger_mine.json`)
 - NOT RUN: pick survival + regime conditioning (`reports/survival_regime/survival_regime.json`)
