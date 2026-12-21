@@ -26,9 +26,14 @@ address is the one case that was never in question.
 ## How it was verified
 
 - `actionlint` 1.7.7 and `yaml.safe_load` pass on the new file.
-- Dispatched on the `ops/hosted-db-egress-probe` branch with
-  `db_user=ejaguiar1_stocks`, `db_name=ejaguiar1_stocks`,
+- Dispatched on `main` with `db_user=ejaguiar1_stocks`, `db_name=ejaguiar1_stocks`,
   `password_source=mysql_password`, and read the logged `LOGIN:` line.
+- The first hosted runs (50884710749, 50884715149) never reached a login. The
+  hosted image has no `mysql-connector-python` and `pip install --user` fails
+  on it, and `fromJSON()` on the absent `DB_PASSWORDS_JSON` failed the run at
+  template expansion. The probe now installs the driver with
+  `--break-system-packages` and parses the raw JSON secret inside the step, so
+  a missing secret reports `password_present=False` instead of failing the run.
 - `password_source=json_sportsbet` reads `DB_PASSWORDS_JSON`, which is not
   among the repository's secrets; the run for it reports
   `password_present=False` and cannot measure a login until that secret exists.
