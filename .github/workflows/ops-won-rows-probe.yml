@@ -1,0 +1,98 @@
+name: Ops WON rows probe
+
+# Read-only diagnostic for the DB Freshness Guardian `status_standardization`
+# check: the live `trading_picks` table holds rows with the non-canonical
+# status `WON`. This job prints those rows (and the newest canonical TP_HIT rows
+# for comparison) so `source_system` + timestamps can identify the writer.
+#
+# It runs SELECTs only: no INSERT, UPDATE or DELETE, and it prints no
+# credential. Manual dispatch only.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-won-rows-probe
+  cancel-in-progress: false
+
+env:
+  PYTHONPATH: ${{ github.workspace }}
+
+jobs:
+  probe:
+    name: Read WON rows from trading_picks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Install DB driver
+        run: python3 -m pip install --quiet 'pymysql>=1.1'
+
+      - name: Probe trading_picks (read-only)
+        env:
+          # Same mapping as db-freshness-guardian.yml: resolved by tools/db_env.get_stocks_creds().
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+          DB_PASS_BACKTESTS: ${{ secrets.DB_PASS_BACKTESTS || secrets.MYSQL_PASSWORD }}
+          DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
+          DB_BACKTESTS_PASSWORD: ${{ secrets.DB_PASS_BACKTESTS || secrets.MYSQL_PASSWORD || secrets.DB_BACKTESTS_PASSWORD }}
+        run: |
+          set -uo pipefail
+          # Always exit 0: the rows are evidence either way, and a non-zero exit
+          # would turn a diagnostic into a red check.
+          python3 - <<'PYEOF' || echo "::warning title=WON rows probe::probe step reported an error above; rows may be incomplete"
+          import sys
+          import pymysql
+          from tools.db_env import get_stocks_creds
+
+          creds = get_stocks_creds()
+          conn = pymysql.connect(**creds)
+          try:
+              cur = conn.cursor()
+              cur.execute("SHOW COLUMNS FROM trading_picks")
+              columns = [r[0] for r in cur.fetchall()]
+              print("trading_picks columns:", ", ".join(columns))
+
+              base = "id, symbol, strategy, source_system, status, exit_reason, pnl_pct, created_at, closed_at"
+              select = base + (", updated_at" if "updated_at" in columns else "")
+              order = " ORDER BY created_at DESC LIMIT 20"
+
+              cur.execute("SELECT " + select + " FROM trading_picks WHERE status='WON'" + order)
+              won_rows = cur.fetchall()
+              print(f"\nWON rows ({len(won_rows)} shown, newest first) [{select}]:")
+              for row in won_rows:
+                  print("  ", row)
+
+              cur.execute("SELECT status, COUNT(*) FROM trading_picks GROUP BY status ORDER BY status")
+              print("\nstatus counts [status, count]:")
+              for row in cur.fetchall():
+                  print("  ", row)
+
+              sources = sorted({r[3] for r in won_rows if r[3]})
+              print("\nnewest 5 TP_HIT rows per WON source_system [", select, "]:")
+              if not sources:
+                  print("   (no WON row carries a source_system; nothing to compare against)")
+              for source in sources:
+                  cur.execute(
+                      "SELECT " + select + " FROM trading_picks WHERE status='TP_HIT' AND source_system=%s"
+                      " ORDER BY created_at DESC LIMIT 5",
+                      (source,),
+                  )
+                  print(f"  source_system={source!r}:")
+                  for row in cur.fetchall():
+                      print("    ", row)
+          finally:
+              conn.close()
+          PYEOF
+          exit 0

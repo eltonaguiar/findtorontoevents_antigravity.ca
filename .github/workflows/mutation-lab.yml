@@ -21,7 +21,7 @@ jobs:
   # Stage 1: SCOUT  Identify top winners & worst losers
   # 
   scout:
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -62,7 +62,7 @@ jobs:
   # 
   mutate-amplify:
     needs: scout
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       matrix:
@@ -111,7 +111,7 @@ jobs:
   # 
   mutate-invert:
     needs: scout
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       matrix:
@@ -160,7 +160,7 @@ jobs:
   # 
   mutate-hybrid:
     needs: scout
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       matrix:
@@ -210,7 +210,7 @@ jobs:
   promote:
     needs: [mutate-amplify, mutate-invert, mutate-hybrid]
     if: ${{ !cancelled() }}
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7

@@ -27,17 +27,12 @@ permissions:
 
 jobs:
   scan:
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Recover stale runner workspace
-        uses: ./.github/actions/recover-workspace
-        with:
-          required-files: mercury2/__init__.py mercury2/metrics_report.py
-
       - uses: actions/setup-python@v7
         with:
           update-environment: true

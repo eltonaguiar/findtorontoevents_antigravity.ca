@@ -16,8 +16,9 @@ name: DB Connectivity Probe (GitHub-hosted runner)
 # error text and exits 0, because this is a measurement, not a gate. It never
 # prints a password (only `password_present=True/False`).
 #
-# `mysql-connector-python` is not on the GitHub-hosted image (the gx10 box has it
-# preinstalled), so the login step installs it before connecting.
+# It connects with `pymysql`, installed in the login step the same way
+# `db-credentials-test.yml` installs it: the hosted image ships neither driver,
+# and the gx10 probe's `mysql-connector-python` fallback does not install there.
 #
 # The DB_PASSWORDS_JSON secret is referenced in workflow files but is not among
 # the repository's secrets, so `password_source=json_sportsbet` reports
@@ -72,17 +73,18 @@ jobs:
         run: |
           python3 - <<'PYEOF'
           import json, os, subprocess, sys
+          print("installing pymysql")
+          inst = subprocess.run([sys.executable, "-m", "pip", "install",
+                                  "--break-system-packages", "pymysql"],
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+          for line in (inst.stdout or "").splitlines()[-3:]:
+              print("  pip: %s" % line)
           try:
-              import mysql.connector as my
-          except ImportError:
-              print("mysql-connector-python missing; installing")
-              subprocess.run([sys.executable, "-m", "pip", "install", "--quiet",
-                              "--break-system-packages", "mysql-connector-python"], check=False)
-              try:
-                  import mysql.connector as my
-              except ImportError as e:
-                  print("INSTALL: FAIL %s" % e)
-                  sys.exit(2)
+              import pymysql as my
+              print("INSTALL: OK pymysql %s" % my.__version__)
+          except ImportError as e:
+              print("INSTALL: FAIL %s" % e)
+              sys.exit(2)
 
           source = os.environ["PASSWORD_SOURCE"]
           if source == "json_sportsbet":
@@ -99,7 +101,7 @@ jobs:
           name = os.environ["DB_NAME"]
           print("user=%s host=%s schema=%s  password_present=%s" % (user, host, name, bool(pwd)))
           try:
-              cn = my.connect(host=host, user=user, password=pwd, database=name, connection_timeout=20)
+              cn = my.connect(host=host, user=user, password=pwd, database=name, connect_timeout=20)
               cur = cn.cursor()
               cur.execute("SELECT USER(), CURRENT_USER()")
               row = cur.fetchone()

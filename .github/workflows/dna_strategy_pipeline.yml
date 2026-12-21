@@ -58,7 +58,7 @@ env:
 jobs:
   evolve-strategies:
     name: Evolve Strategy Population
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     # FIX 2026-04-06: added job-level timeout. Without this, the job ran indefinitely
     # (observed: 1h54m and 4h40m before cancel-in-progress killed them). 45min is
     # generous — typical runs complete in 15-25min.
@@ -112,7 +112,7 @@ jobs:
   generate-picks:
     name: Generate Active Picks
     needs: evolve-strategies
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
       picks_generated: ${{ steps.gen.outputs.picks_count }}
@@ -221,7 +221,7 @@ jobs:
   phoenix-revival:
     name: Check Phoenix Revival Candidates
     needs: generate-picks
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Checkout repository
@@ -270,7 +270,7 @@ jobs:
   notify:
     name: Send Notifications
     needs: [generate-picks, phoenix-revival]
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     if: always()
     
@@ -288,7 +288,7 @@ jobs:
   factory-register:
     name: Register DNA Factory Strategies
     needs: evolve-strategies
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Checkout repository
@@ -331,7 +331,7 @@ jobs:
   check-promotions:
     name: Quick Promotion Check
     needs: [generate-picks]
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
@@ -369,7 +369,7 @@ jobs:
   evaluate-promotions:
     name: Evaluate Tier Promotions
     needs: [generate-picks, factory-register]
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Checkout repository
