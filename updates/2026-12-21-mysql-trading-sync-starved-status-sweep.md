@@ -60,3 +60,11 @@ the next `:54` run that jobs start (rather than being cancelled with zero jobs) 
 the `:01` guard reports `status_standardization` absent. If `WON` reappears after the
 writer fix, the emitting path is one the canonical helper does not yet cover, and that —
 not the guard — is the next thing to chase.
+
+## Confirmed on the guard itself
+
+Dispatched `db-freshness-guardian` against main after the data fix (run **50878072128**):
+`overall=YELLOW` — the `status_standardization` finding is **absent**, and the verdict step
+printed `DB freshness YELLOW (degraded, not failing)`, job `success`. Before the fix the same
+guard reported `overall=RED` with `status_standardization: 3 non-canonical status row(s)` and
+exited 1. The remaining YELLOW is unrelated staleness, not this defect.
