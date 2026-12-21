@@ -1,5 +1,11 @@
 name: DB Connectivity Probe (self-hosted, fixed IP)
 
+# 2026-12-21 correction: GitHub-hosted jobs CAN log in to mysql.50webs.com
+# (shown by `forward-observations-ingest.yml` run 50872187387 and by
+# `mysql-trading-sync.yml` run 50886260174). The 1045 note below is kept as
+# history; it no longer holds and does not require the self-hosted runner.
+# This probe remains the gx10-side check of the same login.
+#
 # Issue #1917: mysql.50webs.com rejects GitHub-hosted runners with
 #   1045 Access denied for user 'ejaguiar1_stocks'@'<rotating IP>'
 # because the grant is host-scoped and hosted-runner egress IPs rotate.
