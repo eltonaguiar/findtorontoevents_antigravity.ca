@@ -41,6 +41,31 @@ jobs:
     timeout-minutes: 45
 
     steps:
+      # 2026-12-22: on the gx10 self-hosted runner a previous job can leave skip-worktree
+      # bits in the index. `actions/checkout` then fails INSIDE its own force-checkout with
+      # "Path '...' not uptodate; will not remove from working tree" (run 50748305919,
+      # 2026-12-21T12:11Z, 20+ gha_logs paths). The composite recover-workspace step below
+      # cannot help, because it runs AFTER checkout and the checkout step is what abortss.
+      # This must be inline (a composite action cannot run before checkout in the same job).
+      - name: Clear stale skip-worktree bits before checkout
+        shell: bash
+        run: |
+          set -uo pipefail
+          # A hosted runner starts with no workspace, so .git is absent on its first job and
+          # this is a no-op there. Only a reused self-hosted workspace can carry stale bits.
+          cd "${GITHUB_WORKSPACE:-$PWD}" 2>/dev/null || exit 0
+          [ -d .git ] || { echo "no .git yet (fresh workspace); nothing to clear"; exit 0; }
+          n=$(git ls-files -v 2>/dev/null | grep -c '^S' || true)
+          if [ "${n:-0}" -gt 0 ]; then
+            echo "::warning::clearing $n stale skip-worktree path(s) before checkout"
+            git ls-files -v | awk '$1=="S"{$1="";sub(/^ /,"");print}' | tr '\n' '\0' \
+              | xargs -0 -r -- git update-index --no-skip-worktree \
+              || echo "::warning::could not clear every skip-worktree bit"
+          else
+            echo "no stale skip-worktree paths"
+          fi
+          # A dirty tracked tree makes the same checkout abort; restore it too.
+          git checkout --force -- . 2>/dev/null || true
       - name: Checkout repository
         uses: actions/checkout@v7
       - name: Recover stale runner workspace
