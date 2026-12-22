@@ -1,5 +1,12 @@
 name: WSL Runner Manager
 
+# The Windows/WSL runner host was retired on 2026-12-22. The gx10 self-hosted
+# pool is Linux (ARM64) and runs its 4 runners as user systemd services
+# (gx10-runner-b, gx10-runner-c, gx10-runner-3, gx10-runner-4) on
+# eaguiar2015@192.168.2.52. This workflow is dispatch-only and now runs on a
+# GitHub-hosted Ubuntu runner instead of windows-latest; it prints the note
+# below because it has no SSH access to the gx10 host from CI.
+
 on:
   workflow_dispatch:
     inputs:
@@ -20,83 +27,26 @@ concurrency:
 
 jobs:
   manage-runner:
-    runs-on: windows-latest
-    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     if: github.event.inputs.action != 'status'
-    
+
     steps:
-      # No checkout: this job only prints `wsl -l -v` output and never reads the
-      # repo. The checkout was the only failure: run 48072872087 died with
-      # "unable to create file final_2026_11_14/.../PF5_recent_files_merge_plan.md:
-      # Filename too long" because Windows runners still enforce MAX_PATH and this
-      # tree has 52k files with deep paths.
       - name: Manage WSL Runner
-        shell: powershell
+        shell: bash
         run: |
-          $action = "${{ github.event.inputs.action }}"
-          
-          # Note: This workflow only works when run from the local machine with WSL
-          # Cloud runners cannot access your local WSL instance
-          
-          Write-Host "Action requested: $action" -ForegroundColor Cyan
-          Write-Host "  This workflow must be run from a self-hosted runner with WSL access" -ForegroundColor Yellow
-          Write-Host "   or executed locally with: gh workflow run wsl-runner-manager.yml -f action=$action" -ForegroundColor Yellow
-          
-          # Check WSL status.
-          # Run 48159751220 failed here with exit code 1 and no explanation: the
-          # last command in the block was the bare `wsl -l -v`, so on a hosted
-          # windows-latest runner (which has no WSL) PowerShell propagated its
-          # non-zero exit as the step's status. Capture the code, name the cause,
-          # and do not turn "this host has no WSL" into a red run - the same
-          # convention check-status already uses. Nothing can be managed on this
-          # host, so there is nothing to report as failed.
-          $wslList = & wsl -l -v 2>&1
-          $wslExit = $LASTEXITCODE
-          Write-Host "`nWSL Status:" -ForegroundColor Cyan
-          Write-Host $wslList
-          if ($wslExit -ne 0) {
-            Write-Host "::warning::wsl -l -v exited $wslExit - this runner has no WSL (hosted runners cannot reach a local WSL instance). Requested action '$action' cannot be applied here; run this on the self-hosted WSL host or locally with: gh workflow run wsl-runner-manager.yml -f action=$action"
-            exit 0
-          }
-          Write-Host "WSL is available on this runner." -ForegroundColor Green
+          action="${{ github.event.inputs.action }}"
+          echo "Action requested: $action"
+          echo "::warning::The Windows/WSL runner host was retired on 2026-12-22. The gx10 runners are Linux user services (gx10-runner-{b,c,3,4}) on eaguiar2015@192.168.2.52; manage them there with 'systemctl --user start|stop|restart gx10-runner-<name>' over SSH. No SSH credentials are configured for GitHub-hosted runners, so nothing was changed."
 
   check-status:
-    runs-on: windows-latest
-    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     if: github.event.inputs.action == 'status'
-    
+
     steps:
       - name: Check Runner Status
-        shell: powershell
+        shell: bash
         run: |
-          Write-Host "Checking WSL Runner Status..." -ForegroundColor Cyan
-
-          # The distro name was hardcoded to UbuntuRecovered, which exists on the
-          # desktop but not on every runner that can pick this job up - there it
-          # failed with "There is no distribution with the supplied name" and turned
-          # a status report into a red run. Detect the distro instead, and treat
-          # "WSL not installed here" as a skip rather than a failure.
-          $distro = $env:WSL_DISTRO
-          if (-not $distro) {
-            $installed = @(wsl -l -q 2>$null | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-            $preferred = @('Ubuntu', 'UbuntuRecovered', 'Ubuntu-24.04', 'Ubuntu-22.04')
-            $distro = ($preferred | Where-Object { $installed -contains $_ } | Select-Object -First 1)
-            if (-not $distro) { $distro = $installed | Select-Object -First 1 }
-          }
-
-          if (-not $distro) {
-            Write-Host "::warning::No WSL distribution on this runner - skipping the WSL status check (not a failure)"
-            exit 0
-          }
-          Write-Host "Using WSL distro: $distro"
-
-          $process = wsl -d $distro -- bash -c "ps aux | grep -v grep | grep run.sh" 2>$null
-          if ($process) {
-            Write-Host " WSL Runner is RUNNING" -ForegroundColor Green
-            Write-Host $process
-          } else {
-            Write-Host " WSL Runner is NOT RUNNING" -ForegroundColor Yellow
-          }
-          
-          # Check GitHub API for runner status
-          Write-Host "`nChecking GitHub registered runners..." -ForegroundColor Cyan
+          echo "Checking runner status..."
+          echo "::warning::The Windows/WSL runner host was retired on 2026-12-22. The gx10 runners are Linux user services (gx10-runner-{b,c,3,4}) on eaguiar2015@192.168.2.52; check them there with 'systemctl --user list-units --type=service | grep gx10-runner' over SSH. No SSH credentials are configured for GitHub-hosted runners."

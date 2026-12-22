@@ -88,20 +88,12 @@ jobs:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
-      - name: Set up Python (cloud)
-        if: runner.os != 'Windows'
+      - name: Set up Python
         uses: actions/setup-python@v7
         with:
           update-environment: true
           python-version: '3.11'
           cache: 'pip'
-
-      - name: Set up Python (self-hosted Windows)
-        if: runner.os == 'Windows'
-        run: |
-          echo "C:/Users/zerou/AppData/Local/Programs/Python/Python312" >> $GITHUB_PATH
-          echo "C:/Users/zerou/AppData/Local/Programs/Python/Python312/Scripts" >> $GITHUB_PATH
-          "C:/Users/zerou/AppData/Local/Programs/Python/Python312/python.exe" --version
 
       - name: Install dependencies
         run: |
