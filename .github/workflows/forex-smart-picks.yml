@@ -35,6 +35,15 @@ jobs:
             echo "reset: $([ -d .git ] && echo present) sparse=$([ "$(git config --local --bool core.sparseCheckout 2>/dev/null)" = "true" ] && echo yes || echo no)"
             git reset --hard -q
             git clean -ffdxq
+            # A second, distinct workspace state survives reset --hard: a skip-worktree bit on a
+            # file whose content is gone. Checkout then SUCCEEDS and the job fails later with
+            #   python3: can't open file '...': [Errno 2] No such file or directory
+            # because the S bit tells git the file is intentionally absent. reset --hard does not
+            # clear it, so clear it explicitly (verified by the omp seat against the five
+            # 2026-12-22 short-tree failures). Harmless when there are no S bits.
+            git ls-files -v | awk '/^S/{print substr($0,3)}' | while IFS= read -r p; do
+              git update-index --no-skip-worktree -- "$p" || :
+            done
             if [ "$(git config --local --bool core.sparseCheckout 2>/dev/null)" = "true" ]; then
               git sparse-checkout disable
             fi
