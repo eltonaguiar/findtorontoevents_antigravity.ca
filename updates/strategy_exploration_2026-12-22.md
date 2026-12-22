@@ -1,4 +1,4 @@
-# Strategy Exploration Run — 2026-12-22T00:34:00.602735+00:00
+# Strategy Exploration Run — 2026-12-22T01:24:38.054771+00:00
 
 ## 1. Refreshing cached data
 --- yfinance refresh ---
@@ -148,15 +148,15 @@ TIMEOUT after 60s
 $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/registry_measure.py
   FX-10  FOREX     n=1651 mean=  -0.0385 t= -1.84 pf= 0.89 wr= 48.2
   CM-03  COMMODITY n=  27 mean=  16.8104 t=  3.06 pf= 3.89 wr= 66.7
-  CM-05  COMMODITY n= 171 mean=   1.8152 t=  3.27 pf= 1.89 wr= 57.9
+  CM-05  COMMODITY n= 171 mean=   1.8084 t=  3.25 pf= 1.89 wr= 57.3
   CM-07  COMMODITY n=  83 mean=   0.9352 t=  1.09 pf= 1.41 wr= 50.6
   CM-09  COMMODITY n= 167 mean=   1.2263 t=  0.76 pf= 1.37 wr= 50.3
   CM-12  COMMODITY n= 602 mean=  -0.5407 t= -1.09 pf= 0.68 wr= 46.7
   BD-01  BOND      n= 118 mean=     -0.1 t= -0.26 pf= 0.89 wr= 20.3
   BD-03  BOND      n= 118 mean=  -0.3535 t=  -1.9 pf= 0.61 wr= 44.9
   BD-05  BOND      n=  48 mean=  -0.8396 t= -1.76 pf= 0.51 wr= 33.3
-  BD-06  BOND      n= 293 mean=  -0.0863 t= -1.05 pf= 0.85 wr= 44.7
-  BD-07  BOND      n= 351 mean=   0.0146 t=   0.1 pf= 1.02 wr= 51.9
+  BD-06  BOND      n= 293 mean=  -0.0874 t= -1.07 pf= 0.85 wr= 44.7
+  BD-07  BOND      n= 351 mean=   0.0133 t=   0.1 pf= 1.01 wr= 51.9
   BD-09  BOND      n= 108 mean=  -0.2604 t= -1.43 pf= 0.56 wr= 43.5
   MC-08  MEMECOIN  n= 162 mean=   0.8629 t=  0.94 pf= 1.22 wr= 57.4
   MC-09  MEMECOIN  n=   1 mean= -53.2468 t=  None pf=  0.0 wr=  0.0
@@ -187,9 +187,9 @@ OK (exit 0)
 --- strategy_explorer.py ---
 $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/strategy_explorer.py
 minervini_trend_template   COMMODITY    860   +0.703   +0.295   -0.085   0.346   True WEAK        
-engulfing_bull             EQUITY      1024   +0.438   +0.109   -0.170   0.338   True WEAK        
+engulfing_bull             EQUITY      1024   +0.437   +0.109   -0.170   0.335   True WEAK        
 cci_extreme                ETF          571   +0.386   +0.180   -0.080   0.331   True WEAK        
-dual_momentum_12_1         COMMODITY    980   +0.830   +0.301   -0.120   0.285   True WEAK        
+dual_momentum_12_1         COMMODITY    980   +0.829   +0.301   -0.120   0.285   True WEAK        
 connors_rsi2_uptrend       ETF         2085   +0.126   +0.031   -0.080   0.273   True WEAK        
 
 Best hub row per class (gates passed):
@@ -246,7 +246,7 @@ in-sample        n=768 mean=+1.7075% t=6.73 pf=1.91
 split-half       t1=3.49 (n=384)  t2=6.17 (n=384)
 walk-forward     n=540 mean=1.3953% t=5.04 (train 2y / test 1y)
 vs SPY hold      excess=0.1407% t=0.61 (n=768)
-risk-adjusted    momentum sharpe=0.46 maxDD=-59.8% vs SPY sharpe=0.46 maxDD=-56.5%  (1993-12-29..2026-12-21)
+risk-adjusted    momentum sharpe=0.46 maxDD=-59.8% vs SPY sharpe=0.46 maxDD=-56.5%  (1993-12-29..2026-12-18)
 deflated t       3.85  (after 63 variants)
 VERDICT          DRAWDOWN_MITIGATION
 wrote /home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/research/theory_lab/etf_momentum_validation.json
@@ -345,7 +345,7 @@ WORST OFFENDERS (top 10: DRIFT by gap, then NO_LEDGER by claim size, then SUBSET
 t basis of the published t: {"clustered": 73, "None": 123, "both": 97, "iid": 3}
 rows whose t_source label disagrees with the basis that reproduced it: 2
 DRIFT rows whose clustered stats are unreproducible because the ledger has no dates: 6
-refreshed manifest snapshot: hub_json ad96215dee7704e0, trade_log 1e5274bf1edc9843
+refreshed manifest snapshot: hub_json f0aa88119e06797d, trade_log ca0a267e70205172
 
 CANARY FAILED: 38 DRIFT + 0 NO_LEDGER rows do not reconcile with the hub's own ledger
 FAILED (exit 2)
@@ -355,7 +355,7 @@ FAILED (exit 2)
 $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/panel_freshness_gate.py --current docs/strategy_hub/strategies_hub.json --previous git:HEAD --panel-dir data/cache/hub_scan --table-out docs/strategy_hub/panel_freshness.json
 panel-freshness: previous=git:HEAD (2026-12-21T02:24:02.086066+00:00) current=docs/strategy_hub/strategies_hub.json (296 rows), 296 row(s) compared
 REGRESSION row=CR-08 symbol=BTCUSDT kind=symbol latest_exit 2026-12-08 -> 2026-11-24 (n 21 -> 217)
-data incident: 19 closed trade(s) lost, 0 re-dated backwards, 14 re-dated forwards (panel advanced), rows CR-08
+data incident: 19 closed trade(s) lost, 0 re-dated backwards, 10 re-dated forwards (panel advanced), rows CR-08
   lost     CR-08 BTCUSDT 2026-07-01..2026-07-08 CONVERGENCE x1
   lost     CR-08 BTCUSDT 2026-07-09..2026-07-16 CONVERGENCE x1
   lost     CR-08 BTCUSDT 2026-07-16..2026-07-23 CONVERGENCE x1
@@ -416,19 +416,19 @@ Total strategies: 296
 Status breakdown: {'ELIMINATED': 98, 'ACCUMULATING': 57, 'BLOCKED_ON_DATA': 34, 'OBSERVE': 72, 'GATE': 4, 'CANDIDATE': 19, 'QUARANTINED': 4, 'RETIRED': 8}
 Class performance:
   CRYPTO     n=17716 mean=  3.7411 t=   5.0
-  EQUITY     n=13180 mean=   1.279 t= 10.73
-  ETF        n=16050 mean=  0.6529 t=  9.15
-  FOREX      n=19493 mean= -0.0163 t= -0.58
-  COMMODITY  n= 4244 mean=   0.593 t=  2.12
-  BOND       n= 5978 mean=  0.0536 t=  1.49
-  FUTURES    n=24240 mean=  0.0861 t=  2.53
+  EQUITY     n=13180 mean=  1.2791 t= 10.73
+  ETF        n=16050 mean=  0.6528 t=  9.14
+  FOREX      n=19493 mean= -0.0164 t= -0.58
+  COMMODITY  n= 4244 mean=  0.5927 t=  2.12
+  BOND       n= 5978 mean=  0.0535 t=   1.5
+  FUTURES    n=24240 mean=   0.086 t=  2.53
   PENNY      n= 4165 mean=  0.5631 t=  2.78
   MEMECOIN   n=  618 mean=  3.9934 t=  3.41
   OPTIONS    n= 1235 mean=  0.2087 t=  0.81
 
 ### Data incident — panel freshness (not an off-by-one)
-verdict: REGRESSION  |  previous: git:HEAD (2026-12-21T02:24:02.086066+00:00)  |  current: 2026-12-22T00:52:31.047855+00:00
-19 closed trade(s) lost, 0 re-dated backwards, 14 re-dated forwards (panel advanced)
+verdict: REGRESSION  |  previous: git:HEAD (2026-12-21T02:24:02.086066+00:00)  |  current: 2026-12-22T01:49:22.525642+00:00
+19 closed trade(s) lost, 0 re-dated backwards, 10 re-dated forwards (panel advanced)
   lost by row: CR-08 x19
   CR-08 BTCUSDT: latest exit 2026-12-08 -> 2026-11-24 (symbol, n 21 -> 217)
   LOST      CR-08 BTCUSDT 2026-07-01..2026-07-08 CONVERGENCE x1
@@ -437,6 +437,6 @@ verdict: REGRESSION  |  previous: git:HEAD (2026-12-21T02:24:02.086066+00:00)  |
   LOST      CR-08 BTCUSDT 2026-07-24..2026-07-31 CONVERGENCE x1
   LOST      CR-08 BTCUSDT 2026-08-01..2026-08-08 CONVERGENCE x1
 
---- Run complete at 2026-12-22T00:53:20.237872+00:00 ---
+--- Run complete at 2026-12-22T01:50:22.828296+00:00 ---
 
 **RUN FAILED — panel freshness: a row's latest exit moved backwards. This regen must not be published as a fresh hub; see docs/strategy_hub/panel_freshness.json and the section above.**
