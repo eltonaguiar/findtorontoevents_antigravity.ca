@@ -400,18 +400,47 @@ def _run_source(creds, name, fn):
 
 
 def _print_inventory(creds, total):
-    conn = pymysql.connect(**creds)
+    """Print the per-system row counts.
+
+    2026-12-22: this is a REPORT, not part of the backfill. Run 50955805581
+    inserted all 28 rows (Claude Gainer ML 2, Super Signals 18, Regime
+    Terminal 8, the other two 0) and then reded the whole run because the
+    final `GROUP BY source_system` scan over at_local_picks exceeded the 60s
+    read_timeout on the shared host (02:39:13 start, 02:40:18 "Lost
+    connection to MySQL server during query (timed out)", 118s total). With
+    autocommit=True the rows were already durable, so the red build was pure
+    noise that hid the real result. Any failure here is a warning.
+    """
+    try:
+        conn = pymysql.connect(**creds)
+    except Exception as _e:  # noqa: BLE001 - a report must not fail the run
+        print(f"\n=== COMPLETE INVENTORY ({total} new rows) ===")
+        print(f"  (inventory unavailable - could not connect: {_e})")
+        return
     try:
         cur = conn.cursor()
-        cur.execute("SELECT source_system, COUNT(*) FROM at_local_picks GROUP BY source_system ORDER BY 2 DESC")
+        try:
+            cur.execute(
+                "SELECT source_system, COUNT(*) FROM at_local_picks "
+                "GROUP BY source_system ORDER BY 2 DESC"
+            )
+            rows = cur.fetchall()
+        except Exception as _e:  # noqa: BLE001 - a slow group-by is not a backfill failure
+            print(f"\n=== COMPLETE INVENTORY ({total} new rows) ===")
+            print(f"  (inventory query did not finish: {type(_e).__name__}: {_e})")
+            print("  the inserted rows above are committed; only this summary is missing")
+            return
         print(f"\n=== COMPLETE INVENTORY ({total} new rows) ===")
         grand = 0
-        for sys, cnt in cur.fetchall():
+        for sys, cnt in rows:
             print(f"  {sys:<40} {cnt:>5}")
             grand += cnt
         print(f"  {'TOTAL':<40} {grand:>5}")
     finally:
-        conn.close()
+        try:
+            conn.close()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 if __name__ == "__main__":
