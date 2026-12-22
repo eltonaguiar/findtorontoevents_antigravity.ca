@@ -45,7 +45,11 @@ jobs:
           # Every working DB workflow here uses mysql.50webs.com via DB_STOCKS_HOST
           # (clean-ledger-v2-rebuild.yml). Old names kept as fallbacks.
           DB_HOST: ${{ secrets.DB_STOCKS_HOST || secrets.DB_HOST || 'mysql.50webs.com' }}
-          DB_USER: ${{ secrets.DB_STOCKS_USER || secrets.DB_USER }}
+          # 2026-12-22: DB_USER defaulted to empty, so pymysql used the OS user ('runner')
+          # and the server answered 1045 Access denied for 'runner'@'3.42.157.91'. The
+          # account that works in this repo is the literal ejaguiar1_stocks (see
+          # clean-ledger-v2-rebuild.yml), not a secret.
+          DB_USER: ${{ secrets.DB_STOCKS_USER || 'ejaguiar1_stocks' }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
           DB_NAME: ejaguiar1_stocks
         run: |
@@ -76,7 +80,11 @@ jobs:
           # Every working DB workflow here uses mysql.50webs.com via DB_STOCKS_HOST
           # (clean-ledger-v2-rebuild.yml). Old names kept as fallbacks.
           DB_HOST: ${{ secrets.DB_STOCKS_HOST || secrets.DB_HOST || 'mysql.50webs.com' }}
-          DB_USER: ${{ secrets.DB_STOCKS_USER || secrets.DB_USER }}
+          # 2026-12-22: DB_USER defaulted to empty, so pymysql used the OS user ('runner')
+          # and the server answered 1045 Access denied for 'runner'@'3.42.157.91'. The
+          # account that works in this repo is the literal ejaguiar1_stocks (see
+          # clean-ledger-v2-rebuild.yml), not a secret.
+          DB_USER: ${{ secrets.DB_STOCKS_USER || 'ejaguiar1_stocks' }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
           DB_NAME: ejaguiar1_stocks
         run: python tools/db_schema_snapshot.py --check
