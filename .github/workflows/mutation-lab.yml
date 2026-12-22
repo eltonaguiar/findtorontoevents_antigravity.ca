@@ -273,6 +273,16 @@ jobs:
           "
 
       - name: Commit picks
+        # 2026-12-22: run 51176023300 failed here with the default 360s budget:
+        # the blobless fetch hit its 120s cap and both pull fallbacks timed out at
+        # 75s during a busy main window ("Commit/push budget 360s exhausted").
+        # Repo convention for contended writers is a larger MAX_TOTAL_SECONDS
+        # (see updates/2026-12-04-gha-commit-contention-core.md). The job timeout
+        # is 20 min, so 900s leaves room for the other steps.
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          MAX_TOTAL_SECONDS: "900"
         run: |
           bash .github/scripts/safe_commit_push.sh \
             "Mutation Lab: evolution $(date -u +'%Y-%m-%d %H:%M') UTC [skip ci]" \
