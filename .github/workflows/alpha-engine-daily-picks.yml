@@ -64,9 +64,16 @@ jobs:
       with:
         token: ${{ secrets.GH_PAT || github.token }}
         fetch-depth: 1
-        sparse-checkout: |
-          .github
-          alpha_engine
+        # 2026-12-22: NO sparse-checkout. This job runs on
+        # ${{ vars.ACTIONS_RUNNER_LABEL }} == gx10, i.e. a REUSED runner whose workspace
+        # persists between jobs. A sparse checkout leaves core.sparseCheckout=true + skip-worktree
+        # bits in .git, and the next job's full checkout inherits them, exits 0, and runs against
+        # a tree missing almost everything.
+        # Measured on the host: gx10-runner-3 had core.sparseCheckout=true with exactly this
+        # file's list (.github, genome was stale from an earlier job), and runner-b had the
+        # daily-feed-summary list with 59,772/59,998 files skip-worktree.
+        # The cost of a full checkout is one clone on a runner that already holds the objects.
+        # The cost of poisoning the runner is every later job failing on a missing file.
 
     #  Step 2: Setup Python 
     - name: Set up Python
