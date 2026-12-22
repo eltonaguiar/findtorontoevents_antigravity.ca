@@ -85,8 +85,11 @@ jobs:
             # gate-shaped step that masks a command, and this step IS gate-shaped (it exits 1).
             # The counts below are informational, so compute them defensively instead of
             # swallowing the exit code.
-            sw=$(git ls-files -v | grep -c '^S') || sw=0
-            entries=$(git ls-files | wc -l) || entries=0
+            # Q7 flagged the `|| fallback` masks below as swallowed failures, and it was right:
+            # `grep -c` exits 1 on zero matches and `wc -l` on no input, so neither should need
+            # a mask. awk always exits 0, so the diagnostics stay and nothing is swallowed.
+            sw=$(git ls-files -v | awk '/^S/{n++} END{print n+0}')
+            entries=$(git ls-files | awk 'END{print NR+0}')
             if [ "$(git config --local --bool core.sparseCheckout || echo unset)" = "true" ]; then sparse=true; else sparse=unset; fi
             echo "index entries: ${entries}; skip-worktree bits: ${sw}; core.sparseCheckout=${sparse}"
             exit 1

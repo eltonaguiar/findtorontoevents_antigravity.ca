@@ -41,6 +41,26 @@ jobs:
     timeout-minutes: 45
 
     steps:
+      # The configured runner label points at a REUSED self-hosted workspace. actions/checkout
+      # then refuses to discard locally modified tracked files - it dies with
+      #   error: Path '<file>' not uptodate; will not remove from working tree.
+      # and the job fails inside its own checkout phase, before any step of ours runs.
+      # Observed 2026-12-22 in this workflow: 164 such paths during `git checkout --force -B main`.
+      # Reset the tree first; on a fresh runner the workspace has no .git and this is a no-op.
+      - name: Reset reused runner workspace
+        shell: bash
+        continue-on-error: true
+        run: |
+          if [ -n "${GITHUB_WORKSPACE:-}" ] && [ -d "$GITHUB_WORKSPACE/.git" ]; then
+            cd "$GITHUB_WORKSPACE"
+            echo "reset: $([ -d .git ] && echo present) sparse=$([ "$(git config --local --bool core.sparseCheckout 2>/dev/null)" = "true" ] && echo yes || echo no)"
+            git reset --hard -q
+            git clean -ffdxq
+            if [ "$(git config --local --bool core.sparseCheckout 2>/dev/null)" = "true" ]; then
+              git sparse-checkout disable
+            fi
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v7
       - name: Recover stale runner workspace
