@@ -34,6 +34,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
 
       # 2026-12-22: runs-on is the ACTIONS_RUNNER_LABEL variable, so this job can
       # land on the self-hosted gx10 pool where skip-worktree bits left by an
@@ -48,8 +50,6 @@ jobs:
         uses: ./.github/actions/recover-workspace
         with:
           required-files: KIMI_RISEOFTHECLAW/live_scanner.py KIMI_RISEOFTHECLAW/signal_tracker.py tools/ftp_deploy_guard.py
-        with:
-          fetch-depth: 1
 
       - name: Fix broken submodule entry
         run: |

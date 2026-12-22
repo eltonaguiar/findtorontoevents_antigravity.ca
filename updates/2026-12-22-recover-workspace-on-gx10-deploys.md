@@ -49,9 +49,35 @@ step naming the same three paths. Adding another check would have named the same
 without fixing it. On `deploy-competition-to-site.yml` a check alone would have reported the
 file and still failed the deploy.
 
+## Defect found by peer review, and fixed
+
+The first version of this change inserted the new step **between** `uses: actions/checkout@v7`
+and that step's own `with: fetch-depth: 1`, which left the checkout with no inputs and gave the
+new step two `with:` keys at the same indent. A duplicate mapping key makes GitHub reject the
+workflow file, so `torontoevent-deploy-riseoftheclaw.yml` would have failed to load on every
+trigger, and the repo's own lint gate would have gone red:
+
+```
+actionlint -no-color -shellcheck= -pyflakes= .github/workflows/torontoevent-deploy-riseoftheclaw.yml
+.github/workflows/torontoevent-deploy-riseoftheclaw.yml:51:9: key "with" is duplicated in element
+of "steps" section. previously defined at line:49,col:9 [syntax-check]
+```
+
+Reproduced with the installed `actionlint` before fixing, and the whole-workflow run after the
+fix reports no `syntax-check` or duplicate-key finding in any of the 429 workflows.
+`fetch-depth: 1` is back on the checkout step and the new step has exactly one `with:`.
+
+Worth recording that PyYAML **accepts** the duplicate silently, so a YAML-parse check alone did
+not catch this — only actionlint did. `deploy-competition-to-site.yml` was never affected: its
+checkout carries no `with:` block on main, so nothing could be orphaned.
+
 ## Verification
 
-- YAML parses for both files; the repair step is at step index 1, directly after checkout.
+- `actionlint -no-color -shellcheck= -pyflakes=` is clean on both files and reports no
+  duplicate-key finding anywhere in `.github/workflows/*.yml`.
+- YAML parses for both files; the repair step is at step index 1, directly after checkout, and
+  `deploy-competition-to-site.yml` still has no checkout `with:` while
+  `torontoevent-deploy-riseoftheclaw.yml` keeps `{'fetch-depth': 1}` on the checkout step.
 - `git diff --stat` shows only insertions, so no line-ending rewrite.
 - The composite's parsers were checked against real output: `git ls-files -z -v` emits
   `S<space>path\0`, so `entry:0:1` is the flag and `entry:2` is the path; `cut -z -c3-`
