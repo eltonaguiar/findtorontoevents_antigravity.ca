@@ -120,6 +120,19 @@ jobs:
           print(" Export runner prepared (PHP 5.2 compatible) with per-DB credentials")
           PYEOF
 
+          # Lint BEFORE uploading. A PHP parse error on the host surfaces only as the host's
+          # generic "Server error!" page (HTTP 500) with no detail, which is unactionable; the
+          # runner's own PHP reports the file and line immediately.
+          if command -v php >/dev/null 2>&1; then
+            php -v | head -1
+            if ! php -l /tmp/export_runner.php; then
+              echo "::error::export runner failed PHP lint - not uploading a broken file"
+              exit 1
+            fi
+          else
+            echo "::warning::no php binary on this runner; skipping lint"
+          fi
+
           cat > /tmp/lftp_src_deploy.script << LFTPEOF
           set ftp:ssl-force true
           set ssl:verify-certificate no
