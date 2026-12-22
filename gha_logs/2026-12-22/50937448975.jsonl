@@ -1,0 +1,94 @@
+{"job": "0_scan.txt", "line": "﻿2026-12-22T00:41:32.4255252Z Current runner version: '2.338.2'"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4285961Z ##[group]Runner Image Provisioner"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4287177Z Hosted Compute Agent"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4287985Z Version: 20261207.648"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4288837Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4289799Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4290739Z Worker ID: {e85f1aa6-75f3-440b-b9e0-ef2bfa181701}"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4291668Z Region: eastus3"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4292498Z Cloud: Azure"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4293429Z ##[endgroup]"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4295613Z ##[group]Operating System"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4296472Z Ubuntu"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4297122Z 26.04.1"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4297873Z LTS"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4298590Z ##[endgroup]"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4299458Z ##[group]Runner Image"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4300317Z Image: ubuntu-26.04"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4301057Z Version: 20261214.36.1"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4302984Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4305193Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4306450Z ##[endgroup]"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4307976Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4310775Z Contents: read"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4311638Z Metadata: read"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4312333Z ##[endgroup]"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4315128Z Secret source: Actions"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4316447Z Cache mode: write"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4317831Z Prepare workflow directory"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4690307Z Prepare all required actions"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.4855403Z Complete job name: scan"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.5913929Z ##[group]Run RESP=$(curl -s --max-time 60 \"https://findtorontoevents.ca/live-monitor/api/spike_scanner.php?action=scan&key=<redacted>\")"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.5915696Z \u001b[36;1mRESP=$(curl -s --max-time 60 \"https://findtorontoevents.ca/live-monitor/api/spike_scanner.php?action=scan&key=<redacted>\")\u001b[0m"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.5916823Z \u001b[36;1mecho \"spike_scan: $RESP\"\u001b[0m"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.5917856Z \u001b[36;1mif ! printf '%s' \"$RESP\" | grep -q '\"ok\":true'; then\u001b[0m"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.5919102Z \u001b[36;1m  echo \"::error::Spike scan rejected or failed (body above). Reconcile secrets.LIVE_MONITOR_KEY with the server-side key. Ref #2324.\"\u001b[0m"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.5920188Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.5920709Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.6327506Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.6328436Z env:"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.6329083Z   SM_KEY: ***"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:32.6329783Z ##[endgroup]"}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:59.4887338Z ##[error]Process completed with exit code 56."}
+{"job": "0_scan.txt", "line": "2026-12-22T00:41:59.5081162Z Cleaning up orphan processes"}
+{"job": "scan", "line": "﻿2026-12-22T00:41:32.4254775Z Current runner version: '2.338.2'"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4285912Z ##[group]Runner Image Provisioner"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4287035Z Hosted Compute Agent"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4287972Z Version: 20261207.648"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4288804Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4289793Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4290733Z Worker ID: {e85f1aa6-75f3-440b-b9e0-ef2bfa181701}"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4291663Z Region: eastus3"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4292493Z Cloud: Azure"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4293418Z ##[endgroup]"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4295592Z ##[group]Operating System"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4296466Z Ubuntu"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4297117Z 26.04.1"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4297867Z LTS"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4298577Z ##[endgroup]"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4299452Z ##[group]Runner Image"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4300310Z Image: ubuntu-26.04"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4301052Z Version: 20261214.36.1"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4302550Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4305185Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4306444Z ##[endgroup]"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4307967Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4310752Z Contents: read"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4311632Z Metadata: read"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4312328Z ##[endgroup]"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4315107Z Secret source: Actions"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4316441Z Cache mode: write"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4317814Z Prepare workflow directory"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4690265Z Prepare all required actions"}
+{"job": "scan", "line": "2026-12-22T00:41:32.4855370Z Complete job name: scan"}
+{"job": "scan", "line": "﻿2026-12-22T00:41:32.5913889Z ##[group]Run RESP=$(curl -s --max-time 60 \"https://findtorontoevents.ca/live-monitor/api/spike_scanner.php?action=scan&key=<redacted>\")"}
+{"job": "scan", "line": "2026-12-22T00:41:32.5915690Z \u001b[36;1mRESP=$(curl -s --max-time 60 \"https://findtorontoevents.ca/live-monitor/api/spike_scanner.php?action=scan&key=<redacted>\")\u001b[0m"}
+{"job": "scan", "line": "2026-12-22T00:41:32.5916811Z \u001b[36;1mecho \"spike_scan: $RESP\"\u001b[0m"}
+{"job": "scan", "line": "2026-12-22T00:41:32.5917852Z \u001b[36;1mif ! printf '%s' \"$RESP\" | grep -q '\"ok\":true'; then\u001b[0m"}
+{"job": "scan", "line": "2026-12-22T00:41:32.5919098Z \u001b[36;1m  echo \"::error::Spike scan rejected or failed (body above). Reconcile secrets.LIVE_MONITOR_KEY with the server-side key. Ref #2324.\"\u001b[0m"}
+{"job": "scan", "line": "2026-12-22T00:41:32.5920185Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "scan", "line": "2026-12-22T00:41:32.5920707Z \u001b[36;1mfi\u001b[0m"}
+{"job": "scan", "line": "2026-12-22T00:41:32.6327470Z shell: /usr/bin/bash -e {0}"}
+{"job": "scan", "line": "2026-12-22T00:41:32.6328431Z env:"}
+{"job": "scan", "line": "2026-12-22T00:41:32.6329078Z   SM_KEY: ***"}
+{"job": "scan", "line": "2026-12-22T00:41:32.6329780Z ##[endgroup]"}
+{"job": "scan", "line": "2026-12-22T00:41:59.4887272Z ##[error]Process completed with exit code 56."}
+{"job": "scan", "line": "﻿2026-12-22T00:41:59.5081136Z Cleaning up orphan processes"}
+{"job": "scan", "line": "2026-12-22T00:41:25.4030000Z Requested labels: ubuntu-latest"}
+{"job": "scan", "line": "2026-12-22T00:41:25.4030000Z Job defined at: eltonaguiar/findtorontoevents_antigravity.ca/.github/workflows/spike-scanner.yml@refs/heads/main"}
+{"job": "scan", "line": "2026-12-22T00:41:25.4030000Z Waiting for a runner to pick up this job..."}
+{"job": "scan", "line": "2026-12-22T00:41:25.4000000Z Evaluating scan.if"}
+{"job": "scan", "line": "2026-12-22T00:41:25.4000000Z Evaluating: success()"}
+{"job": "scan", "line": "2026-12-22T00:41:25.4000000Z Result: true"}
+{"job": "scan", "line": "2026-12-22T00:41:25.6300000Z Job is about to start running on the hosted runner: GitHub Actions 1001268799"}
+{"job": "scan", "line": "2026-12-22T00:41:25.6270000Z Job is waiting for a hosted runner to come online."}
