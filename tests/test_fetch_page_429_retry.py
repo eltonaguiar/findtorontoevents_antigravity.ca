@@ -60,6 +60,19 @@ def test_a_429_on_every_try_makes_four_requests_then_gives_up(monkeypatch):
     assert slept == [5, 15, 30]
 
 
+def test_the_log_says_when_every_attempt_was_refused(monkeypatch, capsys):
+    _fetch([429, 429, 429, 429], monkeypatch)
+    lines = capsys.readouterr().out.splitlines()
+    assert "all 4 attempts" in lines[-1]
+    assert not any("retry" in line for line in lines[-1:])
+
+
+def test_an_ordinary_error_prints_the_ordinary_message_once(monkeypatch, capsys):
+    _fetch([500], monkeypatch)
+    lines = capsys.readouterr().out.splitlines()
+    assert lines == ["[test] Error fetching https://example.invalid/a: 500 Client Error"]
+
+
 @pytest.mark.parametrize("status", [500, 403, 404])
 def test_any_other_error_is_not_retried(monkeypatch, status):
     page, made, slept = _fetch([status], monkeypatch)
