@@ -7,11 +7,19 @@ stale cannot be evidence for an edge no matter how good its PnL looks — that i
 how ``closed_picks.json`` came to claim +2.51 %/trade on prices that match the
 market 0.5–3.3 % of the time (see updates/2026-12-11-mega-mutation-stale-price-fix.md).
 
+A price is consistent with the market when it is within 1 % of the bar close
+OR inside the bar's [low, high] (1 % tolerance). The second case matters for
+ledgers that record a spot price at an arbitrary intra-bar timestamp
+(mutation_lab, momentum_scalp): the close includes price action AFTER the
+timestamp, so a real quote can be several percent away from it while still
+being inside the range the market actually traded in during that bar.
+
 For every row it reports:
 
-  within1%   share of entries within 1 % of the real 4h close at that timestamp
+  within1%   share of entries within 1 % of the real close at that timestamp
+  inbar      share of entries within 1 % of the close OR inside the bar range
   mad        mean absolute deviation from that close
-  best_off   median offset (in 4h bars before the signal bar) at which the
+  best_off   median offset (in bars before the signal bar) at which the
              recorded price best matches a real close — a systematic offset
              means a stale/reversed series rather than noise
   at_99      share of rows sitting exactly 99 bars back (the Bybit/KuCoin
@@ -121,6 +129,25 @@ def bars_for(symbol: str, start: dt.datetime, end: dt.datetime, cache: dict,
     return dedup
 
 
+def price_matches_bar(price: float, bar: dict, tol: float = 0.01) -> bool:
+    """True when ``price`` is consistent with the market during ``bar``.
+
+    A ledger row recorded at an arbitrary intra-bar timestamp (mutation_lab,
+    momentum_scalp) stores a spot price, not the bar close. The bar's
+    [low, high] is the range the market actually traded in during that bar, so
+    a price inside it (with ``tol``) is a real quote even when it is far from
+    the close - the close includes price action AFTER the timestamp. A price
+    within ``tol`` of the close is accepted too (bar-aligned ledgers).
+    """
+    close = float(bar.get("close") or 0.0)
+    if close > 0 and abs(price / close - 1.0) < tol:
+        return True
+    low, high = bar.get("low"), bar.get("high")
+    if low is None or high is None:
+        return False
+    return float(low) * (1.0 - tol) <= price <= float(high) * (1.0 + tol)
+
+
 def analyse(path: Path, cache: dict) -> dict | None:
     try:
         obj = json.load(open(path))
@@ -144,7 +171,7 @@ def analyse(path: Path, cache: dict) -> dict | None:
     t0 = min(t for _, t in fresh) - dt.timedelta(days=45)
     t1 = max(t for _, t in fresh) + dt.timedelta(days=2)
 
-    within1, devs, offsets = [], [], []
+    within1, within_market, devs, offsets = [], [], [], []
     for r, t in fresh:
         bars = bars_for(str(r["symbol"]).upper(), t0, t1, cache, interval)
         if not bars:
@@ -158,6 +185,16 @@ def analyse(path: Path, cache: dict) -> dict | None:
             continue
         devs.append((price / bars[i]["close"] - 1.0) * 100.0)
         within1.append(abs(devs[-1]) < 1.0)
+        # 2026-12-22: live-priced ledgers (mutation_lab, momentum_scalp) record
+        # the spot price at an arbitrary intra-bar timestamp, not the bar close.
+        # The containing bar's low/high IS the market range observed during
+        # that bar, so a price inside it is a real quote even when it is far
+        # from the close (which includes price action AFTER the timestamp).
+        # Measured on 2026-12-22 data: mutation_lab 32/32 and momentum_scalp
+        # 42/42 prices are inside their bar's [low, high] while the 4h close
+        # matches only 26%/12%; on the known-bad closed_picks ledger only 5/44
+        # sample rows fall inside the range, so STALE_99_BARS is unaffected.
+        within_market.append(price_matches_bar(price, bars[i]))
         start = max(0, i - LOOKBACK_BARS)
         window = bars[start:i + 2]
         j = min(range(len(window)), key=lambda k: abs(window[k]["close"] / price - 1.0))
@@ -171,10 +208,11 @@ def analyse(path: Path, cache: dict) -> dict | None:
         "interval": interval,
         "n_checked": len(devs),
         "within_1pct": round(100.0 * sum(within1) / len(within1), 1),
+        "within_bar_range_pct": round(100.0 * sum(within_market) / len(within_market), 1),
         "mean_abs_dev_pct": round(st.mean(abs(d) for d in devs), 2),
         "median_best_offset_bars": st.median(offsets),
         "pct_at_offset_99": round(100.0 * Counter(offsets).get(OFFSET_SIGNATURE, 0) / len(offsets), 1),
-        "verdict": _verdict(within1, offsets),
+        "verdict": _verdict(within_market, offsets),
     }
 
 
@@ -228,7 +266,7 @@ def main() -> int:
             return 3
         return 0
 
-    print(f"{'file':44s} {'bar':>3s} {'rows':>5s} {'chk':>5s} {'<1%':>6s} {'mad%':>7s} {'off':>5s} {'@99':>6s}  verdict")
+    print(f"{'file':44s} {'bar':>3s} {'rows':>5s} {'chk':>5s} {'<1%':>6s} {'inbar':>6s} {'mad%':>7s} {'off':>5s} {'@99':>6s}  verdict")
     for r in results:
         if "error" in r:
             print(f"{r['file']:44s} ERROR {r['error'][:60]}")
@@ -238,15 +276,18 @@ def main() -> int:
                   f"{r['n_rows']:5d} —     no usable rows")
             continue
         print(f"{r['file']:44s} {r['interval']:>3s} {r['n_rows']:5d} {r['n_checked']:5d} "
-              f"{r['within_1pct']:5.1f}% {r['mean_abs_dev_pct']:7.2f} "
+              f"{r['within_1pct']:5.1f}% {r.get('within_bar_range_pct', r['within_1pct']):5.1f}% "
+              f"{r['mean_abs_dev_pct']:7.2f} "
               f"{r['median_best_offset_bars']:5.0f} {r['pct_at_offset_99']:5.1f}%  {r['verdict']}")
 
     bad = [r for r in results if r.get("verdict") in ("PRICES_NOT_MARKET", "STALE_99_BARS")]
     print(f"\n{len(bad)} ledger(s) hold prices that are not the market price at their timestamp.")
     for r in bad:
         tag = "  (baselined)" if r['file'] in baseline else ""
-        print(f"  - {r['file']}: {r['within_1pct']}% within 1%, median offset "
-              f"{r['median_best_offset_bars']:.0f} bars, mad {r['mean_abs_dev_pct']}%{tag}")
+        print(f"  - {r['file']}: {r['within_1pct']}% within 1% of close, "
+              f"{r.get('within_bar_range_pct', r['within_1pct'])}% inside the bar range, "
+              f"median offset {r['median_best_offset_bars']:.0f} bars, "
+              f"mad {r['mean_abs_dev_pct']}%{tag}")
     new_bad = [r for r in bad if r['file'] not in baseline]
     if baseline:
         print(f"  baseline accepts {len(baseline)} known-defective ledger(s); "

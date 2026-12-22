@@ -22,6 +22,7 @@ from tools.genome_ledger_price_integrity import (  # noqa: E402
     MIN_ROWS_FOR_VERDICT,
     _verdict,
     ledger_interval,
+    price_matches_bar,
     rows_of,
 )
 
@@ -72,3 +73,27 @@ def test_verdict_ignores_a_stray_99_bar_row():
 
 def test_verdict_flags_far_off_prices_without_the_signature():
     assert _verdict([False] * 20, [5] * 20) == "PRICES_NOT_MARKET"
+
+
+def test_price_matches_bar_accepts_close_or_intra_bar_range():
+    # Bar-aligned ledger: price equals the close.
+    bar = {"close": 100.0, "low": 90.0, "high": 110.0}
+    assert price_matches_bar(100.5, bar)
+    # Live-priced ledger: spot price recorded at 12:34 is inside the bar's
+    # [low, high] even though it is 5 % away from the bar close (which includes
+    # price action after 12:34).
+    assert price_matches_bar(105.0, bar)
+    assert price_matches_bar(91.0, bar)
+    # 1 % tolerance on both the close and the range edges.
+    assert price_matches_bar(110.5, bar)
+    assert price_matches_bar(89.5, bar)
+
+
+def test_price_matches_bar_rejects_prices_outside_the_market():
+    bar = {"close": 100.0, "low": 90.0, "high": 110.0}
+    # A stale price from 99 bars back is outside this bar's range.
+    assert not price_matches_bar(150.0, bar)
+    assert not price_matches_bar(70.0, bar)
+    # Missing range data falls back to the close check only.
+    assert price_matches_bar(100.2, {"close": 100.0})
+    assert not price_matches_bar(105.0, {"close": 100.0})
