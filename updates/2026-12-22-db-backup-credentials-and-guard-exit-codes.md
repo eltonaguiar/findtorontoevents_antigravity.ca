@@ -29,6 +29,30 @@ So the 8 databases listed in `DATABASES` are reachable on **both** hosts with th
 conventional `ejaguiar1_<db>` / `<db>1234560` credentials — the GoDaddy credential
 (`johndoe`, torontoevent.net) is not required for the backup job at all.
 
+### Confirmed topology (cPanel, 2026-12-22)
+`torontoevent.net` is GoDaddy cPanel `p3plzcpnl508313` (MariaDB 10.11.20), and it holds
+the **authoritative** copies — 9 of 10 databases allowed:
+
+| database | size (GoDaddy) | users |
+|---|---|---|
+| ejaguiar1_crypto | 428 KB | admin, johndoe |
+| ejaguiar1_deals | 8 KB | admin, johndoe |
+| ejaguiar1_events | 33.87 MB | admin, johndoe |
+| ejaguiar1_favcreators | 62.08 MB | admin, johndoe |
+| ejaguiar1_memecoin | 14.42 MB | admin, johndoe |
+| ejaguiar1_news | 1.67 MB | admin, johndoe |
+| ejaguiar1_sportsbet | 27.44 MB | admin, johndoe |
+| ejaguiar1_stocks | 58.28 MB | admin, johndoe |
+| ejaguiar1_tvmoviestrailers | 17.71 MB | admin, johndoe |
+
+`mysql.50webs.com` carries a mirror of 8 of these (all except `ejaguiar1_crypto`) plus
+`ejaguiar1_backtests` and `ejaguiar1_backups`. **Backups taken from 50webs can therefore
+miss rows that exist only on the GoDaddy originals** — worth switching the dump source to
+`p3plzcpnl508313.prod.phx3.secureserver.net` once a direct-dump path is in place. Remote
+MySQL from an outside host to that server is confirmed working (a `mysql.connector`
+`SELECT 1` from this workstation succeeded as `johndoe`), so a runner-side dump is viable;
+the current 50webs-PHP indirection is not strictly necessary.
+
 ### 2. `quant-auditor-deep-nightly.yml` — "claude CLI not available in this runner"
 An advisory audit job exited 1 when the CLI could not be installed, reddening the fleet
 for a missing binary that the job does not actually need to be "green" about.
