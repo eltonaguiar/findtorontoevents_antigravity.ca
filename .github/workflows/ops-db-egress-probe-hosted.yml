@@ -68,6 +68,11 @@ jobs:
           curl -s --max-time 15 https://ifconfig.me || echo "(ifconfig.me unreachable)"
           echo
 
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
       - name: Attempt login and report the server's answer
         env:
           PASSWORD_SOURCE: ${{ inputs.password_source }}
@@ -81,7 +86,7 @@ jobs:
           import json, os, subprocess, sys
           print("installing pymysql")
           inst = subprocess.run([sys.executable, "-m", "pip", "install",
-                                  "--break-system-packages", "pymysql"],
+                                  "pymysql"],
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
           for line in (inst.stdout or "").splitlines()[-3:]:
               print("  pip: %s" % line)

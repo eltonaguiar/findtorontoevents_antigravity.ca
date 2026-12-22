@@ -22,22 +22,36 @@ jobs:
     steps:
       - name: Trigger Spike Scan
         run: |
-          # 2026-12-16: a GoDaddy bot-challenge HTML page (not JSON) can hit a runner IP.
-          # Retry 3 times, then classify: HTML challenge / Unauthorized / DB error.
-          # 2026-12-16: GoDaddy bot-challenge HTML can hit a runner IP for ~1-2 min.
-          # Retry up to 6 times across ~3 min with a browser UA before failing.
+          # 2026-12-21: the GoDaddy bot-challenge is TRANSIENT and IP-based, not runner-specific.
+          # Evidence: ubuntu-latest failed at 22:05Z and succeeded at 22:33Z on the same host,
+          # after 6 attempts x ~5 min were all challenged. The old 6-attempt budget (~5 min)
+          # was shorter than one observed challenge episode, so a healthy run failed.
+          # New policy: only a challenge page is retried, and the budget is time-based so one
+          # episode cannot exhaust it. Auth/DB errors fail immediately -- retrying those is futile.
           UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+          CHALLENGE_BUDGET=900   # 15 min: longer than any episode seen (max observed ~5 min)
+          DEADLINE=$(( $(date +%s) + CHALLENGE_BUDGET ))
           RESP=""
-          for attempt in 1 2 3 4 5 6; do
-            RESP=$(curl -sS --max-time 60 -A "$UA" "https://torontoevent.net/live-monitor/api/spike_scanner.php?action=scan&key=$SM_ADMIN_KEY")
+          attempt=0
+          while :; do
+            attempt=$((attempt + 1))
+            RESP=$(curl -sS --max-time 60 -A "$UA" "https://torontoevent.net/live-monitor/api/spike_scanner.php?action=scan&key=$SM_ADMIN_KEY" || true)
             echo "spike_scan attempt $attempt: ${RESP:0:200}"
             if printf '%s' "$RESP" | grep -q '"ok":true'; then break; fi
-            sleep $((attempt * 15))
+            case "$RESP" in
+              *"<html"*|*"<HTML"*|*"<!DOCTYPE"*)
+                # Transient challenge: wait it out while the budget lasts.
+                if [ "$(date +%s)" -ge "$DEADLINE" ]; then break; fi
+                sleep 30 ;;
+              *)
+                # Not a challenge: an auth/DB/other error will not fix itself by waiting.
+                break ;;
+            esac
           done
           if ! printf '%s' "$RESP" | grep -q '"ok":true'; then
             case "$RESP" in
               *"<html"*|*"<HTML"*|*"<!DOCTYPE"*)
-                echo "::error::Spike scan got an HTML bot-challenge page from GoDaddy (not an auth error) on all 6 attempts. The runner IP is being challenged; re-run the job in ~2 min or whitelist the Actions runner. Ref #2324." ;;
+                echo "::error::Spike scan stayed behind the GoDaddy bot-challenge for the full ${CHALLENGE_BUDGET}s budget ($attempt attempts). The challenge outlasted the retry window; this is a host-side block, not a code or secret fault. Ref #2324." ;;
               *Unauthorized*)
                 echo "::error::Spike scan Unauthorized: LIVE_MONITOR_KEY does not match ADMIN_API_KEY on the server. Fix the secret or the live .env. Ref #2324." ;;
               *"DB connection"*|*mysqli*|*"error_code"*)
@@ -50,18 +64,29 @@ jobs:
 
       - name: Trigger Pattern Build
         run: |
+          # Same transient-challenge policy as the scan step above (see the note there).
           UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+          CHALLENGE_BUDGET=900
+          DEADLINE=$(( $(date +%s) + CHALLENGE_BUDGET ))
           RESP=""
-          for attempt in 1 2 3 4 5 6; do
-            RESP=$(curl -sS --max-time 120 -A "$UA" "https://torontoevent.net/live-monitor/api/pair_fingerprint.php?action=build&key=$SM_ADMIN_KEY")
+          attempt=0
+          while :; do
+            attempt=$((attempt + 1))
+            RESP=$(curl -sS --max-time 120 -A "$UA" "https://torontoevent.net/live-monitor/api/pair_fingerprint.php?action=build&key=$SM_ADMIN_KEY" || true)
             echo "pattern_build attempt $attempt: ${RESP:0:200}"
             if printf '%s' "$RESP" | grep -q '"ok":true'; then break; fi
-            sleep $((attempt * 15))
+            case "$RESP" in
+              *"<html"*|*"<HTML"*|*"<!DOCTYPE"*)
+                if [ "$(date +%s)" -ge "$DEADLINE" ]; then break; fi
+                sleep 30 ;;
+              *)
+                break ;;
+            esac
           done
           if ! printf '%s' "$RESP" | grep -q '"ok":true'; then
             case "$RESP" in
               *"<html"*|*"<HTML"*|*"<!DOCTYPE"*)
-                echo "::error::Pattern build got an HTML bot-challenge page from GoDaddy (not an auth error). Ref #2324." ;;
+                echo "::error::Pattern build stayed behind the GoDaddy bot-challenge for the full ${CHALLENGE_BUDGET}s budget ($attempt attempts). Host-side block, not a code or secret fault. Ref #2324." ;;
               *Unauthorized*)
                 echo "::error::Pattern build Unauthorized: LIVE_MONITOR_KEY does not match ADMIN_API_KEY on the server. Ref #2324." ;;
               *"DB connection"*|*mysqli*|*"error_code"*)
