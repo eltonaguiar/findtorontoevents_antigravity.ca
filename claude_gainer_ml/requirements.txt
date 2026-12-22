@@ -1,7 +1,10 @@
 requests>=2.28.0
 pandas>=3.1.2
 numpy>=1.23.0
-scikit-learn>=1.9.1
+# Pinned: the committed models/claude_rf.joblib was pickled under scikit-learn 1.9.1.
+# scikit-learn 1.10.0 changed sklearn.tree._tree.Tree.__cinit__ and cannot unpickle it
+# (run 50970081482: TypeError: __cinit__() takes exactly 4 positional arguments (3 given)).
+scikit-learn==1.9.1
 xgboost>=1.7.0
 joblib>=1.2.0
 scipy>=1.17.1; python_version < '3.12'
