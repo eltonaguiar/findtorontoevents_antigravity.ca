@@ -52,7 +52,9 @@ $all_databases = array(
     'ejaguiar1_tvmoviestrailers'
 );
 
-$requested_db = isset($_GET['db']) ? $_GET['db'] : 'ALL';
+$requested_db    = isset($_GET['db']) ? $_GET['db'] : 'ALL';
+$requested_table = isset($_GET['table']) ? $_GET['table'] : '';
+$list_tables     = isset($_GET['list_tables']) && $_GET['list_tables'] === '1';
 
 // Health-check
 if ($requested_db === '__ping__') {
@@ -105,6 +107,32 @@ foreach ($databases_to_export as $dbname) {
     $tmp_sql = tempnam(sys_get_temp_dir(), 'exp_sql_');
     $have_dump = false;
 
+    // ?list_tables=1 - let the caller export ONE TABLE per request. A single table is far
+    // smaller than a whole database, which is what pushed stocks past the 512M memory_limit.
+    if ($list_tables) {
+        $lk = @mysql_connect($db_host_for_db, $db_user, $db_pass);
+        if (!$lk) {
+            $errors[] = 'Connect failed for ' . $dbname . ' at ' . $db_host_for_db . ': ' . mysql_error();
+            continue;
+        }
+        if (!@mysql_select_db($dbname, $lk)) {
+            $errors[] = 'Select DB failed for ' . $dbname . ': ' . mysql_error($lk);
+            mysql_close($lk);
+            continue;
+        }
+        $tbls = array();
+        $tr = mysql_query('SHOW TABLES', $lk);
+        if ($tr) {
+            while ($trow2 = mysql_fetch_row($tr)) {
+                $tbls[] = $trow2[0];
+            }
+            mysql_free_result($tr);
+        }
+        mysql_close($lk);
+        $results[$dbname] = $tbls;
+        continue;
+    }
+
     if ($_exec_available) {
         $cmd = 'mysqldump -h ' . escapeshellarg($db_host_for_db)
              . ' -u ' . escapeshellarg($db_user)
@@ -113,6 +141,7 @@ foreach ($databases_to_export as $dbname) {
              . ' --add-drop-table --skip-comments'
              . ' --default-character-set=utf8mb4'
              . ' ' . escapeshellarg($dbname)
+             . ($requested_table !== '' ? ' ' . escapeshellarg($requested_table) : '')
              . ' > ' . escapeshellarg($tmp_sql) . ' 2>/dev/null';
         @exec($cmd);
         clearstatcache();
@@ -148,6 +177,9 @@ foreach ($databases_to_export as $dbname) {
         if ($tables_result) {
             while ($trow = mysql_fetch_row($tables_result)) {
                 $table = $trow[0];
+                if ($requested_table !== '' && $table !== $requested_table) {
+                    continue;   // one table per request keeps every response small
+                }
 
                 $create_result = mysql_query('SHOW CREATE TABLE `' . mysql_real_escape_string($table, $link) . '`', $link);
                 if ($create_result) {
@@ -236,7 +268,7 @@ foreach ($databases_to_export as $dbname) {
     }
     if ($fh2) { fclose($fh2); }
     @unlink($tmp_gz);
-    $results[$dbname] = $b64;
+    $results[$dbname . ($requested_table !== '' ? '.' . $requested_table : '')] = $b64;
 }
 
 header('Content-Type: application/json');

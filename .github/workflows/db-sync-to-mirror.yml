@@ -339,7 +339,7 @@ jobs:
           echo " Exporting databases from findtorontoevents.ca (one at a time)..."
 
           python3 - <<'PYEOF'
-          import urllib.request, json, os, time, sys
+          import urllib.request, json, os, time, sys, gzip, base64
 
           token = os.environ.get('DB_SCRIPT_TOKEN', '')
           base_url = "https://findtorontoevents.ca/db_export_tmp.php"
@@ -355,57 +355,87 @@ jobs:
               'ejaguiar1_tvmoviestrailers',
           ]
 
-          exported = 0
-          errors = []
-
-          for dbname in databases:
-              url = f"{base_url}?token={token}&db={dbname}"
-              print(f"\n Exporting {dbname}...")
-
-              raw_body = None
-              for attempt in range(3):
+          def fetch_json(url, attempts=3, label=""):
+              """GET a JSON endpoint with a few retries; returns (data, err)."""
+              last = None
+              for attempt in range(attempts):
                   try:
                       req = urllib.request.Request(url)
                       req.add_header('User-Agent', 'GitHub-Actions-DB-Sync/1.0')
                       with urllib.request.urlopen(req, timeout=300) as resp:
-                          status = resp.status
-                          raw_body = resp.read()
-                          print(f"  HTTP {status}, response size: {len(raw_body)} bytes")
+                          body = resp.read()
+                      if not body:
+                          raise ValueError("empty response body")
+                      return json.loads(body), None
+                  except Exception as exc:
+                      last = exc
+                      print(f"    {label} attempt {attempt + 1} failed: {exc}")
+                      if attempt < attempts - 1:
+                          time.sleep(10)
+              return None, last
 
-                          if len(raw_body) == 0:
-                              raise ValueError("Empty response body (PHP may have timed out)")
+          exported = 0
+          errors = []
 
-                          data = json.loads(raw_body)
-                      break
-                  except Exception as e:
-                      print(f"  Attempt {attempt+1} failed: {e}")
-                      if raw_body and len(raw_body) < 500:
-                          print(f"  Raw response: {raw_body[:500]}")
-                      if attempt == 2:
-                          errors.append(f"{dbname}: {e}")
-                          data = None
-                      else:
-                          time.sleep(15)
+          # One TABLE per request. Dumping a whole database in a single call is what killed
+          # stocks: the export holds the dump, its gzip and its base64 at once inside a 512 MB
+          # PHP limit. Per-table requests keep every response small, and the runner
+          # reassembles the database locally, where memory is free.
+          for dbname in databases:
+              print(f"\n Exporting {dbname}...")
 
-              if data is None:
+              listing, err = fetch_json(
+                  f"{base_url}?token={token}&db={dbname}&list_tables=1", label=f"{dbname} list")
+              if listing is None:
+                  errors.append(f"{dbname}: table list failed: {err}")
                   continue
 
-              if data.get('errors'):
-                  print(f"    Export errors: {data['errors']}")
-                  errors.append(f"{dbname}: {data['errors']}")
+              tables = (listing.get('dumps') or {}).get(dbname) or []
+              if isinstance(tables, list) and tables and isinstance(tables[0], dict):
+                  tables = [x.get('name', '') for x in tables]
+              tables = [x for x in tables if isinstance(x, str) and x]
+              if not tables:
+                  errors.append(f"{dbname}: no tables returned: {listing.get('errors')}")
+                  continue
+              print(f"   {len(tables)} table(s): {', '.join(tables[:6])}"
+                    + (" ..." if len(tables) > 6 else ""))
+
+              chunks = []
+              table_errors = []
+              for table in tables:
+                  key = f"{dbname}.{table}"
+                  data, err = fetch_json(
+                      f"{base_url}?token={token}&db={dbname}&table={table}",
+                      label=f"{key}")
+                  if data is None:
+                      table_errors.append(f"{key}: {err}")
+                      continue
+                  dumps = data.get('dumps') or {}
+                  b64 = dumps.get(key) or dumps.get(dbname)
+                  if not b64:
+                      table_errors.append(f"{key}: not in response ({list(dumps)[:3]})")
+                      continue
+                  try:
+                      chunks.append(gzip.decompress(base64.b64decode(b64)))
+                  except Exception as exc:
+                      table_errors.append(f"{key}: decode failed: {exc}")
+
+              if not chunks:
+                  errors.append(f"{dbname}: no tables exported ({table_errors[:3]})")
                   continue
 
-              dumps = data.get('dumps', {})
-              if dbname in dumps:
-                  out_path = f"/tmp/db_sync/{dbname}.b64gz"
-                  with open(out_path, 'w') as f:
-                      f.write(dumps[dbname])
-                  size_kb = len(dumps[dbname]) / 1024
-                  print(f"   {dbname}: {size_kb:.1f} KB (compressed)")
-                  exported += 1
+              sql = b"\n".join(chunks)
+              out_path = f"/tmp/db_sync/{dbname}.b64gz"
+              with open(out_path, 'w') as f:
+                  f.write(base64.b64encode(gzip.compress(sql, 9)).decode('ascii'))
+              size_kb = os.path.getsize(out_path) / 1024
+              print(f"   {dbname}: {len(chunks)}/{len(tables)} tables, {len(sql)/1048576:.1f} MB SQL "
+                    f"-> {size_kb:.1f} KB (compressed)")
+              if table_errors:
+                  print(f"   {dbname}: partial - {table_errors[:3]}")
+                  errors.append(f"{dbname}: partial, {len(table_errors)} table(s) failed")
               else:
-                  errors.append(f"{dbname}: not found in response dumps")
-                  print(f"   {dbname}: not in response")
+                  exported += 1
 
           print(f"\n{'='*50}")
           print(f"Total exported: {exported}/{len(databases)}")
