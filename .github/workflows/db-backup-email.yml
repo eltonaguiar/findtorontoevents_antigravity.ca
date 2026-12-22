@@ -1,277 +1,96 @@
-# Daily database backup for all findtorontoevents.ca databases
-# 1. Deploys db_export_runner.php to source server via FTP
-# 2. Calls it via HTTP to export all 8 databases
-# 3. Saves gzipped SQL dumps as GitHub Artifacts (90-day retention)
-# 4. Emails the dumps to backup recipients via SMTP
+# Daily database backup for the findtorontoevents.ca / torontoevent.net estate.
+#
+# 2026-12-22: rewritten to run on the gx10 self-hosted runner and read the AUTHORITATIVE
+# GoDaddy databases directly.
+#
+# Why: the previous design deployed a PHP dumper to findtorontoevents.ca (50webs) and called
+# it over HTTP. That only ever saw the 50webs MIRROR of the data, and it failed outright with
+# "Access denied ... (using password: NO)" whenever the FINDTORONTOEVENTS_DB_CREDENTIALS
+# secret was unset, because the injected credential map was empty.
+#
+# GoDaddy cPanel refuses remote MySQL unless the client IP is whitelisted (Remote MySQL ->
+# Add Access Host). GitHub-hosted runners have rotating IPs and cannot be whitelisted; the
+# gx10 runner has a static public IP that is already allowed, which is why this job lives
+# there. Credentials come from GODADDY_DB_USER / GODADDY_DB_PASSWORD when set, otherwise from
+# ~/dbpasses.txt on the runner, which is why no password is ever committed to this repo
+# (see .github/workflows/db-password-leak-guard.yml).
+#
+# The email step was removed 2026-12-08 (INCIDENT_OVERALL #36: 50webs SMTP rejects external
+# relay with "550 relay not permitted"). Backups are preserved as GitHub artifacts.
 name: "FINDTORONTOEVENTS.CA Database Backups"
 
 on:
   schedule:
-    - cron: '32 4 * * *'   # Daily at 4:00 AM UTC (moved from 8 AM to avoid pile-up with sync workflows)
+    - cron: '32 4 * * *'   # Daily at 04:32 UTC
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  BACKUP_SCRIPT_PATH: "_db_bkp_runner_tmp.php"   # Remote path on server (avoid "backup" in URL  triggers ModSecurity)
-  DATABASES: "ejaguiar1_deals ejaguiar1_events ejaguiar1_favcreators ejaguiar1_memecoin ejaguiar1_news ejaguiar1_sportsbet ejaguiar1_stocks ejaguiar1_tvmoviestrailers"
+  # 9 databases on GoDaddy cPanel p3plzcpnl508313 (torontoevent.net). All are reachable as
+  # the single GoDaddy user. mysql.50webs.com additionally carries backtests + backups only.
+  GODADDY_DATABASES: "ejaguiar1_crypto ejaguiar1_deals ejaguiar1_events ejaguiar1_favcreators ejaguiar1_memecoin ejaguiar1_news ejaguiar1_sportsbet ejaguiar1_stocks ejaguiar1_tvmoviestrailers"
+  GODADDY_DB_HOST: "p3plzcpnl508313.prod.phx3.secureserver.net"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  backup-source-site:
-    name: "Backup findtorontoevents.ca databases"
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  backup:
+    name: "Backup GoDaddy databases (gx10, static IP)"
+    runs-on: [self-hosted, gx10]
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Install dependencies
-        run: sudo apt-get install -y lftp
+      - name: Verify mysql.connector is available
+        run: |
+          python3 -c "import mysql.connector; print('mysql.connector', mysql.connector.__version__)" \
+            || { echo "::error::mysql.connector missing on this runner (python3 -m pip install mysql-connector-python)"; exit 1; }
 
-      - name: Deploy backup runner PHP to findtorontoevents.ca
+      - name: Dump GoDaddy databases
         env:
-          FTP_HOST: ${{ secrets.FTP_HOST }}
-          FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
-          FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
-          DB_CREDENTIALS_JSON: ${{ secrets.FINDTORONTOEVENTS_DB_CREDENTIALS }}
+          GODADDY_DB_USER: ${{ secrets.GODADDY_DB_USER }}
+          GODADDY_DB_PASSWORD: ${{ secrets.GODADDY_DB_PASSWORD }}
           DB_PASSWORDS_JSON: ${{ secrets.DB_PASSWORDS_JSON }}
-          DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
         run: |
-          echo " Injecting credentials into backup script..."
-          python3 - <<'PYEOF'
-          import os, json, sys
-
-          token = os.environ.get('DB_SCRIPT_TOKEN', '')
-
-          def load(name):
-              raw = (os.environ.get(name) or '').strip()
-              if not raw:
-                  return {}
-              try:
-                  val = json.loads(raw)
-              except Exception:
-                  print("::warning title=Credential secret is not JSON::%s is set but unparsable" % name)
-                  return {}
-              return val if isinstance(val, dict) else {}
-
-          # Canonical shape: {"dbname": ["user", "pass", "optional-host"], ...}
-          creds = {}
-          for dbname, dbcreds in load('DB_CREDENTIALS_JSON').items():
-              if isinstance(dbcreds, (list, tuple)) and len(dbcreds) >= 2:
-                  creds[dbname] = [str(dbcreds[0]), str(dbcreds[1])] + ([str(dbcreds[2])] if len(dbcreds) > 2 and dbcreds[2] else [])
-
-          # Fallback: DB_PASSWORDS_JSON - {"dbname": "pass"} or {"dbname": ["user","pass"]}.
-          # User defaults to the database name, which is the 50webs convention.
-          if not creds:
-              for dbname, val in load('DB_PASSWORDS_JSON').items():
-                  if isinstance(val, (list, tuple)) and len(val) >= 2:
-                      creds[dbname] = [str(val[0]), str(val[1])] + ([str(val[2])] if len(val) > 2 and val[2] else [])
-                  elif isinstance(val, str) and val:
-                      creds[dbname] = [dbname, val]
-
-          if not creds:
-              print("::error title=No DB credentials available::Neither FINDTORONTOEVENTS_DB_CREDENTIALS nor "
-                    "DB_PASSWORDS_JSON is set. Add ONE repository secret named DB_PASSWORDS_JSON shaped "
-                    '{"ejaguiar1_stocks": "stocks-password", "ejaguiar1_tvmoviestrailers": ["johndoe", '
-                    '"godaddy-password", "godaddy-mysql-host"]} - user defaults to the database name, and the '
-                    "third element is an optional host override for databases not on this web host.")
-              sys.exit(1)
-
-          # Build PHP 5.2 array literal for per-DB credential map
-          cred_map_parts = []
-          for dbname, dbcreds in creds.items():
-              u = dbcreds[0].replace("'", "\\'")
-              p = dbcreds[1].replace("'", "\\'")
-              entry = "array('%s', '%s'" % (u, p)
-              if len(dbcreds) > 2:
-                  entry += ", '%s'" % dbcreds[2].replace("'", "\\'")
-              cred_map_parts.append("'" + dbname + "' => " + entry + ")")
-          cred_map_php = 'array(' + ', '.join(cred_map_parts) + ')'
-
-          with open('scripts/db_export_runner.php', 'r') as f:
-              content = f.read()
-
-          content = content.replace('EXPORT_TOKEN_PLACEHOLDER', token)
-          content = content.replace('array(); // EXPORT_DB_CRED_MAP', cred_map_php + '; // EXPORT_DB_CRED_MAP')
-
-          with open('/tmp/backup_runner_injected.php', 'w') as f:
-              f.write(content)
-          print(" Script prepared with %d per-DB credential(s)" % len(creds))
-          PYEOF
-
-          echo " Uploading backup runner to findtorontoevents.ca..."
-          cat > /tmp/lftp_deploy.script << LFTPEOF
-          set ftp:ssl-force true
-          set ssl:verify-certificate no
-          open -u "$FTP_USER","$FTP_PASS" "$FTP_HOST"
-          cd /findtorontoevents.ca
-          put /tmp/backup_runner_injected.php -o $BACKUP_SCRIPT_PATH
-          quit
-          LFTPEOF
-
-          lftp -f /tmp/lftp_deploy.script
-          echo " Backup runner deployed"
-
-      - name: Run export and download dumps
-        env:
-          DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
-        run: |
-          echo " Triggering DB export on findtorontoevents.ca..."
-          mkdir -p /tmp/db_backups
-
-          # Use curl (matches working db-sync-to-mirror pattern)
-          RESP_FILE=$(mktemp)
-          BASE_URL="https://findtorontoevents.ca/${BACKUP_SCRIPT_PATH}"
-
-          # Step 1: Ping check  verify script is accessible and authorized
-          echo "  Pinging export script..."
-          PING_CODE=$(curl -s -o "$RESP_FILE" -w "%{http_code}" \
-            -H "User-Agent: Mozilla/5.0 (compatible; FindTorontoEvents-Backup/1.0)" \
-            --max-time 30 "${BASE_URL}?token=${DB_SCRIPT_TOKEN}&db=__ping__")
-          echo "  Ping: HTTP $PING_CODE"
-          head -c 200 "$RESP_FILE" || true
-          echo ""
-          if [ "$PING_CODE" != "200" ]; then
-            echo " Ping failed (HTTP $PING_CODE)  script not reachable or auth failed"
-            exit 1
-          fi
-
-          # Step 2: Export all databases one-by-one (avoids timeout on ALL at once)
-          python3 - <<'PYEOF'
-          import urllib.request, json, base64, os, time
-
-          token = os.environ.get('DB_SCRIPT_TOKEN', '')
-          dbs_str = os.environ.get('DATABASES', '')
-          base = os.environ.get('BACKUP_SCRIPT_PATH', '')
-          UA = "Mozilla/5.0 (compatible; FindTorontoEvents-Backup/1.0)"
-
-          databases = dbs_str.split()
-          total = 0
-
-          for dbname in databases:
-              url = f"https://findtorontoevents.ca/{base}?token={token}&db={dbname}"
-              print(f"  Exporting {dbname}...")
-              for attempt in range(3):
-                  try:
-                      req = urllib.request.Request(url)
-                      req.add_header('User-Agent', UA)
-                      with urllib.request.urlopen(req, timeout=300) as resp:
-                          raw = resp.read()
-                      if not raw:
-                          print(f"    Empty response, retrying...")
-                          time.sleep(5)
-                          continue
-                      data = json.loads(raw)
-                      break
-                  except Exception as e:
-                      print(f"    Attempt {attempt+1} failed: {e}")
-                      if attempt == 2:
-                          print(f"   Skipping {dbname} after 3 failures")
-                          data = None
-                      time.sleep(5)
-
-              if not data:
-                  continue
-
-              if data.get('errors'):
-                  print(f"    Errors: {data['errors']}")
-
-              dumps = data.get('dumps', {})
-              if isinstance(dumps, dict):
-                  for db, b64_gz in dumps.items():
-                      out_path = f"/tmp/db_backups/{db}.sql.gz"
-                      raw_bytes = base64.b64decode(b64_gz)
-                      with open(out_path, 'wb') as f:
-                          f.write(raw_bytes)
-                      size_kb = len(raw_bytes) / 1024
-                      print(f"     {db}.sql.gz ({size_kb:.1f} KB)")
-                      total += 1
-
-          exported = sorted(
-              d for d in databases if os.path.exists(f"/tmp/db_backups/{d}.sql.gz")
-          )
-          missing = [d for d in databases if d not in exported]
-          if total == 0:
-              raise RuntimeError("No databases exported successfully: " + ", ".join(databases))
-          if missing:
-              print("::warning title=Partial database backup::%d/%d exported. Not exported: %s. "
-                    "Check the per-DB user/password/host in the DB_PASSWORDS_JSON secret "
-                    "(a database hosted elsewhere needs its host as the third element)."
-                    % (len(exported), len(databases), ", ".join(missing)))
-          print(f"\n {total} databases exported")
-          PYEOF
-
-          echo " Backup files:"
-          ls -lh /tmp/db_backups/
+          set -o pipefail
+          OUTDIR="${RUNNER_TEMP:-/tmp}/db_backups"
+          rm -rf "$OUTDIR"; mkdir -p "$OUTDIR"
+          echo "$GODADDY_DB_HOST"
+          echo "Backing up: $GODADDY_DATABASES"
+          # Reads GODADDY_DB_USER/PASSWORD if the secrets exist; otherwise falls back to the
+          # GoDaddy block in ~/dbpasses.txt on this runner. Never prints a password.
+          python3 tools/godaddy_db_dump.py \
+            --outdir "$OUTDIR" \
+            --host "$GODADDY_DB_HOST" \
+            --databases $GODADDY_DATABASES 2>&1 | tee "$RUNNER_TEMP/dump.log"
+          echo "BACKUP_DIR=$OUTDIR" >> "$GITHUB_ENV"
+          echo "BACKUP_DATE=$(date -u '+%Y-%m-%d')" >> "$GITHUB_ENV"
 
       - name: Create combined archive
         run: |
-          DATE=$(date -u '+%Y-%m-%d')
-          cd /tmp/db_backups
-          tar -czf /tmp/findtorontoevents_db_backup_${DATE}.tar.gz *.sql.gz
-          echo "BACKUP_FILE=/tmp/findtorontoevents_db_backup_${DATE}.tar.gz" >> $GITHUB_ENV
-          echo "BACKUP_DATE=${DATE}" >> $GITHUB_ENV
-          echo "BACKUP_SIZE=$(du -sh /tmp/findtorontoevents_db_backup_${DATE}.tar.gz | cut -f1)" >> $GITHUB_ENV
-          echo " Combined archive: $(du -sh /tmp/findtorontoevents_db_backup_${DATE}.tar.gz)"
+          cd "${BACKUP_DIR}"
+          COUNT=$(ls -1 *.sql.gz 2>/dev/null | wc -l)
+          if [ "$COUNT" -eq 0 ]; then
+            echo "::error title=No dumps produced::nothing to archive"
+            exit 1
+          fi
+          tar -czf "${RUNNER_TEMP}/findtorontoevents_db_backup_${BACKUP_DATE}.tar.gz" *.sql.gz
+          echo "BACKUP_FILE=${RUNNER_TEMP}/findtorontoevents_db_backup_${BACKUP_DATE}.tar.gz" >> "$GITHUB_ENV"
+          echo "Combined archive: $(du -sh "${RUNNER_TEMP}/findtorontoevents_db_backup_${BACKUP_DATE}.tar.gz" | cut -f1) from ${COUNT} database(s)"
 
       - name: Upload as GitHub Artifact (90-day retention)
         uses: actions/upload-artifact@v7
         with:
           name: "db-backup-${{ env.BACKUP_DATE }}"
-          path: /tmp/db_backups/*.sql.gz
+          path: "${{ env.BACKUP_DIR }}/*.sql.gz"
           retention-days: 90
 
-      # 2026-12-08: the "Send backup email" step was deleted rather than left as
-      # `if: false`. It had been disabled 2026-05-31 (INCIDENT_OVERALL #36: 50webs
-      # SMTP rejects external relay with "550 relay not permitted"; mail.50webs.com
-      # only accepts @findtorontoevents.ca -> @findtorontoevents.ca). A constant
-      # `if: false` is also an actionlint error, so the dead step reddened
-      # workflow-lint on every push for six months. Backups are preserved via
-      # actions/upload-artifact above (90-day retention).
-      # To re-enable mail: provision SendGrid/Mailgun/AWS-SES (or a 50webs
-      # allowlisted recipient) and restore dawidd6/action-send-mail from git
-      # history (`git log -p -- .github/workflows/db-backup-email.yml`).
-
-      - name: Remove backup runner from server
+      - name: Clean up runner scratch
         if: always()
-        env:
-          FTP_HOST: ${{ secrets.FTP_HOST }}
-          FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
-          FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
-        run: |
-          echo " Removing temporary backup script from server..."
-          # Overwrite with a harmless stub (FTP doesn't have delete easily via lftp on some hosts)
-          echo "<?php http_response_code(404); exit;" > /tmp/stub.php
-          cat > /tmp/lftp_cleanup.script << LFTPEOF
-          set ftp:ssl-force true
-          set ssl:verify-certificate no
-          open -u "$FTP_USER","$FTP_PASS" "$FTP_HOST"
-          cd /findtorontoevents.ca
-          put /tmp/stub.php -o $BACKUP_SCRIPT_PATH
-          rm $BACKUP_SCRIPT_PATH
-          quit
-          LFTPEOF
-          lftp -f /tmp/lftp_cleanup.script 2>/dev/null || echo " Cleanup attempted"
-          echo " Done"
-
-      - name: Summary
-        if: always()
-        run: |
-          echo "##  Database Backup Complete" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| | |" >> $GITHUB_STEP_SUMMARY
-          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
-          echo "| **Date** | ${{ env.BACKUP_DATE }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Size** | ${{ env.BACKUP_SIZE }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Recipients** | zerounderscore@gmail.com, eaguiar2015@yahoo.ca |" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "Databases: ejaguiar1_{deals,events,favcreators,memecoin,news,sportsbet,stocks,tvmoviestrailers}" >> $GITHUB_STEP_SUMMARY
-
-
-# re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)
+        run: rm -rf "${BACKUP_DIR}" || true
