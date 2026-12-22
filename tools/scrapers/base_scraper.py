@@ -5,6 +5,7 @@ Base scraper class with common functionality for all Toronto event scrapers.
 import hashlib
 import json
 import re
+import time
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 from dataclasses import dataclass, asdict
@@ -413,14 +414,30 @@ class BaseScraper:
         })
     
     def fetch_page(self, url: str) -> Optional[BeautifulSoup]:
-        """Fetch and parse a web page"""
-        try:
-            response = self.session.get(url, timeout=30)
-            response.raise_for_status()
-            return BeautifulSoup(response.text, "html.parser")
-        except Exception as e:
-            print(f"[{self.SOURCE_NAME}] Error fetching {url}: {e}")
-            return None
+        """Fetch and parse a web page.
+
+        A 429 is the site asking for fewer requests, so it is the one answer worth
+        waiting for. Each retry waits longer than the one before. Any other error
+        still fails on the first attempt, as before.
+
+        50 seconds in total (5 + 15 + 30) is a choice, not a measurement: no
+        duration of a 429 from these sites has been measured.
+        """
+        for attempt in range(1, 5):
+            try:
+                response = self.session.get(url, timeout=30)
+                if response.status_code == 429 and attempt < 4:
+                    delay = (5, 15, 30)[attempt - 1]
+                    print(f"[{self.SOURCE_NAME}] 429 from {url}, retry {attempt}/3 in {delay}s")
+                    time.sleep(delay)
+                    continue
+                response.raise_for_status()
+                return BeautifulSoup(response.text, "html.parser")
+            except Exception as e:
+                print(f"[{self.SOURCE_NAME}] Error fetching {url}: {e}")
+                return None
+        print(f"[{self.SOURCE_NAME}] Error fetching {url}: 429 Client Error: Too Many Requests on all 4 attempts")
+        return None
     
     def generate_event_id(self, title: str, date: str, source: str) -> str:
         """Generate a unique event ID from title + date + source"""
