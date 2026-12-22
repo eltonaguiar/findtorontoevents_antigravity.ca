@@ -104,6 +104,14 @@ jobs:
       - name: Install claude CLI (best effort)
         # Advisory job: a missing CLI must not red the fleet. Record availability and let the
         # dependent steps skip with a warning instead of failing the run.
+        #
+        # 2026-12-22: `claude` being on PATH is not enough. The step below invokes
+        #   claude code agent quant-performance-auditor-deep --input ...
+        # but the published @anthropic-ai/claude-code CLI has no `code`/`agent`
+        # subcommand and no `--input` option: with the CLI installed it exits with
+        # "error: unknown option '--input'" (verified locally on claude 2.1.85, and
+        # in run 50993278174 on 2026-12-22). Probe for the `code` subcommand and
+        # treat an unsupported CLI as unavailable so the run degrades instead of redding.
         continue-on-error: true
         run: |
           if command -v claude >/dev/null 2>&1; then
@@ -113,15 +121,21 @@ jobs:
             npm install -g @anthropic-ai/claude-code || true
           fi
           if command -v claude >/dev/null 2>&1; then
-            echo "CLAUDE_AVAILABLE=true" >> "$GITHUB_ENV"
             echo "installed: $(claude --version 2>/dev/null || echo unknown)"
+            if claude --help 2>&1 | grep -qE '^  code( |$)'; then
+              echo "CLAUDE_AVAILABLE=true" >> "$GITHUB_ENV"
+              echo "CLAUDE_SUPPORTS_AGENT=true" >> "$GITHUB_ENV"
+            else
+              echo "CLAUDE_AVAILABLE=false" >> "$GITHUB_ENV"
+              echo "CLAUDE_SUPPORTS_AGENT=false" >> "$GITHUB_ENV"
+              echo "::warning title=quant-auditor skipped::installed claude CLI has no 'code' subcommand (it cannot run 'claude code agent ... --input ...') - deep audit skipped this run"
+            fi
           else
             echo "CLAUDE_AVAILABLE=false" >> "$GITHUB_ENV"
             echo "::warning title=quant-auditor skipped::claude CLI unavailable on this runner and npm install did not provide it - deep audit skipped this run"
           fi
 
       - name: Run quant-performance-auditor-deep
-        if: env.CLAUDE_AVAILABLE == 'true'
         env:
           MODEL: ${{ inputs.model || 'sonnet' }}
           BOOTSTRAPS: ${{ inputs.bootstraps || '2000' }}
@@ -133,6 +147,20 @@ jobs:
           # export DATE_ONLY so OUT_FILE matches it and the summary step can
           # actually open the file the cp produced.
           echo "DATE_ONLY=${STAMP%%T*}" >> $GITHUB_ENV
+          if [ "${CLAUDE_AVAILABLE:-false}" != "true" ]; then
+            echo "::notice::claude CLI cannot run the quant-performance-auditor-deep agent profile on this runner - writing placeholder result"
+            cat > tmp/audit/result.json <<EOF
+          {
+            "schema_version": "v1.2",
+            "agent": "quant-performance-auditor-deep",
+            "verdict": "INSUFFICIENT_DATA",
+            "summary": "claude CLI cannot run the quant-performance-auditor-deep agent profile on this runner - validation steps passed but agent did not run.",
+            "claims": [],
+            "warnings": []
+          }
+          EOF
+            exit 0
+          fi
           # Deep variant has no self-timeout; outer guard at 22 minutes.
           timeout 1320 claude code agent quant-performance-auditor-deep \
             --model "$MODEL" \
@@ -141,7 +169,6 @@ jobs:
             --param bootstraps="$BOOTSTRAPS"
 
       - name: Validate result against output schema
-        if: env.CLAUDE_AVAILABLE == 'true'
         run: |
           python -c "
           import json, sys
@@ -155,7 +182,6 @@ jobs:
           "
 
       - name: Commit nightly result + summary
-        if: env.CLAUDE_AVAILABLE == 'true'
         run: |
           STAMP="${TIMESTAMP:-$(date -u +%Y-%m-%dT%H-%M-%SZ)}"
           DATE_ONLY=$(echo "$STAMP" | cut -d'T' -f1)
@@ -205,7 +231,6 @@ jobs:
           STAMP: ${{ env.TIMESTAMP }}
 
       - name: Upload artifact
-        if: env.CLAUDE_AVAILABLE == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: quant-auditor-deep-${{ env.TIMESTAMP }}

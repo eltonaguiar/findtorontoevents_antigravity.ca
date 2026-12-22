@@ -33,7 +33,9 @@ jobs:
           if [ -n "${GITHUB_WORKSPACE:-}" ] && [ -d "$GITHUB_WORKSPACE/.git" ]; then
             cd "$GITHUB_WORKSPACE"
             echo "reset: $([ -d .git ] && echo present) sparse=$([ "$(git config --local --bool core.sparseCheckout 2>/dev/null)" = "true" ] && echo yes || echo no)"
-            git reset --hard -q
+            if ! git reset --hard -q; then
+              echo "::warning::pre-checkout workspace reset failed (git reset --hard); checkout below is the real gate"
+            fi
             git clean -ffdxq
             # A second, distinct workspace state survives reset --hard: a skip-worktree bit on a
             # file whose content is gone. Checkout then SUCCEEDS and the job fails later with

@@ -51,7 +51,7 @@ on:
           - ubuntu-latest
           - self-hosted
       use_wsl_direct:
-        description: 'Bypass GitHub Actions and run directly in WSL (fastest)'
+        description: 'Run in a dedicated direct job instead of the main alpha-engine job (formerly the Windows WSL bypass)'
         required: false
         default: false
         type: boolean
@@ -60,65 +60,71 @@ permissions:
   contents: write
 
 jobs:
-  # Job 1: Run directly in WSL (bypasses GitHub Actions queue entirely)
+  # Job 1: dedicated direct run. This used to be the Windows/WSL bypass on
+  # `windows-latest`; the Windows runner is retired (2026-12-22), so it now runs
+  # the same Linux pipeline on a GitHub-hosted or gx10 runner.
   wsl-direct:
-    runs-on: windows-latest
-    timeout-minutes: 30
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    timeout-minutes: 90
     if: github.event.inputs.use_wsl_direct == 'true'
-    
+    defaults:
+      run:
+        shell: bash
+
     steps:
-      - name: Run Alpha Engine directly in WSL
-        shell: powershell
+      - name: Runner Info
         run: |
-          Write-Host " Running Alpha Engine directly in WSL (bypassing GitHub Actions)..." -ForegroundColor Cyan
-          
-          $mode = "${{ github.event.inputs.mode || 'full-cycle' }}"
-          $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm"
-          
-          # Run the full pipeline in WSL
-          wsl -d UbuntuRecovered -- bash -c "`
-            set -e
-            echo '========================================'
-            echo '  ALPHA ENGINE - Direct WSL Execution'
-            echo '  Mode: $mode'
-            echo '  Time: $timestamp'
-            echo '========================================'
-            
-            # Navigate to repo
-            cd /mnt/e/findtorontoevents_antigravity.ca || cd ~/repo
-            
-            # Pull latest
-            timeout -k 10 75 git pull origin main
-            
-            # Run scanner
-            cd alpha_engine
-            python3 production_scanner.py
-            
-            # Commit results
-            cd ..
-            git add alpha_engine/data/
-            git diff --cached --quiet || git commit -m 'ALPHA ENGINE [WSL Direct] - $timestamp [skip ci]'
-            # Commit-first-then-rebase pattern (replaces naive commit→push)
-            for i in 1 2 3 4 5; do
-              timeout -k 10 75 git pull --rebase --no-recurse-submodules -X theirs origin main 2>/dev/null || {
-                echo "Rebase failed on attempt $i"
-                git rebase --abort 2>/dev/null || true
-                sleep $((i * 5))
-                continue
-              }
-              if git push origin main 2>&1; then
-                echo "Pushed successfully on attempt $i"
-                break
-              fi
-              sleep $((i * 5))
-            done
-            
-            echo '========================================'
-            echo '  Complete!'
-            echo '========================================'
-          "
-          
-          Write-Host " WSL Direct execution complete" -ForegroundColor Green
+          echo "Runner: ${{ runner.name }}"
+          echo "OS: ${{ runner.os }}"
+          echo "Selected: ${{ inputs.runner || 'ubuntu-latest' }}"
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.GH_PAT || github.token }}
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          pip install yfinance pandas numpy scikit-learn joblib requests pymysql fredapi pandas-datareader ccxt xgboost lightgbm pyarrow pytz
+          pip install catboost 2>/dev/null || echo "catboost optional"
+        env:
+          PIP_BREAK_SYSTEM_PACKAGES: "1"
+
+      - name: Run Alpha Engine
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+          ALPHA_CONFLUENCE: "1"
+          ALPHA_TOURNAMENT: "1"
+          ALPHA_MIN_FAMILIES: "2"
+          HF_GATE_EQUITY_BANNED_SOURCES: 'stocks_competition,fast_stocks_competition,multi_asset_institutional,kimi_signal_tracking,ml_bg_system_f'
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+          DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
+        run: python alpha_engine/production_scanner.py
+
+      - name: Commit results
+        if: success()
+        timeout-minutes: 30
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add alpha_engine/data/
+          if git diff --cached --quiet; then
+            echo "No data changes to commit"
+            exit 0
+          fi
+          git commit -m "ALPHA ENGINE [direct $(date -u '+%Y-%m-%d %H:%M UTC')] [skip ci]"
+          if ! bash .github/scripts/safe_push.sh; then
+            echo "::warning::Alpha Engine push failed after safe_push.sh retries — data self-heals next cycle"
+          fi
 
   # Job 2: Standard GitHub Actions with dynamic runner selection
   alpha-engine:
@@ -149,28 +155,16 @@ jobs:
           token: ${{ secrets.GH_PAT || github.token }}
           fetch-depth: 1
 
-      - name: Set up Python (cloud)
-        if: runner.os != 'Windows'
+      - name: Set up Python
         uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: 'pip'
 
-      - name: Set up Python (self-hosted Windows with WSL)
-        if: runner.os == 'Windows'
-        run: |
-          echo "Running on Windows self-hosted runner"
-          echo "Python should be pre-installed in WSL"
-          wsl python3 --version
-
       - name: Install dependencies
         run: |
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            wsl pip3 install yfinance pandas numpy scikit-learn joblib requests pymysql
-          else
-            pip install yfinance pandas numpy scikit-learn joblib requests pymysql fredapi pandas-datareader ccxt xgboost lightgbm pyarrow pytz
-            pip install catboost 2>/dev/null || echo "catboost optional"
-          fi
+          pip install yfinance pandas numpy scikit-learn joblib requests pymysql fredapi pandas-datareader ccxt xgboost lightgbm pyarrow pytz
+          pip install catboost 2>/dev/null || echo "catboost optional"
         env:
           PIP_BREAK_SYSTEM_PACKAGES: "1"
 
@@ -183,12 +177,7 @@ jobs:
           HF_GATE_EQUITY_BANNED_SOURCES: 'stocks_competition,fast_stocks_competition,multi_asset_institutional,kimi_signal_tracking,ml_bg_system_f'
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
           DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
-        run: |
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            wsl bash -c "cd /mnt/e/findtorontoevents_antigravity.ca && PYTHONPATH=/mnt/e/findtorontoevents_antigravity.ca python3 alpha_engine/production_scanner.py"
-          else
-            python alpha_engine/production_scanner.py
-          fi
+        run: python alpha_engine/production_scanner.py
 
       - name: Commit results
         if: success()
