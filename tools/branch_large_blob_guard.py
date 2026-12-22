@@ -35,6 +35,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -43,15 +44,54 @@ API = "https://api.github.com"
 
 # --- data sources -------------------------------------------------------------
 
-def api_get(url: str, token: str) -> dict:
-    req = urllib.request.Request(url, headers={
-        "Authorization": f"Bearer {token}",
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "gha-branch-large-blob-guard",
-    })
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.loads(r.read().decode("utf-8"))
+RETRY_STATUS = {403, 429, 500, 502, 503, 504}
+
+
+def api_get(url: str, token: str, attempts: int = 5) -> dict:
+    """GET with backoff, and with the failure reason PRINTED rather than swallowed.
+
+    A 403 from api.github.com is normally the secondary rate limit, not a permission problem:
+    this repo runs ~443 workflows and many of them share the same token from the same runner
+    IPs. Observed 2026-12-22 (run 50966307680): the scan died on its very FIRST call with a
+    bare "ERROR: HTTP Error 403: Forbidden", which is indistinguishable from a real permission
+    error because urllib's HTTPError body was never read. So: retry the transient statuses with
+    exponential backoff, honour Retry-After, and always surface the response body.
+    """
+    delay = 8.0
+    for i in range(attempts):
+        req = urllib.request.Request(url, headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "gha-branch-large-blob-guard",
+        })
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            try:
+                body = e.read().decode("utf-8", "replace")[:400]
+            except Exception:  # noqa: BLE001
+                body = "<unreadable body>"
+            short = url.split("?")[0]
+            if e.code in RETRY_STATUS and i < attempts - 1:
+                ra = (e.headers.get("Retry-After") or "").strip()
+                wait = float(ra) if ra.replace(".", "", 1).isdigit() else delay
+                print(f"  api_get HTTP {e.code} on {short} - retry {i + 1}/{attempts - 1} "
+                      f"in {wait:.0f}s body={body[:160]!r}", file=sys.stderr)
+                time.sleep(wait)
+                delay = min(delay * 2, 120.0)
+                continue
+            raise RuntimeError(f"API HTTP {e.code} for {short}: {body[:300]}") from None
+        except urllib.error.URLError as e:
+            if i < attempts - 1:
+                print(f"  api_get transport error on {url.split('?')[0]} - "
+                      f"retry {i + 1}/{attempts - 1} in {delay:.0f}s: {e}", file=sys.stderr)
+                time.sleep(delay)
+                delay = min(delay * 2, 120.0)
+                continue
+            raise RuntimeError(f"API transport error for {url.split('?')[0]}: {e}") from None
+    raise RuntimeError(f"API failed after {attempts} attempts: {url.split('?')[0]}")
 
 
 def list_branches(repo: str, token: str | None) -> list[tuple[str, str]]:
@@ -253,4 +293,11 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except RuntimeError as exc:
+        # Exit 2 is the documented "evaluation error" code. A traceback buries the one line
+        # that matters (the API status and body), which is exactly what made the 2026-12-22
+        # 403 undiagnosable from the log.
+        print(f"ERROR: {exc}", file=sys.stderr)
+        raise SystemExit(2) from None
