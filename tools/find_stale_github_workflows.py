@@ -7,6 +7,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -24,14 +25,34 @@ def get_owner_repo() -> str:
     return m.group(1) if m else "eltonaguiar/findtorontoevents_antigravity.ca"
 
 
-def gh_api_json(repo: str, api_path: str) -> dict:
-    r = subprocess.run(
-        ["gh", "api", f"repos/{repo}{api_path}"],
-        capture_output=True,
-        text=True,
-        check=True,
+def gh_api_json(repo: str, api_path: str, attempts: int = 3) -> dict:
+    """Call `gh api` and surface WHY it failed.
+
+    The original version used check=True with capture_output, so a non-zero exit raised a
+    bare CalledProcessError: the message named the command but not the API error, and the
+    gh stderr was discarded. A transient 502 or a rate limit was therefore indistinguishable
+    from "no workflows" in the job log. Retry twice with backoff, then raise a RuntimeError
+    that carries the stderr text.
+    """
+    last_err = "no attempt made"
+    for attempt in range(1, attempts + 1):
+        r = subprocess.run(
+            ["gh", "api", f"repos/{repo}{api_path}"],
+            capture_output=True,
+            text=True,
+        )
+        if r.returncode == 0:
+            try:
+                return json.loads(r.stdout)
+            except json.JSONDecodeError as exc:  # gh can emit a partial body on proxy errors
+                last_err = f"invalid JSON ({exc}); body starts: {r.stdout[:200]!r}"
+        else:
+            last_err = (r.stderr or r.stdout or "no stderr captured").strip()[:600]
+        if attempt < attempts:
+            time.sleep(2 * attempt)
+    raise RuntimeError(
+        f"gh api repos/{repo}{api_path} failed after {attempts} attempt(s): {last_err}"
     )
-    return json.loads(r.stdout)
 
 
 def main() -> int:
