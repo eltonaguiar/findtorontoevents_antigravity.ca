@@ -69,7 +69,22 @@ jobs:
           git config user.email "actions@github.com"
           git add tools/data/schema_baseline.json
           git commit -m "chore(schema): regenerate schema baseline [skip ci]"
-          for i in 1 2 3; do git push && break || sleep 5; done
+          # 2026-12-22: the first version retried `git push` alone, which cannot succeed
+          # when main has moved. Run 50933698277 committed 42,114 insertions then got
+          # "! [rejected] main -> main (fetch first)" three times. The retry must re-fetch
+          # and rebase, otherwise a busy repo rejects every attempt.
+          ok=0
+          for i in 1 2 3 4 5; do
+            if git push; then ok=1; break; fi
+            echo "push rejected (attempt $i) - fetching and rebasing onto origin/main"
+            git fetch origin main && git rebase --autostash origin/main || git rebase --abort || true
+            sleep $((i * 3))
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "::error title=baseline commit not pushed::5 attempts all rejected; the baseline on main is still the empty placeholder"
+            exit 1
+          fi
+          git log --oneline -1
 
       - name: Run schema drift check
         if: ${{ !inputs.snapshot }}
