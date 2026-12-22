@@ -303,7 +303,35 @@ for attempt in $(seq 1 $MAX_RETRIES); do
                     # Correct replay: apply ONLY the paths this job's own commit
                     # touched, on top of a clean tree at the remote tip.
                     _OURS=$(git rev-parse HEAD 2>/dev/null || echo "")
-                    _OUR_PATHS=$(git diff --name-only "${_OURS}^" "$_OURS" 2>/dev/null || echo "")
+                    # 2026-12-22: pick a baseline that EXISTS and is an
+                    # ANCESTOR of HEAD. "${_OURS}^" is neither when HEAD is
+                    # still the shallow boundary: on a depth-1 checkout HEAD has
+                    # no local parent, `git diff "${_OURS}^" "$_OURS"` errors,
+                    # the path set comes back EMPTY, and control falls to the
+                    # deletion-only branch below - which restores deleted paths
+                    # but commits this job's stale copy of every file main
+                    # changed since checkout.
+                    #
+                    # SCOPE, measured 2026-12-22: a caller that makes its own
+                    # commit first (all 215 current callers do) has a second
+                    # local commit, so HEAD^ DOES exist at depth 1 and the old
+                    # expression worked. The empty path set is reachable only
+                    # for a caller that stages WITHOUT committing - 0 of 215
+                    # today. This is a latent-defect fix, NOT the proven cause
+                    # of merge 2e2d7bb9913.
+                    #
+                    # Both candidates are checked for existence AND ancestry: a
+                    # baseline that is not an ancestor of HEAD makes the diff
+                    # describe unrelated trees, which is worse than empty.
+                    _BASE=""
+                    for _cand in "${GITHUB_SHA:-}" "${_OURS}^"; do
+                        [ -z "$_cand" ] && continue
+                        git cat-file -e "${_cand}^{commit}" 2>/dev/null || continue
+                        git merge-base --is-ancestor "$_cand" "$_OURS" 2>/dev/null || continue
+                        _BASE="$_cand"
+                        break
+                    done
+                    _OUR_PATHS=$(git diff --name-only "${_BASE:-$(_OURS)}" "$_OURS" 2>/dev/null || echo "")
                     if [ -n "$_OURS" ] && [ -n "$_OUR_PATHS" ] && \
                        git reset --hard FETCH_HEAD >/dev/null 2>&1; then
                         _replayed=0
