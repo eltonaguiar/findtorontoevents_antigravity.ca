@@ -10,6 +10,7 @@ Backfill 5 missing sources into at_local_picks:
 Run:  py -m audit_trail.backfill_missing_sources
 """
 
+import functools
 import json
 import os
 import sys
@@ -356,7 +357,12 @@ def main():
     # 30s was tight for a backfill query against a remote shared host; 60s keeps
     # a hung query from blocking forever while not tripping on a slow minute.
     # Override with BACKFILL_READ_TIMEOUT when the server needs longer.
-    creds.setdefault("read_timeout", int(os.environ.get("BACKFILL_READ_TIMEOUT", "60")))
+    try:
+        read_timeout = int(os.environ.get("BACKFILL_READ_TIMEOUT") or 60)
+    except ValueError:
+        print(f"  BACKFILL_READ_TIMEOUT={os.environ.get('BACKFILL_READ_TIMEOUT')!r} is not a number - using 60")
+        read_timeout = 60
+    creds.setdefault("read_timeout", read_timeout)
     creds.setdefault("write_timeout", 60)
     creds.setdefault("autocommit", True)
 
@@ -365,7 +371,9 @@ def main():
         # One connection per source: a lost connection retries just this source,
         # not all five from the start (which is what made a slow query red the
         # whole run, #backfill). INSERT IGNORE keeps a retry safe.
-        total += _with_transient_retry(lambda: _run_source(creds, name, fn), attempts=DB_RETRY_ATTEMPTS + 2)
+        # partial, not a closure: a late-bound lambda would run the last source
+        # five times if this ever became deferred (a retry queue, a pool)
+        total += _with_transient_retry(functools.partial(_run_source, creds, name, fn), attempts=DB_RETRY_ATTEMPTS + 2)
 
     _print_inventory(creds, total)
 
