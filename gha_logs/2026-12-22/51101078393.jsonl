@@ -1,0 +1,1203 @@
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "﻿2026-12-22T15:54:06.7288557Z Current runner version: '2.338.2'"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:06.7292048Z Runner name: 'gx10-arm64-linux'"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:06.7292613Z Runner group name: 'Default'"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:06.7293213Z Machine name: 'gx10-c9b9'"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:06.7295109Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:06.7296693Z Contents: read"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:06.7297116Z Metadata: read"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:06.7297538Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:06.7298744Z Secret source: Actions"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:06.7299340Z Cache mode: write"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:06.7299866Z Prepare workflow directory"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:06.7589971Z Prepare all required actions"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:06.7627532Z Getting action download info"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.0569126Z Download action repository 'actions/checkout@v7' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.7268945Z Complete job name: Sync databases to ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8010950Z ##[group]Run if [ -n \"${GITHUB_WORKSPACE:-}\" ] && [ -d \"$GITHUB_WORKSPACE/.git\" ]; then"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8011668Z \u001b[36;1mif [ -n \"${GITHUB_WORKSPACE:-}\" ] && [ -d \"$GITHUB_WORKSPACE/.git\" ]; then\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8012186Z \u001b[36;1m  cd \"$GITHUB_WORKSPACE\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8012851Z \u001b[36;1m  echo \"reset: $([ -d .git ] && echo present) sparse=$([ \"$(git config --local --bool core.sparseCheckout 2>/dev/null)\" = \"true\" ] && echo yes || echo no)\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8013521Z \u001b[36;1m  git reset --hard -q\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8013998Z \u001b[36;1m  git clean -ffdxq\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8014490Z \u001b[36;1m  # A second, distinct workspace state survives reset --hard: a skip-worktree bit on a\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8015131Z \u001b[36;1m  # file whose content is gone. Checkout then SUCCEEDS and the job fails later with\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8015720Z \u001b[36;1m  #   python3: can't open file '...': [Errno 2] No such file or directory\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8016325Z \u001b[36;1m  # because the S bit tells git the file is intentionally absent. reset --hard does not\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8016949Z \u001b[36;1m  # clear it, so clear it explicitly (verified by the omp seat against the five\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8017540Z \u001b[36;1m  # 2026-12-22 short-tree failures). Harmless when there are no S bits.\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8018110Z \u001b[36;1m  git ls-files -v | awk '/^S/{print substr($0,3)}' | while IFS= read -r p; do\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8018636Z \u001b[36;1m    git update-index --no-skip-worktree -- \"$p\" || :\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8019048Z \u001b[36;1m  done\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8019494Z \u001b[36;1m  if [ \"$(git config --local --bool core.sparseCheckout 2>/dev/null)\" = \"true\" ]; then\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8020013Z \u001b[36;1m    git sparse-checkout disable\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8020370Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8020662Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8037424Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8037914Z env:"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8038231Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8038612Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8038968Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:07.8145820Z reset: present sparse=no"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0144063Z ##[group]Run actions/checkout@v7"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0144437Z with:"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0144784Z   repository: eltonaguiar/findtorontoevents_antigravity.ca"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0147314Z   token: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0147605Z   ssh-strict: true"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0147897Z   ssh-user: git"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0148202Z   persist-credentials: true"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0148525Z   clean: true"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0148831Z   sparse-checkout-cone-mode: true"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0149174Z   fetch-depth: 1"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0149473Z   fetch-tags: false"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0149778Z   show-p<redacted> true"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0150082Z   lfs: false"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0150369Z   submodules: false"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0150678Z   set-safe-directory: true"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0151019Z   allow-unsafe-p<redacted> false"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0151355Z env:"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0151651Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0152024Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.0152598Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1192985Z Syncing repository: eltonaguiar/findtorontoevents_antigravity.ca"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1194196Z ##[group]Getting Git version info"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1194832Z Working directory is '/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca'"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1195699Z [command]/usr/bin/git version"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1196045Z git version 2.43.0"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1197093Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1199526Z Copying '/home/eaguiar2015/.gitconfig' to '/home/eaguiar2015/runner-b/_work/_temp/72a58e94-8e9e-4d02-8e69-2f600d0b7624/.gitconfig'"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1200478Z Temporarily overriding HOME='/home/eaguiar2015/runner-b/_work/_temp/72a58e94-8e9e-4d02-8e69-2f600d0b7624' before making global git config changes"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1201283Z Adding repository directory to the temporary git global config as a safe directory"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1202157Z [command]/usr/bin/git config --global --add safe.directory /home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1231132Z [command]/usr/bin/git config --local --get remote.origin.url"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1261075Z https://github.com/eltonaguiar/findtorontoevents_antigravity.ca"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1269490Z ##[group]Removing previously created refs, to avoid conflicts"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1270906Z [command]/usr/bin/git rev-p<redacted> --symbolic-full-name --verify --quiet HEAD"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1289607Z refs/heads/main"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1294863Z [command]/usr/bin/git checkout --detach"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1816279Z HEAD is now at ac6b6b22ac QuanEngine [2026-12-22 15:49 UTC] forward tracker - 2 active, 15 next-best, 48 scanned, bias=BULLISH [skip ci]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1874442Z [command]/usr/bin/git branch --delete --force main"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.1976648Z Deleted branch main (was ac6b6b22ac)."}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.2020067Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.2020446Z [command]/usr/bin/git submodule status"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.2295327Z ##[group]Cleaning the repository"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.2296475Z [command]/usr/bin/git clean -ffdx"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.2894538Z [command]/usr/bin/git reset --hard HEAD"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.4102355Z HEAD is now at ac6b6b22ac QuanEngine [2026-12-22 15:49 UTC] forward tracker - 2 active, 15 next-best, 48 scanned, bias=BULLISH [skip ci]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.4124287Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.4125776Z ##[group]Disabling automatic garbage collection"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.4126833Z [command]/usr/bin/git config --local gc.auto 0"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.4163698Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.4180003Z ##[group]Setting up auth"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.4180947Z Removing SSH command configuration"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.4182126Z [command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.4193254Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.4438905Z Removing HTTP extra header"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.4440313Z [command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.4476194Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.4774090Z Removing includeIf entries pointing to credentials config files"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.4775738Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.4808325Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.5118393Z [command]/usr/bin/git config --file /home/eaguiar2015/runner-b/_work/_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config http.https://github.com/.extraheader AUTHORIZATION: basic ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.5162122Z [command]/usr/bin/git config --local includeIf.gitdir:/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git.path /home/eaguiar2015/runner-b/_work/_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.5187085Z [command]/usr/bin/git config --local includeIf.gitdir:/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git/worktrees/*.path /home/eaguiar2015/runner-b/_work/_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.5218172Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.5242503Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.5273123Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.5275105Z ##[group]Fetching the repository"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.5278114Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --p<redacted> --no-recurse-submodules --depth=1 origin +ac6b6b22ac508bada869b1cf6c1c02cd5c4ed8fd:refs/remotes/origin/main"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.8862052Z [command]/usr/bin/git branch --list --remote origin/main"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.8899388Z   origin/main"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.8902913Z [command]/usr/bin/git rev-p<redacted> refs/remotes/origin/main"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.8933968Z ac6b6b22ac508bada869b1cf6c1c02cd5c4ed8fd"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.8938499Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.8940126Z ##[group]Determining the checkout info"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.8941981Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.8943841Z [command]/usr/bin/git sparse-checkout disable"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.9390393Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.9429839Z ##[group]Checking out the ref"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:08.9433638Z [command]/usr/bin/git checkout --p<redacted> --force -B main refs/remotes/origin/main"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0016645Z Switched to a new branch 'main'"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0017517Z branch 'main' set up to track 'origin/main'."}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0042313Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0095176Z [command]/usr/bin/git log -1 --format=%H"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0157650Z ac6b6b22ac508bada869b1cf6c1c02cd5c4ed8fd"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0475699Z Prepare all required actions"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0647658Z ##[group]Run ./.github/actions/recover-workspace"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0648785Z with:"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0649735Z   required-files: scripts/db_export_runner.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0650830Z env:"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0651655Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0652749Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0653875Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0718751Z ##[start-action display=Clear stale skip-worktree bits and restore missing tracked files;id=__self.__run]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0788997Z ##[group]Run set -euo pipefail"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0790102Z \u001b[36;1mset -euo pipefail\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0791326Z \u001b[36;1m# Why: on a reused self-hosted workspace a previous job can leave\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0792962Z \u001b[36;1m# skip-worktree bits set in the index. `git clean`/`reset --hard`\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0794736Z \u001b[36;1m# skip those paths, so every later actions/checkout reports\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0796329Z \u001b[36;1m# \"Path '...' not uptodate; will not remove from working tree\" and the\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0797958Z \u001b[36;1m# tree stays short of files that exist at HEAD (runs 50782954650,\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0799570Z \u001b[36;1m# 50769586078, 50766971098 on 2026-12-21: checkout \"succeeded\", then\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0801143Z \u001b[36;1m# python could not open tools/coingecko_adv_fetcher.py).\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0802500Z \u001b[36;1mREQUIRED=\"scripts/db_export_runner.php\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0804009Z \u001b[36;1m# State 2: an empty or unborn index. Nothing here can be materialised\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0806036Z \u001b[36;1m# from HEAD, and a no-op would let the job run against a blank tree\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0807692Z \u001b[36;1m# (runner-b was observed on 2026-12-21 with 0 index entries). Rebuild\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0809389Z \u001b[36;1m# the tree from the remote tip, then fail closed if it is still blank.\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0811343Z \u001b[36;1mif [ -z \"$(git rev-p<redacted> --verify -q HEAD)\" ] || [ \"$(git ls-files -z | tr -cd '\\0' | wc -c)\" -eq 0 ]; then\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0813928Z \u001b[36;1m  echo \"::warning::workspace index is empty or unborn in $PWD - rebuilding the tree from origin/${GITHUB_REF_NAME:-main}\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0817327Z \u001b[36;1m  git fetch --depth=1 origin \"${GITHUB_REF_NAME:-main}\" \\\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0818280Z \u001b[36;1m    && git checkout --force -B \"${GITHUB_REF_NAME:-main}\" FETCH_HEAD \\\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0819041Z \u001b[36;1m    && git reset --hard FETCH_HEAD \\\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0819791Z \u001b[36;1m    || echo \"::warning::tree rebuild from origin/${GITHUB_REF_NAME:-main} failed\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0820531Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0821051Z \u001b[36;1mif [ \"$(git ls-files -z | tr -cd '\\0' | wc -c)\" -eq 0 ]; then\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0822030Z \u001b[36;1m  echo \"::error::workspace index still empty after recovery in $PWD - refusing to run against a blank tree\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0822891Z \u001b[36;1m  exit 2\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0823296Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0823952Z \u001b[36;1m# State 1: stale skip-worktree bits. git clean / reset --hard skip those\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0824827Z \u001b[36;1m# paths, so every later actions/checkout reports \"not uptodate; will not\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0825639Z \u001b[36;1m# remove\" and files that exist at HEAD stay absent on disk.\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0826408Z \u001b[36;1mif git config --bool core.sparseCheckout >/dev/null 2>&1; then\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0827092Z \u001b[36;1m  git sparse-checkout disable\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0827583Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0828155Z \u001b[36;1m# Paths are handled NUL-delimited: `git ls-files` C-quotes non-ASCII\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0828992Z \u001b[36;1m# paths (this repo has 26, plus a file named with an emoji), and a\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0829820Z \u001b[36;1m# quoted string is not a pathspec. One failing path never aborts the\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0830615Z \u001b[36;1m# rest. A clean tree writes nothing and restores nothing.\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0831714Z \u001b[36;1mLIST=\"$RUNNER_TEMP/recover-workspace-p<redacted>"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0832307Z \u001b[36;1mgit ls-files -z -v > \"$LIST\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0832812Z \u001b[36;1m: > \"$LIST.stale\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0833305Z \u001b[36;1mwhile IFS= read -r -d '' entry; do\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0833904Z \u001b[36;1m  flag=${entry:0:1}; path=${entry:2}\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0834443Z \u001b[36;1m  if [ \"$flag\" = \"S\" ]; then\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0834982Z \u001b[36;1m    printf '%s\\0' \"$path\" >> \"$LIST.stale\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0835515Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0835913Z \u001b[36;1mdone < \"$LIST\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0836371Z \u001b[36;1mif [ -s \"$LIST.stale\" ]; then\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0837128Z \u001b[36;1m  echo \"::warning::clearing $(tr -cd '\\0' < \"$LIST.stale\" | wc -c) stale skip-worktree path(s)\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0838065Z \u001b[36;1m  xargs -0 -r -- git update-index --no-skip-worktree < \"$LIST.stale\" \\\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0838888Z \u001b[36;1m    || echo \"::warning::could not clear every stale skip-worktree bit\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0839545Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0839948Z \u001b[36;1m: > \"$LIST.missing\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0840437Z \u001b[36;1mwhile IFS= read -r -d '' path; do\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0841118Z \u001b[36;1m  [ -e \"$path\" ] || printf '%s\\0' \"$path\" >> \"$LIST.missing\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0841754Z \u001b[36;1mdone < <(cut -z -c3- \"$LIST\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0842278Z \u001b[36;1mif [ -s \"$LIST.missing\" ]; then\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0843126Z \u001b[36;1m  echo \"::warning::restoring $(tr -cd '\\0' < \"$LIST.missing\" | wc -c) tracked path(s) missing from the working tree\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0844062Z \u001b[36;1m  while IFS= read -r -d '' path; do\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0844898Z \u001b[36;1m    git checkout --force HEAD -- \"$path\" || echo \"::warning::could not restore $path\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0845667Z \u001b[36;1m  done < \"$LIST.missing\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0846133Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0846591Z \u001b[36;1mrm -f \"$LIST\" \"$LIST.stale\" \"$LIST.missing\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0847168Z \u001b[36;1mif [ -n \"$REQUIRED\" ]; then\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0847677Z \u001b[36;1m  for f in $REQUIRED; do\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0848176Z \u001b[36;1m    if [ ! -e \"$f\" ]; then\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0848870Z \u001b[36;1m      echo \"::error::$f missing from $PWD after recovery - stale runner workspace\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0849587Z \u001b[36;1m      exit 2\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0850006Z \u001b[36;1m    fi\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0850406Z \u001b[36;1m  done\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0850803Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0864760Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0865345Z env:"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0865765Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0866308Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:09.0866814Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.2177329Z ##[end-action id=__self.__run;outcome=success;conclusion=success;duration_ms=1145]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.2243622Z ##[group]Run sudo apt-get install -y lftp"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.2244315Z \u001b[36;1msudo apt-get install -y lftp\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.2266151Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.2266504Z env:"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.2266829Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.2267220Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.2267581Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.2496360Z Reading package lists..."}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.5224511Z Building dependency tree..."}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.5238087Z Reading state information..."}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7002865Z lftp is already the newest version (4.9.2-2ubuntu1.1)."}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7005518Z The following packages were automatically installed and are no longer required:"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7005907Z   libminizip1t64 linux-headers-7.0.0-1019-nvidia linux-image-7.0.0-1019-nvidia"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7006290Z   linux-modules-7.0.0-1019-nvidia linux-modules-nvidia-fs-7.0.0-1019-nvidia"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7006695Z   linux-nvidia-7.0-headers-7.0.0-1019 linux-nvidia-7.0-tools-7.0.0-1019"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7007004Z   linux-tools-7.0.0-1019-nvidia nvidia-firmware-580-580.178.04"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7007239Z Use 'sudo apt autoremove' to remove them."}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7200851Z 0 upgraded, 0 newly installed, 0 to remove and 24 not upgraded."}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7246328Z ##[group]Run python3 - <<'PYEOF'"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7246549Z \u001b[36;1mpython3 - <<'PYEOF'\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7246701Z \u001b[36;1mimport os, json\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7246842Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7247019Z \u001b[36;1mdb_creds_json = os.environ.get('DB_CREDENTIALS_JSON', '{}')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7247391Z \u001b[36;1mtoken         = os.environ.get('DB_SCRIPT_TOKEN', '')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7247580Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7247690Z \u001b[36;1mtry:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7247842Z \u001b[36;1m    creds = json.loads(db_creds_json)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7248018Z \u001b[36;1mexcept Exception:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7248186Z \u001b[36;1m    creds = {}\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7248336Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7248501Z \u001b[36;1m# Build PHP 5.2 array literal for per-DB credential map\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7248703Z \u001b[36;1mcred_map_parts = []\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7248887Z \u001b[36;1mfor dbname, dbcreds in creds.items():\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7249100Z \u001b[36;1m    u = dbcreds[0].replace(\"'\", \"\\\\'\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7249287Z \u001b[36;1m    p = dbcreds[1].replace(\"'\", \"\\\\'\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7265034Z \u001b[36;1m    cred_map_parts.append(f\"'{dbname}' => array('{u}', '{p}')\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7265342Z \u001b[36;1mcred_map_php = 'array(' + ', '.join(cred_map_parts) + ')' if cred_map_parts else 'array()'\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7265586Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7265738Z \u001b[36;1mwith open('scripts/db_export_runner.php', 'r') as f:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7265945Z \u001b[36;1m    content = f.read()\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7266311Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7266481Z \u001b[36;1mcontent = content.replace('EXPORT_TOKEN_PLACEHOLDER', token)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7266820Z \u001b[36;1mcontent = content.replace('array(); // EXPORT_DB_CRED_MAP', cred_map_php + '; // EXPORT_DB_CRED_MAP')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7267093Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7267234Z \u001b[36;1mwith open('/tmp/export_runner.php', 'w') as f:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7267427Z \u001b[36;1m    f.write(content)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7267659Z \u001b[36;1mprint(\" Export runner prepared (PHP 5.2 compatible) with per-DB credentials\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7267903Z \u001b[36;1mPYEOF\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7268017Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7268153Z \u001b[36;1mcat > /tmp/lftp_src_deploy.script << LFTPEOF\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7268336Z \u001b[36;1mset ftp:ssl-force true\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7268497Z \u001b[36;1mset ssl:verify-certificate no\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7268664Z \u001b[36;1mset cmd:fail-exit yes\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7268835Z \u001b[36;1mopen -u \"$FTP_USER\",\"$FTP_PASS\" \"$FTP_HOST\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7269027Z \u001b[36;1mcd /findtorontoevents.ca\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7269219Z \u001b[36;1mput /tmp/export_runner.php -o $EXPORT_SCRIPT_PATH\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7269402Z \u001b[36;1mquit\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7269522Z \u001b[36;1mLFTPEOF\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7269678Z \u001b[36;1mif ! lftp -f /tmp/lftp_src_deploy.script; then\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7270505Z \u001b[36;1m  echo \"::error::FTP deploy to the 50webs origin failed. If lftp printed '530 Login authentication failed', the credential pair is wrong for this host - the host is reachable (it answered 220) and the login, not the network, was refused. FTP_HOST takes secrets FTP_USERNAME_50WEBS + FTP_PASSWORD_50WEBS; secrets FTP_USER/FTP_PASS belong to FTP_SERVER and are rejected with 530 here.\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7271296Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7271416Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7271581Z \u001b[36;1mecho \" Export runner deployed to findtorontoevents.ca\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7284340Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7284485Z env:"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7284620Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7284793Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7285333Z   FTP_HOST: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7285466Z   FTP_USER: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7285598Z   FTP_PASS: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7286688Z   DB_CREDENTIALS_JSON: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7286849Z   DB_SCRIPT_TOKEN: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7286983Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:10.7413166Z  Export runner prepared (PHP 5.2 compatible) with per-DB credentials"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1838070Z  Export runner deployed to findtorontoevents.ca"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1859071Z ##[group]Run python3 - <<'PYEOF'"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1859300Z \u001b[36;1mpython3 - <<'PYEOF'\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1859448Z \u001b[36;1mimport os, sys\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1859579Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1859723Z \u001b[36;1mdb_user = os.environ.get('DST_DB_USER', '')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1859924Z \u001b[36;1mdb_pass = os.environ.get('DST_DB_PASS', '')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1860139Z \u001b[36;1mtoken   = os.environ.get('DB_SCRIPT_TOKEN', '')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1860321Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1860502Z \u001b[36;1m# Fail fast on a missing required credential: a silent fallback only\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1860795Z \u001b[36;1m# guarantees a login the mirror cannot accept (issue #2214 - the mirror\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1861088Z \u001b[36;1m# has no 'admin' account, so a wrong user means 1045 on all ten DBs).\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1861351Z \u001b[36;1m# Only secret NAMES are printed here, never their values.\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1861568Z \u001b[36;1mmissing = [name for name, value in (\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1861781Z \u001b[36;1m    ('TORONTOEVENT_DB_USER', db_user),\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1861962Z \u001b[36;1m    ('TORONTOEVENT_DB_PASS', db_pass),\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1862140Z \u001b[36;1m    ('DB_SCRIPT_TOKEN', token),\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1862305Z \u001b[36;1m) if not value]\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1862442Z \u001b[36;1mif missing:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1863096Z \u001b[36;1m    print(\"::error::Missing required import credential(s) for the *** mirror: \" + \", \".join(missing) + \". Nothing was deployed or exported. Set the secret(s) and re-dispatch db-sync-to-mirror.\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1863536Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1863667Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1863948Z \u001b[36;1mwith open('scripts/db_import_runner.php', 'r') as f:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1864155Z \u001b[36;1m    content = f.read()\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1864294Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1864470Z \u001b[36;1mcontent = content.replace('IMPORT_TOKEN_PLACEHOLDER', token)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1864751Z \u001b[36;1mcontent = content.replace('IMPORT_DB_USER_PLACEHOLDER', db_user)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1865031Z \u001b[36;1mcontent = content.replace('IMPORT_DB_PASS_PLACEHOLDER', db_pass)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1865241Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1865384Z \u001b[36;1mwith open('/tmp/import_runner.php', 'w') as f:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1871930Z \u001b[36;1m    f.write(content)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1872104Z \u001b[36;1mprint(\" Import runner prepared\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1872265Z \u001b[36;1mPYEOF\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1872380Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1872522Z \u001b[36;1mcat > /tmp/lftp_dst_deploy.script << LFTPEOF\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1872709Z \u001b[36;1mset ftp:ssl-force true\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1872877Z \u001b[36;1mset ssl:verify-certificate no\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1873047Z \u001b[36;1mset cmd:fail-exit yes\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1873237Z \u001b[36;1mopen -u \"$DST_FTP_USER\",\"$DST_FTP_PASS\" \"$DST_FTP_HOST\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1873470Z \u001b[36;1mput /tmp/import_runner.php -o $IMPORT_SCRIPT_PATH\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1873658Z \u001b[36;1mquit\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1873836Z \u001b[36;1mLFTPEOF\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1873999Z \u001b[36;1mif ! lftp -f /tmp/lftp_dst_deploy.script; then\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1874667Z \u001b[36;1m  echo \"::error::FTP deploy to the *** mirror failed. If lftp printed '530 Login authentication failed', the credential pair is wrong for this host: FTPGODADDYHOST_TE_DOTNET takes secrets FTPGODADDYUSER + FTPGODADDYPASS, never the 50webs pair.\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1875229Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1875352Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1875519Z \u001b[36;1mecho \" Import runner deployed to ***\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1888784Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1888928Z env:"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1889062Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1889236Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1889428Z   DST_FTP_HOST: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1889585Z   DST_FTP_USER: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1889740Z   DST_FTP_PASS: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1889869Z   DST_DB_USER: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1890184Z   DST_DB_PASS: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1890333Z   DB_SCRIPT_TOKEN: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.1890466Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:11.2063107Z  Import runner prepared"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0353349Z  Import runner deployed to ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0394425Z ##[group]Run set -uo pipefail"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0394890Z \u001b[36;1mset -uo pipefail\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0395334Z \u001b[36;1mURL=\"https://***/_db_import_tmp.php\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0395853Z \u001b[36;1m# Probe all ten production databases. Only the eight below are exported by\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0405702Z \u001b[36;1m# this workflow, so only those may fail the job; backtests/backups are\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0406267Z \u001b[36;1m# reported for information (their write state is what the freshness\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0406711Z \u001b[36;1m# guardian keeps flagging).\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0407767Z \u001b[36;1mDBS=\"***_backtests,***_backups,***_deals,***_events,***_favcreators,***_memecoin,***_news,***_sportsbet,***_stocks,***_tvmoviestrailers\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0409015Z \u001b[36;1mREQUIRED_DBS=\"***_deals,***_events,***_favcreators,***_memecoin,***_news,***_sportsbet,***_stocks,***_tvmoviestrailers\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0409626Z \u001b[36;1mexport REQUIRED_DBS URL DBS\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0410102Z \u001b[36;1m# The mirror host fronts the site with an anti-bot interstitial: an HTTP 200\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0410702Z \u001b[36;1m# whose body is \"One moment, please...\" HTML, not the runner's JSON. Seen on\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0411609Z \u001b[36;1m# run 49080065491 (2026-12-13). The old code reported that page as\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0412154Z \u001b[36;1m# \"Probe response is not JSON\", which reads like a runner defect and hides\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0412738Z \u001b[36;1m# the fact that no permission result was ever obtained. Retry (the challenge\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0413333Z \u001b[36;1m# often clears after a cookie round-trip), then name the cause explicitly.\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0413864Z \u001b[36;1mpython3 - <<'PYEOF'\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0414291Z \u001b[36;1mimport http.cookiejar, json, os, sys, time, urllib.error, urllib.request\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0414732Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0414962Z \u001b[36;1murl = os.environ['URL']\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0415306Z \u001b[36;1mtoken = os.environ.get('DB_SCRIPT_TOKEN', '')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0415674Z \u001b[36;1mdbs = os.environ.get('DBS', '')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0416120Z \u001b[36;1mrequired = [r for r in (os.environ.get('REQUIRED_DBS') or '').split(',') if r]\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0416584Z \u001b[36;1mreq_set = set(required)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0416953Z \u001b[36;1mdelay = int(os.environ.get('PROBE_RETRY_DELAY', '15'))\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0417318Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0417565Z \u001b[36;1mjar = http.cookiejar.CookieJar()\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0418063Z \u001b[36;1mopener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0418539Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0418756Z \u001b[36;1mdef fetch():\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0419160Z \u001b[36;1m    req = urllib.request.Request(f\"{url}?token=<redacted>&db=__diag__&dbs={dbs}\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0419715Z \u001b[36;1m    req.add_header('User-Agent', 'GitHub-Actions-DB-Sync/1.0')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0420176Z \u001b[36;1m    req.add_header('Accept', 'application/json')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0420579Z \u001b[36;1m    with opener.open(req, timeout=60) as r:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0421007Z \u001b[36;1m        return r.status, r.read().decode('utf-8', 'replace')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0421382Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0421673Z \u001b[36;1mdata, status, body, challenged = None, 0, '', False\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0422049Z \u001b[36;1mfor attempt in range(1, 5):\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0422333Z \u001b[36;1m    try:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0422583Z \u001b[36;1m        status, body = fetch()\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0422917Z \u001b[36;1m    except urllib.error.HTTPError as e:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0423256Z \u001b[36;1m        status = e.code\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0423531Z \u001b[36;1m        try:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0423903Z \u001b[36;1m            body = e.read().decode('utf-8', 'replace')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0424266Z \u001b[36;1m        except Exception:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0424555Z \u001b[36;1m            body = ''\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0424834Z \u001b[36;1m    except Exception as e:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0425384Z \u001b[36;1m        status, body = 0, f\"transport error: {e}\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0425770Z \u001b[36;1m    stripped = body.lstrip()\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0426181Z \u001b[36;1m    print(f\"  attempt {attempt}: HTTP {status}, {len(body)} bytes\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0426621Z \u001b[36;1m    if stripped.startswith('{'):\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0426931Z \u001b[36;1m        try:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0427200Z \u001b[36;1m            data = json.loads(body)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0427532Z \u001b[36;1m        except Exception as exc:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0427903Z \u001b[36;1m            print(f\"  body is not parseable JSON: {exc}\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0428273Z \u001b[36;1m            data = None\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0428557Z \u001b[36;1m        if data is not None:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0428848Z \u001b[36;1m            break\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0429099Z \u001b[36;1m    else:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0429454Z \u001b[36;1m        print(\"  non-JSON body head: \" + stripped[:300].replace(\"\\n\", \" \"))\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0429914Z \u001b[36;1m        if 'one moment' in body.lower():\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0430255Z \u001b[36;1m            challenged = True\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0430704Z \u001b[36;1m            print(\"  host anti-bot interstitial detected (HTTP 200 HTML challenge)\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0431318Z \u001b[36;1m    if attempt < 4:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0431617Z \u001b[36;1m        time.sleep(delay * attempt)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0431930Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0432146Z \u001b[36;1mif data is None:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0432415Z \u001b[36;1m    if challenged:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0433368Z \u001b[36;1m        print(\"::error::Probe was answered by the host's anti-bot challenge page ('One moment, please...') instead of the import runner. HTTP 200 HTML is not a permission result, so no grant change is indicated. Nothing was exported.\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0434691Z \u001b[36;1m        print(\"::error::Re-run later, or allowlist the GitHub runner / disable the host challenge on this path.\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0435261Z \u001b[36;1m    else:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0435704Z \u001b[36;1m        print(f\"::error::Probe response is not JSON (last HTTP {status}). Nothing was exported.\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0436211Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0436459Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0436688Z \u001b[36;1mprobe = data.get('probe') or []\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0436995Z \u001b[36;1mif not probe:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0437451Z \u001b[36;1m    print('::error::Probe returned no per-database results. Is the import runner deployed?')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0437955Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0438214Z \u001b[36;1mfor p in probe:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0438540Z \u001b[36;1m    tag = 'required' if p.get('db') in req_set else 'info'\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0439106Z \u001b[36;1m    print(f\"  [{tag:8s}] {str(p.get('db')):<26s} writable={p.get('writable')} {p.get('error') or ''}\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0439726Z \u001b[36;1mbad = [p for p in probe if p.get('db') in req_set and not p.get('writable')]\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0440368Z \u001b[36;1moptional_bad = [p.get('db') for p in probe if p.get('db') not in req_set and not p.get('writable')]\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0440881Z \u001b[36;1mif optional_bad:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0441442Z \u001b[36;1m    print(f\"::warning::Not writable (not exported by this workflow, informational): {', '.join(map(str, optional_bad))}\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0442035Z \u001b[36;1mif bad:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0442322Z \u001b[36;1m    names = ', '.join(str(p.get('db')) for p in bad)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0443008Z \u001b[36;1m    print(f\"::error::Import user cannot write {len(bad)} of {len(required)} exported databases on ***: {names}\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0443643Z \u001b[36;1m    errs = ' '.join(str(p.get('error') or '') for p in bad)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0444103Z \u001b[36;1m    auth_fail = '1045' in errs\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0444449Z \u001b[36;1m    grant_fail = ('1044' in errs) or ('1142' in errs)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0444799Z \u001b[36;1m    if auth_fail:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0446067Z \u001b[36;1m        print('::error::MySQL rejected the login itself (SQLSTATE 1045 = authentication, i.e. unknown user, wrong password or host grant). No per-database GRANT change is indicated: fix the credentials the import runner is built with, then re-run. Nothing was exported.')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0447957Z \u001b[36;1m        print('::error::Check secrets.TORONTOEVENT_DB_USER / TORONTOEVENT_DB_PASS against the mirror account (cPanel > MySQL Databases shows the account-p<redacted> user name). A user that exists but lacks a grant returns 1044/1142, not 1045.')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0448987Z \u001b[36;1m        if grant_fail:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0449678Z \u001b[36;1m            print('::warning::Some databases also returned 1044/1142 (access to database denied): re-check those grants after the credentials are corrected.')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0450413Z \u001b[36;1m    elif grant_fail:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0451033Z \u001b[36;1m        print('::error::Grant the import user write access on the mirror server (cPanel / MySQL grants), then re-run. Nothing was exported.')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0451678Z \u001b[36;1m    else:\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0452371Z \u001b[36;1m        print('::error::At least one exported database is not writable for an unclassified reason; inspect the per-database error lines above. Nothing was exported.')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0453259Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0453669Z \u001b[36;1mprint(f'All {len(required)} exported databases writable by the import user.')\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0454199Z \u001b[36;1mPYEOF\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0472479Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0472748Z env:"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0472982Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0473302Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0473663Z   DB_SCRIPT_TOKEN: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.0474023Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4694146Z   attempt 1: HTTP 200, 806 bytes"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4701264Z   [info    ] ***_backtests        writable=False SQLSTATE[HY000] [1044] Access denied for user '***'@'localhost' to database '***_backtests'"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4701830Z   [info    ] ***_backups          writable=False SQLSTATE[HY000] [1044] Access denied for user '***'@'localhost' to database '***_backups'"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4702178Z   [required] ***_deals            writable=True "}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4702521Z   [required] ***_events           writable=True "}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4702720Z   [required] ***_favcreators      writable=True "}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4702949Z   [required] ***_memecoin         writable=True "}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4703138Z   [required] ***_news             writable=True "}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4703327Z   [required] ***_sportsbet        writable=True "}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4704895Z   [required] ***_stocks           writable=True "}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4705162Z   [required] ***_tvmoviestrailers writable=True "}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4716209Z ##[warning]Not writable (not exported by this workflow, informational): ***_backtests, ***_backups"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4719908Z All 8 exported databases writable by the import user."}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4811205Z ##[group]Run echo \" Verifying export script is accessible...\""}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4811779Z \u001b[36;1mecho \" Verifying export script is accessible...\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4812162Z \u001b[36;1mRESP_FILE=$(mktemp)\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4812543Z \u001b[36;1mHTTP_CODE=$(curl -s -o \"$RESP_FILE\" -w \"%{http_code}\" \\\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4812996Z \u001b[36;1m  -H \"User-Agent: GitHub-Actions-DB-Sync/1.0\" \\\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4813576Z \u001b[36;1m  \"https://findtorontoevents.ca/db_export_tmp.php?token=<redacted>&db=__ping__\")\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4814228Z \u001b[36;1mecho \"  HTTP status: $HTTP_CODE\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4814585Z \u001b[36;1mecho \"  Response body (first 500 chars):\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4814931Z \u001b[36;1mhead -c 500 \"$RESP_FILE\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4815213Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4815720Z \u001b[36;1mif [ \"$HTTP_CODE\" = \"000\" ] || [ \"$HTTP_CODE\" = \"403\" ] || [ \"$HTTP_CODE\" = \"500\" ] || [ \"$HTTP_CODE\" = \"502\" ] || [ \"$HTTP_CODE\" = \"503\" ]; then\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4816518Z \u001b[36;1m  echo \" Export script failed (HTTP $HTTP_CODE). Check response above for PHP errors.\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4817036Z \u001b[36;1m  rm -f \"$RESP_FILE\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4817299Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4817534Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4817814Z \u001b[36;1m# Verify response is valid JSON with ping=true\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4818431Z \u001b[36;1mif ! python3 -c \"import json,sys; d=json.load(open('$RESP_FILE')); assert d.get('ping')==True\" 2>/dev/null; then\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4819101Z \u001b[36;1m  echo \" Ping response is not valid JSON or missing ping flag\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4819510Z \u001b[36;1m  rm -f \"$RESP_FILE\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4819777Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4820001Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4820411Z \u001b[36;1mrm -f \"$RESP_FILE\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4820776Z \u001b[36;1mecho \" Export script is reachable and returns valid JSON\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4839880Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4840157Z env:"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4840401Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4840735Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4841123Z   DB_SCRIPT_TOKEN: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4841410Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.4880684Z  Verifying export script is accessible..."}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7192192Z   HTTP status: 500"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7192372Z   Response body (first 500 chars):"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7202941Z <?xml version=\"1.0\" encoding=\"UTF-8\"?>"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7203156Z <!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\""}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7203408Z   \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7203646Z <html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7203867Z <head>"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7203993Z <title>Server error!</title>"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7204174Z <link rev=\"made\" href=\"mailto:%5bno%20address%20given%5d\" />"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7204392Z <style type=\"text/css\"><!--/*--><![CDATA[/*><!--*/ "}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7204616Z     body { color: #000000; background-color: #FFFFFF; }"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7204800Z     a:link { color: #0000CC; }"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7204960Z     p, address {margin-left: 3em;}"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7205120Z     span {"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7206563Z  Export script failed (HTTP 500). Check response above for PHP errors."}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7219151Z ##[error]Process completed with exit code 1."}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7284219Z ##[group]Run echo \"<?php http_response_code(404); exit;\" > /tmp/stub.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7284828Z \u001b[36;1mecho \"<?php http_response_code(404); exit;\" > /tmp/stub.php\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7285238Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7285487Z \u001b[36;1mecho \" Cleaning source server...\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7285853Z \u001b[36;1mcat > /tmp/lftp_src_clean.script << LFTPEOF\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7286211Z \u001b[36;1mset ftp:ssl-force true\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7286515Z \u001b[36;1mset ssl:verify-certificate no\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7286871Z \u001b[36;1mopen -u \"$FTP_USER\",\"$FTP_PASS\" \"$FTP_HOST\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7287229Z \u001b[36;1mcd /findtorontoevents.ca\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7287575Z \u001b[36;1mput /tmp/stub.php -o $EXPORT_SCRIPT_PATH\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7287932Z \u001b[36;1mrm $EXPORT_SCRIPT_PATH\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7288204Z \u001b[36;1mquit\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7288444Z \u001b[36;1mLFTPEOF\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7288904Z \u001b[36;1mlftp -f /tmp/lftp_src_clean.script 2>/dev/null || echo \" Source cleanup attempted\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7289390Z \u001b[36;1m\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7289716Z \u001b[36;1mecho \" Cleaning mirror server (import script + dump files)...\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7290175Z \u001b[36;1mcat > /tmp/lftp_dst_clean.script << LFTPEOF\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7290529Z \u001b[36;1mset ftp:ssl-force true\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7290835Z \u001b[36;1mset ssl:verify-certificate no\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7291223Z \u001b[36;1mopen -u \"$DST_FTP_USER\",\"$DST_FTP_PASS\" \"$DST_FTP_HOST\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7291645Z \u001b[36;1mput /tmp/stub.php -o $IMPORT_SCRIPT_PATH\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7291997Z \u001b[36;1mrm $IMPORT_SCRIPT_PATH\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7292281Z \u001b[36;1mrm -rf _sync_dumps\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7292541Z \u001b[36;1mquit\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7292765Z \u001b[36;1mLFTPEOF\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7293171Z \u001b[36;1mlftp -f /tmp/lftp_dst_clean.script 2>/dev/null || echo \" Mirror cleanup attempted\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7293678Z \u001b[36;1mecho \" Cleanup complete\"\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7311769Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7312058Z env:"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7312291Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7312618Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7313052Z   FTP_HOST: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7313296Z   FTP_USER: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7313547Z   FTP_PASS: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7314045Z   DST_FTP_HOST: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7314345Z   DST_FTP_USER: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7314603Z   DST_FTP_PASS: ***"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7314835Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:13.7352459Z  Cleaning source server..."}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:14.1106588Z  Cleaning mirror server (import script + dump files)..."}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.3711983Z  Cleanup complete"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.3748410Z ##[group]Run echo \"##  Database Sync Complete\" >> $GITHUB_STEP_SUMMARY"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.3748985Z \u001b[36;1mecho \"##  Database Sync Complete\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.3749605Z \u001b[36;1mecho \"\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.3749946Z \u001b[36;1mecho \"| | |\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.3750301Z \u001b[36;1mecho \"|---|---|\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.3750749Z \u001b[36;1mecho \"| **Source** | findtorontoevents.ca |\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.3751347Z \u001b[36;1mecho \"| **Destination** | *** |\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.3751871Z \u001b[36;1mecho \"| **Run time** | $(date -u '+%Y-%m-%d %H:%M UTC') |\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.3752333Z \u001b[36;1mecho \"\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.3753082Z \u001b[36;1mecho \"Databases synced: ***_{deals,events,favcreators,memecoin,news,sportsbet,stocks,tvmoviestrailers}\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.3772333Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.3772616Z env:"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.3772854Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.3773192Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.3773507Z ##[endgroup]"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.3900655Z Post job cleanup."}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.4477704Z [command]/usr/bin/git version"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.4512400Z git version 2.43.0"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.4524934Z Copying '/home/eaguiar2015/.gitconfig' to '/home/eaguiar2015/runner-b/_work/_temp/4ae0092a-2105-4a0c-b164-42791a3b76ba/.gitconfig'"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.4528407Z Temporarily overriding HOME='/home/eaguiar2015/runner-b/_work/_temp/4ae0092a-2105-4a0c-b164-42791a3b76ba' before making global git config changes"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.4528862Z Adding repository directory to the temporary git global config as a safe directory"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.4530446Z [command]/usr/bin/git config --global --add safe.directory /home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.4571006Z Removing SSH command configuration"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.4573332Z [command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.4599420Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.4934040Z Removing HTTP extra header"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.4937111Z [command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.4971713Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5260228Z Removing includeIf entries pointing to credentials config files"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5262622Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5300101Z includeif.gitdir:/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git.path"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5301246Z includeif.gitdir:/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git/worktrees/*.path"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5301980Z includeif.gitdir:/github/workspace/.git.path"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5302385Z includeif.gitdir:/github/workspace/.git/worktrees/*.path"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5305304Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git.path"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5324228Z /home/eaguiar2015/runner-b/_work/_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5329002Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git.path \\/home\\/eaguiar2015\\/runner\\-b\\/_work\\/_temp\\/git\\-credentials\\-1e6d0306\\-5a25\\-4293\\-9c44\\-b99770124501\\.config"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5371267Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git/worktrees/*.path"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5401575Z /home/eaguiar2015/runner-b/_work/_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5417469Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git/worktrees/*.path \\/home\\/eaguiar2015\\/runner\\-b\\/_work\\/_temp\\/git\\-credentials\\-1e6d0306\\-5a25\\-4293\\-9c44\\-b99770124501\\.config"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5448295Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5477403Z /github/runner_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5485541Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \\/github\\/runner_temp\\/git\\-credentials\\-1e6d0306\\-5a25\\-4293\\-9c44\\-b99770124501\\.config"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5526706Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5557491Z /github/runner_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5561037Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \\/github\\/runner_temp\\/git\\-credentials\\-1e6d0306\\-5a25\\-4293\\-9c44\\-b99770124501\\.config"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5582782Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5864586Z Removing credentials config '/home/eaguiar2015/runner-b/_work/_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config'"}
+{"job": "0_Sync databases to torontoevent.net.txt", "line": "2026-12-22T15:54:16.5998148Z Cleaning up orphan processes"}
+{"job": "Sync databases to torontoevent.net", "line": "﻿2026-12-22T15:54:13.7284206Z ##[group]Run echo \"<?php http_response_code(404); exit;\" > /tmp/stub.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7284820Z \u001b[36;1mecho \"<?php http_response_code(404); exit;\" > /tmp/stub.php\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7285235Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7285485Z \u001b[36;1mecho \" Cleaning source server...\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7285851Z \u001b[36;1mcat > /tmp/lftp_src_clean.script << LFTPEOF\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7286209Z \u001b[36;1mset ftp:ssl-force true\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7286514Z \u001b[36;1mset ssl:verify-certificate no\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7286869Z \u001b[36;1mopen -u \"$FTP_USER\",\"$FTP_PASS\" \"$FTP_HOST\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7287227Z \u001b[36;1mcd /findtorontoevents.ca\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7287573Z \u001b[36;1mput /tmp/stub.php -o $EXPORT_SCRIPT_PATH\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7287930Z \u001b[36;1mrm $EXPORT_SCRIPT_PATH\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7288202Z \u001b[36;1mquit\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7288441Z \u001b[36;1mLFTPEOF\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7288851Z \u001b[36;1mlftp -f /tmp/lftp_src_clean.script 2>/dev/null || echo \" Source cleanup attempted\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7289388Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7289714Z \u001b[36;1mecho \" Cleaning mirror server (import script + dump files)...\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7290173Z \u001b[36;1mcat > /tmp/lftp_dst_clean.script << LFTPEOF\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7290527Z \u001b[36;1mset ftp:ssl-force true\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7290832Z \u001b[36;1mset ssl:verify-certificate no\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7291220Z \u001b[36;1mopen -u \"$DST_FTP_USER\",\"$DST_FTP_PASS\" \"$DST_FTP_HOST\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7291643Z \u001b[36;1mput /tmp/stub.php -o $IMPORT_SCRIPT_PATH\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7291995Z \u001b[36;1mrm $IMPORT_SCRIPT_PATH\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7292279Z \u001b[36;1mrm -rf _sync_dumps\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7292538Z \u001b[36;1mquit\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7292763Z \u001b[36;1mLFTPEOF\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7293169Z \u001b[36;1mlftp -f /tmp/lftp_dst_clean.script 2>/dev/null || echo \" Mirror cleanup attempted\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7293676Z \u001b[36;1mecho \" Cleanup complete\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7311762Z shell: /usr/bin/bash -e {0}"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7312047Z env:"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7312288Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7312616Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7313049Z   FTP_HOST: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7313294Z   FTP_USER: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7313545Z   FTP_PASS: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7314041Z   DST_FTP_HOST: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7314343Z   DST_FTP_USER: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7314602Z   DST_FTP_PASS: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7314833Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7352446Z  Cleaning source server..."}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:14.1106552Z  Cleaning mirror server (import script + dump files)..."}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.3711952Z  Cleanup complete"}
+{"job": "Sync databases to torontoevent.net", "line": "﻿2026-12-22T15:54:16.3748400Z ##[group]Run echo \"##  Database Sync Complete\" >> $GITHUB_STEP_SUMMARY"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.3748981Z \u001b[36;1mecho \"##  Database Sync Complete\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.3749601Z \u001b[36;1mecho \"\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.3749943Z \u001b[36;1mecho \"| | |\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.3750299Z \u001b[36;1mecho \"|---|---|\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.3750746Z \u001b[36;1mecho \"| **Source** | findtorontoevents.ca |\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.3751344Z \u001b[36;1mecho \"| **Destination** | *** |\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.3751868Z \u001b[36;1mecho \"| **Run time** | $(date -u '+%Y-%m-%d %H:%M UTC') |\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.3752331Z \u001b[36;1mecho \"\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.3753080Z \u001b[36;1mecho \"Databases synced: ***_{deals,events,favcreators,memecoin,news,sportsbet,stocks,tvmoviestrailers}\" >> $GITHUB_STEP_SUMMARY\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.3772290Z shell: /usr/bin/bash -e {0}"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.3772614Z env:"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.3772852Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.3773190Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.3773504Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "﻿2026-12-22T15:54:06.7288244Z Current runner version: '2.338.2'"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:06.7292044Z Runner name: 'gx10-arm64-linux'"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:06.7292612Z Runner group name: 'Default'"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:06.7293211Z Machine name: 'gx10-c9b9'"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:06.7295107Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:06.7296689Z Contents: read"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:06.7297114Z Metadata: read"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:06.7297536Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:06.7298741Z Secret source: Actions"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:06.7299338Z Cache mode: write"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:06.7299864Z Prepare workflow directory"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:06.7589934Z Prepare all required actions"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:06.7627496Z Getting action download info"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.0569088Z Download action repository 'actions/checkout@v7' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.7268920Z Complete job name: Sync databases to ***"}
+{"job": "Sync databases to torontoevent.net", "line": "﻿2026-12-22T15:54:16.3900647Z Post job cleanup."}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.4477673Z [command]/usr/bin/git version"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.4512394Z git version 2.43.0"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.4524930Z Copying '/home/eaguiar2015/.gitconfig' to '/home/eaguiar2015/runner-b/_work/_temp/4ae0092a-2105-4a0c-b164-42791a3b76ba/.gitconfig'"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.4528404Z Temporarily overriding HOME='/home/eaguiar2015/runner-b/_work/_temp/4ae0092a-2105-4a0c-b164-42791a3b76ba' before making global git config changes"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.4528860Z Adding repository directory to the temporary git global config as a safe directory"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.4530444Z [command]/usr/bin/git config --global --add safe.directory /home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.4570990Z Removing SSH command configuration"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.4573327Z [command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.4599346Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.4934033Z Removing HTTP extra header"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.4937098Z [command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.4971705Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5260204Z Removing includeIf entries pointing to credentials config files"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5262618Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5300073Z includeif.gitdir:/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git.path"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5301228Z includeif.gitdir:/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git/worktrees/*.path"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5301978Z includeif.gitdir:/github/workspace/.git.path"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5302383Z includeif.gitdir:/github/workspace/.git/worktrees/*.path"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5305292Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git.path"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5324207Z /home/eaguiar2015/runner-b/_work/_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5328984Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git.path \\/home\\/eaguiar2015\\/runner\\-b\\/_work\\/_temp\\/git\\-credentials\\-1e6d0306\\-5a25\\-4293\\-9c44\\-b99770124501\\.config"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5371225Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git/worktrees/*.path"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5401556Z /home/eaguiar2015/runner-b/_work/_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5417457Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git/worktrees/*.path \\/home\\/eaguiar2015\\/runner\\-b\\/_work\\/_temp\\/git\\-credentials\\-1e6d0306\\-5a25\\-4293\\-9c44\\-b99770124501\\.config"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5448276Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5477392Z /github/runner_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5485536Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \\/github\\/runner_temp\\/git\\-credentials\\-1e6d0306\\-5a25\\-4293\\-9c44\\-b99770124501\\.config"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5526260Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5557471Z /github/runner_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5561025Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \\/github\\/runner_temp\\/git\\-credentials\\-1e6d0306\\-5a25\\-4293\\-9c44\\-b99770124501\\.config"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5582768Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:16.5864565Z Removing credentials config '/home/eaguiar2015/runner-b/_work/_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config'"}
+{"job": "Sync databases to torontoevent.net", "line": "﻿2026-12-22T15:54:16.5998132Z Cleaning up orphan processes"}
+{"job": "Sync databases to torontoevent.net", "line": "﻿2026-12-22T15:54:07.8010922Z ##[group]Run if [ -n \"${GITHUB_WORKSPACE:-}\" ] && [ -d \"$GITHUB_WORKSPACE/.git\" ]; then"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8011664Z \u001b[36;1mif [ -n \"${GITHUB_WORKSPACE:-}\" ] && [ -d \"$GITHUB_WORKSPACE/.git\" ]; then\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8012183Z \u001b[36;1m  cd \"$GITHUB_WORKSPACE\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8012849Z \u001b[36;1m  echo \"reset: $([ -d .git ] && echo present) sparse=$([ \"$(git config --local --bool core.sparseCheckout 2>/dev/null)\" = \"true\" ] && echo yes || echo no)\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8013519Z \u001b[36;1m  git reset --hard -q\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8013995Z \u001b[36;1m  git clean -ffdxq\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8014488Z \u001b[36;1m  # A second, distinct workspace state survives reset --hard: a skip-worktree bit on a\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8015129Z \u001b[36;1m  # file whose content is gone. Checkout then SUCCEEDS and the job fails later with\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8015718Z \u001b[36;1m  #   python3: can't open file '...': [Errno 2] No such file or directory\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8016315Z \u001b[36;1m  # because the S bit tells git the file is intentionally absent. reset --hard does not\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8016946Z \u001b[36;1m  # clear it, so clear it explicitly (verified by the omp seat against the five\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8017538Z \u001b[36;1m  # 2026-12-22 short-tree failures). Harmless when there are no S bits.\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8018108Z \u001b[36;1m  git ls-files -v | awk '/^S/{print substr($0,3)}' | while IFS= read -r p; do\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8018634Z \u001b[36;1m    git update-index --no-skip-worktree -- \"$p\" || :\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8019046Z \u001b[36;1m  done\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8019491Z \u001b[36;1m  if [ \"$(git config --local --bool core.sparseCheckout 2>/dev/null)\" = \"true\" ]; then\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8020011Z \u001b[36;1m    git sparse-checkout disable\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8020368Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8020660Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8037416Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8037911Z env:"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8038224Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8038610Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8038966Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:07.8145762Z reset: present sparse=no"}
+{"job": "Sync databases to torontoevent.net", "line": "﻿2026-12-22T15:54:08.0144037Z ##[group]Run actions/checkout@v7"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0144435Z with:"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0144781Z   repository: eltonaguiar/findtorontoevents_antigravity.ca"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0147312Z   token: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0147603Z   ssh-strict: true"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0147895Z   ssh-user: git"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0148200Z   persist-credentials: true"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0148523Z   clean: true"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0148827Z   sparse-checkout-cone-mode: true"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0149172Z   fetch-depth: 1"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0149471Z   fetch-tags: false"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0149776Z   show-p<redacted> true"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0150081Z   lfs: false"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0150367Z   submodules: false"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0150676Z   set-safe-directory: true"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0151017Z   allow-unsafe-p<redacted> false"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0151353Z env:"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0151649Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0152022Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.0152579Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1192930Z Syncing repository: eltonaguiar/findtorontoevents_antigravity.ca"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1194192Z ##[group]Getting Git version info"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1194828Z Working directory is '/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca'"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1195697Z [command]/usr/bin/git version"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1196043Z git version 2.43.0"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1197091Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1199523Z Copying '/home/eaguiar2015/.gitconfig' to '/home/eaguiar2015/runner-b/_work/_temp/72a58e94-8e9e-4d02-8e69-2f600d0b7624/.gitconfig'"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1200475Z Temporarily overriding HOME='/home/eaguiar2015/runner-b/_work/_temp/72a58e94-8e9e-4d02-8e69-2f600d0b7624' before making global git config changes"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1201281Z Adding repository directory to the temporary git global config as a safe directory"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1202141Z [command]/usr/bin/git config --global --add safe.directory /home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1231106Z [command]/usr/bin/git config --local --get remote.origin.url"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1261048Z https://github.com/eltonaguiar/findtorontoevents_antigravity.ca"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1269473Z ##[group]Removing previously created refs, to avoid conflicts"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1270887Z [command]/usr/bin/git rev-p<redacted> --symbolic-full-name --verify --quiet HEAD"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1289586Z refs/heads/main"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1294837Z [command]/usr/bin/git checkout --detach"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1816198Z HEAD is now at ac6b6b22ac QuanEngine [2026-12-22 15:49 UTC] forward tracker - 2 active, 15 next-best, 48 scanned, bias=BULLISH [skip ci]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1874390Z [command]/usr/bin/git branch --delete --force main"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.1976594Z Deleted branch main (was ac6b6b22ac)."}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.2020038Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.2020443Z [command]/usr/bin/git submodule status"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.2295254Z ##[group]Cleaning the repository"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.2296471Z [command]/usr/bin/git clean -ffdx"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.2894472Z [command]/usr/bin/git reset --hard HEAD"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.4102271Z HEAD is now at ac6b6b22ac QuanEngine [2026-12-22 15:49 UTC] forward tracker - 2 active, 15 next-best, 48 scanned, bias=BULLISH [skip ci]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.4124233Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.4125769Z ##[group]Disabling automatic garbage collection"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.4126828Z [command]/usr/bin/git config --local gc.auto 0"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.4163660Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.4179979Z ##[group]Setting up auth"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.4180940Z Removing SSH command configuration"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.4182115Z [command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.4193220Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.4438235Z Removing HTTP extra header"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.4440303Z [command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.4476134Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.4773992Z Removing includeIf entries pointing to credentials config files"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.4775694Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.4808256Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.5118264Z [command]/usr/bin/git config --file /home/eaguiar2015/runner-b/_work/_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config http.https://github.com/.extraheader AUTHORIZATION: basic ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.5162079Z [command]/usr/bin/git config --local includeIf.gitdir:/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git.path /home/eaguiar2015/runner-b/_work/_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.5187050Z [command]/usr/bin/git config --local includeIf.gitdir:/home/eaguiar2015/runner-b/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git/worktrees/*.path /home/eaguiar2015/runner-b/_work/_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.5218160Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.5242485Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-1e6d0306-5a25-4293-9c44-b99770124501.config"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.5273068Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.5275090Z ##[group]Fetching the repository"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.5278106Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --p<redacted> --no-recurse-submodules --depth=1 origin +ac6b6b22ac508bada869b1cf6c1c02cd5c4ed8fd:refs/remotes/origin/main"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.8861991Z [command]/usr/bin/git branch --list --remote origin/main"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.8899336Z   origin/main"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.8902893Z [command]/usr/bin/git rev-p<redacted> refs/remotes/origin/main"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.8933929Z ac6b6b22ac508bada869b1cf6c1c02cd5c4ed8fd"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.8938490Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.8940122Z ##[group]Determining the checkout info"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.8941977Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.8943729Z [command]/usr/bin/git sparse-checkout disable"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.9390354Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.9429813Z ##[group]Checking out the ref"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:08.9433584Z [command]/usr/bin/git checkout --p<redacted> --force -B main refs/remotes/origin/main"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0016561Z Switched to a new branch 'main'"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0017513Z branch 'main' set up to track 'origin/main'."}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0042258Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0095115Z [command]/usr/bin/git log -1 --format=%H"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0157583Z ac6b6b22ac508bada869b1cf6c1c02cd5c4ed8fd"}
+{"job": "Sync databases to torontoevent.net", "line": "﻿2026-12-22T15:54:09.0475670Z Prepare all required actions"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0647633Z ##[group]Run ./.github/actions/recover-workspace"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0648777Z with:"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0649730Z   required-files: scripts/db_export_runner.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0650826Z env:"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0651651Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0652746Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0653868Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0718727Z ##[start-action display=Clear stale skip-worktree bits and restore missing tracked files;id=__self.__run]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0788976Z ##[group]Run set -euo pipefail"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0790097Z \u001b[36;1mset -euo pipefail\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0791322Z \u001b[36;1m# Why: on a reused self-hosted workspace a previous job can leave\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0792959Z \u001b[36;1m# skip-worktree bits set in the index. `git clean`/`reset --hard`\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0794692Z \u001b[36;1m# skip those paths, so every later actions/checkout reports\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0796326Z \u001b[36;1m# \"Path '...' not uptodate; will not remove from working tree\" and the\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0797952Z \u001b[36;1m# tree stays short of files that exist at HEAD (runs 50782954650,\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0799567Z \u001b[36;1m# 50769586078, 50766971098 on 2026-12-21: checkout \"succeeded\", then\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0801139Z \u001b[36;1m# python could not open tools/coingecko_adv_fetcher.py).\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0802497Z \u001b[36;1mREQUIRED=\"scripts/db_export_runner.php\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0803997Z \u001b[36;1m# State 2: an empty or unborn index. Nothing here can be materialised\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0806028Z \u001b[36;1m# from HEAD, and a no-op would let the job run against a blank tree\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0807688Z \u001b[36;1m# (runner-b was observed on 2026-12-21 with 0 index entries). Rebuild\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0809385Z \u001b[36;1m# the tree from the remote tip, then fail closed if it is still blank.\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0811324Z \u001b[36;1mif [ -z \"$(git rev-p<redacted> --verify -q HEAD)\" ] || [ \"$(git ls-files -z | tr -cd '\\0' | wc -c)\" -eq 0 ]; then\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0813914Z \u001b[36;1m  echo \"::warning::workspace index is empty or unborn in $PWD - rebuilding the tree from origin/${GITHUB_REF_NAME:-main}\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0817301Z \u001b[36;1m  git fetch --depth=1 origin \"${GITHUB_REF_NAME:-main}\" \\\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0818277Z \u001b[36;1m    && git checkout --force -B \"${GITHUB_REF_NAME:-main}\" FETCH_HEAD \\\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0819039Z \u001b[36;1m    && git reset --hard FETCH_HEAD \\\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0819789Z \u001b[36;1m    || echo \"::warning::tree rebuild from origin/${GITHUB_REF_NAME:-main} failed\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0820529Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0821049Z \u001b[36;1mif [ \"$(git ls-files -z | tr -cd '\\0' | wc -c)\" -eq 0 ]; then\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0822028Z \u001b[36;1m  echo \"::error::workspace index still empty after recovery in $PWD - refusing to run against a blank tree\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0822889Z \u001b[36;1m  exit 2\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0823294Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0823945Z \u001b[36;1m# State 1: stale skip-worktree bits. git clean / reset --hard skip those\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0824825Z \u001b[36;1m# paths, so every later actions/checkout reports \"not uptodate; will not\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0825636Z \u001b[36;1m# remove\" and files that exist at HEAD stay absent on disk.\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0826406Z \u001b[36;1mif git config --bool core.sparseCheckout >/dev/null 2>&1; then\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0827089Z \u001b[36;1m  git sparse-checkout disable\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0827581Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0828153Z \u001b[36;1m# Paths are handled NUL-delimited: `git ls-files` C-quotes non-ASCII\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0828990Z \u001b[36;1m# paths (this repo has 26, plus a file named with an emoji), and a\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0829818Z \u001b[36;1m# quoted string is not a pathspec. One failing path never aborts the\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0830613Z \u001b[36;1m# rest. A clean tree writes nothing and restores nothing.\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0831306Z \u001b[36;1mLIST=\"$RUNNER_TEMP/recover-workspace-p<redacted>"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0832305Z \u001b[36;1mgit ls-files -z -v > \"$LIST\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0832809Z \u001b[36;1m: > \"$LIST.stale\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0833303Z \u001b[36;1mwhile IFS= read -r -d '' entry; do\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0833902Z \u001b[36;1m  flag=${entry:0:1}; path=${entry:2}\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0834441Z \u001b[36;1m  if [ \"$flag\" = \"S\" ]; then\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0834979Z \u001b[36;1m    printf '%s\\0' \"$path\" >> \"$LIST.stale\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0835513Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0835911Z \u001b[36;1mdone < \"$LIST\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0836369Z \u001b[36;1mif [ -s \"$LIST.stale\" ]; then\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0837125Z \u001b[36;1m  echo \"::warning::clearing $(tr -cd '\\0' < \"$LIST.stale\" | wc -c) stale skip-worktree path(s)\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0838062Z \u001b[36;1m  xargs -0 -r -- git update-index --no-skip-worktree < \"$LIST.stale\" \\\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0838886Z \u001b[36;1m    || echo \"::warning::could not clear every stale skip-worktree bit\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0839541Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0839946Z \u001b[36;1m: > \"$LIST.missing\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0840435Z \u001b[36;1mwhile IFS= read -r -d '' path; do\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0841116Z \u001b[36;1m  [ -e \"$path\" ] || printf '%s\\0' \"$path\" >> \"$LIST.missing\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0841749Z \u001b[36;1mdone < <(cut -z -c3- \"$LIST\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0842276Z \u001b[36;1mif [ -s \"$LIST.missing\" ]; then\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0843123Z \u001b[36;1m  echo \"::warning::restoring $(tr -cd '\\0' < \"$LIST.missing\" | wc -c) tracked path(s) missing from the working tree\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0844060Z \u001b[36;1m  while IFS= read -r -d '' path; do\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0844895Z \u001b[36;1m    git checkout --force HEAD -- \"$path\" || echo \"::warning::could not restore $path\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0845665Z \u001b[36;1m  done < \"$LIST.missing\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0846132Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0846588Z \u001b[36;1mrm -f \"$LIST\" \"$LIST.stale\" \"$LIST.missing\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0847166Z \u001b[36;1mif [ -n \"$REQUIRED\" ]; then\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0847672Z \u001b[36;1m  for f in $REQUIRED; do\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0848174Z \u001b[36;1m    if [ ! -e \"$f\" ]; then\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0848868Z \u001b[36;1m      echo \"::error::$f missing from $PWD after recovery - stale runner workspace\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0849584Z \u001b[36;1m      exit 2\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0850003Z \u001b[36;1m    fi\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0850404Z \u001b[36;1m  done\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0850801Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0864756Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0865343Z env:"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0865763Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0866306Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:09.0866812Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.2177301Z ##[end-action id=__self.__run;outcome=success;conclusion=success;duration_ms=1145]"}
+{"job": "Sync databases to torontoevent.net", "line": "﻿2026-12-22T15:54:10.2243600Z ##[group]Run sudo apt-get install -y lftp"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.2244306Z \u001b[36;1msudo apt-get install -y lftp\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.2266140Z shell: /usr/bin/bash -e {0}"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.2266498Z env:"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.2266823Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.2267215Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.2267577Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.2496330Z Reading package lists..."}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.5224469Z Building dependency tree..."}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.5238048Z Reading state information..."}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7002829Z lftp is already the newest version (4.9.2-2ubuntu1.1)."}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7005501Z The following packages were automatically installed and are no longer required:"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7005904Z   libminizip1t64 linux-headers-7.0.0-1019-nvidia linux-image-7.0.0-1019-nvidia"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7006281Z   linux-modules-7.0.0-1019-nvidia linux-modules-nvidia-fs-7.0.0-1019-nvidia"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7006643Z   linux-nvidia-7.0-headers-7.0.0-1019 linux-nvidia-7.0-tools-7.0.0-1019"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7007002Z   linux-tools-7.0.0-1019-nvidia nvidia-firmware-580-580.178.04"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7007237Z Use 'sudo apt autoremove' to remove them."}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7200839Z 0 upgraded, 0 newly installed, 0 to remove and 24 not upgraded."}
+{"job": "Sync databases to torontoevent.net", "line": "﻿2026-12-22T15:54:10.7246317Z ##[group]Run python3 - <<'PYEOF'"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7246547Z \u001b[36;1mpython3 - <<'PYEOF'\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7246699Z \u001b[36;1mimport os, json\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7246840Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7247017Z \u001b[36;1mdb_creds_json = os.environ.get('DB_CREDENTIALS_JSON', '{}')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7247389Z \u001b[36;1mtoken         = os.environ.get('DB_SCRIPT_TOKEN', '')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7247578Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7247689Z \u001b[36;1mtry:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7247840Z \u001b[36;1m    creds = json.loads(db_creds_json)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7248016Z \u001b[36;1mexcept Exception:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7248185Z \u001b[36;1m    creds = {}\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7248334Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7248496Z \u001b[36;1m# Build PHP 5.2 array literal for per-DB credential map\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7248701Z \u001b[36;1mcred_map_parts = []\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7248885Z \u001b[36;1mfor dbname, dbcreds in creds.items():\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7249075Z \u001b[36;1m    u = dbcreds[0].replace(\"'\", \"\\\\'\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7249285Z \u001b[36;1m    p = dbcreds[1].replace(\"'\", \"\\\\'\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7265029Z \u001b[36;1m    cred_map_parts.append(f\"'{dbname}' => array('{u}', '{p}')\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7265340Z \u001b[36;1mcred_map_php = 'array(' + ', '.join(cred_map_parts) + ')' if cred_map_parts else 'array()'\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7265585Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7265736Z \u001b[36;1mwith open('scripts/db_export_runner.php', 'r') as f:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7265943Z \u001b[36;1m    content = f.read()\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7266309Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7266479Z \u001b[36;1mcontent = content.replace('EXPORT_TOKEN_PLACEHOLDER', token)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7266818Z \u001b[36;1mcontent = content.replace('array(); // EXPORT_DB_CRED_MAP', cred_map_php + '; // EXPORT_DB_CRED_MAP')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7267091Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7267232Z \u001b[36;1mwith open('/tmp/export_runner.php', 'w') as f:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7267426Z \u001b[36;1m    f.write(content)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7267654Z \u001b[36;1mprint(\" Export runner prepared (PHP 5.2 compatible) with per-DB credentials\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7267902Z \u001b[36;1mPYEOF\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7268016Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7268151Z \u001b[36;1mcat > /tmp/lftp_src_deploy.script << LFTPEOF\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7268335Z \u001b[36;1mset ftp:ssl-force true\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7268496Z \u001b[36;1mset ssl:verify-certificate no\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7268662Z \u001b[36;1mset cmd:fail-exit yes\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7268833Z \u001b[36;1mopen -u \"$FTP_USER\",\"$FTP_PASS\" \"$FTP_HOST\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7269025Z \u001b[36;1mcd /findtorontoevents.ca\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7269217Z \u001b[36;1mput /tmp/export_runner.php -o $EXPORT_SCRIPT_PATH\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7269401Z \u001b[36;1mquit\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7269521Z \u001b[36;1mLFTPEOF\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7269677Z \u001b[36;1mif ! lftp -f /tmp/lftp_src_deploy.script; then\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7270501Z \u001b[36;1m  echo \"::error::FTP deploy to the 50webs origin failed. If lftp printed '530 Login authentication failed', the credential pair is wrong for this host - the host is reachable (it answered 220) and the login, not the network, was refused. FTP_HOST takes secrets FTP_USERNAME_50WEBS + FTP_PASSWORD_50WEBS; secrets FTP_USER/FTP_PASS belong to FTP_SERVER and are rejected with 530 here.\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7271295Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7271415Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7271579Z \u001b[36;1mecho \" Export runner deployed to findtorontoevents.ca\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7284338Z shell: /usr/bin/bash -e {0}"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7284483Z env:"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7284619Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7284792Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7285331Z   FTP_HOST: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7285465Z   FTP_USER: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7285597Z   FTP_PASS: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7286687Z   DB_CREDENTIALS_JSON: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7286848Z   DB_SCRIPT_TOKEN: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7286982Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:10.7412699Z  Export runner prepared (PHP 5.2 compatible) with per-DB credentials"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1838048Z  Export runner deployed to findtorontoevents.ca"}
+{"job": "Sync databases to torontoevent.net", "line": "﻿2026-12-22T15:54:11.1859063Z ##[group]Run python3 - <<'PYEOF'"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1859298Z \u001b[36;1mpython3 - <<'PYEOF'\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1859446Z \u001b[36;1mimport os, sys\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1859578Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1859722Z \u001b[36;1mdb_user = os.environ.get('DST_DB_USER', '')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1859923Z \u001b[36;1mdb_pass = os.environ.get('DST_DB_PASS', '')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1860138Z \u001b[36;1mtoken   = os.environ.get('DB_SCRIPT_TOKEN', '')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1860320Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1860498Z \u001b[36;1m# Fail fast on a missing required credential: a silent fallback only\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1860794Z \u001b[36;1m# guarantees a login the mirror cannot accept (issue #2214 - the mirror\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1861087Z \u001b[36;1m# has no 'admin' account, so a wrong user means 1045 on all ten DBs).\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1861349Z \u001b[36;1m# Only secret NAMES are printed here, never their values.\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1861566Z \u001b[36;1mmissing = [name for name, value in (\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1861751Z \u001b[36;1m    ('TORONTOEVENT_DB_USER', db_user),\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1861961Z \u001b[36;1m    ('TORONTOEVENT_DB_PASS', db_pass),\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1862139Z \u001b[36;1m    ('DB_SCRIPT_TOKEN', token),\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1862304Z \u001b[36;1m) if not value]\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1862440Z \u001b[36;1mif missing:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1863094Z \u001b[36;1m    print(\"::error::Missing required import credential(s) for the *** mirror: \" + \", \".join(missing) + \". Nothing was deployed or exported. Set the secret(s) and re-dispatch db-sync-to-mirror.\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1863535Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1863665Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1863946Z \u001b[36;1mwith open('scripts/db_import_runner.php', 'r') as f:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1864154Z \u001b[36;1m    content = f.read()\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1864292Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1864468Z \u001b[36;1mcontent = content.replace('IMPORT_TOKEN_PLACEHOLDER', token)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1864747Z \u001b[36;1mcontent = content.replace('IMPORT_DB_USER_PLACEHOLDER', db_user)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1865030Z \u001b[36;1mcontent = content.replace('IMPORT_DB_PASS_PLACEHOLDER', db_pass)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1865240Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1865383Z \u001b[36;1mwith open('/tmp/import_runner.php', 'w') as f:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1871926Z \u001b[36;1m    f.write(content)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1872103Z \u001b[36;1mprint(\" Import runner prepared\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1872264Z \u001b[36;1mPYEOF\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1872379Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1872521Z \u001b[36;1mcat > /tmp/lftp_dst_deploy.script << LFTPEOF\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1872708Z \u001b[36;1mset ftp:ssl-force true\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1872875Z \u001b[36;1mset ssl:verify-certificate no\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1873045Z \u001b[36;1mset cmd:fail-exit yes\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1873235Z \u001b[36;1mopen -u \"$DST_FTP_USER\",\"$DST_FTP_PASS\" \"$DST_FTP_HOST\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1873469Z \u001b[36;1mput /tmp/import_runner.php -o $IMPORT_SCRIPT_PATH\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1873657Z \u001b[36;1mquit\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1873832Z \u001b[36;1mLFTPEOF\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1873997Z \u001b[36;1mif ! lftp -f /tmp/lftp_dst_deploy.script; then\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1874665Z \u001b[36;1m  echo \"::error::FTP deploy to the *** mirror failed. If lftp printed '530 Login authentication failed', the credential pair is wrong for this host: FTPGODADDYHOST_TE_DOTNET takes secrets FTPGODADDYUSER + FTPGODADDYPASS, never the 50webs pair.\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1875228Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1875350Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1875518Z \u001b[36;1mecho \" Import runner deployed to ***\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1888782Z shell: /usr/bin/bash -e {0}"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1888927Z env:"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1889060Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1889235Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1889426Z   DST_FTP_HOST: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1889584Z   DST_FTP_USER: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1889739Z   DST_FTP_PASS: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1889868Z   DST_DB_USER: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1890017Z   DST_DB_PASS: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1890332Z   DB_SCRIPT_TOKEN: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.1890465Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:11.2063074Z  Import runner prepared"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0353329Z  Import runner deployed to ***"}
+{"job": "Sync databases to torontoevent.net", "line": "﻿2026-12-22T15:54:13.0394413Z ##[group]Run set -uo pipefail"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0394887Z \u001b[36;1mset -uo pipefail\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0395330Z \u001b[36;1mURL=\"https://***/_db_import_tmp.php\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0395849Z \u001b[36;1m# Probe all ten production databases. Only the eight below are exported by\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0405695Z \u001b[36;1m# this workflow, so only those may fail the job; backtests/backups are\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0406264Z \u001b[36;1m# reported for information (their write state is what the freshness\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0406709Z \u001b[36;1m# guardian keeps flagging).\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0407764Z \u001b[36;1mDBS=\"***_backtests,***_backups,***_deals,***_events,***_favcreators,***_memecoin,***_news,***_sportsbet,***_stocks,***_tvmoviestrailers\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0409012Z \u001b[36;1mREQUIRED_DBS=\"***_deals,***_events,***_favcreators,***_memecoin,***_news,***_sportsbet,***_stocks,***_tvmoviestrailers\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0409624Z \u001b[36;1mexport REQUIRED_DBS URL DBS\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0410066Z \u001b[36;1m# The mirror host fronts the site with an anti-bot interstitial: an HTTP 200\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0410700Z \u001b[36;1m# whose body is \"One moment, please...\" HTML, not the runner's JSON. Seen on\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0411603Z \u001b[36;1m# run 49080065491 (2026-12-13). The old code reported that page as\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0412151Z \u001b[36;1m# \"Probe response is not JSON\", which reads like a runner defect and hides\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0412736Z \u001b[36;1m# the fact that no permission result was ever obtained. Retry (the challenge\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0413331Z \u001b[36;1m# often clears after a cookie round-trip), then name the cause explicitly.\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0413860Z \u001b[36;1mpython3 - <<'PYEOF'\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0414288Z \u001b[36;1mimport http.cookiejar, json, os, sys, time, urllib.error, urllib.request\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0414730Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0414960Z \u001b[36;1murl = os.environ['URL']\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0415297Z \u001b[36;1mtoken = os.environ.get('DB_SCRIPT_TOKEN', '')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0415672Z \u001b[36;1mdbs = os.environ.get('DBS', '')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0416118Z \u001b[36;1mrequired = [r for r in (os.environ.get('REQUIRED_DBS') or '').split(',') if r]\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0416583Z \u001b[36;1mreq_set = set(required)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0416951Z \u001b[36;1mdelay = int(os.environ.get('PROBE_RETRY_DELAY', '15'))\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0417315Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0417559Z \u001b[36;1mjar = http.cookiejar.CookieJar()\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0418061Z \u001b[36;1mopener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0418537Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0418753Z \u001b[36;1mdef fetch():\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0419158Z \u001b[36;1m    req = urllib.request.Request(f\"{url}?token=<redacted>&db=__diag__&dbs={dbs}\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0419713Z \u001b[36;1m    req.add_header('User-Agent', 'GitHub-Actions-DB-Sync/1.0')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0420173Z \u001b[36;1m    req.add_header('Accept', 'application/json')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0420570Z \u001b[36;1m    with opener.open(req, timeout=60) as r:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0421004Z \u001b[36;1m        return r.status, r.read().decode('utf-8', 'replace')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0421380Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0421670Z \u001b[36;1mdata, status, body, challenged = None, 0, '', False\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0422047Z \u001b[36;1mfor attempt in range(1, 5):\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0422331Z \u001b[36;1m    try:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0422580Z \u001b[36;1m        status, body = fetch()\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0422915Z \u001b[36;1m    except urllib.error.HTTPError as e:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0423254Z \u001b[36;1m        status = e.code\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0423529Z \u001b[36;1m        try:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0423899Z \u001b[36;1m            body = e.read().decode('utf-8', 'replace')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0424263Z \u001b[36;1m        except Exception:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0424553Z \u001b[36;1m            body = ''\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0424832Z \u001b[36;1m    except Exception as e:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0425172Z \u001b[36;1m        status, body = 0, f\"transport error: {e}\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0425768Z \u001b[36;1m    stripped = body.lstrip()\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0426179Z \u001b[36;1m    print(f\"  attempt {attempt}: HTTP {status}, {len(body)} bytes\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0426618Z \u001b[36;1m    if stripped.startswith('{'):\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0426929Z \u001b[36;1m        try:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0427198Z \u001b[36;1m            data = json.loads(body)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0427529Z \u001b[36;1m        except Exception as exc:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0427900Z \u001b[36;1m            print(f\"  body is not parseable JSON: {exc}\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0428271Z \u001b[36;1m            data = None\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0428555Z \u001b[36;1m        if data is not None:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0428846Z \u001b[36;1m            break\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0429097Z \u001b[36;1m    else:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0429451Z \u001b[36;1m        print(\"  non-JSON body head: \" + stripped[:300].replace(\"\\n\", \" \"))\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0429911Z \u001b[36;1m        if 'one moment' in body.lower():\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0430249Z \u001b[36;1m            challenged = True\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0430701Z \u001b[36;1m            print(\"  host anti-bot interstitial detected (HTTP 200 HTML challenge)\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0431315Z \u001b[36;1m    if attempt < 4:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0431615Z \u001b[36;1m        time.sleep(delay * attempt)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0431928Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0432144Z \u001b[36;1mif data is None:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0432412Z \u001b[36;1m    if challenged:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0433365Z \u001b[36;1m        print(\"::error::Probe was answered by the host's anti-bot challenge page ('One moment, please...') instead of the import runner. HTTP 200 HTML is not a permission result, so no grant change is indicated. Nothing was exported.\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0434687Z \u001b[36;1m        print(\"::error::Re-run later, or allowlist the GitHub runner / disable the host challenge on this path.\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0435259Z \u001b[36;1m    else:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0435696Z \u001b[36;1m        print(f\"::error::Probe response is not JSON (last HTTP {status}). Nothing was exported.\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0436209Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0436457Z \u001b[36;1m\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0436687Z \u001b[36;1mprobe = data.get('probe') or []\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0436993Z \u001b[36;1mif not probe:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0437448Z \u001b[36;1m    print('::error::Probe returned no per-database results. Is the import runner deployed?')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0437953Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0438212Z \u001b[36;1mfor p in probe:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0438538Z \u001b[36;1m    tag = 'required' if p.get('db') in req_set else 'info'\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0439104Z \u001b[36;1m    print(f\"  [{tag:8s}] {str(p.get('db')):<26s} writable={p.get('writable')} {p.get('error') or ''}\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0439724Z \u001b[36;1mbad = [p for p in probe if p.get('db') in req_set and not p.get('writable')]\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0440362Z \u001b[36;1moptional_bad = [p.get('db') for p in probe if p.get('db') not in req_set and not p.get('writable')]\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0440879Z \u001b[36;1mif optional_bad:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0441439Z \u001b[36;1m    print(f\"::warning::Not writable (not exported by this workflow, informational): {', '.join(map(str, optional_bad))}\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0442033Z \u001b[36;1mif bad:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0442320Z \u001b[36;1m    names = ', '.join(str(p.get('db')) for p in bad)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0443005Z \u001b[36;1m    print(f\"::error::Import user cannot write {len(bad)} of {len(required)} exported databases on ***: {names}\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0443640Z \u001b[36;1m    errs = ' '.join(str(p.get('error') or '') for p in bad)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0444099Z \u001b[36;1m    auth_fail = '1045' in errs\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0444447Z \u001b[36;1m    grant_fail = ('1044' in errs) or ('1142' in errs)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0444797Z \u001b[36;1m    if auth_fail:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0445889Z \u001b[36;1m        print('::error::MySQL rejected the login itself (SQLSTATE 1045 = authentication, i.e. unknown user, wrong password or host grant). No per-database GRANT change is indicated: fix the credentials the import runner is built with, then re-run. Nothing was exported.')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0447953Z \u001b[36;1m        print('::error::Check secrets.TORONTOEVENT_DB_USER / TORONTOEVENT_DB_PASS against the mirror account (cPanel > MySQL Databases shows the account-p<redacted> user name). A user that exists but lacks a grant returns 1044/1142, not 1045.')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0448985Z \u001b[36;1m        if grant_fail:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0449675Z \u001b[36;1m            print('::warning::Some databases also returned 1044/1142 (access to database denied): re-check those grants after the credentials are corrected.')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0450412Z \u001b[36;1m    elif grant_fail:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0451031Z \u001b[36;1m        print('::error::Grant the import user write access on the mirror server (cPanel / MySQL grants), then re-run. Nothing was exported.')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0451676Z \u001b[36;1m    else:\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0452365Z \u001b[36;1m        print('::error::At least one exported database is not writable for an unclassified reason; inspect the per-database error lines above. Nothing was exported.')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0453256Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0453667Z \u001b[36;1mprint(f'All {len(required)} exported databases writable by the import user.')\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0454195Z \u001b[36;1mPYEOF\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0472475Z shell: /usr/bin/bash -e {0}"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0472746Z env:"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0472979Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0473300Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0473661Z   DB_SCRIPT_TOKEN: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.0474020Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4694108Z   attempt 1: HTTP 200, 806 bytes"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4701254Z   [info    ] ***_backtests        writable=False SQLSTATE[HY000] [1044] Access denied for user '***'@'localhost' to database '***_backtests'"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4701819Z   [info    ] ***_backups          writable=False SQLSTATE[HY000] [1044] Access denied for user '***'@'localhost' to database '***_backups'"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4702177Z   [required] ***_deals            writable=True "}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4702519Z   [required] ***_events           writable=True "}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4702718Z   [required] ***_favcreators      writable=True "}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4702948Z   [required] ***_memecoin         writable=True "}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4703137Z   [required] ***_news             writable=True "}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4703326Z   [required] ***_sportsbet        writable=True "}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4704894Z   [required] ***_stocks           writable=True "}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4705161Z   [required] ***_tvmoviestrailers writable=True "}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4716202Z ##[warning]Not writable (not exported by this workflow, informational): ***_backtests, ***_backups"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4719904Z All 8 exported databases writable by the import user."}
+{"job": "Sync databases to torontoevent.net", "line": "﻿2026-12-22T15:54:13.4811186Z ##[group]Run echo \" Verifying export script is accessible...\""}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4811774Z \u001b[36;1mecho \" Verifying export script is accessible...\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4812160Z \u001b[36;1mRESP_FILE=$(mktemp)\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4812540Z \u001b[36;1mHTTP_CODE=$(curl -s -o \"$RESP_FILE\" -w \"%{http_code}\" \\\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4812993Z \u001b[36;1m  -H \"User-Agent: GitHub-Actions-DB-Sync/1.0\" \\\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4813573Z \u001b[36;1m  \"https://findtorontoevents.ca/db_export_tmp.php?token=<redacted>&db=__ping__\")\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4814225Z \u001b[36;1mecho \"  HTTP status: $HTTP_CODE\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4814582Z \u001b[36;1mecho \"  Response body (first 500 chars):\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4814929Z \u001b[36;1mhead -c 500 \"$RESP_FILE\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4815210Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4815713Z \u001b[36;1mif [ \"$HTTP_CODE\" = \"000\" ] || [ \"$HTTP_CODE\" = \"403\" ] || [ \"$HTTP_CODE\" = \"500\" ] || [ \"$HTTP_CODE\" = \"502\" ] || [ \"$HTTP_CODE\" = \"503\" ]; then\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4816479Z \u001b[36;1m  echo \" Export script failed (HTTP $HTTP_CODE). Check response above for PHP errors.\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4817034Z \u001b[36;1m  rm -f \"$RESP_FILE\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4817297Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4817532Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4817812Z \u001b[36;1m# Verify response is valid JSON with ping=true\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4818429Z \u001b[36;1mif ! python3 -c \"import json,sys; d=json.load(open('$RESP_FILE')); assert d.get('ping')==True\" 2>/dev/null; then\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4819099Z \u001b[36;1m  echo \" Ping response is not valid JSON or missing ping flag\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4819509Z \u001b[36;1m  rm -f \"$RESP_FILE\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4819771Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4820000Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4820407Z \u001b[36;1mrm -f \"$RESP_FILE\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4820773Z \u001b[36;1mecho \" Export script is reachable and returns valid JSON\"\u001b[0m"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4839871Z shell: /usr/bin/bash -e {0}"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4840155Z env:"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4840388Z   EXPORT_SCRIPT_PATH: db_export_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4840728Z   IMPORT_SCRIPT_PATH: _db_import_tmp.php"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4841119Z   DB_SCRIPT_TOKEN: ***"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4841406Z ##[endgroup]"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.4880656Z  Verifying export script is accessible..."}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7192180Z   HTTP status: 500"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7192370Z   Response body (first 500 chars):"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7202939Z <?xml version=\"1.0\" encoding=\"UTF-8\"?>"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7203154Z <!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\""}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7203406Z   \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7203645Z <html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7203866Z <head>"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7203991Z <title>Server error!</title>"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7204172Z <link rev=\"made\" href=\"mailto:%5bno%20address%20given%5d\" />"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7204390Z <style type=\"text/css\"><!--/*--><![CDATA[/*><!--*/ "}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7204599Z     body { color: #000000; background-color: #FFFFFF; }"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7204799Z     a:link { color: #0000CC; }"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7204958Z     p, address {margin-left: 3em;}"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7205119Z     span {"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7206562Z  Export script failed (HTTP 500). Check response above for PHP errors."}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:13.7219121Z ##[error]Process completed with exit code 1."}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:05.0590000Z Requested labels: gx10"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:05.0590000Z Job defined at: eltonaguiar/findtorontoevents_antigravity.ca/.github/workflows/db-sync-to-mirror.yml@refs/heads/main"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:05.0590000Z Waiting for a runner to pick up this job..."}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:05.0530000Z Evaluating sync-databases.if"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:05.0530000Z Evaluating: success()"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:05.0530000Z Result: true"}
+{"job": "Sync databases to torontoevent.net", "line": "2026-12-22T15:54:05.4400000Z Job is about to start running on the runner: gx10-arm64-linux"}
