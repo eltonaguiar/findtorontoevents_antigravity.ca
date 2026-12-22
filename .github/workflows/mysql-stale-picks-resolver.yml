@@ -60,7 +60,15 @@ jobs:
           AUDIT_DB_NAME: ejaguiar1_stocks
         run: |
           # Determine mode from input or default to dry-run on schedule
-          DRY_RUN="${{ github.event.inputs.dry_run || 'true' }}"
+          # 2026-12-22: the owner asked for the schedule to actually resolve stale OPEN picks
+          # instead of previewing them forever (the reason this job was permanently red).
+          # Scheduled runs now apply; a MANUAL run still defaults to dry-run so an ad-hoc
+          # dispatch cannot mutate production unless dry_run=false is passed explicitly.
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            DRY_RUN="${{ github.event.inputs.dry_run || 'false' }}"
+          else
+            DRY_RUN="${{ github.event.inputs.dry_run || 'true' }}"
+          fi
           MAX_AGE="${{ github.event.inputs.max_age_days || '30' }}"
           BATCH="${{ github.event.inputs.batch_size || '500' }}"
 
