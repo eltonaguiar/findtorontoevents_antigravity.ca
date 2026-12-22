@@ -426,17 +426,19 @@ class BaseScraper:
         for attempt in range(1, 5):
             try:
                 response = self.session.get(url, timeout=30)
-                if response.status_code == 429 and attempt < 4:
-                    delay = (5, 15, 30)[attempt - 1]
-                    print(f"[{self.SOURCE_NAME}] 429 from {url}, retry {attempt}/3 in {delay}s")
-                    time.sleep(delay)
-                    continue
+                if response.status_code == 429:
+                    if attempt < 4:
+                        delay = (5, 15, 30)[attempt - 1]
+                        print(f"[{self.SOURCE_NAME}] 429 from {url}, retry {attempt}/3 in {delay}s")
+                        time.sleep(delay)
+                        continue
+                    print(f"[{self.SOURCE_NAME}] Error fetching {url}: 429 Client Error: Too Many Requests on all 4 attempts")
+                    return None
                 response.raise_for_status()
                 return BeautifulSoup(response.text, "html.parser")
             except Exception as e:
                 print(f"[{self.SOURCE_NAME}] Error fetching {url}: {e}")
                 return None
-        print(f"[{self.SOURCE_NAME}] Error fetching {url}: 429 Client Error: Too Many Requests on all 4 attempts")
         return None
     
     def generate_event_id(self, title: str, date: str, source: str) -> str:
