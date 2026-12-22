@@ -4,9 +4,14 @@ on:
   schedule:
     - cron: '40 3 * * *'   # 03:00 UTC nightly
   workflow_dispatch:       # allow manual trigger
+    inputs:
+      snapshot:
+        description: 'Regenerate tools/data/schema_baseline.json instead of checking it'
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write   # snapshot mode commits the regenerated baseline
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -27,7 +32,38 @@ jobs:
       - name: Install deps
         run: pip install pymysql
 
+      # 2026-12-22: the committed baseline is an empty skeleton, so --check has failed
+      # loudly every night since 2026-12-14 (#2317 made it fail rather than pass silently).
+      # That is the guard working, but nobody can clear it without DB_PASS_STOCKS, which
+      # only this workflow holds. So snapshot mode lives here.
+      - name: Regenerate schema baseline
+        if: ${{ inputs.snapshot }}
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
+          DB_NAME: ejaguiar1_stocks
+        run: |
+          python tools/db_schema_snapshot.py --snapshot
+          echo "--- generated ---"
+          wc -c tools/data/schema_baseline.json
+          python -c "import json;d=json.load(open('tools/data/schema_baseline.json'));print('tables:',len(d.get('tables',{})))"
+
+      - name: Commit regenerated baseline
+        if: ${{ inputs.snapshot }}
+        run: |
+          if [ -z "$(git status --porcelain tools/data/schema_baseline.json)" ]; then
+            echo "baseline unchanged; nothing to commit"
+            exit 0
+          fi
+          git config user.name  "schema-baseline-bot"
+          git config user.email "actions@github.com"
+          git add tools/data/schema_baseline.json
+          git commit -m "chore(schema): regenerate schema baseline [skip ci]"
+          for i in 1 2 3; do git push && break || sleep 5; done
+
       - name: Run schema drift check
+        if: ${{ !inputs.snapshot }}
         env:
           DB_HOST: ${{ secrets.DB_HOST }}
           DB_USER: ${{ secrets.DB_USER }}
