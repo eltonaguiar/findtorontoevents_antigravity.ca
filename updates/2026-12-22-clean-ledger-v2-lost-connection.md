@@ -75,6 +75,13 @@ Results:
   DELETE no longer flagged slow, `UPDATE forward flags` 0.17 s (0 rows), and the workflow's
   "Verify the copy advanced" condition passes (`at_pick_outcomes_v2` max `resolved_at` =
   source max = `2026-12-22 20:23:05`).
+- **GitHub Actions confirmation**: PR #2568 merged at 2026-12-22T20:57:22Z (merge commit
+  `90a8017585`). `workflow_dispatch` on `main` run
+  [51167993576](https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/actions/runs/51167993576)
+  (created 20:57:34Z) **succeeded**: `Rebuild at_pick_outcomes_v2` 21:00:26Z -> 21:00:52Z (26 s),
+  `Verify the copy advanced` 21:00:52Z -> 21:00:53Z, log shows `Inserted 65970 rows`, `Removed 6
+  direct-linked dirty outcomes`, `Removed 2395 fuzzy-linked dirty outcomes`, `Updated forward flags:
+  0 rows`, `Done.`, `v2 rows=63569 max=2026-12-22 20:23:05 | source max=2026-12-22 20:23:05`.
 
 ## Honest limits
 
