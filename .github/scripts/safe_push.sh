@@ -303,7 +303,22 @@ for attempt in $(seq 1 $MAX_RETRIES); do
                     # Correct replay: apply ONLY the paths this job's own commit
                     # touched, on top of a clean tree at the remote tip.
                     _OURS=$(git rev-parse HEAD 2>/dev/null || echo "")
-                    _OUR_PATHS=$(git diff --name-only "${_OURS}^" "$_OURS" 2>/dev/null || echo "")
+                    # 2026-12-22: the baseline MUST NOT be "${_OURS}^". On a
+                    # fetch-depth: 1 checkout HEAD^ does not exist, so this diff
+                    # fails, _OUR_PATHS comes back EMPTY, and the call falls
+                    # through to the deletion-only branch below. That branch
+                    # restores deleted paths but COMMITS THIS JOB'S STALE COPY
+                    # of every file main modified since the checkout - and a
+                    # later `git pull -X ours` then keeps the stale side, which
+                    # is how merge 2e2d7bb9913 reverted seven merged fixes while
+                    # its data files looked like a routine refresh.
+                    # GITHUB_SHA is the commit the workflow checked out: always
+                    # set, always pre-job, present at any fetch depth.
+                    _BASE="${GITHUB_SHA:-}"
+                    if [ -z "$_BASE" ] || ! git cat-file -e "${_BASE}^{commit}" 2>/dev/null; then
+                        _BASE="${_OURS}^"
+                    fi
+                    _OUR_PATHS=$(git diff --name-only "$_BASE" "$_OURS" 2>/dev/null || echo "")
                     if [ -n "$_OURS" ] && [ -n "$_OUR_PATHS" ] && \
                        git reset --hard FETCH_HEAD >/dev/null 2>&1; then
                         _replayed=0
