@@ -67,6 +67,20 @@ if ($requested_db === 'ALL') {
     $databases_to_export = array($requested_db);
 }
 
+// -- Sweep leftovers from an aborted earlier export --
+// A single fatal (e.g. quota exhaustion) leaves a partially written temp file behind on a shared
+// host, and the account quota then fails every LATER database in the same run - which is exactly
+// how tvmoviestrailers failed right after stocks in run 51100820056.
+$_tmp_dir = sys_get_temp_dir();
+if ($_tmp_dir && ($_dh = @opendir($_tmp_dir))) {
+    while (($_tf = readdir($_dh)) !== false) {
+        if (strpos($_tf, 'exp_gz_') === 0 || strpos($_tf, 'exp_sql_') === 0) {
+            @unlink($_tmp_dir . '/' . $_tf);
+        }
+    }
+    @closedir($_dh);
+}
+
 // -- Detect disabled functions once --
 $_disabled_raw = explode(',', ini_get('disable_functions'));
 $_disabled_fns = array();
@@ -97,13 +111,21 @@ foreach ($databases_to_export as $dbname) {
     // for databases that do not live on this web host (e.g. a GoDaddy MySQL).
     $db_host_for_db = (isset($cred[2]) && $cred[2] !== '') ? $cred[2] : $db_host;
 
-    // Build the dump on disk, never as a PHP string.
-    // 2026-12-22: stocks died with "Allowed memory size of 536870912 bytes exhausted" because
-    // the old path held the raw SQL, the gzencode copy AND the base64 copy at once. Streaming
-    // through temp files keeps peak memory at one 1 MB slice regardless of database size.
+    // Build the dump as a gzip file, never as a PHP string and never as an intermediate raw
+    // .sql on disk either: 50webs enforces an account disk quota, and a 400 MB stocks dump plus
+    // its .gz exhausted it, which surfaced as a bare HTTP 500 (run 51100820056).
+    // Piping mysqldump straight into gzip keeps only ONE file, already compressed.
     $tmp_gz  = tempnam(sys_get_temp_dir(), 'exp_gz_');
-    $tmp_sql = tempnam(sys_get_temp_dir(), 'exp_sql_');
     $have_dump = false;
+
+    if (function_exists('disk_free_space')) {
+        $free = @disk_free_space(sys_get_temp_dir());
+        if ($free !== false && $free < 104857600) {   // 100 MB
+            $errors[] = 'Insufficient temp space for ' . $dbname . ': ' . $free . ' bytes free';
+            @unlink($tmp_gz);
+            continue;
+        }
+    }
 
     if ($_exec_available) {
         $cmd = 'mysqldump -h ' . escapeshellarg($db_host_for_db)
@@ -113,10 +135,10 @@ foreach ($databases_to_export as $dbname) {
              . ' --add-drop-table --skip-comments'
              . ' --default-character-set=utf8mb4'
              . ' ' . escapeshellarg($dbname)
-             . ' > ' . escapeshellarg($tmp_sql) . ' 2>/dev/null';
+             . ' 2>/dev/null | gzip -9 > ' . escapeshellarg($tmp_gz);
         @exec($cmd);
         clearstatcache();
-        if (file_exists($tmp_sql) && filesize($tmp_sql) > 50) {
+        if (file_exists($tmp_gz) && filesize($tmp_gz) > 50) {
             $have_dump = true;
         }
     }
@@ -125,24 +147,25 @@ foreach ($databases_to_export as $dbname) {
         $link = @mysql_connect($db_host_for_db, $db_user, $db_pass);
         if (!$link) {
             $errors[] = 'Connect failed for ' . $dbname . ' at ' . $db_host_for_db . ': ' . mysql_error();
-            @unlink($tmp_gz); @unlink($tmp_sql);
+            @unlink($tmp_gz);
             continue;
         }
         if (!@mysql_select_db($dbname, $link)) {
             $errors[] = 'Select DB failed for ' . $dbname . ': ' . mysql_error($link);
             mysql_close($link);
-            @unlink($tmp_gz); @unlink($tmp_sql);
+            @unlink($tmp_gz);
             continue;
         }
 
-        $fh = @fopen($tmp_sql, 'wb');
-        if (!$fh) {
-            $errors[] = 'Cannot open temp file for ' . $dbname;
+        // Write straight into the gzip stream: no raw .sql file at any point.
+        $gz = @gzopen($tmp_gz, 'wb9');
+        if (!$gz) {
+            $errors[] = 'Cannot open gzip temp for ' . $dbname;
             mysql_close($link);
-            @unlink($tmp_gz); @unlink($tmp_sql);
+            @unlink($tmp_gz);
             continue;
         }
-        fwrite($fh, '-- mysql_* export of `' . $dbname . "`\n-- Generated: " . date('Y-m-d H:i:s') . "\n\nSET FOREIGN_KEY_CHECKS=0;\n\n");
+        gzwrite($gz, '-- mysql_* export of `' . $dbname . "`\n-- Generated: " . date('Y-m-d H:i:s') . "\n\nSET FOREIGN_KEY_CHECKS=0;\n\n");
 
         $tables_result = mysql_query('SHOW TABLES', $link);
         if ($tables_result) {
@@ -152,7 +175,7 @@ foreach ($databases_to_export as $dbname) {
                 $create_result = mysql_query('SHOW CREATE TABLE `' . mysql_real_escape_string($table, $link) . '`', $link);
                 if ($create_result) {
                     $create_row = mysql_fetch_row($create_result);
-                    fwrite($fh, 'DROP TABLE IF EXISTS `' . $table . "`;\n" . $create_row[1] . ";\n\n");
+                    gzwrite($gz, 'DROP TABLE IF EXISTS `' . $table . "`;\n" . $create_row[1] . ";\n\n");
                     mysql_free_result($create_result);
                 }
 
@@ -175,43 +198,25 @@ foreach ($databases_to_export as $dbname) {
                         $batch[] = '(' . implode(', ', $vals) . ')';
                         $batch_count++;
                         if ($batch_count >= 500) {
-                            fwrite($fh, 'INSERT INTO `' . $table . '` (' . $col_str . ") VALUES\n" . implode(",\n", $batch) . ";\n");
+                            gzwrite($gz, 'INSERT INTO `' . $table . '` (' . $col_str . ") VALUES\n" . implode(",\n", $batch) . ";\n");
                             $batch = array();
                             $batch_count = 0;
                         }
                     }
                     if ($batch_count > 0) {
-                        fwrite($fh, 'INSERT INTO `' . $table . '` (' . $col_str . ") VALUES\n" . implode(",\n", $batch) . ";\n");
+                        gzwrite($gz, 'INSERT INTO `' . $table . '` (' . $col_str . ") VALUES\n" . implode(",\n", $batch) . ";\n");
                     }
-                    fwrite($fh, "\n");
+                    gzwrite($gz, "\n");
                     mysql_free_result($data_result);
                 }
             }
             mysql_free_result($tables_result);
         }
-        fwrite($fh, "SET FOREIGN_KEY_CHECKS=1;\n");
-        fclose($fh);
+        gzwrite($gz, "SET FOREIGN_KEY_CHECKS=1;\n");
+        gzclose($gz);
         mysql_close($link);
         $have_dump = true;
     }
-
-    // Compress the SQL file in 1 MB slices, then base64 the gzip (about 10x smaller than SQL).
-    $gz = @gzopen($tmp_gz, 'wb9');
-    if (!$gz) {
-        $errors[] = 'Cannot open gzip temp for ' . $dbname;
-        @unlink($tmp_sql); @unlink($tmp_gz);
-        continue;
-    }
-    $in = @fopen($tmp_sql, 'rb');
-    while ($in && !feof($in)) {
-        $buf = fread($in, 1048576);
-        if ($buf === false) { break; }
-        if ($buf === '') { continue; }
-        gzwrite($gz, $buf);
-    }
-    if ($in) { fclose($in); }
-    gzclose($gz);
-    @unlink($tmp_sql);
 
     clearstatcache();
     $gz_size = file_exists($tmp_gz) ? filesize($tmp_gz) : 0;
