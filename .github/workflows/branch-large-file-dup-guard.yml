@@ -131,7 +131,11 @@ jobs:
             const path = 'updates/job-health.md';
             const markerStart = '<!-- ALERTS_START -->';
             const markerEnd = '<!-- ALERTS_END -->';
-            const findings = JSON.parse(fs.readFileSync('branch_large_blob_findings.json', 'utf8'));
+            // tools/branch_large_blob_guard.py writes an OBJECT: {findings: [...], on_main_only: [...]}.
+            // Reading it as an array made findings.map() throw a TypeError here, so the scan succeeded
+            // and the alert step crashed - the job stayed red while the guard itself worked.
+            const raw = JSON.parse(fs.readFileSync('branch_large_blob_findings.json', 'utf8'));
+            const findings = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.findings) ? raw.findings : []);
             const nowIso = new Date().toISOString();
             // Content signature (timestamp-independent) so we only commit when the
             // duplicate set actually changes — stops the ~per-run self-commit spam on main.
