@@ -116,7 +116,9 @@ if ($dbname === '__diag__') {
 if ($file_mode && $dbname !== '') {
     $dump_file = dirname(__FILE__) . '/_sync_dumps/' . basename($dbname) . '.b64gz';
     if (file_exists($dump_file)) {
-        $dump_b64 = trim(file_get_contents($dump_file));
+        // Marker only: the decode step below streams this file in 3 MB slices. Reading it into
+        // $dump_b64 here would reintroduce the 25 MB string this change exists to avoid.
+        $dump_b64 = 'FILE';
     } else {
         header('HTTP/1.1 404 Not Found');
         header('Content-Type: application/json');
@@ -139,40 +141,84 @@ if (!preg_match('/^[a-zA-Z0-9_]+$/', $dbname)) {
     exit;
 }
 
-// -- Decode dump --
-$compressed = base64_decode($dump_b64);
-if ($compressed === false) {
+// -- Decode dump (streamed) --
+// The old path ran base64_decode -> gzdecode -> explode("\n") over the whole dump: three full
+// copies at once. favcreators.b64gz is 25 MB, so the SQL is ~100 MB and the request died as a
+// bare HTTP 500 before PHP could report anything. Stream base64 -> .gz -> filtered .sql instead,
+// so peak memory is one 3 MB slice no matter how large the database is.
+$tmp_gz  = tempnam(sys_get_temp_dir(), 'imp_gz_');
+$tmp_sql = tempnam(sys_get_temp_dir(), 'imp_sql_');
+
+$decode_error = '';
+if ($file_mode && isset($dump_file) && $dump_file !== '') {
+    $src = @fopen($dump_file, 'rb');
+    $dst = @fopen($tmp_gz, 'wb');
+    if (!$src || !$dst) {
+        $decode_error = 'Cannot open dump file for streaming: ' . basename($dump_file);
+    } else {
+        while (!feof($src)) {
+            $chunk = fread($src, 3145728);      // multiple of 4 keeps base64 chunks aligned
+            if ($chunk === false) { break; }
+            if ($chunk === '') { continue; }
+            $dec = base64_decode($chunk, true);
+            if ($dec === false) {
+                $decode_error = 'Invalid base64 in ' . basename($dump_file) . ' (chunk ' . strlen($chunk) . ' bytes)';
+                break;
+            }
+            fwrite($dst, $dec);
+        }
+        fclose($src);
+        fclose($dst);
+    }
+} else {
+    $raw = base64_decode($dump_b64, true);
+    if ($raw === false) {
+        $decode_error = 'Invalid base64 data (b64_len=' . strlen($dump_b64) . ')';
+    } else {
+        file_put_contents($tmp_gz, $raw);
+        unset($raw);
+    }
+    unset($dump_b64);
+}
+
+if ($decode_error !== '') {
+    @unlink($tmp_gz); @unlink($tmp_sql);
+    header('HTTP/1.1 400 Bad Request');
     header('Content-Type: application/json');
-    echo json_encode(array('error' => 'Invalid base64 data', 'b64_len' => strlen($dump_b64), 'b64_start' => substr($dump_b64, 0, 40)));
+    echo json_encode(array('error' => $decode_error));
     exit;
 }
 
-$sql = function_exists('gzdecode') ? gzdecode($compressed) : false;
-if ($sql === false) {
+$gz = @gzopen($tmp_gz, 'rb');
+$out = @fopen($tmp_sql, 'wb');
+if (!$gz || !$out) {
+    @unlink($tmp_gz); @unlink($tmp_sql);
+    header('HTTP/1.1 500 Internal Server Error');
     header('Content-Type: application/json');
-    echo json_encode(array('error' => 'Failed to decompress (gzdecode available: ' . (function_exists('gzdecode') ? 'yes' : 'NO') . ')'));
+    echo json_encode(array('error' => 'Cannot open decompression streams'));
     exit;
 }
 
-// Fix collation incompatibilities (MySQL 8.0 → MariaDB)
-$sql = str_replace('utf8mb4_0900_ai_ci', 'utf8mb4_general_ci', $sql);
-$sql = str_replace('utf8mb4_0900_as_cs', 'utf8mb4_general_ci', $sql);
-
-// Strip non-SQL lines (e.g. mysqldump warnings captured from stderr)
-$cleaned_lines = array();
-$raw_lines = explode("\n", $sql);
-foreach ($raw_lines as $line) {
+fwrite($out, "SET FOREIGN_KEY_CHECKS=0;\nSET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n");
+while (!gzeof($gz)) {
+    $line = gzgets($gz, 1048576);
+    if ($line === false) { break; }
+    // MySQL 8.0 -> MariaDB collation fix, plus dropping dump-tool chatter, per line.
+    $line = str_replace('utf8mb4_0900_ai_ci', 'utf8mb4_general_ci', $line);
+    $line = str_replace('utf8mb4_0900_as_cs', 'utf8mb4_general_ci', $line);
     $trimmed = ltrim($line);
-    if ($trimmed === '') { $cleaned_lines[] = $line; continue; }
-    $first2 = substr($trimmed, 0, 2);
-    if ($first2 === '--' || $first2 === '/*' || $first2 === '*/') { $cleaned_lines[] = $line; continue; }
-    // Skip mysqldump/mariadb-dump warning lines that aren't SQL
-    if (strpos($trimmed, 'mysqldump:') === 0 || strpos($trimmed, 'mariadb-dump:') === 0) { continue; }
-    $cleaned_lines[] = $line;
+    if (strpos($trimmed, 'mysqldump:') === 0 || strpos($trimmed, 'mariadb-dump:') === 0) {
+        continue;
+    }
+    fwrite($out, $line);
 }
-$sql = implode("\n", $cleaned_lines);
+fwrite($out, "\nSET FOREIGN_KEY_CHECKS=1;\n");
+gzclose($gz);
+fclose($out);
+@unlink($tmp_gz);
 
-$sql_len = strlen($sql);
+$sql_len = filesize($tmp_sql);
+$import_errors = array();
 $import_errors = array();
 
 // -- Import via mysql CLI (fastest) --
@@ -186,8 +232,7 @@ $exec_ok = function_exists('exec') && !in_array('exec', $_dis_fns);
 
 if ($exec_ok) {
     $method_used = 'exec';
-    $tmp_file = tempnam(sys_get_temp_dir(), 'db_import_') . '.sql';
-    file_put_contents($tmp_file, "SET FOREIGN_KEY_CHECKS=0;\nSET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n" . $sql . "\nSET FOREIGN_KEY_CHECKS=1;\n");
+    $tmp_file = $tmp_sql;   // already streamed to disk above; no in-memory SQL exists
 
     $escaped_pass = escapeshellarg($db_pass);
     $escaped_user = escapeshellarg($db_user);
@@ -197,10 +242,10 @@ if ($exec_ok) {
     $out = array();
     $exit_code = -1;
     exec($cmd, $out, $exit_code);
-    @unlink($tmp_file);
 
     if ($exit_code === 0) {
         $import_ok = true;
+        @unlink($tmp_sql);      // only on success - the PDO fallback below still needs the file
     } else {
         $import_errors[] = 'exec exit=' . $exit_code . ': ' . implode(' ', array_slice($out, 0, 5));
     }
@@ -218,6 +263,10 @@ if (!$import_ok) {
         $pdo->exec('SET SQL_MODE="NO_AUTO_VALUE_ON_ZERO"');
         $pdo->exec("SET NAMES 'utf8mb4'");
 
+        if ($sql_len > 67108864) {
+            throw new Exception('PDO fallback declined: SQL is ' . $sql_len . ' bytes; only the mysql CLI can stream it');
+        }
+        $sql = file_get_contents($tmp_sql);
         $statements = preg_split('/;\s*\n/', $sql, -1, PREG_SPLIT_NO_EMPTY);
         $executed = 0;
         $skipped = 0;

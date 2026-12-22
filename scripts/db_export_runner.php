@@ -97,111 +97,146 @@ foreach ($databases_to_export as $dbname) {
     // for databases that do not live on this web host (e.g. a GoDaddy MySQL).
     $db_host_for_db = (isset($cred[2]) && $cred[2] !== '') ? $cred[2] : $db_host;
 
-    // Try mysqldump first (fastest, most complete)
-    $dump_sql = '';
+    // Build the dump on disk, never as a PHP string.
+    // 2026-12-22: stocks died with "Allowed memory size of 536870912 bytes exhausted" because
+    // the old path held the raw SQL, the gzencode copy AND the base64 copy at once. Streaming
+    // through temp files keeps peak memory at one 1 MB slice regardless of database size.
+    $tmp_gz  = tempnam(sys_get_temp_dir(), 'exp_gz_');
+    $tmp_sql = tempnam(sys_get_temp_dir(), 'exp_sql_');
+    $have_dump = false;
+
     if ($_exec_available) {
-        $escaped_pass = escapeshellarg($db_pass);
-        $escaped_user = escapeshellarg($db_user);
-        $escaped_db   = escapeshellarg($dbname);
-        $escaped_host = escapeshellarg($db_host_for_db);
-        $cmd = 'mysqldump -h ' . $escaped_host
-             . ' -u ' . $escaped_user
-             . ' -p' . $escaped_pass
+        $cmd = 'mysqldump -h ' . escapeshellarg($db_host_for_db)
+             . ' -u ' . escapeshellarg($db_user)
+             . ' -p' . escapeshellarg($db_pass)
              . ' --single-transaction --routines --triggers'
              . ' --add-drop-table --skip-comments'
              . ' --default-character-set=utf8mb4'
-             . ' ' . $escaped_db . ' 2>/dev/null';
-        $lines = array();
-        $exit_code = 0;
-        exec($cmd, $lines, $exit_code);
-        $raw_dump = implode("\n", $lines);
-        if (strlen($raw_dump) > 50) {
-            $dump_sql = $raw_dump;
+             . ' ' . escapeshellarg($dbname)
+             . ' > ' . escapeshellarg($tmp_sql) . ' 2>/dev/null';
+        @exec($cmd);
+        clearstatcache();
+        if (file_exists($tmp_sql) && filesize($tmp_sql) > 50) {
+            $have_dump = true;
         }
     }
 
-    // Fallback: mysql_* row-by-row export
-    if ($dump_sql === '') {
+    if (!$have_dump) {
         $link = @mysql_connect($db_host_for_db, $db_user, $db_pass);
         if (!$link) {
             $errors[] = 'Connect failed for ' . $dbname . ' at ' . $db_host_for_db . ': ' . mysql_error();
+            @unlink($tmp_gz); @unlink($tmp_sql);
             continue;
         }
         if (!@mysql_select_db($dbname, $link)) {
             $errors[] = 'Select DB failed for ' . $dbname . ': ' . mysql_error($link);
             mysql_close($link);
+            @unlink($tmp_gz); @unlink($tmp_sql);
             continue;
         }
 
-        $dump_sql = '-- mysql_* export of `' . $dbname . "`\n";
-        $dump_sql .= '-- Generated: ' . date('Y-m-d H:i:s') . "\n\n";
-        $dump_sql .= "SET FOREIGN_KEY_CHECKS=0;\n\n";
+        $fh = @fopen($tmp_sql, 'wb');
+        if (!$fh) {
+            $errors[] = 'Cannot open temp file for ' . $dbname;
+            mysql_close($link);
+            @unlink($tmp_gz); @unlink($tmp_sql);
+            continue;
+        }
+        fwrite($fh, '-- mysql_* export of `' . $dbname . "`\n-- Generated: " . date('Y-m-d H:i:s') . "\n\nSET FOREIGN_KEY_CHECKS=0;\n\n");
 
         $tables_result = mysql_query('SHOW TABLES', $link);
         if ($tables_result) {
             while ($trow = mysql_fetch_row($tables_result)) {
                 $table = $trow[0];
 
-                // CREATE TABLE
                 $create_result = mysql_query('SHOW CREATE TABLE `' . mysql_real_escape_string($table, $link) . '`', $link);
                 if ($create_result) {
                     $create_row = mysql_fetch_row($create_result);
-                    $dump_sql .= 'DROP TABLE IF EXISTS `' . $table . "`;\n";
-                    $dump_sql .= $create_row[1] . ";\n\n";
+                    fwrite($fh, 'DROP TABLE IF EXISTS `' . $table . "`;\n" . $create_row[1] . ";\n\n");
                     mysql_free_result($create_result);
                 }
 
-                // Data
-                $data_result = mysql_query('SELECT * FROM `' . mysql_real_escape_string($table, $link) . '`', $link);
-                if ($data_result && mysql_num_rows($data_result) > 0) {
+                // mysql_unbuffered_query streams rows; mysql_query would buffer the whole table.
+                $data_result = mysql_unbuffered_query('SELECT * FROM `' . mysql_real_escape_string($table, $link) . '`', $link);
+                if ($data_result) {
                     $num_fields = mysql_num_fields($data_result);
                     $cols = array();
                     for ($i = 0; $i < $num_fields; $i++) {
                         $cols[] = '`' . mysql_field_name($data_result, $i) . '`';
                     }
                     $col_str = implode(', ', $cols);
-
                     $batch = array();
                     $batch_count = 0;
                     while ($data_row = mysql_fetch_row($data_result)) {
                         $vals = array();
                         foreach ($data_row as $val) {
-                            if ($val === null) {
-                                $vals[] = 'NULL';
-                            } else {
-                                $vals[] = "'" . mysql_real_escape_string($val, $link) . "'";
-                            }
+                            $vals[] = ($val === null) ? 'NULL' : "'" . mysql_real_escape_string($val, $link) . "'";
                         }
                         $batch[] = '(' . implode(', ', $vals) . ')';
                         $batch_count++;
-
                         if ($batch_count >= 500) {
-                            $dump_sql .= 'INSERT INTO `' . $table . '` (' . $col_str . ") VALUES\n";
-                            $dump_sql .= implode(",\n", $batch) . ";\n";
+                            fwrite($fh, 'INSERT INTO `' . $table . '` (' . $col_str . ") VALUES\n" . implode(",\n", $batch) . ";\n");
                             $batch = array();
                             $batch_count = 0;
                         }
                     }
                     if ($batch_count > 0) {
-                        $dump_sql .= 'INSERT INTO `' . $table . '` (' . $col_str . ") VALUES\n";
-                        $dump_sql .= implode(",\n", $batch) . ";\n";
+                        fwrite($fh, 'INSERT INTO `' . $table . '` (' . $col_str . ") VALUES\n" . implode(",\n", $batch) . ";\n");
                     }
-                    $dump_sql .= "\n";
+                    fwrite($fh, "\n");
                     mysql_free_result($data_result);
                 }
             }
             mysql_free_result($tables_result);
         }
-
-        $dump_sql .= "SET FOREIGN_KEY_CHECKS=1;\n";
+        fwrite($fh, "SET FOREIGN_KEY_CHECKS=1;\n");
+        fclose($fh);
         mysql_close($link);
+        $have_dump = true;
     }
 
-    // Gzip + base64 for safe JSON transport
-    $compressed = gzencode($dump_sql, 9);
-    unset($dump_sql);              // free the raw dump before the base64 copy is made
-    $results[$dbname] = base64_encode($compressed);
-    unset($compressed);            // and free the gzip copy before the next database
+    // Compress the SQL file in 1 MB slices, then base64 the gzip (about 10x smaller than SQL).
+    $gz = @gzopen($tmp_gz, 'wb9');
+    if (!$gz) {
+        $errors[] = 'Cannot open gzip temp for ' . $dbname;
+        @unlink($tmp_sql); @unlink($tmp_gz);
+        continue;
+    }
+    $in = @fopen($tmp_sql, 'rb');
+    while ($in && !feof($in)) {
+        $buf = fread($in, 1048576);
+        if ($buf === false) { break; }
+        if ($buf === '') { continue; }
+        gzwrite($gz, $buf);
+    }
+    if ($in) { fclose($in); }
+    gzclose($gz);
+    @unlink($tmp_sql);
+
+    clearstatcache();
+    $gz_size = file_exists($tmp_gz) ? filesize($tmp_gz) : 0;
+    if ($gz_size < 50) {
+        $errors[] = 'Empty dump for ' . $dbname;
+        @unlink($tmp_gz);
+        continue;
+    }
+    if ($gz_size > 83886080) {
+        $errors[] = 'Dump too large for ' . $dbname . ': ' . $gz_size . ' bytes gz (base64 would not fit the 512M ceiling)';
+        @unlink($tmp_gz);
+        continue;
+    }
+
+    $b64 = '';
+    $fh2 = @fopen($tmp_gz, 'rb');
+    while ($fh2 && !feof($fh2)) {
+        $chunk = fread($fh2, 3145728);   // multiple of 3 keeps base64 concatenation valid
+        if ($chunk === false) { break; }
+        if ($chunk === '') { continue; }
+        $b64 .= base64_encode($chunk);
+    }
+    if ($fh2) { fclose($fh2); }
+    @unlink($tmp_gz);
+    $results[$dbname] = $b64;
 }
 
 header('Content-Type: application/json');
