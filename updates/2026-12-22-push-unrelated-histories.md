@@ -20,6 +20,13 @@ merged fixes were silently set back by merge `2e2d7bb9913` (2026-12-22 01:31Z).
 - The full `tests/test_push_with_cadence_backoff.py` suite (the new test plus the existing ones,
   including the merge-failure and promisor-recovery shapes).
 
+## Review follow-ups (7740, 2026-12-22)
+- `_shallow_merge_fallback` (depth-1 fetch + `merge -X ours`) now carries the same refusal -
+  it was the one other merge with the same two settings.
+- Residual: `git merge-base` also fails when the needed commit is absent locally (a very
+  shallow checkout). That is reported as unrelated-histories and fails closed - a stopped
+  push, never an overwrite - and the message now says history may be unavailable.
+
 ## Not covered
 The state that produced the stale checkout (a runner workspace short of history) is a
 separate issue; this change removes the damage such a checkout can do when it pushes.

@@ -385,6 +385,12 @@ _shallow_merge_fallback() {
     echo "::warning::depth-1 fetch failed too; this promisor gap is not recoverable in this clone"
     return 1
   fi
+  # Same refusal as the retry loop: with no common ancestor, -X ours would keep
+  # this job's old copies of every shared file. (Review of #2565, 2026-12-22.)
+  if ! git merge-base HEAD FETCH_HEAD >/dev/null 2>&1; then
+    echo "::warning::depth-1 fallback: no common ancestor found between HEAD and FETCH_HEAD; not merging"
+    return 1
+  fi
   out=$(_run_git_with_timeout "$GIT_PULL_TIMEOUT" merge --no-edit -X ours FETCH_HEAD 2>&1)
   rc=$?
   if [ "$rc" -ne 0 ]; then
@@ -438,7 +444,7 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
   if _run_git_with_timeout "$GIT_NET_TIMEOUT" fetch --quiet --no-tags origin "$BRANCH" >/dev/null 2>&1 \
      && ! git merge-base HEAD FETCH_HEAD >/dev/null 2>&1; then
     merge_rc=1
-    merge_output="fatal: refusing to merge unrelated histories (no common ancestor between HEAD and origin/${BRANCH}); a stale checkout must not overwrite newer files on the branch"
+    merge_output="fatal: refusing to merge unrelated histories (no common ancestor found between HEAD and origin/${BRANCH}, or the history is not available locally); a stale checkout must not overwrite newer files on the branch"
   else
   merge_output=$(_run_git_with_timeout "$GIT_PULL_TIMEOUT" pull \
     --no-rebase --no-recurse-submodules --allow-unrelated-histories \
