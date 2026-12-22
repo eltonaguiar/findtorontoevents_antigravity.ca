@@ -1,22 +1,22 @@
-### Momentum Scalp Scanner (2026-12-21 20:44 UTC)
+### Momentum Scalp Scanner (2026-12-22 00:50 UTC)
 
-**New symbols scanned:** 30 gainers + 10 bounce candidates
-**Picks generated:** 29
+**New symbols scanned:** 28 gainers + 10 bounce candidates
+**Picks generated:** 20
 
 | # | Symbol | Dir | Entry | TP | SL | R:R | Conf | Strategy | 24h% | Reason |
 |---|--------|-----|-------|----|----|-----|------|----------|------|--------|
-| 1 | MANTRAUSDT | LONG | 0.0013 | 0.00144429 | 0.00119179 | 1.33 | 85% | `genesis_momentum_blend` | +5.7% | Genesis score 7/10: ST=bull ADX=6 RSI=63 mom5=4.0% |
-| 2 | FOGOUSDT | LONG | 0.00127 | 0.00138857 | 0.00118107 | 1.33 | 85% | `genesis_momentum_blend` | +5.0% | Genesis score 7/10: ST=bull ADX=5 RSI=62 mom5=3.3% |
-| 3 | BTTCUSDT | LONG | 4e-07 | 4.3e-07 | 3.8e-07 | 1.5 | 80% | `genesis_momentum_blend` | +5.3% | Genesis score 6/10: ST=bull ADX=3 RSI=50 mom5=0.0% |
-| 4 | HOMEUSDT | LONG | 0.00687 | 0.00855714 | 0.00560464 | 1.33 | 75% | `genesis_momentum_blend` | +123.1% | Genesis score 5/10: ST=bull ADX=12 RSI=80 mom5=-5.2% |
-| 5 | KATUSDT | LONG | 0.00267 | 0.00315 | 0.00231 | 1.33 | 75% | `genesis_momentum_blend` | +25.7% | Genesis score 5/10: ST=bull ADX=9 RSI=68 mom5=-0.4% |
-| 6 | CFGUSDT | LONG | 0.0556 | 0.060857 | 0.051657 | 1.33 | 75% | `genesis_momentum_blend` | +7.8% | Genesis score 5/10: ST=bull ADX=5 RSI=64 mom5=-1.2% |
-| 7 | SOXSBUSDT | LONG | 34.46 | 36.0229 | 33.2879 | 1.33 | 75% | `genesis_momentum_blend` | +4.0% | Genesis score 5/10: ST=bull ADX=2 RSI=72 mom5=-0.2% |
-| 8 | GTCUSDT | LONG | 0.0912 | 0.097894 | 0.086179 | 1.33 | 75% | `genesis_momentum_blend` | +2.1% | Genesis score 5/10: ST=bull ADX=4 RSI=71 mom5=-0.4% |
-| 9 | KATUSDT | LONG | 0.00267 | 0.00315 | 0.00231 | 1.33 | 61% | `ema_momentum_volume` | +25.7% | EMA stack aligned (9>0.0026 > 21>0.0024 > 50) vol=1.2x RSI=6 |
-| 10 | MANTRAUSDT | LONG | 0.0013 | 0.00144429 | 0.00119179 | 1.33 | 60% | `ema_momentum_volume` | +5.7% | EMA stack aligned (9>0.0013 > 21>0.0013 > 50) vol=0.9x RSI=6 |
-| 11 | USDCUSDT | LONG | 1.0008 | 1.0011 | 1.0006 | 1.38 | 59% | `ema_momentum_volume` | +0.0% | EMA stack aligned (9>1.0008 > 21>1.0007 > 50) vol=0.7x RSI=6 |
-| 12 | KORUBUSDT | LONG | 6.74 | 6.9286 | 6.5986 | 1.33 | 58% | `ema_momentum_volume` | +2.7% | EMA stack aligned (9>6.7233 > 21>6.7033 > 50) vol=0.7x RSI=3 |
-| 13 | RLUSDUSDT | LONG | 1.001 | 1.0013 | 1.0008 | 1.5 | 58% | `ema_momentum_volume` | +0.0% | EMA stack aligned (9>1.0009 > 21>1.0009 > 50) vol=0.6x RSI=6 |
-| 14 | BFUSDUSDT | LONG | 0.9996 | 0.999786 | 0.999461 | 1.34 | 58% | `ema_momentum_volume` | +0.0% | EMA stack aligned (9>0.9995 > 21>0.9995 > 50) vol=0.6x RSI=5 |
-| 15 | COINBUSDT | LONG | 96.85 | 99.1929 | 95.0929 | 1.33 | 57% | `ema_momentum_volume` | +1.0% | EMA stack aligned (9>96.5192 > 21>95.7614 > 50) vol=0.5x RSI |
+| 1 | BTTCUSDT | LONG | 4e-07 | 4.2e-07 | 3.8e-07 | 1.0 | 75% | `genesis_momentum_blend` | +8.1% | Genesis score 5/10: ST=bull ADX=3 RSI=50 mom5=0.0% |
+| 2 | DYMUSDT | LONG | 0.00786 | 0.00834429 | 0.00749679 | 1.33 | 75% | `genesis_momentum_blend` | +1.0% | Genesis score 5/10: ST=bull ADX=3 RSI=57 mom5=0.9% |
+| 3 | CFGUSDT | LONG | 0.0523 | 0.058086 | 0.047961 | 1.33 | 69% | `ema_momentum_volume` | +3.3% | EMA stack aligned (9>0.0541 > 21>0.0538 > 50) vol=2.7x RSI=5 |
+| 4 | ONDOUSDT | LONG | 0.1558 | 0.166064 | 0.148957 | 1.5 | 64% | `bounce_play` | -15.5% | Oversold bounce: RSI=27, vol=3.6x avg, MACD turning up |
+| 5 | EGLDUSDT | LONG | 2.385 | 2.4431 | 2.3463 | 1.5 | 61% | `bounce_play` | -10.6% | Oversold bounce: RSI=27, vol=1.8x avg, MACD turning up |
+| 6 | CRCLBUSDT | LONG | 46.64 | 47.7557 | 45.8032 | 1.33 | 60% | `ema_momentum_volume` | +0.9% | EMA stack aligned (9>46.5589 > 21>46.4277 > 50) vol=1.0x RSI |
+| 7 | KORUBUSDT | LONG | 6.63 | 6.8657 | 6.4532 | 1.33 | 59% | `ema_momentum_volume` | +3.9% | EMA stack aligned (9>6.7242 > 21>6.7125 > 50) vol=0.9x RSI=3 |
+| 8 | KATUSDT | LONG | 0.00247 | 0.00301571 | 0.00206071 | 1.33 | 59% | `ema_momentum_volume` | +17.1% | EMA stack aligned (9>0.0026 > 21>0.0025 > 50) vol=0.8x RSI=5 |
+| 9 | GTCUSDT | LONG | 0.0926 | 0.102097 | 0.085477 | 1.33 | 59% | `ema_momentum_volume` | +6.9% | EMA stack aligned (9>0.0931 > 21>0.0910 > 50) vol=0.8x RSI=6 |
+| 10 | FOGOUSDT | LONG | 0.00125 | 0.00138571 | 0.00114821 | 1.33 | 59% | `ema_momentum_volume` | +5.9% | EMA stack aligned (9>0.0013 > 21>0.0012 > 50) vol=0.8x RSI=6 |
+| 11 | EWYBUSDT | LONG | 126.52 | 127.9571 | 125.4421 | 1.33 | 59% | `ema_momentum_volume` | +1.3% | EMA stack aligned (9>127.0639 > 21>126.9519 > 50) vol=0.8x R |
+| 12 | COINBUSDT | LONG | 97.24 | 99.6857 | 95.4057 | 1.33 | 59% | `ema_momentum_volume` | +2.6% | EMA stack aligned (9>97.0468 > 21>96.2860 > 50) vol=0.7x RSI |
+| 13 | HUMAUSDT | LONG | 0.00503 | 0.00560714 | 0.00459714 | 1.33 | 58% | `ema_momentum_volume` | +4.1% | EMA stack aligned (9>0.0051 > 21>0.0051 > 50) vol=0.6x RSI=5 |
+| 14 | INTCBUSDT | LONG | 58.52 | 59.8843 | 57.4968 | 1.33 | 58% | `ema_momentum_volume` | +1.1% | EMA stack aligned (9>58.5646 > 21>58.4896 > 50) vol=0.5x RSI |
+| 15 | HOMEUSDT | LONG | 0.00629 | 0.00791429 | 0.00507179 | 1.33 | 57% | `ema_momentum_volume` | +107.9% | EMA stack aligned (9>0.0066 > 21>0.0060 > 50) vol=0.4x RSI=6 |
