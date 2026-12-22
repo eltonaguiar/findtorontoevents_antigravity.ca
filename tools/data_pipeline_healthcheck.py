@@ -50,8 +50,13 @@ def main():
         print(f"{mark} {symbol}: {rows} rows")
     print("===========================")
 
-    ok_any = any(r.get("success") for r in results["sources"].values())
-    sys.exit(0 if ok_any else 1)
+    # Fail closed: the job is a reliability test, so ANY failed source fails the run and
+    # triggers the alert. `any(...)` let the run be green while BTC/USDT and ETH/USDT both
+    # returned 0 rows, because EUR/USD succeeded (2026-12-21 runs 50798924783, 50743162315).
+    failed = [symbol for symbol, result in results["sources"].items() if not result.get("success")]
+    if failed:
+        print("FAILED: " + ", ".join(failed))
+    sys.exit(1 if failed else 0)
 
 
 if __name__ == "__main__":
