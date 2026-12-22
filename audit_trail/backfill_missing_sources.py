@@ -10,7 +10,9 @@ Backfill 5 missing sources into at_local_picks:
 Run:  py -m audit_trail.backfill_missing_sources
 """
 
+import functools
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -315,12 +317,13 @@ def _is_transient_db_error(exc):
     return _db_error_code(exc) in TRANSIENT_DB_ERRORS
 
 
-def _with_transient_retry(fn, attempts=DB_RETRY_ATTEMPTS, sleeper=time.sleep):
+def _with_transient_retry(fn, attempts=DB_RETRY_ATTEMPTS, sleeper=None):
     """Run `fn()`, retrying only on a transient connection loss.
 
     A non-transient error (auth, unknown column, syntax) is raised on the first
     attempt: retrying those turns a clear failure into a slow one.
     """
+    sleeper = sleeper or time.sleep
     for attempt in range(1, attempts + 1):
         try:
             return fn()
@@ -353,41 +356,62 @@ def main():
     creds.setdefault("connect_timeout", 30)
     # 30s was tight for a backfill query against a remote shared host; 60s keeps
     # a hung query from blocking forever while not tripping on a slow minute.
-    creds.setdefault("read_timeout", 60)
+    # Override with BACKFILL_READ_TIMEOUT when the server needs longer.
+    try:
+        read_timeout = int(os.environ.get("BACKFILL_READ_TIMEOUT") or 60)
+    except ValueError:
+        print(f"  BACKFILL_READ_TIMEOUT={os.environ.get('BACKFILL_READ_TIMEOUT')!r} is not a number - using 60")
+        read_timeout = 60
+    creds.setdefault("read_timeout", read_timeout)
     creds.setdefault("write_timeout", 60)
     creds.setdefault("autocommit", True)
-    _with_transient_retry(lambda: _run_session(creds))
-
-
-def _run_session(creds):
-    conn = pymysql.connect(**creds)
-    cur = conn.cursor()
 
     total = 0
-    sources = [
-        ("Claude Gainer ML", backfill_claude_gainer),
-        ("Super Signals", backfill_super_signals),
-        ("Regime Terminal", backfill_regime_terminal),
-        ("Genome DNA", backfill_genome),
-        ("Predictions Engine", backfill_predictions),
-    ]
+    for name, fn in SOURCES:
+        # One connection per source: a lost connection retries just this source,
+        # not all five from the start (which is what made a slow query red the
+        # whole run, #backfill). INSERT IGNORE keeps a retry safe.
+        # partial, not a closure: a late-bound lambda would run the last source
+        # five times if this ever became deferred (a retry queue, a pool)
+        total += _with_transient_retry(functools.partial(_run_source, creds, name, fn), attempts=DB_RETRY_ATTEMPTS + 2)
 
-    for name, fn in sources:
+    _print_inventory(creds, total)
+
+
+SOURCES = [
+    ("Claude Gainer ML", backfill_claude_gainer),
+    ("Super Signals", backfill_super_signals),
+    ("Regime Terminal", backfill_regime_terminal),
+    ("Genome DNA", backfill_genome),
+    ("Predictions Engine", backfill_predictions),
+]
+
+
+def _run_source(creds, name, fn):
+    conn = pymysql.connect(**creds)
+    try:
+        cur = conn.cursor()
         print(f"\n--- {name} ---")
         n = fn(cur)
         print(f"  Inserted: {n}")
-        total += n
+        return n
+    finally:
+        conn.close()
 
-    # Verify
-    cur.execute("SELECT source_system, COUNT(*) FROM at_local_picks GROUP BY source_system ORDER BY 2 DESC")
-    print(f"\n=== COMPLETE INVENTORY ({total} new rows) ===")
-    grand = 0
-    for sys, cnt in cur.fetchall():
-        print(f"  {sys:<40} {cnt:>5}")
-        grand += cnt
-    print(f"  {'TOTAL':<40} {grand:>5}")
 
-    conn.close()
+def _print_inventory(creds, total):
+    conn = pymysql.connect(**creds)
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT source_system, COUNT(*) FROM at_local_picks GROUP BY source_system ORDER BY 2 DESC")
+        print(f"\n=== COMPLETE INVENTORY ({total} new rows) ===")
+        grand = 0
+        for sys, cnt in cur.fetchall():
+            print(f"  {sys:<40} {cnt:>5}")
+            grand += cnt
+        print(f"  {'TOTAL':<40} {grand:>5}")
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":
