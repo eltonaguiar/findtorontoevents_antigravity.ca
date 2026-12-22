@@ -93,9 +93,18 @@ def test_x_ours_pull_keeps_remote_fix_when_local_side_is_clean(tmp_path, env):
     assert (job / ".github/workflows/w.yml").read_text(encoding="utf-8") == "retries: int = 6\n"
 
 
-def test_safe_push_derives_replay_baseline_from_github_sha():
-    """The replay path must not depend on HEAD^, which is absent at fetch-depth: 1."""
+def test_safe_push_prefers_an_ancestor_baseline():
+    """The replay baseline must exist AND be an ancestor of HEAD at any fetch depth.
+
+    A baseline that is not an ancestor makes `git diff` describe unrelated
+    trees; a baseline that does not exist (HEAD^ on a depth-1 checkout whose
+    HEAD is still the shallow boundary) makes the path set empty and drops the
+    call into the deletion-only branch.
+    """
     src = (Path(__file__).resolve().parents[1] / ".github/scripts/safe_push.sh").read_text(encoding="utf-8")
-    assert '_BASE="${GITHUB_SHA:-}"' in src
-    assert 'git diff --name-only "$_BASE" "$_OURS"' in src
-    assert '"${_OURS}^" "$_OURS"' not in src
+    assert 'for _cand in "${GITHUB_SHA:-}" "${_OURS}^"; do' in src
+    assert "git merge-base --is-ancestor \"$_cand\" \"$_OURS\"" in src
+    assert 'git diff --name-only "${_BASE:-$(_OURS)}" "$_OURS"' in src
+    # the old baseline may only appear as a FALLBACK candidate, never as the
+    # diff's left-hand side
+    assert 'git diff --name-only "${_OURS}^"' not in src

@@ -16,20 +16,27 @@ all six workflow files it touched, and parent1 held the pre-fix content:
 | `gha-log-archive.yml` | no `MAX_TOTAL_SECONDS` | present |
 | `torontoevent-deploy-riseoftheclaw.yml` | `\|\| true` in the guard | removed |
 
-## The two-part mechanism
+## The two-part mechanism (part 1 is latent, part 2 is reproduced)
 
-1. **`safe_push.sh` could not compute its own path set.** The replay branch
-   derived the set with
+1. **`safe_push.sh` can compute an empty path set.** The replay branch
+   derives the set with
 
    ```sh
    _OUR_PATHS=$(git diff --name-only "${_OURS}^" "$_OURS")
    ```
 
-   On a `fetch-depth: 1` checkout `HEAD^` does not exist, the diff fails,
-   `_OUR_PATHS` is empty, and control falls to the deletion-only branch. That
-   branch restores paths the remote has and this tree lacks, but **commits this
-   job's stale copy of every file main modified since the checkout.** 32 of the
-   215 `safe_push.sh` callers use `fetch-depth: 1`.
+   `HEAD^` does not exist when HEAD is still the shallow boundary of a
+   `fetch-depth: 1` checkout: the diff errors, `_OUR_PATHS` is empty, and
+   control falls to the deletion-only branch. That branch restores paths the
+   remote has and this tree lacks, but **commits this job's stale copy of every
+   file main modified since the checkout.**
+
+   **Scope, measured 2026-12-22 — this is narrower than first written.** A
+   caller that makes its own commit first (all 215 current callers do) creates a
+   second local commit, so `HEAD^` **does exist at depth 1** and the old
+   expression works. The empty path set is reachable only for a caller that
+   stages **without** committing: **0 of 215** today. So this is a
+   latent-defect fix, **not** the proven cause of merge `2e2d7bb9913`.
 
 2. **`safe_commit_push.sh:290` then lets that stale copy win.**
 
@@ -46,17 +53,24 @@ while the committing job's own data files look like a routine refresh.
 
 ## What changed
 
-`.github/scripts/safe_push.sh`: the replay baseline is now `GITHUB_SHA` — the
-commit the workflow checked out, always set and always pre-job, present at any
-fetch depth — falling back to `HEAD^` only when it is unavailable or unreadable.
+`.github/scripts/safe_push.sh`: the replay baseline is the first candidate that
+both **exists** and is an **ancestor of HEAD** — `GITHUB_SHA` first (the commit
+the workflow checked out, pre-job at any fetch depth), `HEAD^` second.
 
 ```sh
-_BASE="${GITHUB_SHA:-}"
-if [ -z "$_BASE" ] || ! git cat-file -e "${_BASE}^{commit}" 2>/dev/null; then
-    _BASE="${_OURS}^"
-fi
-_OUR_PATHS=$(git diff --name-only "$_BASE" "$_OURS" 2>/dev/null || echo "")
+_BASE=""
+for _cand in "${GITHUB_SHA:-}" "${_OURS}^"; do
+    [ -z "$_cand" ] && continue
+    git cat-file -e "${_cand}^{commit}" 2>/dev/null || continue
+    git merge-base --is-ancestor "$_cand" "$_OURS" 2>/dev/null || continue
+    _BASE="$_cand"; break
+done
+_OUR_PATHS=$(git diff --name-only "${_BASE:-$(_OURS)}" "$_OURS" 2>/dev/null || echo "")
 ```
+
+The ancestry check matters as much as existence: a baseline that is not an
+ancestor of HEAD makes `git diff` describe unrelated trees, which is worse than
+an empty set.
 
 Verified against a real run: `gh api repos/.../actions/runs/50953996082` reports
 `head_sha=13a72e402`, which is exactly the commit that existed at schedule time.
