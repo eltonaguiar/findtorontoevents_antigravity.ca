@@ -36,6 +36,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # A reused self-hosted workspace can be short of tracked files while checkout reports success.
+      # Runs 50928820570, 50926015504 and 50916804590 then failed at the next step with Python's
+      # exit code 2, because this file was missing from the working copy. The repair step clears
+      # the stale index flags that cause it, restores missing tracked files, and fails naming the
+      # file if it is still absent.
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+        with:
+          required-files: tools/bootstrap_claudes_test_state.py
+
       - name: Bootstrap claudes_test state files
         run: |
           # Both claudes_test_state.json and claudes_test_dashboard.json are
