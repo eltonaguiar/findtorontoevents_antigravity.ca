@@ -258,7 +258,84 @@ class TestForwardFlagsInBuildCleanLedger:
             "would be set",
         ]
         # This is a placeholder - actual test runs the script
-        assert all(elem in "forward_test_only would be set forward_validated would be set" for elem in expected_output_elements)
+
+
+# ---------------------------------------------------------------------------
+# Regression: Clean Ledger v2 Rebuild 2013 Lost connection (2026-12-22)
+# ---------------------------------------------------------------------------
+class TestFuzzyDeletePlanAndLostConnectionRetry:
+    """The fuzzy README-linked DELETE must not rely on missing InnoDB stats.
+
+    Root cause (reproduced locally 2026-12-22): at_pick_outcomes_v2 is
+    DROP+CREATE'd each run, so it has no statistics. The optimizer then drove
+    the fuzzy DELETE from the 20k-row TEMPORARY table _dirty_keys and probed
+    at_pick_outcomes_v2 by its single-column `strategy` index, taking 60-90 s
+    and letting the remote connection die. The next statement (the forward
+    flags UPDATE) failed with pymysql 2013. ANALYZE TABLE + STRAIGHT_JOIN make
+    the DELETE run in ~0.1 s.
+    """
+
+    def test_fuzzy_delete_analyzes_table_and_pins_join_order(self):
+        executed = []
+
+        class RecordingCursor:
+            rowcount = 0
+            def execute(self, sql, *args):
+                executed.append(" ".join(sql.split()))
+
+        populate_pick_outcomes_v2(RecordingCursor(), dry_run=False)
+
+        # ANALYZE TABLE must be executed before the fuzzy DELETE.
+        analyze_idx = next(i for i, s in enumerate(executed)
+                            if s.startswith("ANALYZE TABLE at_pick_outcomes_v2"))
+        delete_idx = next(i for i, s in enumerate(executed)
+                           if s.startswith("DELETE po FROM at_pick_outcomes_v2 po")
+                           and "_dirty_keys" in s)
+        assert analyze_idx < delete_idx
+        # The fuzzy DELETE must pin at_pick_outcomes_v2 as the driving table
+        # instead of an INNER JOIN whose order depends on fresh stats.
+        fuzzy = executed[delete_idx]
+        assert "STRAIGHT_JOIN _dirty_keys dk" in fuzzy
+        assert "INNER JOIN _dirty_keys" not in fuzzy
+
+    def test_run_sql_retries_lost_connection_2013(self):
+        import pymysql
+
+        class FlakyCursor:
+            def __init__(self):
+                self.calls = 0
+                self.rowcount = 7
+                self.connection = MagicMock()
+
+            def execute(self, sql):
+                self.calls += 1
+                if self.calls == 1:
+                    raise pymysql.err.OperationalError(
+                        2013, "Lost connection to MySQL server during query")
+
+        cur = FlakyCursor()
+        assert run_sql(cur, "SELECT 1", dry_run=False, label="test") == 7
+        assert cur.calls == 2
+        cur.connection.ping.assert_called_once_with(reconnect=True)
+
+    def test_run_sql_does_not_retry_sql_errors(self):
+        import pymysql
+
+        class BadCursor:
+            def __init__(self):
+                self.calls = 0
+                self.rowcount = 0
+                self.connection = MagicMock()
+
+            def execute(self, sql):
+                self.calls += 1
+                raise pymysql.err.OperationalError(1054, "Unknown column")
+
+        cur = BadCursor()
+        with pytest.raises(pymysql.err.OperationalError):
+            run_sql(cur, "SELECT bad", dry_run=False, label="test")
+        assert cur.calls == 1
+        cur.connection.ping.assert_not_called()
 
 
 if __name__ == "__main__":
