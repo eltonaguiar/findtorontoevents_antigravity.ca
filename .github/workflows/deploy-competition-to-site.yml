@@ -36,6 +36,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # 2026-12-22: runs-on is the self-hosted gx10 pool, where a previous job can
+      # leave skip-worktree bits in the index. `git clean` and `reset --hard` SKIP
+      # those paths, so checkout 'succeeds' and the tree stays short of files that
+      # exist at HEAD. Runs 50928820570 (23:48), 50926015504 (23:32) and
+      # 50916804590 (22:40) on 2026-12-21 all died on the next step:
+      #   python3: can't open file '.../tools/bootstrap_claudes_test_state.py':
+      #   [Errno 2] No such file or directory
+      # while that file is 1,910 bytes on main. Reproduced in a throwaway repo: with
+      # the skip-worktree bit set and the file deleted, `reset --hard HEAD` leaves it
+      # absent; clearing the bit and checking out HEAD restores it. This composite
+      # does that and fails closed, naming the file, if it is still missing.
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+        with:
+          required-files: tools/bootstrap_claudes_test_state.py
+
       - name: Bootstrap claudes_test state files
         run: |
           # Both claudes_test_state.json and claudes_test_dashboard.json are
