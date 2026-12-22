@@ -95,6 +95,27 @@ jobs:
               print(f'::warning::expired override (expires_at={exp}): {f}')
           PY
 
+      # 2026-12-22: this job succeeded daily through 2026-12-15 and has failed every night
+      # since, on the SAME ubuntu-latest label (runs 49483465838 success 12-15, 49737368347
+      # failure 12-16). The step below only *checks* for `claude` and exits 1 when absent; it
+      # never installed it, so it depended on the runner image shipping the CLI. When the image
+      # stopped shipping it, the job broke with no code change on our side. Install it here so
+      # the job owns its own dependency instead of inheriting whatever the image happens to have.
+      - name: Install claude CLI
+        run: |
+          set -euo pipefail
+          if command -v claude >/dev/null 2>&1; then
+            echo "claude already present: $(claude --version 2>/dev/null || echo unknown)"
+            exit 0
+          fi
+          echo "installing claude CLI"
+          npm install -g @anthropic-ai/claude-code
+          command -v claude >/dev/null 2>&1 || {
+            echo "::error::claude CLI still missing after npm install"
+            exit 1
+          }
+          echo "installed: $(claude --version 2>/dev/null || echo unknown)"
+
       - name: Run quant-performance-auditor-deep
         env:
           MODEL: ${{ inputs.model || 'sonnet' }}
