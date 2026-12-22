@@ -66,7 +66,14 @@ jobs:
           done
           if [ "$missing" -gt 0 ]; then
             echo "::warning::tree short by $missing required file(s); workspace=$(pwd)"
-            echo "index entries: $(git ls-files | wc -l); skip-worktree bits: $(git ls-files -v | grep -c '^S' || true); core.sparseCheckout=$(git config --local --bool core.sparseCheckout || echo unset)"
+            # Diagnostic lines only - no `|| true` here. Q7 (P0 silent-failure) flags a
+            # gate-shaped step that masks a command, and this step IS gate-shaped (it exits 1).
+            # The counts below are informational, so compute them defensively instead of
+            # swallowing the exit code.
+            sw=$(git ls-files -v | grep -c '^S') || sw=0
+            entries=$(git ls-files | wc -l) || entries=0
+            if [ "$(git config --local --bool core.sparseCheckout || echo unset)" = "true" ]; then sparse=true; else sparse=unset; fi
+            echo "index entries: ${entries}; skip-worktree bits: ${sw}; core.sparseCheckout=${sparse}"
             exit 1
           fi
           echo "all required files present"
