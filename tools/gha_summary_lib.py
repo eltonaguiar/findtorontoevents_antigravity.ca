@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
 import time
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -69,10 +70,18 @@ def run_gh(
     args: List[str],
     *,
     timeout: int = 120,
-    retries: int = 3,
+    retries: int = 6,
 ) -> Tuple[int, str, str]:
+    # 2026-12-22: run 50939305622 (gha-summary-report) died on
+    #   "Error: HTTP 403: API rate limit exceeded for user ID ..."
+    # This retry existed but backed off only 2s then 4s across 3 attempts, which cannot
+    # outlast a rate-limit window, and the secondary limit lasts tens of seconds. The
+    # summary then failed for a reason that has nothing to do with the summary.
+    # Backoff is now 15/30/60/120/240s (6 attempts, ~7.5 min worst case) which covers a
+    # secondary-limit window while staying inside the job's 60-minute timeout. A real
+    # 403 (bad token, no permission) still fails fast: only the rate-limit wording retries.
     cmd = ["gh", *args]
-    delay = 2.0
+    delay = 15.0
     for attempt in range(retries):
         try:
             proc = subprocess.run(
@@ -90,11 +99,23 @@ def run_gh(
         if proc.returncode == 0:
             return 0, proc.stdout, proc.stderr
         err = (proc.stderr or proc.stdout or "").lower()
-        if attempt < retries - 1 and (
-            "rate limit" in err or "403" in err or "429" in err or "secondary rate" in err
-        ):
+        # Only rate-limit signatures retry. A bare "403" also covers permission and
+        # bad-token errors, which never improve by waiting - matching on "403" alone is
+        # what made the old loop look like it handled limits when it mostly retried
+        # hopeless failures.
+        is_limit = (
+            "rate limit" in err
+            or "secondary rate" in err
+            or "429" in err
+            or ("403" in err and "rate limit" in err)
+        )
+        if attempt < retries - 1 and is_limit:
+            sys.stderr.write(
+                "rate limited (attempt %d/%d); sleeping %.0fs before retry\n"
+                % (attempt + 1, retries, delay)
+            )
             time.sleep(delay)
-            delay *= 2
+            delay = min(delay * 2, 240.0)
             continue
         return proc.returncode, proc.stdout, proc.stderr
     return 1, "", "gh failed after retries"
