@@ -13,14 +13,6 @@
  *        GET /_db_export_tmp.php?token=SECRET&db=__ping__
  */
 
-// -- Surface PHP errors in the response --
-// The host replaces any fatal with a generic "Server error!" page, which makes a broken deploy
-// undiagnosable from the workflow log. With display_errors on, the response body carries the
-// real message (file, line, reason) even for a compile-time failure.
-@ini_set('display_errors', '1');
-@ini_set('html_errors', '0');
-error_reporting(E_ALL);
-
 // -- Authentication --
 $expected_token = 'EXPORT_TOKEN_PLACEHOLDER';
 $provided_token = isset($_GET['token']) ? $_GET['token'] : '';
@@ -33,11 +25,14 @@ if ($expected_token === '' || substr($expected_token, 0, 7) === 'EXPORT_' || !_s
 }
 
 // -- Extend execution time and memory --
-@set_time_limit(300);
-@ini_set('max_execution_time', '300');
+@set_time_limit(600);
+@ini_set('max_execution_time', '600');
 // The export holds several copies of the dump at peak (raw string, gzencode, base64, json_encode).
 // A 128M ceiling dies on any real database, so raise it and free each copy as soon as it is consumed.
-@ini_set('memory_limit', '512M');
+// 2026-12-22: 512M was not enough for ejaguiar1_stocks even with the dump streamed to disk -
+// the gzip and base64 copies of a large database still live in memory together. Ask for 2G;
+// the host caps it if it disagrees, and the per-DB error message says so either way.
+@ini_set('memory_limit', '2048M');
 
 // -- Config --
 $db_host = 'localhost';
@@ -60,9 +55,7 @@ $all_databases = array(
     'ejaguiar1_tvmoviestrailers'
 );
 
-$requested_db    = isset($_GET['db']) ? $_GET['db'] : 'ALL';
-$requested_table = isset($_GET['table']) ? $_GET['table'] : '';
-$list_tables     = isset($_GET['list_tables']) && $_GET['list_tables'] === '1';
+$requested_db = isset($_GET['db']) ? $_GET['db'] : 'ALL';
 
 // Health-check
 if ($requested_db === '__ping__') {
@@ -115,32 +108,6 @@ foreach ($databases_to_export as $dbname) {
     $tmp_sql = tempnam(sys_get_temp_dir(), 'exp_sql_');
     $have_dump = false;
 
-    // ?list_tables=1 - let the caller export ONE TABLE per request. A single table is far
-    // smaller than a whole database, which is what pushed stocks past the 512M memory_limit.
-    if ($list_tables) {
-        $lk = @mysql_connect($db_host_for_db, $db_user, $db_pass);
-        if (!$lk) {
-            $errors[] = 'Connect failed for ' . $dbname . ' at ' . $db_host_for_db . ': ' . mysql_error();
-            continue;
-        }
-        if (!@mysql_select_db($dbname, $lk)) {
-            $errors[] = 'Select DB failed for ' . $dbname . ': ' . mysql_error($lk);
-            mysql_close($lk);
-            continue;
-        }
-        $tbls = array();
-        $tr = mysql_query('SHOW TABLES', $lk);
-        if ($tr) {
-            while ($trow2 = mysql_fetch_row($tr)) {
-                $tbls[] = $trow2[0];
-            }
-            mysql_free_result($tr);
-        }
-        mysql_close($lk);
-        $results[$dbname] = $tbls;
-        continue;
-    }
-
     if ($_exec_available) {
         $cmd = 'mysqldump -h ' . escapeshellarg($db_host_for_db)
              . ' -u ' . escapeshellarg($db_user)
@@ -149,7 +116,6 @@ foreach ($databases_to_export as $dbname) {
              . ' --add-drop-table --skip-comments'
              . ' --default-character-set=utf8mb4'
              . ' ' . escapeshellarg($dbname)
-             . ($requested_table !== '' ? ' ' . escapeshellarg($requested_table) : '')
              . ' > ' . escapeshellarg($tmp_sql) . ' 2>/dev/null';
         @exec($cmd);
         clearstatcache();
@@ -185,9 +151,6 @@ foreach ($databases_to_export as $dbname) {
         if ($tables_result) {
             while ($trow = mysql_fetch_row($tables_result)) {
                 $table = $trow[0];
-                if ($requested_table !== '' && $table !== $requested_table) {
-                    continue;   // one table per request keeps every response small
-                }
 
                 $create_result = mysql_query('SHOW CREATE TABLE `' . mysql_real_escape_string($table, $link) . '`', $link);
                 if ($create_result) {
@@ -276,7 +239,7 @@ foreach ($databases_to_export as $dbname) {
     }
     if ($fh2) { fclose($fh2); }
     @unlink($tmp_gz);
-    $results[$dbname . ($requested_table !== '' ? '.' . $requested_table : '')] = $b64;
+    $results[$dbname] = $b64;
 }
 
 header('Content-Type: application/json');
