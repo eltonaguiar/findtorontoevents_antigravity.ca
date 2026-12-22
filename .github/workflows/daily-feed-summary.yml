@@ -19,15 +19,21 @@ jobs:
     timeout-minutes: 10  # 5 min could not fit safe_commit_push.sh's 360 s retry budget (#2120)
 
     steps:
+      # 2026-12-22: NO sparse-checkout here, deliberately.
+      # This job runs on vars.ACTIONS_RUNNER_LABEL == gx10, i.e. a REUSED runner whose
+      # workspace persists between jobs. A sparse checkout leaves core.sparseCheckout=true
+      # and ~59,772 skip-worktree bits in .git. The next job on that runner asks for a normal
+      # full checkout, inherits both, gets exit 0, and works against a tree that is missing
+      # almost everything - verified on runner-b: tools/build_clean_ledger_v2.py,
+      # signal_aggregator/data/, KIMI_FEB172026/, rapid_validation/api/ and
+      # alpha_engine/traditional_test_portfolios.py were all tracked and all absent.
+      # It also fought this job's own purpose: `git add` + safe_push.sh cannot behave
+      # normally in a sparse tree.
+      # The cost of a full checkout is one clone of ~60k files on a runner that already has
+      # the objects; the cost of poisoning the runner is every later job failing mysteriously.
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          sparse-checkout: |
-            scripts
-            daily-feed
-            .github/scripts
-            .github/notify-failure.sh
-          sparse-checkout-cone-mode: false
 
       - name: Setup Python
         uses: actions/setup-python@v7
