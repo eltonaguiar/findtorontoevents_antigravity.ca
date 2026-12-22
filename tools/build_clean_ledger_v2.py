@@ -135,14 +135,37 @@ CLEAN_STATUSES = (
 )
 
 
-def run_sql(cursor, sql, dry_run, label=""):
-    """Execute or print a SQL statement."""
+# MySQL client errors that mean the connection died mid-statement, not that the
+# SQL is wrong. 2006 = server has gone away, 2013 = lost connection during query.
+# Both have been observed on mysql.50webs.com (see populate_pick_outcomes_v2).
+LOST_CONNECTION_ERRNOS = (2006, 2013)
+
+
+def run_sql(cursor, sql, dry_run, label="", retries=1):
+    """Execute or print a SQL statement.
+
+    Retries ``retries`` times on a lost connection (2006/2013) after
+    ``connection.ping(reconnect=True)``.  Safe here because --execute runs with
+    autocommit=True (every statement self-commits) and the whole builder is
+    idempotent (it drops and recreates both v2 tables).  Only statements that
+    do not depend on TEMPORARY tables go through run_sql; the fuzzy DELETE uses
+    the _dirty_keys temp table and therefore keeps its own direct execute.
+    """
     if dry_run:
         preview = sql.strip().replace("\n", " ")[:180]
         print(f"[DRY-RUN] {label}: {preview}...")
         return 0
-    cursor.execute(sql)
-    return cursor.rowcount
+    for attempt in range(retries + 1):
+        try:
+            cursor.execute(sql)
+            return cursor.rowcount
+        except pymysql.err.OperationalError as e:
+            code = e.args[0] if e.args else None
+            if code not in LOST_CONNECTION_ERRNOS or attempt == retries:
+                raise
+            print(f"  WARN {label}: MySQL {code} (lost connection); "
+                  f"reconnecting and retrying (attempt {attempt + 2})")
+            cursor.connection.ping(reconnect=True)
 
 
 # ---------------------------------------------------------------------------
@@ -433,9 +456,24 @@ def populate_pick_outcomes_v2(cursor, dry_run):
         WHERE clean_status != 'CLEAN'
           AND signal_timestamp IS NOT NULL
     """)
+    # at_pick_outcomes_v2 was DROP+CREATE'd this run, so it has no InnoDB
+    # statistics yet. With no stats the optimizer picks a pathological plan for
+    # the DELETE below: it drives from the 20k-row TEMPORARY MEMORY table
+    # _dirty_keys and probes at_pick_outcomes_v2 by its single-column
+    # `strategy` index (~48 rows per probe), which takes 60-90 s and lets the
+    # remote mysql.50webs.com connection die mid-DELETE. The next statement
+    # (the forward-flags UPDATE) then fails with
+    #   (2013, 'Lost connection to MySQL server during query')
+    # which is what killed the scheduled Clean Ledger v2 Rebuild runs on
+    # 2026-12-18/19/21/22 (reproduced locally 2026-12-22: DELETE 60-89 s,
+    # UPDATE failing at 0.00 s). ANALYZE TABLE refreshes the stats (0.04 s) and
+    # makes the optimizer drive from at_pick_outcomes_v2 using _dirty_keys'
+    # (symbol, strategy, dt) key: 0.06 s. STRAIGHT_JOIN pins that join order
+    # even if stats are unavailable, measured 0.11 s.
+    cursor.execute("ANALYZE TABLE at_pick_outcomes_v2")
     cursor.execute("""
         DELETE po FROM at_pick_outcomes_v2 po
-        INNER JOIN _dirty_keys dk
+        STRAIGHT_JOIN _dirty_keys dk
           ON po.symbol = dk.symbol
          AND po.strategy = dk.strategy
          AND DATE(po.resolved_at) = dk.dt
