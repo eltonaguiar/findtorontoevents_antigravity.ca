@@ -36,21 +36,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # A reused self-hosted workspace can hand back a tree that is short files while the
-      # checkout step reports success. The next step is the first one that needs a checked-out
-      # file, and without this check it fails with only Python's exit code 2, which does not say
-      # which file is missing. Name the file instead. Same step as in
-      # torontoevent-deploy-riseoftheclaw.yml, which added it after run 50924421244.
-      - name: Assert the bootstrap script is present
-        shell: bash
-        run: |
-          set -uo pipefail
-          cd "${GITHUB_WORKSPACE:-$PWD}"
-          if [ ! -f tools/bootstrap_claudes_test_state.py ]; then
-            echo "::error title=incomplete checkout::tools/bootstrap_claudes_test_state.py is missing from the workspace but exists at HEAD - the checkout did not materialise the tree"
-            exit 1
-          fi
-          echo "bootstrap script present"
+      # A reused self-hosted workspace can be short of tracked files while checkout reports success.
+      # Runs 50928820570, 50926015504 and 50916804590 then failed at the next step with Python's
+      # exit code 2, because this file was missing from the working copy. The repair step clears
+      # the stale index flags that cause it, restores missing tracked files, and fails naming the
+      # file if it is still absent.
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+        with:
+          required-files: tools/bootstrap_claudes_test_state.py
 
       - name: Bootstrap claudes_test state files
         run: |
