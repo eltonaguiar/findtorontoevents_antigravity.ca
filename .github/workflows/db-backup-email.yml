@@ -40,28 +40,59 @@ jobs:
           FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
           FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
           DB_CREDENTIALS_JSON: ${{ secrets.FINDTORONTOEVENTS_DB_CREDENTIALS }}
+          DB_PASSWORDS_JSON: ${{ secrets.DB_PASSWORDS_JSON }}
           DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
         run: |
           echo " Injecting credentials into backup script..."
           python3 - <<'PYEOF'
-          import os, json
+          import os, json, sys
 
-          db_creds_json = os.environ.get('DB_CREDENTIALS_JSON', '{}')
-          token         = os.environ.get('DB_SCRIPT_TOKEN', '')
+          token = os.environ.get('DB_SCRIPT_TOKEN', '')
 
-          # Parse credentials JSON  format: {"dbname": ["user", "pass"], ...}
-          try:
-              creds = json.loads(db_creds_json)
-          except Exception:
-              creds = {}
+          def load(name):
+              raw = (os.environ.get(name) or '').strip()
+              if not raw:
+                  return {}
+              try:
+                  val = json.loads(raw)
+              except Exception:
+                  print("::warning title=Credential secret is not JSON::%s is set but unparsable" % name)
+                  return {}
+              return val if isinstance(val, dict) else {}
+
+          # Canonical shape: {"dbname": ["user", "pass", "optional-host"], ...}
+          creds = {}
+          for dbname, dbcreds in load('DB_CREDENTIALS_JSON').items():
+              if isinstance(dbcreds, (list, tuple)) and len(dbcreds) >= 2:
+                  creds[dbname] = [str(dbcreds[0]), str(dbcreds[1])] + ([str(dbcreds[2])] if len(dbcreds) > 2 and dbcreds[2] else [])
+
+          # Fallback: DB_PASSWORDS_JSON - {"dbname": "pass"} or {"dbname": ["user","pass"]}.
+          # User defaults to the database name, which is the 50webs convention.
+          if not creds:
+              for dbname, val in load('DB_PASSWORDS_JSON').items():
+                  if isinstance(val, (list, tuple)) and len(val) >= 2:
+                      creds[dbname] = [str(val[0]), str(val[1])] + ([str(val[2])] if len(val) > 2 and val[2] else [])
+                  elif isinstance(val, str) and val:
+                      creds[dbname] = [dbname, val]
+
+          if not creds:
+              print("::error title=No DB credentials available::Neither FINDTORONTOEVENTS_DB_CREDENTIALS nor "
+                    "DB_PASSWORDS_JSON is set. Add ONE repository secret named DB_PASSWORDS_JSON shaped "
+                    '{"ejaguiar1_stocks": "stocks-password", "ejaguiar1_tvmoviestrailers": ["johndoe", '
+                    '"godaddy-password", "godaddy-mysql-host"]} - user defaults to the database name, and the '
+                    "third element is an optional host override for databases not on this web host.")
+              sys.exit(1)
 
           # Build PHP 5.2 array literal for per-DB credential map
           cred_map_parts = []
           for dbname, dbcreds in creds.items():
               u = dbcreds[0].replace("'", "\\'")
               p = dbcreds[1].replace("'", "\\'")
-              cred_map_parts.append(f"'{dbname}' => array('{u}', '{p}')")
-          cred_map_php = 'array(' + ', '.join(cred_map_parts) + ')' if cred_map_parts else 'array()'
+              entry = "array('%s', '%s'" % (u, p)
+              if len(dbcreds) > 2:
+                  entry += ", '%s'" % dbcreds[2].replace("'", "\\'")
+              cred_map_parts.append("'" + dbname + "' => " + entry + ")")
+          cred_map_php = 'array(' + ', '.join(cred_map_parts) + ')'
 
           with open('scripts/db_export_runner.php', 'r') as f:
               content = f.read()
@@ -71,7 +102,7 @@ jobs:
 
           with open('/tmp/backup_runner_injected.php', 'w') as f:
               f.write(content)
-          print(" Script prepared with per-DB credentials")
+          print(" Script prepared with %d per-DB credential(s)" % len(creds))
           PYEOF
 
           echo " Uploading backup runner to findtorontoevents.ca..."
@@ -162,8 +193,17 @@ jobs:
                       print(f"     {db}.sql.gz ({size_kb:.1f} KB)")
                       total += 1
 
+          exported = sorted(
+              d for d in databases if os.path.exists(f"/tmp/db_backups/{d}.sql.gz")
+          )
+          missing = [d for d in databases if d not in exported]
           if total == 0:
-              raise RuntimeError("No databases exported successfully")
+              raise RuntimeError("No databases exported successfully: " + ", ".join(databases))
+          if missing:
+              print("::warning title=Partial database backup::%d/%d exported. Not exported: %s. "
+                    "Check the per-DB user/password/host in the DB_PASSWORDS_JSON secret "
+                    "(a database hosted elsewhere needs its host as the third element)."
+                    % (len(exported), len(databases), ", ".join(missing)))
           print(f"\n {total} databases exported")
           PYEOF
 
