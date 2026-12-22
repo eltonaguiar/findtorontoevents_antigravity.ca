@@ -601,3 +601,37 @@ def test_promisor_gap_recovers_instead_of_burning_every_retry(race_env, tmp_path
     assert rev(race_env["remote"], "main", env=race_env["env"]) == rev(
         race_env["worker"], env=race_env["env"]
     )
+
+
+def test_unrelated_histories_fail_closed_instead_of_overwriting_main(race_env):
+    """A checkout with no shared ancestor must NOT be merged with -X ours.
+
+    Reproduces the 2026-12-22 set-back class (merge 2e2d7bb9913): a job's stale
+    checkout with no merge base joined to main; without a base, git cannot see
+    that only main changed a file, so the job's OLD copies win and newer fixes
+    disappear. The helper must refuse, fail fast (one attempt, not four), and
+    leave main untouched.
+    """
+    worker, competitor = race_env["worker"], race_env["competitor"]
+    (competitor / "base.txt").write_text("newer on main\n", encoding="utf-8")
+    git_run(competitor, "add", "base.txt")
+    git_run(competitor, "commit", "-m", "newer main [skip ci]")
+    git_run(competitor, "push", "origin", "main")
+    # The worker becomes an unrelated lineage that still holds the OLD base.txt.
+    git_run(worker, "checkout", "--orphan", "unrelated")
+    git_run(worker, "add", "-A")
+    git_run(worker, "commit", "-m", "unrelated payload [skip ci]")
+
+    result = run_helper(race_env, RACE_EVERY_PUSH_FOR="0")
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "refusing to merge unrelated histories" in output, output
+    assert "title=unrelated-histories" in output, output
+
+    stats = parse_stats(output)
+    assert stats["merge_failures"] == 1, stats  # fail fast: a retry cannot create a merge base
+    assert stats["merge_failure_causes"]["unrelated-histories"] == 1, stats
+    assert stats["outcome"] == "failure", stats
+
+    remote_base = git_run(race_env["remote"], "show", "main:base.txt").stdout
+    assert remote_base == "newer on main\n", remote_base  # main was not overwritten

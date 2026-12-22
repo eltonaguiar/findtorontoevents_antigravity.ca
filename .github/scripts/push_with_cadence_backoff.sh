@@ -136,6 +136,8 @@ _classify_merge_error() {
   text=$(cat)
   if printf '%s' "$text" | grep -qiE 'from promisor remote|upload-pack: not our ref'; then
     echo partial-clone-promisor
+  elif printf '%s' "$text" | grep -qiE 'refusing to merge unrelated histories'; then
+    echo unrelated-histories
   elif printf '%s' "$text" | grep -qiE 'would be overwritten by merge|Your local changes|not possible to fast-forward|Please commit your changes'; then
     echo local-changes
   else
@@ -180,11 +182,13 @@ _STATS_COMPETITOR_DETAIL=""
 _STATS_CAUSE_PARTIAL_CLONE=0
 _STATS_CAUSE_LOCAL_CHANGES=0
 _STATS_CAUSE_MERGE_CONFLICT=0
+_STATS_CAUSE_UNRELATED=0
 
 _bump_merge_cause() {
   case "$1" in
     partial-clone-promisor) _STATS_CAUSE_PARTIAL_CLONE=$(( _STATS_CAUSE_PARTIAL_CLONE + 1 )) ;;
     local-changes)          _STATS_CAUSE_LOCAL_CHANGES=$(( _STATS_CAUSE_LOCAL_CHANGES + 1 )) ;;
+    unrelated-histories)    _STATS_CAUSE_UNRELATED=$(( _STATS_CAUSE_UNRELATED + 1 )) ;;
     *)                      _STATS_CAUSE_MERGE_CONFLICT=$(( _STATS_CAUSE_MERGE_CONFLICT + 1 )) ;;
   esac
 }
@@ -277,7 +281,7 @@ _publish_stats() {
     echo ""
     echo "Push backoff summary: attempts=${_STATS_ATTEMPTS}/${MAX_ATTEMPTS} push_collisions=${_STATS_PUSH_REJECTIONS} merge_failures=${_STATS_MERGE_FAILURES} outcome=${outcome}"
     echo "collisions_by_author: ${authors_txt}"
-    echo "PUSH_BACKOFF_STATS {\"push_attempts\":${_STATS_ATTEMPTS},\"max_attempts\":${MAX_ATTEMPTS},\"push_collisions\":${_STATS_PUSH_REJECTIONS},\"collisions_by_author\":{${json}},\"merge_failures\":${_STATS_MERGE_FAILURES},\"merge_failure_causes\":{\"partial-clone-promisor\":${_STATS_CAUSE_PARTIAL_CLONE},\"local-changes\":${_STATS_CAUSE_LOCAL_CHANGES},\"merge-conflict\":${_STATS_CAUSE_MERGE_CONFLICT}},\"outcome\":\"${outcome}\"}"
+    echo "PUSH_BACKOFF_STATS {\"push_attempts\":${_STATS_ATTEMPTS},\"max_attempts\":${MAX_ATTEMPTS},\"push_collisions\":${_STATS_PUSH_REJECTIONS},\"collisions_by_author\":{${json}},\"merge_failures\":${_STATS_MERGE_FAILURES},\"merge_failure_causes\":{\"partial-clone-promisor\":${_STATS_CAUSE_PARTIAL_CLONE},\"local-changes\":${_STATS_CAUSE_LOCAL_CHANGES},\"merge-conflict\":${_STATS_CAUSE_MERGE_CONFLICT},\"unrelated-histories\":${_STATS_CAUSE_UNRELATED}},\"outcome\":\"${outcome}\"}"
   } 2>/dev/null || true
 
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
@@ -421,10 +425,26 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
   PUSH_PRE_MERGE_HEAD=$(git rev-parse HEAD 2>/dev/null || true)
   export PUSH_PRE_MERGE_HEAD
 
+  # 2026-12-22: refuse to JOIN UNRELATED HISTORIES. --allow-unrelated-histories plus
+  # -X ours lets a stale checkout merge a branch with no shared ancestor: with no
+  # merge base git cannot see that only one side changed a file, so "ours" wins for
+  # every file both sides hold and a job's OLD copies replace newer files on main.
+  # Measured: that is how seven merged fixes were silently set back (merge
+  # 2e2d7bb9913), reproduced in throwaway repos (same parents: shared history keeps
+  # the fix, no shared history loses it). A retry cannot create a merge base, so
+  # this fails fast instead of burning attempts.
+  merge_output=""
+  merge_rc=0
+  if _run_git_with_timeout "$GIT_NET_TIMEOUT" fetch --quiet --no-tags origin "$BRANCH" >/dev/null 2>&1 \
+     && ! git merge-base HEAD FETCH_HEAD >/dev/null 2>&1; then
+    merge_rc=1
+    merge_output="fatal: refusing to merge unrelated histories (no common ancestor between HEAD and origin/${BRANCH}); a stale checkout must not overwrite newer files on the branch"
+  else
   merge_output=$(_run_git_with_timeout "$GIT_PULL_TIMEOUT" pull \
     --no-rebase --no-recurse-submodules --allow-unrelated-histories \
     -X ours --no-edit origin "$BRANCH" 2>&1)
   merge_rc=$?
+  fi
   printf '%s\n' "$merge_output" | _sanitize
 
   merge_class=""
@@ -494,6 +514,10 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
     fi
   fi
 
+  if [ "$merge_class" = "unrelated-histories" ]; then
+    echo "::error title=unrelated-histories::origin/${BRANCH} shares no ancestor with this checkout; refusing to merge (it would overwrite newer files with this job's old copies). Retry cannot fix this - re-clone the workspace."
+    break
+  fi
   if [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
     schedule_index=$(( attempt - 1 ))
     [ "$schedule_index" -gt "$_LAST_INDEX" ] && schedule_index=$_LAST_INDEX
