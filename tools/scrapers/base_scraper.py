@@ -428,6 +428,8 @@ class BaseScraper:
                 response = self.session.get(url, timeout=30)
                 if response.status_code == 429:
                     if attempt < 4:
+                        # If a 429 from one of these sites ever says how long to wait
+                        # (a Retry-After header), honour it here. None has been seen as of 2026-12-22.
                         delay = (5, 15, 30)[attempt - 1]
                         print(f"[{self.SOURCE_NAME}] 429 from {url}, retry {attempt}/3 in {delay}s")
                         time.sleep(delay)
