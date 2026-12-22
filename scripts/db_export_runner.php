@@ -13,6 +13,14 @@
  *        GET /_db_export_tmp.php?token=SECRET&db=__ping__
  */
 
+// -- Surface PHP errors in the response --
+// The host replaces any fatal with a generic "Server error!" page, which makes a broken deploy
+// undiagnosable from the workflow log. With display_errors on, the response body carries the
+// real message (file, line, reason) even for a compile-time failure.
+@ini_set('display_errors', '1');
+@ini_set('html_errors', '0');
+error_reporting(E_ALL);
+
 // -- Authentication --
 $expected_token = 'EXPORT_TOKEN_PLACEHOLDER';
 $provided_token = isset($_GET['token']) ? $_GET['token'] : '';
