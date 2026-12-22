@@ -42,6 +42,35 @@ jobs:
           git rm --cached tmp/fte_clone 2>/dev/null || true
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
+      # Run 50924421244 (2026-12-21T23:23Z, gx10-arm64-linux) is the reason this exists.
+      # actions/checkout reported success, then:
+      #   python could not open KIMI_RISEOFTHECLAW/live_scanner.py        (449,228 B at HEAD)
+      #   ModuleNotFoundError: tools.ftp_deploy_guard                     (6,824 B at HEAD)
+      # Both files exist on main. Neither sparse-checkout nor filter: blob:none is set in this
+      # workflow, so the usual explanations do not apply - a reused self-hosted workspace can
+      # simply hand back a tree that is short files while checkout exits 0.
+      # Failing here names the missing file immediately, instead of letting three later steps
+      # fail with unrelated-looking errors (a missing script, a missing module, then a stale
+      # deploy_stamp.json because the FTP step aborted before writing a new one).
+      - name: Assert required files are present
+        shell: bash
+        run: |
+          set -uo pipefail
+          cd "${GITHUB_WORKSPACE:-$PWD}"
+          missing=0
+          for f in KIMI_RISEOFTHECLAW/live_scanner.py KIMI_RISEOFTHECLAW/signal_tracker.py tools/ftp_deploy_guard.py; do
+            if [ ! -f "$f" ]; then
+              echo "::error title=incomplete checkout::$f is missing from the workspace but exists at HEAD - the checkout did not materialise the tree"
+              missing=$((missing + 1))
+            fi
+          done
+          if [ "$missing" -gt 0 ]; then
+            echo "::warning::tree short by $missing required file(s); workspace=$(pwd)"
+            echo "index entries: $(git ls-files | wc -l); skip-worktree bits: $(git ls-files -v | grep -c '^S' || true); core.sparseCheckout=$(git config --local --bool core.sparseCheckout || echo unset)"
+            exit 1
+          fi
+          echo "all required files present"
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
