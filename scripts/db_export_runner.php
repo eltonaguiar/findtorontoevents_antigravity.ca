@@ -93,6 +93,9 @@ foreach ($databases_to_export as $dbname) {
         : array($db_user_default, $db_pass_default);
     $db_user = $cred[0];
     $db_pass = $cred[1];
+    // Per-DB host override: a credential entry may be array(user, pass, host)
+    // for databases that do not live on this web host (e.g. a GoDaddy MySQL).
+    $db_host_for_db = (isset($cred[2]) && $cred[2] !== '') ? $cred[2] : $db_host;
 
     // Try mysqldump first (fastest, most complete)
     $dump_sql = '';
@@ -100,7 +103,7 @@ foreach ($databases_to_export as $dbname) {
         $escaped_pass = escapeshellarg($db_pass);
         $escaped_user = escapeshellarg($db_user);
         $escaped_db   = escapeshellarg($dbname);
-        $escaped_host = escapeshellarg($db_host);
+        $escaped_host = escapeshellarg($db_host_for_db);
         $cmd = 'mysqldump -h ' . $escaped_host
              . ' -u ' . $escaped_user
              . ' -p' . $escaped_pass
@@ -119,9 +122,9 @@ foreach ($databases_to_export as $dbname) {
 
     // Fallback: mysql_* row-by-row export
     if ($dump_sql === '') {
-        $link = @mysql_connect($db_host, $db_user, $db_pass);
+        $link = @mysql_connect($db_host_for_db, $db_user, $db_pass);
         if (!$link) {
-            $errors[] = 'Connect failed for ' . $dbname . ': ' . mysql_error();
+            $errors[] = 'Connect failed for ' . $dbname . ' at ' . $db_host_for_db . ': ' . mysql_error();
             continue;
         }
         if (!@mysql_select_db($dbname, $link)) {
