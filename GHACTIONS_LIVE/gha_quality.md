@@ -1,6 +1,6 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 427 (parse errors: 0)
+- workflows scanned: 429 (parse errors: 0)
 - aggregate score: 98.9/100
 - blocking violations: 0
 - runtime signals merged: True
@@ -31,21 +31,21 @@ _None._
 
 | Workflow | Score |
 |---|---|
+| Claude Code Gainer ML Tracker | 81 |
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| Backfill Missing Audit Trail Sources | 90 |
-| CI Tests | 90 |
-| Daily Feed Summary | 90 |
-| DB Freshness Guardian | 90 |
-| Live Trading Bot - Canada Edition | 90 |
-| ML Battleground System F (Claws of Doom) | 90 |
-| Outcome Resolver  Validate Unresolved Picks | 90 |
+| Branch Large File Duplicate Guard | 90 |
+| Claude Gainer ML  Live Scanner | 90 |
+| FINDTORONTOEVENTS.CA Database Backups | 90 |
+| MySQL Stale OPEN Picks Resolver | 90 |
 | Weekly score quartile spread | 90 |
-| Workflow lint (actionlint) | 90 |
 | Audit Impact Tracker | 91 |
-| Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
+| Hourly Master Picks to Discord | 91 |
+| Prediction Market Agents | 91 |
+| Spike Scanner | 91 |
+| 2hour-challenge | 94 |
 
 ## Advisory findings (P2)
 
