@@ -39,8 +39,13 @@ jobs:
       - name: Regenerate schema baseline
         if: ${{ inputs.snapshot }}
         env:
-          DB_HOST: ${{ secrets.DB_HOST }}
-          DB_USER: ${{ secrets.DB_USER }}
+          # 2026-12-22: secrets.DB_HOST does not exist, so this defaulted to 'localhost' and
+          # the job died with ConnectionRefusedError [Errno 111] BEFORE comparing anything.
+          # That is why the baseline is still empty: neither mode could ever reach the DB.
+          # Every working DB workflow here uses mysql.50webs.com via DB_STOCKS_HOST
+          # (clean-ledger-v2-rebuild.yml). Old names kept as fallbacks.
+          DB_HOST: ${{ secrets.DB_STOCKS_HOST || secrets.DB_HOST || 'mysql.50webs.com' }}
+          DB_USER: ${{ secrets.DB_STOCKS_USER || secrets.DB_USER }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
           DB_NAME: ejaguiar1_stocks
         run: |
@@ -65,8 +70,13 @@ jobs:
       - name: Run schema drift check
         if: ${{ !inputs.snapshot }}
         env:
-          DB_HOST: ${{ secrets.DB_HOST }}
-          DB_USER: ${{ secrets.DB_USER }}
+          # 2026-12-22: secrets.DB_HOST does not exist, so this defaulted to 'localhost' and
+          # the job died with ConnectionRefusedError [Errno 111] BEFORE comparing anything.
+          # That is why the baseline is still empty: neither mode could ever reach the DB.
+          # Every working DB workflow here uses mysql.50webs.com via DB_STOCKS_HOST
+          # (clean-ledger-v2-rebuild.yml). Old names kept as fallbacks.
+          DB_HOST: ${{ secrets.DB_STOCKS_HOST || secrets.DB_HOST || 'mysql.50webs.com' }}
+          DB_USER: ${{ secrets.DB_STOCKS_USER || secrets.DB_USER }}
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
           DB_NAME: ejaguiar1_stocks
         run: python tools/db_schema_snapshot.py --check
