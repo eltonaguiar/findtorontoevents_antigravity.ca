@@ -28,7 +28,7 @@ jobs:
       # Reset the tree first; on a fresh runner the workspace has no .git and this is a no-op.
       - name: Reset reused runner workspace
         shell: bash
-        continue-on-error: true
+        continue-on-error: true  # silent-ok: pre-checkout workspace reset; a failure here leaves the old state and the following checkout is the real gate
         run: |
           if [ -n "${GITHUB_WORKSPACE:-}" ] && [ -d "$GITHUB_WORKSPACE/.git" ]; then
             cd "$GITHUB_WORKSPACE"
