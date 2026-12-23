@@ -70,7 +70,10 @@ if (!$events_username) {
 $events_password = _events_db_env('EVENTS_MYSQL_PASSWORD');
 if (!$events_password) {
     $events_password = _fc_db_env_raw('EVENTS_MYSQL_PASSWORD', null);
-    if (!$events_password) $events_password = 'event123';
+    // 2026-12-23: removed the stale hardcoded fallback ('event123') that never
+    // authenticated; the password is deployed in .env.events by
+    // .github/workflows/deploy-fc-api-hotfix.yml.
+    if (!$events_password) $events_password = '';
 }
 
 $events_dbname = _events_db_env('EVENTS_MYSQL_DATABASE');
