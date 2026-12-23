@@ -1007,13 +1007,20 @@ def save_closed_picks(picks: list[dict]):
     except Exception as _a9_err:  # pragma: no cover - defensive
         print(f"  [EMITTER_DEDUP] WARNING: import/guard failed ({_a9_err})")
     # Deduplicate by pick ID -- prevents phantom duplicates from re-opening
+    # 2026-12-23: rows without an id (rapid_fire rows merged by
+    # outcome_resolver have dedup_key but no id) all shared the empty-string
+    # key, so 1,755 distinct rows collapsed to one on 2026-12-22 03:35Z
+    # (run 50954395287, "[DEDUP] Removed 1772 duplicate closed picks").
+    # Skip id-less rows here (same guard as force_close_breached.py); they are
+    # already deduplicated by emitter_dedup's dedup_key above.
     seen_ids = set()
     deduped = []
     for p in picks:
         pid = p.get("id", "")
-        if pid in seen_ids:
+        if pid and pid in seen_ids:
             continue
-        seen_ids.add(pid)
+        if pid:
+            seen_ids.add(pid)
         deduped.append(p)
     if len(deduped) < len(picks):
         print(f"  [DEDUP] Removed {len(picks) - len(deduped)} duplicate closed picks")

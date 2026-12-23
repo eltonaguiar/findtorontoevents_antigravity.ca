@@ -351,6 +351,42 @@ class TestArchiveDedupGuard:
         assert archive[0]["id"] == "pick_0"
         assert archive[1]["id"] == "pick_1"
 
+    def test_id_less_rows_not_collapsed(self, tmp_path):
+        """Rows without an id (rapid_fire rows merged by outcome_resolver)
+        keep distinct entries instead of all sharing the empty-string key.
+
+        2026-12-22: save_closed_picks() deduped by `p.get("id", "")`, so
+        1,755 id-less rapid_fire rows collapsed to one row (commit 4caf336b3c,
+        run 50954395287 "[DEDUP] Removed 1772 duplicate closed picks").
+        """
+        import alpha_engine.forward_validator as fv_mod
+
+        # Restore the real retention cap for this test: 3 id-less rows must all survive.
+        monkeypatch_retention = fv_mod.CLOSED_PICKS_RETENTION
+        fv_mod.CLOSED_PICKS_RETENTION = 500
+        try:
+            picks = [
+                {
+                    "symbol": "BTCUSDT",
+                    "strategy": "rsi_bounce",
+                    "source_system": "rapid_fire",
+                    "entry_price": 100.0 + i,
+                    "exit_price": 101.0 + i,
+                    "pnl_pct": 1.0 + i,
+                    "status": "CLOSED",
+                    "closed_at": f"2026-12-22T0{i}:00:00Z",
+                }
+                for i in range(3)
+            ]
+            fv_mod.save_closed_picks(picks)
+
+            hot = self._load_hot_picks(tmp_path)
+            assert len(hot) == 3
+            assert [p["symbol"] for p in hot] == ["BTCUSDT", "BTCUSDT", "BTCUSDT"]
+            assert [p["entry_price"] for p in hot] == [100.0, 101.0, 102.0]
+        finally:
+            fv_mod.CLOSED_PICKS_RETENTION = monkeypatch_retention
+
     def test_dedup_guard_with_malformed_archive(self, tmp_path):
         """If the archive contains malformed JSON lines, the guard
         should skip them gracefully and still dedup valid entries."""
@@ -452,6 +488,7 @@ class TestArchiveDedupTailRead:
         assert "pick_5" in ids
         assert "pick_9" in ids
         assert len(ids) == 5
+
 
 
 class TestETFGapInNonCryptoCategories:
