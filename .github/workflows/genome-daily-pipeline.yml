@@ -26,15 +26,15 @@ permissions:
 
 jobs:
   data-collection:
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    # 2026-12-23: runs-on ubuntu-latest (was vars.ACTIONS_RUNNER_LABEL == gx10).
+    # This job needs no FTP, no DB secret and no gx10 path; only deploy-to-ftp
+    # below stays on the self-hosted pool.
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
-      - name: Recover stale runner workspace
-        uses: ./.github/actions/recover-workspace
-
 
       - name: Setup Python
         uses: actions/setup-python@v7
@@ -122,15 +122,15 @@ jobs:
 
   strategy-permutation:
     needs: data-collection
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    # 2026-12-23: runs-on ubuntu-latest (was vars.ACTIONS_RUNNER_LABEL == gx10).
+    # The registry write took >45 min on the gx10 disk and was cancelled every
+    # run; on a GitHub-hosted runner the full job took ~16 min on 2026-12-17.
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
-      - name: Recover stale runner workspace
-        uses: ./.github/actions/recover-workspace
-
 
       - name: Download market data
         uses: actions/download-artifact@v8
@@ -179,15 +179,13 @@ jobs:
 
   quality-scoring:
     needs: strategy-permutation
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    # 2026-12-23: runs-on ubuntu-latest (was vars.ACTIONS_RUNNER_LABEL == gx10).
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
           token: ${{ secrets.GH_PAT || github.token }}
-      - name: Recover stale runner workspace
-        uses: ./.github/actions/recover-workspace
-
 
       - name: Download results artifact
         uses: actions/download-artifact@v8

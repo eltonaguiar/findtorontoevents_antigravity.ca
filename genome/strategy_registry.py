@@ -500,68 +500,88 @@ class StrategyRegistry:
         if not strategy.parent_strategies:
             logger.warning(f"Strategy {strategy.strategy_id} has no parents, not a permutation")
             return False
-        
+
         with self._get_connection() as conn:
             cursor = conn.cursor()
-            
-            component_ids = json.dumps(sorted(strategy.parent_strategies))
-            combo_logic = strategy.genes.get('combination_logic', 'unknown')
-            
-            # Check if exists
+            self._register_permutation_with_cursor(cursor, strategy, performance)
+            conn.commit()
+        return True
+
+    def _register_permutation_with_cursor(
+        self,
+        cursor,
+        strategy: StrategyDNA,
+        performance: Optional[Dict] = None,
+        existing_perms: Optional[Dict] = None
+    ) -> bool:
+        """Register a strategy permutation on an already-open cursor (no commit).
+
+        ``existing_perms`` maps (component_ids JSON, combination_logic) -> combo_id
+        for callers registering many permutations in one transaction; the per-row
+        SELECT was the main cost for 300,146 permutations.
+        """
+        component_ids = json.dumps(sorted(strategy.parent_strategies))
+        combo_logic = strategy.genes.get('combination_logic', 'unknown')
+        cache_key = (component_ids, combo_logic)
+
+        if existing_perms is not None:
+            combo_id = existing_perms.get(cache_key)
+        else:
             cursor.execute('''
-                SELECT combo_id FROM permutations 
+                SELECT combo_id FROM permutations
                 WHERE component_ids = ? AND combination_logic = ?
             ''', (component_ids, combo_logic))
-            
             existing = cursor.fetchone()
-            
-            data = {
-                'combo_id': strategy.strategy_id,
-                'component_ids': component_ids,
-                'combination_logic': combo_logic,
-                'performance_metrics': json.dumps(performance) if performance else None,
-                'fitness_score': performance.get('fitness_score') if performance else None,
-                'win_rate': performance.get('win_rate') if performance else None,
-                'sharpe_ratio': performance.get('sharpe_ratio') if performance else None,
-                'profit_factor': performance.get('profit_factor') if performance else None,
-                'max_drawdown': performance.get('max_drawdown') if performance else None
-            }
-            
-            if existing:
-                # Update with new performance
-                cursor.execute('''
-                    UPDATE permutations SET
-                        status = ?,
-                        fitness_score = ?,
-                        win_rate = ?,
-                        sharpe_ratio = ?,
-                        profit_factor = ?,
-                        max_drawdown = ?,
-                        performance_metrics = ?
-                    WHERE combo_id = ?
-                ''', (
-                    'tested' if performance else 'untested',
-                    data['fitness_score'], data['win_rate'], data['sharpe_ratio'],
-                    data['profit_factor'], data['max_drawdown'],
-                    data['performance_metrics'], existing['combo_id']
-                ))
-            else:
-                cursor.execute('''
-                    INSERT INTO permutations
-                    (combo_id, component_ids, combination_logic, status,
-                     fitness_score, win_rate, sharpe_ratio, profit_factor, max_drawdown, performance_metrics)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ''', (
-                    data['combo_id'], data['component_ids'], data['combination_logic'],
-                    'tested' if performance else 'untested',
-                    data['fitness_score'], data['win_rate'], data['sharpe_ratio'],
-                    data['profit_factor'], data['max_drawdown'], data['performance_metrics']
-                ))
-            
-            conn.commit()
-            # 2026-12-10: one line per permutation; 300,146 per daily run. See genome-dna log-volume note.
-            logger.debug(f"Permutation {strategy.strategy_id} registered")
-            return True
+            combo_id = existing['combo_id'] if existing else None
+
+        data = {
+            'combo_id': strategy.strategy_id,
+            'component_ids': component_ids,
+            'combination_logic': combo_logic,
+            'performance_metrics': json.dumps(performance) if performance else None,
+            'fitness_score': performance.get('fitness_score') if performance else None,
+            'win_rate': performance.get('win_rate') if performance else None,
+            'sharpe_ratio': performance.get('sharpe_ratio') if performance else None,
+            'profit_factor': performance.get('profit_factor') if performance else None,
+            'max_drawdown': performance.get('max_drawdown') if performance else None
+        }
+
+        if combo_id:
+            # Update with new performance
+            cursor.execute('''
+                UPDATE permutations SET
+                    status = ?,
+                    fitness_score = ?,
+                    win_rate = ?,
+                    sharpe_ratio = ?,
+                    profit_factor = ?,
+                    max_drawdown = ?,
+                    performance_metrics = ?
+                WHERE combo_id = ?
+            ''', (
+                'tested' if performance else 'untested',
+                data['fitness_score'], data['win_rate'], data['sharpe_ratio'],
+                data['profit_factor'], data['max_drawdown'],
+                data['performance_metrics'], combo_id
+            ))
+        else:
+            cursor.execute('''
+                INSERT INTO permutations
+                (combo_id, component_ids, combination_logic, status,
+                 fitness_score, win_rate, sharpe_ratio, profit_factor, max_drawdown, performance_metrics)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                data['combo_id'], data['component_ids'], data['combination_logic'],
+                'tested' if performance else 'untested',
+                data['fitness_score'], data['win_rate'], data['sharpe_ratio'],
+                data['profit_factor'], data['max_drawdown'], data['performance_metrics']
+            ))
+            if existing_perms is not None:
+                existing_perms[cache_key] = data['combo_id']
+
+        # 2026-12-10: one line per permutation; 300,146 per daily run. See genome-dna log-volume note.
+        logger.debug(f"Permutation {strategy.strategy_id} registered")
+        return True
     
     def get_top_permutations(
         self,
@@ -882,34 +902,74 @@ class StrategyRegistry:
             logger.info(f"Exported registry to {filepath}")
     
     def auto_register_strategies(self, strategies: List[StrategyDNA]) -> Dict:
-        """Auto-register multiple strategies, skipping existing."""
+        """Auto-register multiple strategies, skipping existing.
+
+        2026-12-23: runs in one connection with a commit every 5000 rows instead of
+        one connect/commit per strategy. genome-daily-pipeline registers 300,146
+        permutations; per-row connection churn made
+        `strategy_registry.py --update-performance` exceed the 45-minute job timeout
+        (every scheduled run since 2026-12-20 was cancelled in that step). Measured
+        locally on 300,146 permutations: ~26s batched vs 8,080 rows in 60s per-row.
+        """
         results = {'registered': 0, 'updated': 0, 'skipped': 0}
-        
-        for strategy in strategies:
-            try:
-                # Check if exists
-                with self._get_connection() as conn:
-                    cursor = conn.cursor()
-                    cursor.execute(
-                        "SELECT id FROM strategies WHERE dna_hash = ?",
-                        (strategy.dna_hash,)
-                    )
-                    existing = cursor.fetchone()
-                
-                if existing:
-                    results['skipped'] += 1
-                else:
-                    if self.register_strategy(strategy, auto_update=False):
+        commit_every = 5000
+        pending = 0
+        now = datetime.utcnow().isoformat()
+        with self._get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT dna_hash FROM strategies")
+            existing_hashes = {row['dna_hash'] for row in cursor.fetchall()}
+            cursor.execute("SELECT combo_id, component_ids, combination_logic FROM permutations")
+            existing_perms = {
+                (row['component_ids'], row['combination_logic']): row['combo_id']
+                for row in cursor.fetchall()
+            }
+            for strategy in strategies:
+                try:
+                    if strategy.dna_hash in existing_hashes:
+                        results['skipped'] += 1
+                    else:
+                        data = {
+                            'id': strategy.strategy_id,
+                            'name': strategy.name,
+                            'dna_hash': strategy.dna_hash,
+                            'generation': strategy.generation,
+                            'parent_ids': json.dumps(strategy.parent_strategies),
+                            'genes': json.dumps(strategy.genes),
+                            'symbol_specialization': strategy.symbol_specialization,
+                            'updated_at': now,
+                        }
+                        cursor.execute('''
+                            INSERT INTO strategies
+                            (id, name, dna_hash, generation, parent_ids, genes, symbol_specialization, created_at, updated_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ''', (
+                            data['id'], data['name'], data['dna_hash'], data['generation'],
+                            data['parent_ids'], data['genes'], data['symbol_specialization'],
+                            data['updated_at'], data['updated_at']
+                        ))
+                        cursor.execute('''
+                            INSERT INTO audit_log (table_name, record_id, action, new_values)
+                            VALUES (?, ?, ?, ?)
+                        ''', ('strategies', data['id'], 'CREATE', json.dumps(data)))
+                        existing_hashes.add(strategy.dna_hash)
                         results['registered'] += 1
-                    
-                # Also register as permutation if it has parents
-                if strategy.parent_strategies:
-                    self.register_permutation(strategy)
-                    
-            except Exception as e:
-                logger.error(f"Failed to register {strategy.strategy_id}: {e}")
-                results['skipped'] += 1
-        
+
+                    # Also register as permutation if it has parents
+                    if strategy.parent_strategies:
+                        self._register_permutation_with_cursor(
+                            cursor, strategy, existing_perms=existing_perms
+                        )
+
+                    pending += 1
+                    if pending >= commit_every:
+                        conn.commit()
+                        pending = 0
+                except Exception as e:
+                    logger.error(f"Failed to register {strategy.strategy_id}: {e}")
+                    results['skipped'] += 1
+            conn.commit()
+
         logger.info(f"Auto-registration complete: {results}")
         return results
 
