@@ -1,0 +1,412 @@
+{"job": "0_track-and-maintain.txt", "line": "﻿2026-12-23T18:18:08.0938702Z Current runner version: '2.338.2'"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0957549Z ##[group]Runner Image Provisioner"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0958203Z Hosted Compute Agent"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0958686Z Version: 20261207.648"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0959145Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0959700Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0960248Z Worker ID: {a3260adb-20ad-4dc5-9b58-8ff1a4b33535}"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0960758Z Region: us-west-2"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0961176Z Cloud: AWS"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0961555Z ##[endgroup]"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0962645Z ##[group]Operating System"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0963110Z Ubuntu"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0963497Z 26.04.1"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0964151Z LTS"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0964567Z ##[endgroup]"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0964974Z ##[group]Runner Image"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0965412Z Image: ubuntu-26.04"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0965826Z Version: 20261214.36.1"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0966768Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0967877Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0968598Z ##[endgroup]"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0969376Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0971020Z Contents: read"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0971426Z Metadata: read"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0971856Z ##[endgroup]"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0973331Z Secret source: Actions"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0974242Z Cache mode: write"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.0974842Z Prepare workflow directory"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.1312266Z Prepare all required actions"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.1365661Z Complete job name: track-and-maintain"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2054712Z ##[group]Run echo \" Triggering goldmine tracker archive + outcomes on torontoevent.net...\""}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2055876Z \u001b[36;1mecho \" Triggering goldmine tracker archive + outcomes on torontoevent.net...\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2056550Z \u001b[36;1m\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2057181Z \u001b[36;1m# Step 1: Archive new picks from all source systems\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2057808Z \u001b[36;1mARCHIVE=$(curl -sf --max-time 25 \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2058627Z \u001b[36;1m  \"https://torontoevent.net/live-monitor/api/goldmine_tracker.php?action=archive&key=<redacted>\" \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2059475Z \u001b[36;1m  2>&1 || echo '{\"ok\":false,\"error\":\"timeout or blocked\"}')\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2060070Z \u001b[36;1mecho \"Archive response: $ARCHIVE\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2060800Z \u001b[36;1m# Fail loudly: archive answered {\"ok\":false,\"error\":\"Unauthorized\"} for months while\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2061612Z \u001b[36;1m# this job stayed green (the || echo fallback swallowed it).\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2062715Z \u001b[36;1mecho \"$ARCHIVE\" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get(\"ok\") is True else \"archive failed: %s\" % (d.get(\"error\") or d))'\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2063646Z \u001b[36;1m\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2064451Z \u001b[36;1m# Step 2: Run maintenance (expire stale picks, deduplicate alerts, fix prices)\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2065142Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2065592Z \u001b[36;1mecho \" Running maintenance tasks...\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2066159Z \u001b[36;1mMAINT=$(curl -sf --max-time 25 \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2066884Z \u001b[36;1m  \"https://torontoevent.net/live-monitor/api/goldmine_maintenance.php?action=run\" \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2067661Z \u001b[36;1m  2>&1 || echo '{\"ok\":false,\"error\":\"timeout or blocked\"}')\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2068273Z \u001b[36;1mecho \"Maintenance response: $MAINT\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2068790Z \u001b[36;1m\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2069182Z \u001b[36;1m# Step 3: Check final status\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2069640Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2070061Z \u001b[36;1mecho \" Final status check...\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2070560Z \u001b[36;1mSTATUS=$(curl -sf --max-time 10 \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2071289Z \u001b[36;1m  \"https://torontoevent.net/live-monitor/api/goldmine_maintenance.php?action=status\" \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2072042Z \u001b[36;1m  2>&1 || echo '{\"ok\":false,\"error\":\"timeout\"}')\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2072558Z \u001b[36;1mecho \"Status: $STATUS\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2073160Z \u001b[36;1m\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2073549Z \u001b[36;1m# Step 4: Show alert count\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2074260Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2074687Z \u001b[36;1mecho \" Current alerts...\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2075186Z \u001b[36;1mALERTS=$(curl -sf --max-time 10 \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2075895Z \u001b[36;1m  \"https://torontoevent.net/live-monitor/api/goldmine_tracker.php?action=alerts\" \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2076582Z \u001b[36;1m  2>&1 || echo '{\"ok\":false}')\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2077523Z \u001b[36;1mALERT_COUNT=$(echo \"$ALERTS\" | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('active_count','?'))\" 2>/dev/null || echo \"?\")\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2078431Z \u001b[36;1mecho \"Active alerts: $ALERT_COUNT\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2078906Z \u001b[36;1m\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2079284Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:08.2079812Z \u001b[36;1mecho \" Goldmine tracker maintenance complete on torontoevent.net\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.6479525Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.6480656Z env:"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.6481973Z   SM_ADMIN_KEY: ***"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.6482798Z ##[endgroup]"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.6645662Z  Triggering goldmine tracker archive + outcomes on torontoevent.net..."}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8334735Z Archive response: <!DOCTYPE html>"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8336455Z <html lang=\"en\">"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8337391Z <head>"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8338363Z   <meta charset=\"utf8\">"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8339797Z   <meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\">"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8341395Z   <script nonce=\"VtywxWUVjDAJasfa30Cb4A==\">"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8342628Z       (function(){"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8344190Z           setTimeout(function(){"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8345410Z               window.location.reload();"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8346596Z           }, 5000);"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8347564Z       }())"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8348472Z   </script>"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8349411Z   <link rel=\"icon\" href=\"data:,\">"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8350638Z   <title>One moment, please...</title>"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8351984Z   <style nonce=\"VtywxWUVjDAJasfa30Cb4A==\">"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8353190Z .spinner {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8354387Z     -webkit-animation: spin 1s ease-out;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8355628Z     animation: spin 1s ease-out;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8356751Z }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8357651Z @keyframes spin {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8358557Z     0% {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8359483Z         -webkit-transform: rotate(0deg);"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8360642Z         -moz-transform: rotate(0deg);"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8361737Z         -ms-transform: rotate(0deg);"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8362966Z         -o-transform: rotate(0deg);"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8364242Z         transform: rotate(0deg);"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8365285Z     }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8366060Z     100% {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8366982Z         -webkit-transform: rotate(360deg);"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8368140Z         -moz-transform: rotate(360deg);"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8369287Z         -ms-transform: rotate(360deg);"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8370449Z         -o-transform: rotate(360deg);"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8371567Z         transform: rotate(360deg);"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8372604Z     }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8373571Z }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8374605Z #outer-container {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8375546Z     text-align: center;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8376444Z }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8377231Z #container {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8378138Z         display: inline-block;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8379155Z         height: 100px;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8380074Z     }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8380843Z #text {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8381638Z     float: left;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8382541Z     height: 100px;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8383441Z     line-height: 100px;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8384544Z     font-size: 3rem;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8385464Z     font-family: \"Montserrat\", sans-serif;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8386633Z     font-optical-sizing: auto;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8387642Z     font-weight: 400;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8388541Z     font-style: normal;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8389496Z     padding: 0 .4em 0 .2em;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8390646Z     letter-spacing: 0.06em;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8391597Z     color: rgba(38, 122, 72, 0.86);"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8392600Z }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8393394Z @media (min-height: 180px) {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8394547Z     #outer-container {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8395517Z         margin-top: 0;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8396434Z     }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8397215Z }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8398034Z @media (min-height: 360px) {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8399045Z     #outer-container {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8399998Z         margin-top: 5%;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8400850Z     }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8401631Z }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8402467Z @media (min-height: 540px) {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8403459Z     #outer-container {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8404505Z         margin-top: 10%;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8405390Z     }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8406143Z }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8406897Z @media (min-height: 720px) {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8407857Z     #outer-container {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8408787Z         margin-top: 20%;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8409662Z     }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8410397Z }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8411160Z @media (min-width: 1450px) {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8412068Z     .throbber {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8412874Z         width: 90px;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8413701Z         height: 90px;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8414689Z         float: left;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8415533Z         padding: 5px 0 5px 5px;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8416487Z         opacity: 0.86;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8417335Z     }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8418051Z     #container {"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8418890Z         display: inline-block;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8419867Z         border: 3px solid rgb(38, 122, 72, 0.86);"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8421095Z         border-radius: 51px;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8422032Z         height: 100px;"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8422883Z     }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8423587Z }"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8424071Z "}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8424427Z   </style>"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8425162Z </head>"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8425887Z <body>"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8426634Z   <div id=\"outer-container\">"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8427973Z     <div id=\"container\">"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8428521Z "}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8428868Z       <div id=\"text\">"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8429868Z         Please wait while your request is being verified..."}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8431042Z       </div>"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8431784Z     </div>"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8432502Z   </div>"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8433305Z   <div id=\"jh1ljrwwwo35\"></div>"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8434470Z   <script nonce=\"VtywxWUVjDAJasfa30Cb4A==\">"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8479829Z var a0f=a0k;(function(N,W){var a0C={N:0x15a,W:0x18a,v:0x182,k:0x164},S=a0k,v=N();while(!![]){try{var k=-p<redacted> v['push'](v['shift']());}catch(x){v['push'](v['shift']());}}}(a0v,0xa0f29));function a0k(N,W){var v=a0v();return a0k=function(k,x){k=k-0x157;var w=v[k];return w;},a0k(N,W);}function a0v(){var Y=['6964rkvFUP','display:no','DOMContent','addEventLi','outerWidth','entries','1b41b08f12','name','input','submit','prototype','stener','60b54a2be4','__proto__','toString','7fa3b767c4','34816FhuabC','getElement','value','9rCChXL','apply','mimeTypes','0950635027','search','ent','type','plugins','2933084Yrdahf','7040961epHiRZ','hidden','appVersion','GET','ById','send','test','3752886zxSLKF','657658Ryrons','a6105c0a61','outerHeigh','forEach','append','document','navigator','cttl','5VvqzST','constructo','(((.+)+)+)','userAgent','appendChil','attachEven','ne;','Loaded','length','languages','5557016ajVuMP','createElem','webdriver'];a0v=function(){return Y;};return a0v();}var a0x=window[a0f(0x158)],a0w={'webdriverCheck':function(){var P=a0f;return P(0x166)in window||!!a0x['webdriver'];},'userAgentCheck':function(){var a0L={N:0x15d},O=a0f;return/headless|bytespider/i['test'](a0x[O(a0L.N)]);},'appVersionCheck':function(){var U=a0f;return/headless/i[U(0x189)](a0x[U(0x185)]);},'pluginArraySpoofing':function(){var a0a={N:0x171,W:0x181},z=a0f;let N=PluginArray[z(a0a.N)]===a0x['plugins']['__proto__'];if(a0x[z(a0a.W)][z(0x162)]>0x0)N&=Plugin['prototype']===a0x[z(0x181)][0x0]['__proto__'];return!N;},'mimeTypeArraySpoofing':function(){var a0t={N:0x17c,W:0x162,v:0x171},s=a0f;let N=MimeTypeArray[s(0x171)]===a0x[s(0x17c)]['__proto__'];if(a0x[s(a0t.N)][s(a0t.W)]>0x0)N&=MimeType[s(a0t.v)]===a0x['mimeTypes'][0x0][s(0x174)];return!N;},'noLanguage':function(){var i=a0f;return!a0x['language']||a0x[i(0x163)]['length']===0x0;},'zeroOuterDimensions':function(){var p=a0f;return window[p(0x18d)+'t']===0x0&&window[p(0x16b)]===0x0;}},a0Z=function(v,k){var a0d={N:0x172"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8523431Z   </script>"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8524293Z </body>"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:09.8525025Z </html>"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0160839Z Traceback (most recent call last):"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0163446Z   File \"<string>\", line 1, in <module>"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0164906Z     import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get(\"ok\") is True else \"archive failed: %s\" % (d.get(\"error\") or d))"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0166578Z                        ~~~~~~~~~^^^^^^^^^^^"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0167758Z   File \"/usr/lib/python3.14/json/__init__.py\", line 298, in load"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0168828Z     return loads(fp.read(),"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0169633Z         cls=cls, object_hook=object_hook,"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0171030Z         parse_float=parse_float, parse_int=parse_int,"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0172386Z         parse_constant=parse_constant, object_pairs_hook=object_pairs_hook, **kw)"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0173796Z   File \"/usr/lib/python3.14/json/__init__.py\", line 352, in loads"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0175111Z     return _default_decoder.decode(s)"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0175973Z            ~~~~~~~~~~~~~~~~~~~~~~~^^^"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0177080Z   File \"/usr/lib/python3.14/json/decoder.py\", line 345, in decode"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0178242Z     obj, end = self.raw_decode(s, idx=_w(s, 0).end())"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0179157Z                ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0179774Z   File \"/usr/lib/python3.14/json/decoder.py\", line 363, in raw_decode"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0180461Z     raise JSONDecodeError(\"Expecting value\", s, err.value) from None"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0181220Z json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0346366Z ##[error]Process completed with exit code 1."}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-23T18:18:10.0469865Z Cleaning up orphan processes"}
+{"job": "track-and-maintain", "line": "﻿2026-12-23T18:18:08.0938327Z Current runner version: '2.338.2'"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0957507Z ##[group]Runner Image Provisioner"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0958199Z Hosted Compute Agent"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0958684Z Version: 20261207.648"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0959142Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0959698Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0960246Z Worker ID: {a3260adb-20ad-4dc5-9b58-8ff1a4b33535}"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0960755Z Region: us-west-2"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0961173Z Cloud: AWS"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0961553Z ##[endgroup]"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0962635Z ##[group]Operating System"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0963107Z Ubuntu"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0963496Z 26.04.1"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0964142Z LTS"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0964564Z ##[endgroup]"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0964972Z ##[group]Runner Image"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0965410Z Image: ubuntu-26.04"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0965824Z Version: 20261214.36.1"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0966631Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0967874Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0968595Z ##[endgroup]"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0969373Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0971014Z Contents: read"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0971424Z Metadata: read"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0971854Z ##[endgroup]"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0973326Z Secret source: Actions"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0974233Z Cache mode: write"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.0974839Z Prepare workflow directory"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.1312245Z Prepare all required actions"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.1365630Z Complete job name: track-and-maintain"}
+{"job": "track-and-maintain", "line": "﻿2026-12-23T18:18:08.2054674Z ##[group]Run echo \" Triggering goldmine tracker archive + outcomes on torontoevent.net...\""}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2055871Z \u001b[36;1mecho \" Triggering goldmine tracker archive + outcomes on torontoevent.net...\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2056547Z \u001b[36;1m\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2057178Z \u001b[36;1m# Step 1: Archive new picks from all source systems\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2057805Z \u001b[36;1mARCHIVE=$(curl -sf --max-time 25 \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2058624Z \u001b[36;1m  \"https://torontoevent.net/live-monitor/api/goldmine_tracker.php?action=archive&key=<redacted>\" \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2059473Z \u001b[36;1m  2>&1 || echo '{\"ok\":false,\"error\":\"timeout or blocked\"}')\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2060067Z \u001b[36;1mecho \"Archive response: $ARCHIVE\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2060797Z \u001b[36;1m# Fail loudly: archive answered {\"ok\":false,\"error\":\"Unauthorized\"} for months while\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2061609Z \u001b[36;1m# this job stayed green (the || echo fallback swallowed it).\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2062639Z \u001b[36;1mecho \"$ARCHIVE\" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get(\"ok\") is True else \"archive failed: %s\" % (d.get(\"error\") or d))'\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2063643Z \u001b[36;1m\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2064442Z \u001b[36;1m# Step 2: Run maintenance (expire stale picks, deduplicate alerts, fix prices)\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2065139Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2065590Z \u001b[36;1mecho \" Running maintenance tasks...\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2066156Z \u001b[36;1mMAINT=$(curl -sf --max-time 25 \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2066881Z \u001b[36;1m  \"https://torontoevent.net/live-monitor/api/goldmine_maintenance.php?action=run\" \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2067659Z \u001b[36;1m  2>&1 || echo '{\"ok\":false,\"error\":\"timeout or blocked\"}')\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2068270Z \u001b[36;1mecho \"Maintenance response: $MAINT\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2068786Z \u001b[36;1m\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2069179Z \u001b[36;1m# Step 3: Check final status\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2069637Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2070054Z \u001b[36;1mecho \" Final status check...\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2070558Z \u001b[36;1mSTATUS=$(curl -sf --max-time 10 \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2071286Z \u001b[36;1m  \"https://torontoevent.net/live-monitor/api/goldmine_maintenance.php?action=status\" \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2072039Z \u001b[36;1m  2>&1 || echo '{\"ok\":false,\"error\":\"timeout\"}')\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2072555Z \u001b[36;1mecho \"Status: $STATUS\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2073157Z \u001b[36;1m\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2073547Z \u001b[36;1m# Step 4: Show alert count\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2074252Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2074685Z \u001b[36;1mecho \" Current alerts...\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2075183Z \u001b[36;1mALERTS=$(curl -sf --max-time 10 \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2075893Z \u001b[36;1m  \"https://torontoevent.net/live-monitor/api/goldmine_tracker.php?action=alerts\" \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2076580Z \u001b[36;1m  2>&1 || echo '{\"ok\":false}')\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2077512Z \u001b[36;1mALERT_COUNT=$(echo \"$ALERTS\" | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('active_count','?'))\" 2>/dev/null || echo \"?\")\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2078428Z \u001b[36;1mecho \"Active alerts: $ALERT_COUNT\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2078903Z \u001b[36;1m\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2079282Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:08.2079810Z \u001b[36;1mecho \" Goldmine tracker maintenance complete on torontoevent.net\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.6479433Z shell: /usr/bin/bash -e {0}"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.6480651Z env:"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.6481969Z   SM_ADMIN_KEY: ***"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.6482787Z ##[endgroup]"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.6645596Z  Triggering goldmine tracker archive + outcomes on torontoevent.net..."}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8334608Z Archive response: <!DOCTYPE html>"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8336448Z <html lang=\"en\">"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8337388Z <head>"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8338359Z   <meta charset=\"utf8\">"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8339793Z   <meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\">"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8341391Z   <script nonce=\"VtywxWUVjDAJasfa30Cb4A==\">"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8342624Z       (function(){"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8343623Z           setTimeout(function(){"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8345407Z               window.location.reload();"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8346574Z           }, 5000);"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8347561Z       }())"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8348469Z   </script>"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8349408Z   <link rel=\"icon\" href=\"data:,\">"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8350634Z   <title>One moment, please...</title>"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8351980Z   <style nonce=\"VtywxWUVjDAJasfa30Cb4A==\">"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8353187Z .spinner {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8354377Z     -webkit-animation: spin 1s ease-out;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8355625Z     animation: spin 1s ease-out;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8356747Z }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8357648Z @keyframes spin {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8358554Z     0% {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8359480Z         -webkit-transform: rotate(0deg);"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8360638Z         -moz-transform: rotate(0deg);"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8361734Z         -ms-transform: rotate(0deg);"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8362955Z         -o-transform: rotate(0deg);"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8364220Z         transform: rotate(0deg);"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8365281Z     }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8366056Z     100% {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8366978Z         -webkit-transform: rotate(360deg);"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8368137Z         -moz-transform: rotate(360deg);"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8369283Z         -ms-transform: rotate(360deg);"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8370446Z         -o-transform: rotate(360deg);"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8371563Z         transform: rotate(360deg);"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8372600Z     }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8373566Z }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8374594Z #outer-container {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8375543Z     text-align: center;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8376441Z }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8377227Z #container {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8378135Z         display: inline-block;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8379152Z         height: 100px;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8380072Z     }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8380841Z #text {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8381634Z     float: left;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8382539Z     height: 100px;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8383407Z     line-height: 100px;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8384524Z     font-size: 3rem;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8385459Z     font-family: \"Montserrat\", sans-serif;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8386629Z     font-optical-sizing: auto;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8387639Z     font-weight: 400;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8388536Z     font-style: normal;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8389456Z     padding: 0 .4em 0 .2em;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8390643Z     letter-spacing: 0.06em;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8391594Z     color: rgba(38, 122, 72, 0.86);"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8392597Z }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8393391Z @media (min-height: 180px) {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8394537Z     #outer-container {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8395514Z         margin-top: 0;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8396431Z     }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8397212Z }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8398030Z @media (min-height: 360px) {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8399040Z     #outer-container {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8399994Z         margin-top: 5%;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8400847Z     }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8401628Z }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8402457Z @media (min-height: 540px) {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8403443Z     #outer-container {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8404496Z         margin-top: 10%;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8405387Z     }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8406140Z }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8406894Z @media (min-height: 720px) {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8407853Z     #outer-container {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8408784Z         margin-top: 20%;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8409660Z     }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8410394Z }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8411156Z @media (min-width: 1450px) {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8412065Z     .throbber {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8412870Z         width: 90px;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8413698Z         height: 90px;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8414679Z         float: left;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8415529Z         padding: 5px 0 5px 5px;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8416439Z         opacity: 0.86;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8417332Z     }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8418046Z     #container {"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8418887Z         display: inline-block;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8419862Z         border: 3px solid rgb(38, 122, 72, 0.86);"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8420964Z         border-radius: 51px;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8422029Z         height: 100px;"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8422880Z     }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8423584Z }"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8424056Z "}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8424424Z   </style>"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8425157Z </head>"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8425884Z <body>"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8426630Z   <div id=\"outer-container\">"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8427969Z     <div id=\"container\">"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8428517Z "}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8428865Z       <div id=\"text\">"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8429864Z         Please wait while your request is being verified..."}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8431039Z       </div>"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8431781Z     </div>"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8432499Z   </div>"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8433302Z   <div id=\"jh1ljrwwwo35\"></div>"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8434458Z   <script nonce=\"VtywxWUVjDAJasfa30Cb4A==\">"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8479587Z var a0f=a0k;(function(N,W){var a0C={N:0x15a,W:0x18a,v:0x182,k:0x164},S=a0k,v=N();while(!![]){try{var k=-p<redacted> v['push'](v['shift']());}catch(x){v['push'](v['shift']());}}}(a0v,0xa0f29));function a0k(N,W){var v=a0v();return a0k=function(k,x){k=k-0x157;var w=v[k];return w;},a0k(N,W);}function a0v(){var Y=['6964rkvFUP','display:no','DOMContent','addEventLi','outerWidth','entries','1b41b08f12','name','input','submit','prototype','stener','60b54a2be4','__proto__','toString','7fa3b767c4','34816FhuabC','getElement','value','9rCChXL','apply','mimeTypes','0950635027','search','ent','type','plugins','2933084Yrdahf','7040961epHiRZ','hidden','appVersion','GET','ById','send','test','3752886zxSLKF','657658Ryrons','a6105c0a61','outerHeigh','forEach','append','document','navigator','cttl','5VvqzST','constructo','(((.+)+)+)','userAgent','appendChil','attachEven','ne;','Loaded','length','languages','5557016ajVuMP','createElem','webdriver'];a0v=function(){return Y;};return a0v();}var a0x=window[a0f(0x158)],a0w={'webdriverCheck':function(){var P=a0f;return P(0x166)in window||!!a0x['webdriver'];},'userAgentCheck':function(){var a0L={N:0x15d},O=a0f;return/headless|bytespider/i['test'](a0x[O(a0L.N)]);},'appVersionCheck':function(){var U=a0f;return/headless/i[U(0x189)](a0x[U(0x185)]);},'pluginArraySpoofing':function(){var a0a={N:0x171,W:0x181},z=a0f;let N=PluginArray[z(a0a.N)]===a0x['plugins']['__proto__'];if(a0x[z(a0a.W)][z(0x162)]>0x0)N&=Plugin['prototype']===a0x[z(0x181)][0x0]['__proto__'];return!N;},'mimeTypeArraySpoofing':function(){var a0t={N:0x17c,W:0x162,v:0x171},s=a0f;let N=MimeTypeArray[s(0x171)]===a0x[s(0x17c)]['__proto__'];if(a0x[s(a0t.N)][s(a0t.W)]>0x0)N&=MimeType[s(a0t.v)]===a0x['mimeTypes'][0x0][s(0x174)];return!N;},'noLanguage':function(){var i=a0f;return!a0x['language']||a0x[i(0x163)]['length']===0x0;},'zeroOuterDimensions':function(){var p=a0f;return window[p(0x18d)+'t']===0x0&&window[p(0x16b)]===0x0;}},a0Z=function(v,k){var a0d={N:0x172"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8523419Z   </script>"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8524284Z </body>"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:09.8525021Z </html>"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0160736Z Traceback (most recent call last):"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0163422Z   File \"<string>\", line 1, in <module>"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0164837Z     import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get(\"ok\") is True else \"archive failed: %s\" % (d.get(\"error\") or d))"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0166572Z                        ~~~~~~~~~^^^^^^^^^^^"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0167751Z   File \"/usr/lib/python3.14/json/__init__.py\", line 298, in load"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0168822Z     return loads(fp.read(),"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0169627Z         cls=cls, object_hook=object_hook,"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0171024Z         parse_float=parse_float, parse_int=parse_int,"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0172380Z         parse_constant=parse_constant, object_pairs_hook=object_pairs_hook, **kw)"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0173791Z   File \"/usr/lib/python3.14/json/__init__.py\", line 352, in loads"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0175099Z     return _default_decoder.decode(s)"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0175968Z            ~~~~~~~~~~~~~~~~~~~~~~~^^^"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0177075Z   File \"/usr/lib/python3.14/json/decoder.py\", line 345, in decode"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0178236Z     obj, end = self.raw_decode(s, idx=_w(s, 0).end())"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0179131Z                ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0179769Z   File \"/usr/lib/python3.14/json/decoder.py\", line 363, in raw_decode"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0180456Z     raise JSONDecodeError(\"Expecting value\", s, err.value) from None"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0181216Z json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:18:10.0346315Z ##[error]Process completed with exit code 1."}
+{"job": "track-and-maintain", "line": "﻿2026-12-23T18:18:10.0469843Z Cleaning up orphan processes"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:17:45.4530000Z Requested labels: ubuntu-latest"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:17:45.4530000Z Job defined at: eltonaguiar/findtorontoevents_antigravity.ca/.github/workflows/torontoevent-goldmine-tracker.yml@refs/heads/main"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:17:45.4530000Z Waiting for a runner to pick up this job..."}
+{"job": "track-and-maintain", "line": "2026-12-23T18:17:45.4480000Z Evaluating track-and-maintain.if"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:17:45.4480000Z Evaluating: success()"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:17:45.4480000Z Result: true"}
+{"job": "track-and-maintain", "line": "2026-12-23T18:17:45.6430000Z Job is waiting for a hosted runner to come online."}
+{"job": "track-and-maintain", "line": "2026-12-23T18:17:45.8370000Z Job is about to start running on the hosted runner: GitHub Actions 1001277536"}
