@@ -1,5 +1,5 @@
 # ASSET CLASS STRATEGY SCORECARD
-## Generated: 2026-12-23 06:51 UTC
+## Generated: 2026-12-23 08:49 UTC
 
 ### CRYPTO
 Strategy                            Tier                n      WR     PF  Sharpe    p-value
@@ -12,7 +12,7 @@ Strategy                            Tier                n      WR     PF  Sharpe
 ### EQUITY
 Strategy                            Tier                n      WR     PF  Sharpe    p-value
 ------------------------------------------------------------------------------------------
-❌ connors_rsi2                     UNPROVEN            2    0.0%  0.00 -17.48   1.000000
+❌ connors_rsi2                     UNPROVEN          n/a
 ❌ supertrend_vwma                  UNPROVEN          n/a
 ❌ quality_value                    UNPROVEN          n/a
 ❌ pead_earnings_drift              UNPROVEN          n/a
