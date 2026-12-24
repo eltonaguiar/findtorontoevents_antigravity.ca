@@ -353,8 +353,7 @@ jobs:
           DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
         run: |
           mkdir -p /tmp/db_sync
-          echo " Exporting databases from findtorontoevents.ca (one database at a time,"
-                "$EXPORT_MAX_WORKERS tables in parallel, budget ${EXPORT_BUDGET_S:-3600}s)..."
+          echo " Exporting databases from findtorontoevents.ca (one database at a time, ${EXPORT_MAX_WORKERS:-4} tables in parallel, budget ${EXPORT_BUDGET_S:-3600}s)..."
 
           python3 - <<'PYEOF'
           import urllib.request, json, os, time, sys, gzip, base64
