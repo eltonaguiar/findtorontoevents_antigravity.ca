@@ -6,6 +6,8 @@ on:
     paths:
       - 'audit_trail/quality_gates.py'
       - 'tools/emit_gate_config.py'
+      # Self-match (#2641): an edit to this file must be able to trigger it.
+      - '.github/workflows/gate-config-emit.yml'
   schedule:
     # Regenerate daily at 05:00 UTC so the config stays fresh even if no code pushes
     - cron: '2 5 * * *'
