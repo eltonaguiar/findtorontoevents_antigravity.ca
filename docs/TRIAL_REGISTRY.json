@@ -2,45 +2,59 @@
  "counts": {
   "agent_tab_rows": 8,
   "by_source_group": {
+   "FUT-1, h118": 1,
+   "OMS-1 arena, h116": 1,
+   "OMS-1, h117": 1,
+   "XM-1, h119": 1,
    "agent_tabs": 8,
    "audit3_ledger": 65,
    "edge_rounds": 835,
+   "live_lab": 2,
    "registered_forward": 3
   },
   "by_verdict": {
    "FORWARD": 2,
-   "INSUFFICIENT_DATA": 64,
+   "INSUFFICIENT_DATA": 67,
    "KILLED": 757,
-   "NOT_PROVEN": 88
+   "NOT_PROVEN": 91
   },
   "edge_rounds_rows": 835,
   "ledger_tested_cells": 65,
+  "live_lab_rows": 6,
   "registered_forward_rows": 3,
-  "total_rows": 911
+  "total_rows": 917
  },
  "definition": "A row is a tested hypothesis as its source reported it. audit3 ledger rows are strategy cells with n >= required_n; agent-tab rows are hypothesis-result rows copied from the tracker tabs; registered rows are preregistered forward slots; edge-harness rows are the hash-chained registry (one row per family+variant). N and DSR are copied verbatim; 'n/a' means the source did not report it.",
- "generated_at_utc": "2026-12-17T00:08:03Z",
+ "generated_at_utc": "2026-12-24T16:24:22Z",
  "inputs": {
   "agent_tab_hypotheses_2026-12-15.json": {
    "bytes": 4664,
    "sha256_16": "8e1a9a33928f7f4c"
   },
   "audit3_ledger.json": {
-   "bytes": 781935,
+   "bytes": 747541,
    "generated_at": "2026-12-15T12:42:09.030148+00:00",
-   "sha256_16": "ec48b4e825a37ad6"
+   "sha256_16": "33a6f3cc3d2b5a75"
+  },
+  "audit3_ledger_2026-12-15.json": {
+   "bytes": 747541,
+   "sha256_16": "33a6f3cc3d2b5a75"
   },
   "edge_rounds_registry_2026-12-15.jsonl": {
-   "bytes": 336898,
-   "sha256_16": "701df01bb96725a7"
+   "bytes": 336063,
+   "sha256_16": "a61343e9a04f760c"
   },
   "edge_rounds_summary_2026-12-15.json": {
-   "bytes": 604,
-   "sha256_16": "9d46b158eac80fe7"
+   "bytes": 585,
+   "sha256_16": "32db803c83a93315"
+  },
+  "live_lab_trials_2026-12-24.json": {
+   "bytes": 6422,
+   "sha256_16": "0cc8e6c1e90180d1"
   },
   "registered_forward_2026-12-15.json": {
-   "bytes": 2171,
-   "sha256_16": "4fe11d1d7fde4ec5"
+   "bytes": 2665,
+   "sha256_16": "0c79dc28dcede94e"
   }
  },
  "rows": [
@@ -934,6 +948,7 @@
   },
   {
    "agent": "local worker + hermes (preregistered)",
+   "correction_note": "CORRECTION 2026-12-19: hypothesis wording corrected to the frozen prereg spec (4 assets, 20bp RT; was '12 liquid symbols, 5 bps/side'). Claim figures in dsr/n fields are the ORIGINAL registration claims, REFUTED by independent replication 2026-12-19 (IS +74.3bps/mo n=36 / OOS -4.3 n=36 @20bp, DSR 0.56/0.007) \u2014 see antigravity_review PR #104 + child_structural_premia. Original fields preserved as history; verdict unchanged (FORWARD = collecting marks).",
    "date": "2026-12-15",
    "dsr": "excess-vs-cash DSR 1.0 (N=45 and N=60); excess-vs-BTC-buy-hold 0.0 (not the gate)",
    "family": "CR-FUNDING-CARRY",
@@ -942,8 +957,7 @@
    "raw_verdict": "FORWARD",
    "source": "docs/PREREG_crypto_funding_carry_2026-12-14.md; docs/review_2026-12-14/crypto_funding_carry_isoos.json",
    "source_group": "registered_forward",
-   "verdict": "FORWARD",
-   "correction_note": "CORRECTION 2026-12-19: hypothesis wording corrected to the frozen prereg spec (4 assets, 20bp RT; was '12 liquid symbols, 5 bps/side'). Claim figures in dsr/n fields are the ORIGINAL registration claims, REFUTED by independent replication 2026-12-19 (IS +74.3bps/mo n=36 / OOS -4.3 n=36 @20bp, DSR 0.56/0.007) — see antigravity_review PR #104 + child_structural_premia. Original fields preserved as history; verdict unchanged (FORWARD = collecting marks)."
+   "verdict": "FORWARD"
   },
   {
    "agent": "hermes + API worker (preregistered)",
@@ -10976,6 +10990,78 @@
    "source": "docs/trial_registry_inputs/edge_rounds_registry_2026-12-15.jsonl (antigravity_review_Nov192026 docs/trial_registry.jsonl) sha256:b3f3deb1dff60280",
    "source_group": "edge_rounds",
    "verdict": "KILLED"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-24",
+   "dsr": "0.0 [dsr (raw), N trials 912]",
+   "family": "CRYPTO:breakout_atr_continuation_oms1",
+   "hypothesis": "CRYPTO: breakout ATR continuation OMS1 LONG, 2.0 ATR tp / 1.5 ATR sl / 10-bar time stop, frozen split 2024-01-01 IS/OOS",
+   "n": "77",
+   "raw_verdict": "FAIL",
+   "source": "H116 run on data_binance BTC/ETH/SOL daily, cost 9.97 bps/side",
+   "source_group": "OMS-1 arena, h116",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-24",
+   "dsr": "0.0 [no DSR; n<30]",
+   "family": "CRYPTO:RSI<30",
+   "hypothesis": "CRYPTO: RSI(14)<30 oversold reversal LONG on BTC/ETH/SOL, tp 3.0 ATR / sl 1.5 ATR / 10-bar time stop, next bar open",
+   "n": "17",
+   "raw_verdict": "INSUFFICIENT_N",
+   "source": "H117 re-run on OMS-1 snapshot (200 daily bars) with repo harness engine.replay, cost 9.97 bp. Initial n=0 was a script bug; RSI<30 fires 239 times on daily bars; repo-harness replay yields n=17 (<30 floor). Per-symbol OOS: BTC +80.7, ETH -144.3, SOL +28.8 excess bps.",
+   "source_group": "OMS-1, h117",
+   "verdict": "INSUFFICIENT_DATA"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-24",
+   "dsr": "0.0 [no DSR; n<30]",
+   "family": "FUTURES:EURUSD_FUT-CDLPIERCING-LONG",
+   "hypothesis": "FUTURES: EURUSD_FUT CDLPIERCING bullish two-bar reversal LONG, tp 3.0 ATR / sl 1.5 ATR / 10-session time stop, next bar open",
+   "n": "4",
+   "raw_verdict": "INSUFFICIENT_N",
+   "source": "H118 run on FUT-1 snapshot (200 daily bars) with repo harness engine.replay, cost 1.411 bp. LONG OOS n=3 mean2x -79.4 bps excess +27.4 bps; SHORT mirror OOS n=3 mean2x +104.4 excess 0.0. Total n=4 <30 floor, no WR/PF/DSR readable.",
+   "source_group": "FUT-1, h118",
+   "verdict": "INSUFFICIENT_DATA"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-24",
+   "dsr": "0.0 [no DSR; n<30]",
+   "family": "BOND:RSI<35",
+   "hypothesis": "BOND: TLT RSI(14)<35 oversold reversal LONG, tp 3.0 ATR / sl 1.5 ATR / 10-bar time stop, next bar open",
+   "n": "11",
+   "raw_verdict": "INSUFFICIENT_N",
+   "source": "H119 run on XM-1 snapshot (200 daily bars) with repo harness engine.replay, cost 1.21 bp. OOS n=5 mean2x +18.6 bps hold +50.2 excess -30.3 bps; pooled excess -21.9 bps. n=11<30 floor; excess negative so family not worth continuing.",
+   "source_group": "XM-1, h119",
+   "verdict": "INSUFFICIENT_DATA"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-24",
+   "dsr": "n/a (not reported by source; gate-based verdict, 2 of 4 gates pass)",
+   "family": "CRYPTO:3day-basket-momentum",
+   "hypothesis": "Trial 120 / H120: power-adequacy re-read of crypto 3-day momentum (BTC/ETH/SOL/ADA equal-weight basket, long/flat, open(t+1)->open(t+2), 5 bps/side, 365 ann) on 2,179 OOS daily bars 2021-01-01..2026-12-19 (data_binance)",
+   "n": "2179",
+   "raw_verdict": "FAIL",
+   "source": "research/h120/h120_results.json (goldmine); book net SR +0.8859 vs EW 4-coin basket B&H +0.7577; gates (a) PASS, (b) FAIL, (c) FAIL, (d) PASS; verify_h120.py 23/23",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-24",
+   "dsr": "n/a (not reported by source; gate-based verdict, only placebo gate (d) passes)",
+   "family": "CRYPTO:3day-basket-momentum-hourly",
+   "hypothesis": "Trial 121 / H121: hourly power extension of the crypto 3-day basket momentum rule (BTC/ETH/SOL/ADA EW basket, 72-bar lookback, open(t+1)->open(t+2), 5 bps/side, 8766 ann) on 51,830 OOS hourly bars 2021-01-01T00:00Z..2026-12-22T17:00Z (data_binance_1h)",
+   "n": "51830",
+   "raw_verdict": "FAIL",
+   "source": "research/h121/h121_results.json (goldmine); book net SR +0.2085 vs EW 4-coin basket B&H +0.6597; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) PASS; verify_h121.py reproduces point estimates; family closed",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
   }
  ],
  "schema": "fleet-trial-registry/v1",

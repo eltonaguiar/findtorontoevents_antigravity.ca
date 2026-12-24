@@ -1,6 +1,6 @@
 # Fleet trial registry (R6)
 
-Generated 2026-12-17T00:08:03Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (911 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
+Generated 2026-12-24T16:24:22Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (917 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
 
 Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED / INSUFFICIENT_DATA. Each row also keeps `raw_verdict` from its source in the JSON. `n/a` means the source did not report that field; nothing is estimated.
 
@@ -12,23 +12,25 @@ Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PA
 | agent_tabs | 8 |
 | registered_forward | 3 |
 | edge_rounds | 835 |
-| **total** | **911** |
+| **total** | **917** |
 
 | verdict | rows |
 |---|---:|
 | PROVEN | 0 |
 | FORWARD | 2 |
-| NOT_PROVEN | 88 |
+| NOT_PROVEN | 91 |
 | KILLED | 757 |
 | PARKED | 0 |
-| INSUFFICIENT_DATA | 64 |
+| INSUFFICIENT_DATA | 67 |
 
 Input snapshots (sha256[:16]):
 - `agent_tab_hypotheses_2026-12-15.json` 8e1a9a33928f7f4c (4664 bytes)
-- `edge_rounds_registry_2026-12-15.jsonl` 701df01bb96725a7 (336898 bytes)
-- `edge_rounds_summary_2026-12-15.json` 9d46b158eac80fe7 (604 bytes)
-- `registered_forward_2026-12-15.json` 4fe11d1d7fde4ec5 (2171 bytes)
-- `audit3_ledger.json` ec48b4e825a37ad6 (781935 bytes)
+- `audit3_ledger_2026-12-15.json` 33a6f3cc3d2b5a75 (747541 bytes)
+- `edge_rounds_registry_2026-12-15.jsonl` a61343e9a04f760c (336063 bytes)
+- `edge_rounds_summary_2026-12-15.json` 32db803c83a93315 (585 bytes)
+- `live_lab_trials_2026-12-24.json` 0cc8e6c1e90180d1 (6422 bytes)
+- `registered_forward_2026-12-15.json` 0c79dc28dcede94e (2665 bytes)
+- `audit3_ledger.json` 33a6f3cc3d2b5a75 (747541 bytes)
 
 ## Preregistered forward hypotheses
 
@@ -37,11 +39,8 @@ Written before any forward return. Slots 4 and 5 and H-MF-01. Verdict FORWARD = 
 | agent | hypothesis | family | N | DSR | verdict | source |
 |---|---|---|---|---|---|---|
 | hermes + API worker (preregistered) | etf_xsmom slot 4: long-only top-8 of the frozen 25-ETF universe by trailing 252-day return, weekly rebalance; PROMOTE only if beats EW hold net of 5 bps, beta-neutral alpha t>2, top5-bottom5 spread Sharpe>0, full-grid DSR>0.5 on excess returns at n>=60 marks | ETF-XSMOM-L252-K8 | backtest 1999 OOS days; forward marks 1 (2026-12-14) | excess-vs-hold 0.137, excess-vs-SPY 0.051 (N=11 trials); raw 0.885 rejected | NOT_PROVEN | docs/PREREG_etf_xsmom_slot_20261214.md; docs/etf_xsmom_gate_checks.json; audit4_forward_slots.json slot 4 |
-| local worker + hermes (preregistered) | crypto_funding_carry slot 5: delta-neutral long spot / short perp when trailing 30d mean Binance funding > 0, else cash; 4 assets (BTC, ETH, BNB, XRP), monthly, 20 bps round-trip per position-month † | CR-FUNDING-CARRY | IS n=47 months; OOS n=35 months; forward marks 0 | excess-vs-cash DSR 1.0 (N=45 and N=60); excess-vs-BTC-buy-hold 0.0 (not the gate) | FORWARD | docs/PREREG_crypto_funding_carry_2026-12-14.md; docs/review_2026-12-14/crypto_funding_carry_isoos.json |
+| local worker + hermes (preregistered) | crypto_funding_carry slot 5: delta-neutral long spot / short perp when trailing 30d mean Binance funding > 0, else cash; 4 assets (BTC, ETH, BNB, XRP), monthly, 20 bps round-trip per position-month | CR-FUNDING-CARRY | IS n=47 months; OOS n=35 months; forward marks 0 | excess-vs-cash DSR 1.0 (N=45 and N=60); excess-vs-BTC-buy-hold 0.0 (not the gate) | FORWARD | docs/PREREG_crypto_funding_carry_2026-12-14.md; docs/review_2026-12-14/crypto_funding_carry_isoos.json |
 | hermes + API worker (preregistered) | H-MF-01: rank 28 US mutual funds by 12-1 NAV momentum, hold top-3 equal weight monthly vs EW hold, 5 bps/side | MF-XSMOM-12-1 | OOS n=23 months (IS n=96) | not reported (OOS excess mean +0.17%/mo, 95% CI [-0.71,+1.10], ahead 43% months) | NOT_PROVEN | docs/prereg_mf_ranking_2026-12-14.md; audit_dashboard/data/mf_ranking_result.json |
-
-† Correction 2026-12-19: hypothesis wording corrected to the frozen prereg spec (4 assets, 20 bp RT; originally registered as "12 liquid symbols, 5 bps/side"). The IS/OOS n and DSR figures in this row are the original registration claims, REFUTED by independent replication 2026-12-19 (IS +74.3 bps/mo n=36 / OOS −4.3 n=36 @20 bp, DSR 0.56/0.007) — see antigravity_review PR #104. Original fields preserved as history; verdict unchanged.
-
 
 ## Agent-tab hypotheses
 

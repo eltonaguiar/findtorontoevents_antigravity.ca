@@ -34,7 +34,12 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INP = os.path.join(ROOT, "docs", "trial_registry_inputs")
-LEDGER = os.path.join(ROOT, "audit_dashboard", "data", "audit3_ledger.json")
+LEDGER_LIVE = os.path.join(ROOT, "audit_dashboard", "data", "audit3_ledger.json")
+# Dated snapshot of the ledger the committed registry was built from (2026-12-15T12:42:09Z,
+# 65 tested cells). The live ledger has since drifted (48 tested cells on 2026-12-24), so the
+# snapshot keeps the rebuild reproducible; falls back to the live file when absent.
+LEDGER_SNAPSHOT = os.path.join(INP, "audit3_ledger_2026-12-15.json")
+LEDGER = LEDGER_SNAPSHOT if os.path.exists(LEDGER_SNAPSHOT) else LEDGER_LIVE
 OUT_JSON = os.path.join(ROOT, "docs", "TRIAL_REGISTRY.json")
 OUT_MD = os.path.join(ROOT, "docs", "TRIAL_REGISTRY.md")
 
@@ -46,6 +51,7 @@ MAP = {
     "NOT_RUN": "INSUFFICIENT_DATA", "INSUFFICIENT_N": "INSUFFICIENT_DATA",
     "INSUFFICIENT_DATA": "INSUFFICIENT_DATA",
     "PROVEN": "PROVEN", "PROVEN_T2": "PROVEN", "FORWARD": "FORWARD", "PARKED": "PARKED",
+    "FAIL": "NOT_PROVEN",
 }
 SOURCES = {
     "audit3_ledger": "audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n)",
@@ -119,12 +125,16 @@ def load_rows():
     with open(os.path.join(INP, "registered_forward_2026-12-15.json"), encoding="utf-8") as fh:
         G = json.load(fh)
     for r in G["rows"]:
-        rows.append({
+        row = {
             "agent": r["agent"], "hypothesis": r["hypothesis"], "family": r["family"],
             "n": str(r["n"]), "dsr": str(r["dsr"]), "verdict": tax(r["verdict"]),
             "raw_verdict": r["verdict"], "source": r["source"],
             "source_group": "registered_forward", "date": G.get("as_of"),
-        })
+        }
+        # a dated correction note on a source row is history, not a new row: keep it
+        if r.get("correction_note"):
+            row["correction_note"] = r["correction_note"]
+        rows.append(row)
     prereg_n = len(G["rows"])
     # 4. edge-harness trial registry (one row per family+variant)
     er_path = os.path.join(INP, "edge_rounds_registry_2026-12-15.jsonl")
@@ -141,8 +151,25 @@ def load_rows():
             "source": SOURCES["edge_rounds"] + " sha256:" + (e.get("hash") or "")[:16],
             "source_group": "edge_rounds", "date": (e.get("ts") or "")[:10],
         })
+    # 5. optional dated live-lab snapshots: docs/trial_registry_inputs/live_lab_trials_*.json
+    live_lab_n = 0
+    for fn in sorted(os.listdir(INP)):
+        if not (fn.startswith("live_lab_trials_") and fn.endswith(".json")):
+            continue
+        with open(os.path.join(INP, fn), encoding="utf-8") as fh:
+            LL = json.load(fh)
+        for r in LL["rows"]:
+            rows.append({
+                "agent": r["agent"], "hypothesis": r["hypothesis"], "family": r["family"],
+                "n": str(r["n"]), "dsr": str(r["dsr"]),
+                "verdict": tax(r.get("raw_verdict")), "raw_verdict": r.get("raw_verdict"),
+                "source": r["source"], "source_group": r.get("source_group") or "live_lab",
+                "date": r.get("date") or LL.get("as_of"),
+            })
+            live_lab_n += 1
     counts = {"ledger_tested_cells": ledger_tested, "agent_tab_rows": agent_tabs_n,
-              "registered_forward_rows": prereg_n, "edge_rounds_rows": len(er)}
+              "registered_forward_rows": prereg_n, "edge_rounds_rows": len(er),
+              "live_lab_rows": live_lab_n}
     return rows, counts, L
 
 
