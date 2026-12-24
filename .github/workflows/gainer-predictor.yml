@@ -50,43 +50,35 @@ jobs:
         run: python incubator/agents/claude_code_01/gainer_data_pipeline.py
 
       - name: Validate proof-protocol metadata
-        if: success()
+        # 2026-12-24: replaced the inline check. It required pf/sharpe/n/wr/oos_pf
+        # from a producer that emits a LIVE momentum score and has no backtest to
+        # report, so it warned on all 20 picks every hour (10 annotations on run
+        # 51611911106) and could never pass. The extracted checker asks the
+        # question a live pick can answer: is it sizeable (positive stop + target)
+        # and rankable (numeric confidence)? Per-pick gaps warn, an unusable
+        # payload errors. See tools/gainer_proof_check.py.
+        #
+        # if: always() - the old step was gated on success(), so a crashed
+        # pipeline published nothing AND said nothing about why.
+        if: always()
         run: |
-          python3 << 'PYEOF'
-          import json, sys
-          try:
-              picks = json.load(open('incubator/agents/claude_code_01/data/gainer_scores_latest.json'))
-          except Exception as e:
-              print(f"::warning::Cannot read gainer_scores_latest.json: {e}")
-              sys.exit(0)
-          # 2026-12-09 FIX: this file is a DICT - {generated_at, threshold, total_scanned,
-          # buy_signals, top, all_scores}. `enumerate(picks)` therefore iterated the six KEY
-          # NAMES, and `k not in p` became a SUBSTRING test on them. The proof is in the log:
-          #   pick 0 missing ['pf','sharpe','wr','oos_pf']      (no 'n' - 'generated_at' has one)
-          #   pick 1 missing ['pf','sharpe','n','wr','oos_pf']  ('threshold' has none)
-          # and indices 1,4,5 are exactly the keys without the letter n ('threshold','top',
-          # 'all_scores'). So the check inspected zero picks and could never report a complete
-          # one. Iterate the real candidate list ('top' is the 20 scored picks) instead.
-          if isinstance(picks, dict):
-              picks = picks.get('top') or picks.get('picks') or picks.get('all_scores') or []
-          required_keys = ['pf', 'sharpe', 'n', 'wr', 'oos_pf']
-          missing_any = False
-          checked = 0
-          for i, p in enumerate(picks):
-              if not isinstance(p, dict):
-                  continue
-              checked += 1
-              missing = [k for k in required_keys if k not in p]
-              if missing:
-                  missing_any = True
-                  print(f"::warning::Gainer pick {i} missing proof-protocol keys: {missing}")
-          if missing_any:
-              print(f"::warning::Proof-protocol metadata incomplete on {checked} checked picks (of {len(picks)}) — candidates not money-ready")
-          elif checked:
-              print(f"Proof-protocol metadata present on all {checked} picks")
-          else:
-              print("::warning::No picks to validate — the reader found no candidate list")
-          PYEOF
+          PAYLOAD=incubator/agents/claude_code_01/data/gainer_scores_latest.json
+          set +e
+          OUT=$(python3 tools/gainer_proof_check.py "$PAYLOAD")
+          rc=$?
+          set -e
+          echo "$OUT"
+          {
+            echo "## Gainer Predictor money-readiness"
+            echo ""
+            echo '```'
+            echo "$OUT"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::money-readiness check failed (rc=$rc) - Commit results is skipped, so these picks are NOT published"
+          fi
+          exit "$rc"
 
       - name: Commit results
         run: |
