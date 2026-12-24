@@ -44,6 +44,10 @@ DEFAULT_ROOTS = [
     # live-monitor/api is deployed to it, but this directory was never in scope, so four
     # files shipped 5.3+/5.4+ syntax and served parse-error pages in production.
     REPO_ROOT / "live-monitor" / "api",
+    # scripts/sync/*.php is uploaded to the 50webs docroot as _sync_tmp/ and executed
+    # there by cron and by the db-sync workflows, so it is 5.2 code too. Two files
+    # (2026-12-24) shipped unscanned for the same reason live-monitor/api did.
+    REPO_ROOT / "scripts" / "sync",
 ]
 BASELINE = REPO_ROOT / "tools" / "php52_baseline.json"
 

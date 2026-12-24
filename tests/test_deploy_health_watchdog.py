@@ -280,6 +280,69 @@ def test_endpoint_json_500_is_not_a_host_crash():
     assert not watchdog.is_host_pool_crash("<title>One moment, please...</title>")
 
 
+def test_the_real_apache_crash_page_names_the_crash_not_just_the_xml():
+    # The 120-char excerpt cuts both markers off because the page opens with an XML
+    # declaration, so today's reds printed only "HTTP 500 ('<?xml version=" and the
+    # one line naming the cause was thrown away.
+    verdict, reason = watchdog.classify(500, APACHE_CRASH, None)
+    assert verdict == "fail"
+    assert "HTTP 500" in reason
+    assert "FastCGI" in reason
+    assert "\n" not in reason
+
+
+def test_an_endpoints_own_json_500_is_not_called_a_host_crash():
+    verdict, reason = watchdog.classify(500, '{"ok":false,"error":"query failed"}', None)
+    assert verdict == "fail"
+    assert "FastCGI" not in reason
+
+
+def _interstitial_row(check, url):
+    return {"check": check, "url": url, "verdict": "warn", "status": 200,
+            "host_crash": False, "reason": "200 but body is the host's bot/rate interstitial"}
+
+
+def test_a_holding_page_on_the_other_host_still_names_the_pool():
+    # 2026-12-24 18:55Z: every red had net_* = warn (200 + holding page) beside
+    # ca_* = crash, so requiring a clean "ok" on the other host suppressed the note
+    # in exactly the run that needed it.
+    results = [
+        _interstitial_row("net_pair_fingerprint", "https://torontoevent.net/a"),
+        _interstitial_row("net_goldmine_maintenance", "https://torontoevent.net/b"),
+        _row("ca_pair_fingerprint", "https://findtorontoevents.ca/a", "fail", 500, True),
+        _row("ca_spike_scanner", "https://findtorontoevents.ca/b", "fail", 500, True),
+    ]
+    note = watchdog.host_pool_note(results)
+    assert "findtorontoevents.ca" in note and "torontoevent.net" in note
+
+
+def test_a_transport_warn_on_the_other_host_does_not_count_as_served():
+    # "warn" with no status means nothing reached the network there; that is not
+    # evidence the other host served anybody.
+    results = [
+        {"check": "net_pair_fingerprint", "url": "https://torontoevent.net/a",
+         "verdict": "warn", "status": None, "host_crash": False, "reason": "transport error"},
+        _row("ca_pair_fingerprint", "https://findtorontoevents.ca/a", "fail", 500, True),
+    ]
+    assert watchdog.host_pool_note(results) == ""
+
+
+def test_main_names_the_pool_when_the_other_host_only_serves_a_holding_page(monkeypatch, capsys):
+    monkeypatch.setattr(watchdog, "ENDPOINTS", [
+        ("net_pair_fingerprint", "https://torontoevent.net/a", True),
+        ("ca_pair_fingerprint", "https://findtorontoevents.ca/a", True),
+    ])
+    # A holding page is a non-JSON 200, so probe() spends all three attempts on it.
+    _patch_urlopen_statuses(monkeypatch, [
+        (200, "<title>One moment, please...</title>")] * 3 +
+        [(500, APACHE_CRASH)] * 3)
+    monkeypatch.delenv("GH_PAT", raising=False)
+    assert watchdog.main([]) == 1
+    out = capsys.readouterr().out
+    assert "::warning title=shared host pool::" in out
+    assert "FastCGI crash page" in out
+
+
 def _row(check, url, verdict, status=500, crash=False):
     return {"check": check, "url": url, "verdict": verdict, "status": status,
             "host_crash": crash, "reason": "HTTP 500"}

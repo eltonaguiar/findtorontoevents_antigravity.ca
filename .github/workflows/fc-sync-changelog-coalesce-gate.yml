@@ -22,7 +22,10 @@ on:
       - "favcreators/docs/api/sync_log.php"
       - "scripts/sync/sync_config.php"
       - "scripts/sync/ensure_sync_tables.php"
+      - "scripts/sync/db_diag_fold_probe.php"
+      - "scripts/sync/fold_probe_verdict.php"
       - "tests/test_sync_changelog_coalesce.py"
+      - "tests/test_fold_probe_verdict.py"
       - ".github/workflows/fc-sync-changelog-coalesce-gate.yml"
   push:
     branches: [main]
@@ -30,7 +33,12 @@ on:
       - "favcreators/docs/api/sync_log.php"
       - "scripts/sync/sync_config.php"
       - "scripts/sync/ensure_sync_tables.php"
+      - "scripts/sync/db_diag_fold_probe.php"
+      - "scripts/sync/fold_probe_verdict.php"
       - "tests/test_sync_changelog_coalesce.py"
+      - "tests/test_fold_probe_verdict.py"
+      # Self-match (#2641): an edit to this file must be able to trigger it.
+      - '.github/workflows/fc-sync-changelog-coalesce-gate.yml'
   workflow_dispatch:
 
 permissions:
@@ -57,7 +65,14 @@ jobs:
       - name: Syntax-check the file under gate
         run: php -l favcreators/docs/api/sync_log.php
 
+      # The probe and its verdict are uploaded to a PHP 5.2.17 host as well, so a
+      # modern-only construct is a blank page there, not a syntax error anyone sees.
+      - name: Syntax-check the fold probe (it runs on the PHP 5.2 host)
+        run: |
+          php -l scripts/sync/db_diag_fold_probe.php
+          php -l scripts/sync/fold_probe_verdict.php
+
       - name: Unit tests
         run: |
           python3 -m pip install --quiet pytest
-          python3 -m pytest tests/test_sync_changelog_coalesce.py -q
+          python3 -m pytest tests/test_sync_changelog_coalesce.py tests/test_fold_probe_verdict.py -q
