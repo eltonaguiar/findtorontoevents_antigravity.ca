@@ -104,10 +104,11 @@ jobs:
   backup-backtests-50webs:
     name: "Backup ejaguiar1_backtests (50webs → artifacts)"
     runs-on: [self-hosted, gx10]
-    # Measured 2026-12-24 on gx10: bt_backtest_trades (34.6M rows, 27.2 GB) compresses ~12.9x,
-    # i.e. ~1.7 GiB gz, at 0.6-1.4 MB/s through mysql.connector (CPU-bound string formatting),
-    # so 20-50 min for that table, ~2 min for the 17 small tables, ~2 min to restore-verify,
-    # then the artifact upload. 150 min is a ceiling for a loaded runner, not the expectation.
+    # Measured 2026-12-24 on gx10: bt_backtest_trades (34,619,507 rows, 27.2 GB of data)
+    # compresses to ~188 MB per 2M rows, i.e. ~3.2 GB gz, and mysql.connector writes it at
+    # ~1 MB/s (CPU-bound string formatting), so ~50 min for that table, ~2 min for the 17 small
+    # tables, ~2 min to restore-verify, then the artifact upload. 150 min is the ceiling for a
+    # heavily loaded runner, not the expectation.
     timeout-minutes: 150
 
     steps:
@@ -119,18 +120,35 @@ jobs:
           python3 -c "import mysql.connector; print('mysql.connector', mysql.connector.__version__)" \
             || { echo "::error::mysql.connector missing on this runner (python3 -m pip install mysql-connector-python)"; exit 1; }
 
-      - name: Preflight — disk space and scratch MySQL image
+      - name: Preflight — pick the scratch filesystem, check space, scratch MySQL image
         run: |
-          # Both dumps are written to the runner's temp dir; on gx10 that is the same filesystem
-          # as /, which sits at 99% full. Measured need is ~1.7 GiB of gzipped output plus the
-          # restore scratch database; 6144 MB is that with headroom for a busy night. Fail here,
-          # with the number, instead of dying mid-dump.
-          AVAIL_MB=$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')
-          echo "Free space on the dump filesystem: $((AVAIL_MB / 1024)) MB"
-          if [ "$AVAIL_MB" -lt 6144 ]; then
-            echo "::error title=Not enough disk for the dump::${AVAIL_MB}MB free, need 6144MB (6GB)"
+          # Measured need is ~3.2 GB of gzipped output. RUNNER_TEMP on gx10 is on /, which sits
+          # at 99% full (2.5 GB free on 2026-12-24) because of shared agent scratch; writing there
+          # would either fail the floor or evict another job's data. /dev/shm is a 61 GB tmpfs on
+          # the same host and is empty, so prefer whichever candidate actually has the room and
+          # report which one was chosen. Fail here, with the number, instead of dying mid-dump.
+          NEED_MB=6144
+          ROOT=""
+          BEST_MB=0
+          for CAND in "${BACKTESTS_DUMP_ROOT:-}" "$RUNNER_TEMP" /dev/shm; do
+            if [ -z "$CAND" ] || [ ! -d "$CAND" ]; then
+              continue
+            fi
+            MB=$(df -Pk "$CAND" | awk 'NR==2 {print $4}')
+            if [ -z "$MB" ]; then
+              continue
+            fi
+            echo "candidate $CAND: $((MB / 1024)) MB free"
+            if [ "$MB" -ge "$NEED_MB" ] && [ "$MB" -gt "$BEST_MB" ]; then
+              ROOT="$CAND"; BEST_MB="$MB"
+            fi
+          done
+          if [ -z "$ROOT" ]; then
+            echo "::error title=Not enough disk for the dump::no scratch filesystem has ${NEED_MB}MB free (best was $((BEST_MB / 1024)) MB)"
             exit 1
           fi
+          echo "dumping into $ROOT ($((BEST_MB / 1024)) MB free)"
+          echo "SCRATCH_ROOT=$ROOT" >> "$GITHUB_ENV"
           # The restore proof needs a throwaway server; pull it now rather than after the dump.
           if ! docker image inspect mysql:8.0 >/dev/null 2>&1; then
             echo "mysql:8.0 not present locally — pulling"
@@ -139,8 +157,8 @@ jobs:
           docker image inspect --format 'scratch image {{.RepoTags}} {{.Size}} bytes' mysql:8.0
           # Exported here, not in the dump steps, so cleanup and artifact upload still resolve
           # real paths when a dump fails.
-          echo "SMALL_DIR=${RUNNER_TEMP}/backtests_small" >> "$GITHUB_ENV"
-          echo "BIG_DIR=${RUNNER_TEMP}/backtests_big" >> "$GITHUB_ENV"
+          echo "SMALL_DIR=${ROOT}/backtests_small" >> "$GITHUB_ENV"
+          echo "BIG_DIR=${ROOT}/backtests_big" >> "$GITHUB_ENV"
 
       - name: Dump the 17 small tables (one file per table)
         env:
@@ -160,18 +178,18 @@ jobs:
             --per-table --exclude-tables bt_backtest_trades \
             2>&1 | tee "$RUNNER_TEMP/dump_backtests_small.log"
 
-      - name: Dump bt_backtest_trades in 5M-row shards (34.6M rows, ~1.7 GB gz)
+      - name: Dump bt_backtest_trades in 2M-row shards (34.6M rows, ~3.2 GB gz)
         env:
           BACKTESTS_DB_PASS: ${{ secrets.BACKTESTS_DB_PASS || secrets.DB_PASS_BACKTESTS }}
         run: |
           set -o pipefail
           OUTDIR="$BIG_DIR"
           rm -rf "$OUTDIR"; mkdir -p "$OUTDIR"
-          # ~1.7 GiB gzipped for the whole table, on a runner whose / sits at 99% full.
-          # Written as primary-key shards of 5M rows (~250 MB each) because a single write that
-          # dies at the halfway mark leaves an unusable truncated file, while a set of complete
-          # shards is still a usable partial backup. Shards do not reduce the total footprint
-          # (~1.7 GiB either way); one-shard granularity is about failure cost, not peak size.
+          # Measured on gx10: 34,619,507 rows compress to ~188 MB per 2M rows, i.e. ~3.2 GB for
+          # the whole table, on a runner whose / sits at 99% full. Written as primary-key shards
+          # because a single write that dies at the halfway mark leaves an unusable truncated
+          # file, while a set of complete shards is still a usable partial backup. Shards do not
+          # reduce the total footprint; the 2M granularity is about failure cost, not peak size.
           python3 tools/godaddy_db_dump.py \
             --outdir "$OUTDIR" \
             --host mysql.50webs.com \
@@ -180,7 +198,7 @@ jobs:
             --password-env BACKTESTS_DB_PASS \
             --creds-file /nonexistent \
             --per-table --tables bt_backtest_trades \
-            --shard-tables bt_backtest_trades --shard-rows 5000000 \
+            --shard-tables bt_backtest_trades --shard-rows 2000000 \
             2>&1 | tee "$RUNNER_TEMP/dump_backtests_big.log"
 
       - name: Prove the dumps are restorable
