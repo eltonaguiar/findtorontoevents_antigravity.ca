@@ -28,6 +28,15 @@ This change makes the gap VISIBLE and nothing else:
 the gap would change live verdicts and is a separate, verdict-affecting
 decision.
 
+Second contract pinned here: ``record_highwater()`` stamps the commit that
+established each high-water mark. The sidecar claims to record "the snapshot
+and commit that established it", but a rewrite left the PREVIOUS commit in
+place - a commit that never measured the new count. The stamp comes from an
+explicit argument, then ``GITHUB_SHA``, then the repo's git HEAD; when none
+can be determined the entry records ``commit: null`` with
+``commit_label: "unrecorded"`` - an explicit "unknown" rather than a silently
+stale SHA.
+
 Offline: synthetic fixtures plus the shipped registry/sidecar for the
 integration checks. Nothing here writes the shipped sidecar.
 """
@@ -207,3 +216,120 @@ def test_highwater_sidecar_still_protects_a_thin_book(tmp_path):
     # MEME baseline is 2, effective 2 -> no gap.
     assert r["gap"] == 0
     assert r["gap_state"] is None
+
+
+# ------------------------------------------- record_highwater commit stamp
+def test_record_highwater_stamps_the_commit_that_established_it(tmp_path):
+    """A raised entry carries the commit of the observation, not the old one."""
+    path = tmp_path / "hw.json"
+    path.write_text(json.dumps({"schema": 1, "highwater": {
+        "MEME": {"cells": 2, "observed_at_utc": "2026-01-01T00:00:00Z",
+                 "commit": "oldcommit0"},
+    }}))
+    live = {"by_asset_class_strategy": [
+        _row("PENNY_STOCK", "institutional_picks_engine", n=4),
+    ]}
+    m = measure(live, ledger={"cells": []}, highwater=load_highwater(path))
+    raised = record_highwater(m, path, commit="newcommit1")
+    assert raised == {"PENNY_STOCK": 1}
+    doc = json.loads(path.read_text())
+    entry = doc["highwater"]["PENNY_STOCK"]
+    assert entry["cells"] == 1
+    assert entry["commit"] == "newcommit1"
+    assert entry["commit_label"] == "resolved"
+    # The untouched class keeps its own commit.
+    assert doc["highwater"]["MEME"]["commit"] == "oldcommit0"
+
+
+def test_record_highwater_never_inherits_a_stale_commit(tmp_path):
+    """The bug this fixes: a rewrite used to leave the PREVIOUS commit."""
+    path = tmp_path / "hw.json"
+    path.write_text(json.dumps({"schema": 1, "highwater": {
+        "MEME": {"cells": 2, "observed_at_utc": "2026-01-01T00:00:00Z",
+                 "commit": "oldcommit0"},
+    }}))
+    live = {"by_asset_class_strategy": [
+        _row("MEME", "UNKNOWN", n=10),
+        _row("MEME", "academic_meme_momentum_squeeze", n=1),
+        _row("MEME", "a_third_meme_cell", n=1),
+    ]}
+    m = measure(live, ledger={"cells": []}, highwater=load_highwater(path))
+    assert record_highwater(m, path, commit="newcommit1") == {"MEME": 3}
+    doc = json.loads(path.read_text())
+    assert doc["highwater"]["MEME"]["cells"] == 3
+    assert doc["highwater"]["MEME"]["commit"] == "newcommit1"
+    assert doc["highwater"]["MEME"]["commit"] != "oldcommit0"
+
+
+def test_record_highwater_reads_github_sha_when_no_argument_is_given(tmp_path,
+                                                                   monkeypatch):
+    """GITHUB_SHA is the CI source of truth for the commit stamp."""
+    path = tmp_path / "hw.json"
+    path.write_text(json.dumps({"schema": 1, "highwater": {}}))
+    monkeypatch.setenv("GITHUB_SHA", "cifromsha")
+    live = {"by_asset_class_strategy": [_row("PENNY_STOCK", "s", n=4)]}
+    m = measure(live, ledger={"cells": []}, highwater=load_highwater(path))
+    assert record_highwater(m, path) == {"PENNY_STOCK": 1}
+    doc = json.loads(path.read_text())
+    assert doc["highwater"]["PENNY_STOCK"]["commit"] == "cifromsha"
+
+
+def test_record_highwater_marks_an_unresolvable_commit_as_unrecorded(tmp_path,
+                                                                      monkeypatch):
+    """No commit available -> explicit null + label, never a stale SHA."""
+    path = tmp_path / "hw.json"
+    path.write_text(json.dumps({"schema": 1, "highwater": {
+        "MEME": {"cells": 2, "commit": "oldcommit0"},
+    }}))
+    monkeypatch.delenv("GITHUB_SHA", raising=False)
+    monkeypatch.setattr(rep, "_resolve_commit", lambda commit=None: None)
+    live = {"by_asset_class_strategy": [
+        _row("PENNY_STOCK", "s", n=4),
+    ]}
+    m = measure(live, ledger={"cells": []}, highwater=load_highwater(path))
+    assert record_highwater(m, path) == {"PENNY_STOCK": 1}
+    doc = json.loads(path.read_text())
+    entry = doc["highwater"]["PENNY_STOCK"]
+    assert entry["commit"] is None
+    assert entry["commit_label"] == "unrecorded"
+    assert entry["commit"] != "oldcommit0"
+
+
+def test_record_highwater_cli_accepts_an_explicit_commit(tmp_path):
+    """--commit reaches record_highwater() from the command line."""
+    path = tmp_path / "hw.json"
+    path.write_text(json.dumps({"schema": 1, "highwater": {}}))
+    live = {"by_asset_class_strategy": [_row("PENNY_STOCK", "s", n=4)]}
+    m = measure(live, ledger={"cells": []}, highwater=load_highwater(path))
+    record_highwater(m, path, commit="clisha123")
+    doc = json.loads(path.read_text())
+    assert doc["highwater"]["PENNY_STOCK"]["commit"] == "clisha123"
+
+
+def test_shipped_sidecar_entries_record_a_commit():
+    """The shipped sidecar names a commit for every recorded class."""
+    doc = json.loads(SIDECAR.read_text())
+    for cls, entry in doc["highwater"].items():
+        assert "commit" in entry, cls
+        assert entry["commit"], f"{cls} has no commit stamp"
+        assert entry.get("commit_label") == "resolved", cls
+
+
+def test_record_highwater_falls_back_to_the_repo_head(tmp_path, monkeypatch):
+    """With no argument and no GITHUB_SHA, the repo's HEAD is the stamp."""
+    monkeypatch.delenv("GITHUB_SHA", raising=False)
+    head = subprocess.run(
+        ["git", "-C", str(REPO), "rev-parse", "--short=8", "HEAD"],
+        capture_output=True, text=True, timeout=60, check=False,
+    )
+    if head.returncode != 0 or not head.stdout.strip():
+        pytest.skip("no git HEAD available in this checkout")
+    expected = head.stdout.strip()
+    path = tmp_path / "hw.json"
+    path.write_text(json.dumps({"schema": 1, "highwater": {}}))
+    live = {"by_asset_class_strategy": [_row("PENNY_STOCK", "s", n=4)]}
+    m = measure(live, ledger={"cells": []}, highwater=load_highwater(path))
+    assert record_highwater(m, path) == {"PENNY_STOCK": 1}
+    doc = json.loads(path.read_text())
+    assert doc["highwater"]["PENNY_STOCK"]["commit"] == expected
+    assert doc["highwater"]["PENNY_STOCK"]["commit_label"] == "resolved"

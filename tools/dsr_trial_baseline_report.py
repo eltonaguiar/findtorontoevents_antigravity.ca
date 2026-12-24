@@ -71,16 +71,27 @@ no baseline) still exits 1. Making the gap itself gate would require
 changing ``NB_TRIALS_BY_CLASS``, which is a verdict-affecting input and is
 out of scope here.
 
+``--record-highwater`` also stamps each raised entry with the commit that
+established it. The sidecar claims to record "the snapshot and commit that
+established it"; without the stamp a rewrite left the PREVIOUS commit in
+place, which was stale - it named a commit that never measured the new
+count. The commit comes from the ``--commit`` argument, then ``GITHUB_SHA``,
+then the repo's git HEAD; when none can be determined the entry records
+``commit: null`` with ``commit_label: "unrecorded"`` - an explicit "unknown"
+rather than a silently stale SHA.
+
 Usage:
     python3 tools/dsr_trial_baseline_report.py
     python3 tools/dsr_trial_baseline_report.py --json --strict
     python3 tools/dsr_trial_baseline_report.py --record-highwater
+    python3 tools/dsr_trial_baseline_report.py --record-highwater --commit <sha>
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -145,14 +156,52 @@ def load_highwater(path: Path | None = None) -> dict[str, int]:
     return out
 
 
-def record_highwater(measured: dict[str, dict], path: Path | None = None) -> dict[str, int]:
+def _resolve_commit(commit: str | None = None) -> str | None:
+    """The commit this high-water observation is stamped with.
+
+    Resolution order: an explicit ``commit`` argument, then ``GITHUB_SHA``,
+    then the repo's git HEAD. Returns ``None`` when none can be determined -
+    the caller then records ``commit: null`` with ``commit_label:
+    "unrecorded"``, so a stale commit from a previous observation is never
+    carried forward silently.
+    """
+    if commit is not None:
+        c = str(commit).strip()
+        return c or None
+    env = (os.environ.get("GITHUB_SHA") or "").strip()
+    if env:
+        return env
+    try:
+        head = subprocess.run(
+            ["git", "-C", str(REPO), "rev-parse", "--short=8", "HEAD"],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+        out = (head.stdout or "").strip()
+        if head.returncode == 0 and out:
+            return out
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def record_highwater(measured: dict[str, dict], path: Path | None = None,
+                     commit: str | None = None) -> dict[str, int]:
     """Raise the sidecar's per-class high-water where a live measurement beats it.
 
     Never lowers a value. Returns the map of classes that were raised.
+
+    Each raised entry records the commit that established it, so the sidecar's
+    claim to record "the snapshot and commit that established it" stays true as
+    the file is rewritten. The commit is taken from the ``commit`` argument,
+    then ``GITHUB_SHA``, then the repo's git HEAD. When none is available the
+    entry records ``commit: null`` plus ``commit_label: "unrecorded"`` - an
+    explicit "unknown" rather than a stale SHA left over from the previous
+    observation.
     """
     target = HIGHWATER if path is None else Path(path)
     doc = _read(target) or {"schema": 1, "highwater": {}}
     raw = doc.setdefault("highwater", {})
+    resolved = _resolve_commit(commit)
     raised: dict[str, int] = {}
     for cls, m in measured.items():
         live = int(m.get("cells", 0))
@@ -162,6 +211,11 @@ def record_highwater(measured: dict[str, dict], path: Path | None = None) -> dic
             now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
             entry = dict(prev_raw) if isinstance(prev_raw, dict) else {}
             entry.update({"cells": live, "observed_at_utc": now})
+            # A NEW observation gets a NEW commit stamp. The previous entry's
+            # commit is never inherited: it would claim that commit measured a
+            # count it never saw.
+            entry["commit"] = resolved
+            entry["commit_label"] = "unrecorded" if resolved is None else "resolved"
             raw[cls] = entry
             raised[cls] = live
     if raised:
@@ -331,6 +385,9 @@ def main(argv: list[str] | None = None) -> int:
                     help="per-class high-water sidecar (dsr_cell_highwater.json)")
     ap.add_argument("--record-highwater", action="store_true",
                     help="raise the high-water sidecar for classes whose live cells exceed it")
+    ap.add_argument("--commit", default=None,
+                    help="commit that established the high-water marks being recorded "
+                         "(default: GITHUB_SHA, then the repo's git HEAD)")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--strict", action="store_true",
                     help="exit 1 when any class is MISSING/UNDER/OVER")
@@ -344,7 +401,7 @@ def main(argv: list[str] | None = None) -> int:
     hw_path = Path(args.highwater)
     measured = measure(registry, _read(Path(args.ledger)), highwater=load_highwater(hw_path))
     if args.record_highwater:
-        raised = record_highwater(measured, hw_path)
+        raised = record_highwater(measured, hw_path, commit=args.commit)
         if raised:
             print(f"recorded highwater for {raised}", file=sys.stderr)
     rows = audit(measured)
