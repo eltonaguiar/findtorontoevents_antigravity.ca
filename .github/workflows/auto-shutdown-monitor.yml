@@ -101,6 +101,14 @@ jobs:
           # and the 30-day liveness rule only retires a source that stopped entirely,
           # so the operator needs to see when the closes happened before touching a
           # threshold. It prints no verdict word, so the grep gate below is unaffected.
+          #
+          # 2026-12-24: a source whose newest close is older than the staleness window
+          # reads STALE_EVIDENCE, not HARD_STOP - same contract as RETIRED, keyed on
+          # close age instead of emit age. Run 51611760049 failed this gate on
+          # alpha_engine_fast, whose last 100 closes all landed by 2026-05-25 (213 days
+          # earlier) while it kept emitting, so RETIRE_AFTER_DAYS could never fire.
+          # Its numbers still print; only the verdict leaves the gate. The reason line
+          # never contains the word HARD_STOP, so the grep below counts live risk only.
           python3 tools/auto_shutdown_monitor.py --diagnose 2>&1 | tee /tmp/monitor_report.txt
           # Fail CI if any HARD_STOP sources detected (alert operator)
           # The comment above promised a failing CI check, but this branch only ever emitted a

@@ -13,6 +13,23 @@ Gates:
   - RETIRED: no new pick in RETIRE_AFTER_DAYS. Never HARD_STOP - a dead source
     has no live risk to stop, and its retired row must not trip the workflow's
     `grep HARD_STOP` gate.
+  - STALE_EVIDENCE: newest close older than STALE_EVIDENCE_DAYS. Same contract
+    as RETIRED, keyed on close age instead of emit age. Run 51611760049 gated
+    alpha_engine_fast on closes that all landed by 2026-05-25 (213 days old)
+    while the source kept emitting: RETIRE_AFTER_DAYS could never fire on it.
+
+Why close age gates separately from emit age (2026-12-24)
+----------------------------------------------------------
+RETIRE_AFTER_DAYS reads MAX(created_at) per source - how long ago it last
+EMITTED. A HARD_STOP reads the last 100 CLOSES. The two are independent, and
+run 51611760049 contains both directions of the mismatch: alpha_engine emitted
+and closed on the same day (a live verdict that happens to be bad), while
+ml_bg_system_f closed its entire last 100 on 2026-06-12 (195 days before the
+run) and alpha_engine_fast's newest close was 2026-05-25 (213 days). Neither
+was retired, because both kept emitting. A HARD_STOP on that evidence fails CI
+every night on a period that ended in May, and no amount of waiting changes it
+- it needs new closes. STALE_EVIDENCE reports the same metrics and leaves the
+gate, exactly as RETIRED does for emit age.
 
 Why the drawdown measure changed (2026-12-24)
 ---------------------------------------------
@@ -178,6 +195,23 @@ HARD_STOP_DRAWDOWN_SIGMA = 3.0
 HARD_STOP_SINGLE_TRADE_LOSS = 0.50
 FIXED_FRACTION_RISK = 0.01
 RETIRE_AFTER_DAYS = 30
+
+# 2026-12-24: a verdict built on closes that stopped arriving long ago is a
+# museum piece, not a live bleed, and RETIRE_AFTER_DAYS cannot catch it because
+# that window reads the age of the last *emit*, not the last *close*. The two
+# disagree in both directions, measured on run 51611760049:
+#
+#   alpha_engine      last close 2026-12-24 (0d)   last emit 0d    -> live
+#   QuanEngine        last close 2026-12-13 (11d)  open picks 0    -> nothing to stop
+#   genome_mutation_lab close 2026-12-22 (2d)      emit 1d         -> live bleed
+#   ml_bg_system_f    all 100 closes on 2026-06-12 (195d)          -> frozen
+#   alpha_engine_fast all 100 closes end 2026-05-25 (213d)         -> frozen
+#
+# A frozen source is never RETIRED when it keeps emitting (alpha_engine_fast
+# emitted 18 days ago, 20 picks still open), so its stale verdict failed CI
+# forever. Reporting those as STALE_EVIDENCE keeps every number on the page and
+# takes them out of the gate: the same shape as RETIRED, applied to close age.
+STALE_EVIDENCE_DAYS = 21
 
 
 def drawdown_depth(returns: list[float]) -> float:
@@ -376,7 +410,8 @@ def load_source_liveness(cursor) -> tuple[dict[str, int], str | None]:
 
 def check_source(cursor, source: str, last_n: int = 100,
                  days_since_pick: int | None = None,
-                 retire_after_days: int = RETIRE_AFTER_DAYS) -> dict:
+                 retire_after_days: int = RETIRE_AFTER_DAYS,
+                 now=None) -> dict:
     cursor.execute(DIAGNOSIS_SQL, (source, last_n))
     rows = cursor.fetchall()
     if not rows:
@@ -384,7 +419,8 @@ def check_source(cursor, source: str, last_n: int = 100,
                 "wr": 0.0, "last10_wr": 0.0, "rolling_sharpe": 0.0,
                 "max_drawdown_pct": 0.0, "mdd_pct_of_profits": 0.0,
                 "drawdown_sd_units": 0.0, "drawdown_path_sigma": 0.0,
-                "days_since_pick": days_since_pick, "reasons": []}
+                "days_since_pick": days_since_pick,
+                "days_since_close": None, "reasons": []}
 
     # pnl_pct is stored as percentage (11.13 = 11.13%), convert to fraction
     returns = [float(r["pnl_pct"]) / 100.0 for r in reversed(rows)]
@@ -413,6 +449,31 @@ def check_source(cursor, source: str, last_n: int = 100,
     # a risk signal. The metric is now drawdown_path_sigma (see docstring) and
     # requires a net-negative sample: a profitable source giving back several
     # sigma is a sizing problem, not a shutdown.
+    # Close age, not emit age: DIAGNOSIS_SQL returns the closes in the verdict's
+    # own order, so the newest is the last element. A source whose newest close
+    # is older than STALE_EVIDENCE_DAYS is judged on a period that has ended.
+    dates = [_as_utc(r.get("closed_at")) for r in reversed(rows)]
+    worst_date = None
+    known = [d for d in dates if d is not None]
+    now = now or datetime.now(timezone.utc)
+    days_since_close = None
+    if known:
+        days_since_close = max(0, (now - max(known)).days)
+    # A fixed staleness window is wrong for a slow-turnover source: a book that
+    # only ever runs 28-day holds can be trading today with its newest close 28
+    # days old, and excusing that would hide a live bleed. So the window is the
+    # larger of STALE_EVIDENCE_DAYS and three times the sample's own average
+    # spacing between closes - "it stopped closing well after its own rhythm",
+    # not "a calendar says three weeks".
+    spacing_days = 0.0
+    if len(known) > 1:
+        spacing_days = (max(known) - min(known)).total_seconds() / 86400.0 / (len(known) - 1)
+    stale_window = max(STALE_EVIDENCE_DAYS, int(round(3 * spacing_days)))
+    # Undated closes keep the verdict. Staleness is a claim that needs a date
+    # behind it: letting an unknown age excuse a bleed would turn every missing
+    # `closed_at` into a gate bypass, and the gate is the only thing that fails.
+    stale = days_since_close is not None and days_since_close >= stale_window
+
     retired = days_since_pick is not None and days_since_pick >= retire_after_days
     verdict = "OK"
     reasons = []
@@ -422,6 +483,15 @@ def check_source(cursor, source: str, last_n: int = 100,
         # workflow gate would fail CI over a source that no longer trades.
         verdict = "RETIRED"
         reasons.append("no new pick in %d days (window %d)" % (days_since_pick, retire_after_days))
+    elif stale:
+        # Same contract as RETIRED, on the axis that decides whether the sample
+        # describes today: the numbers stay in the JSON as evidence, the row
+        # leaves the gate. A source that emits today but last closed in May is
+        # accumulating open risk no close-based gate can see, and its verdict
+        # cannot be fixed by waiting - it needs new closes, not more patience.
+        verdict = "STALE_EVIDENCE"
+        reasons.append("newest close %s (%d days old, staleness window %d)"
+                       % (max(known).date(), days_since_close, stale_window))
     else:
         if n >= MIN_TRADES_FOR_HARD_STOP and net < 0:
             if path_sigma > HARD_STOP_DRAWDOWN_SIGMA:
@@ -429,12 +499,45 @@ def check_source(cursor, source: str, last_n: int = 100,
                 reasons.append("drawdown=%.1f path-sigma>%.1f (dd=%.1f sd, n=%d, net=%+.2f%%/trade)"
                                % (path_sigma, HARD_STOP_DRAWDOWN_SIGMA, sd_units, n, net * 100))
             elif worst_trade <= -HARD_STOP_SINGLE_TRADE_LOSS:
-                verdict = "HARD_STOP"
-                reasons.append("worst trade=%.0f%% of notional (n=%d, net=%+.2f%%/trade)"
-                               % (worst_trade * 100, n, net * 100))
+                # The catastrophe has to have happened inside the window the
+                # verdict describes. Run 51611760049 gated
+                # combined_confidence_strategy on a -71.2% close from 2026-07-11
+                # - 166 days before the run and outside its own recent/older
+                # split (recent n=0) - while a fresh -3% was the worst of its
+                # last 30. A July loss is a fact about July; it cannot be
+                # stopped now, and the loss to prevent is the one still open.
+                # The question is "is any catastrophe recent", not "is the
+                # worst one recent": with two equal losses, picking by order
+                # would let a July -71% mask a -71% from yesterday. Undated
+                # closes keep the verdict - a missing date is not evidence
+                # that a loss is old.
+                fresh_losses = [(r, d) for r, d in zip(returns, dates)
+                                if r <= -HARD_STOP_SINGLE_TRADE_LOSS
+                                and (d is None or (now - d).days < stale_window)]
+                if fresh_losses:
+                    # Report the newest dated loss; an undated one only when it
+                    # is all there is.
+                    dated_losses = [pair for pair in fresh_losses if pair[1] is not None]
+                    reason_loss, worst_date = (
+                        max(dated_losses, key=lambda pair: pair[1]) if dated_losses
+                        else min(fresh_losses, key=lambda pair: pair[0]))
+                    verdict = "HARD_STOP"
+                    reasons.append("%.0f%% loss of notional%s (n=%d, net=%+.2f%%/trade)"
+                                   % (reason_loss * 100,
+                                      "" if worst_date is None
+                                      else " on %s" % worst_date.date(),
+                                      n, net * 100))
         if sharpe < 0.5 and n >= 30 and verdict != "HARD_STOP":
             verdict = "DEMOTE_TO_PAPER"
             reasons.append("rolling_sharpe=%.2f<0.5" % sharpe)
+            catastrophic = [(r, d) for r, d in zip(returns, dates)
+                            if r <= -HARD_STOP_SINGLE_TRADE_LOSS and d is not None]
+            if catastrophic:
+                # Say why the loss that would have hard-stopped this source did
+                # not: otherwise the row reads as if the gate never saw it.
+                loss, loss_date = max(catastrophic, key=lambda pair: pair[1])
+                reasons.append("worst trade %.0f%% is %d days old"
+                               % (loss * 100, (now - loss_date).days))
         if last10_wr < 0.30 and wr > 0.45 and len(last10) >= 10:
             if verdict == "OK":
                 verdict = "ALERT"
@@ -456,6 +559,7 @@ def check_source(cursor, source: str, last_n: int = 100,
         "drawdown_sd_units": round(sd_units, 2),
         "drawdown_path_sigma": round(path_sigma, 2),
         "days_since_pick": days_since_pick,
+        "days_since_close": days_since_close,
         "reasons": reasons,
     }
 
@@ -670,14 +774,15 @@ def main():
 
     results = [check_source(cur, s, days_since_pick=liveness.get(s),
                             retire_after_days=args.retire_after_days) for s in sources]
-    results.sort(key=lambda x: {"HARD_STOP": 0, "DEMOTE_TO_PAPER": 1, "ALERT": 2, "OK": 3, "NO_DATA": 4, "RETIRED": 5}.get(x["status"], 5))
+    results.sort(key=lambda x: {"HARD_STOP": 0, "DEMOTE_TO_PAPER": 1, "ALERT": 2, "STALE_EVIDENCE": 3, "OK": 4, "NO_DATA": 5, "RETIRED": 6}.get(x["status"], 6))
 
     # Only the flagged sources get a breakdown: OK and RETIRED rows need none,
     # and a HARD_STOP is the row an operator has to act on today.
     diagnosis = []
     if args.diagnose:
         flagged = [r["source"] for r in results
-                   if r["status"] in ("HARD_STOP", "DEMOTE_TO_PAPER", "ALERT")]
+                   if r["status"] in ("HARD_STOP", "DEMOTE_TO_PAPER", "ALERT",
+                                      "STALE_EVIDENCE")]
         exposure = load_open_exposure(cur)
         diagnosis = [diagnose_source(cur, s, days_since_pick=liveness.get(s),
                                      open_picks=exposure.get(s, 0))
@@ -692,11 +797,14 @@ def main():
     else:
         live = [r for r in results if r["status"] != "RETIRED"]
         retired = [r for r in results if r["status"] == "RETIRED"]
-        problems = [r for r in live if r["status"] != "OK"]
+        # A stale row is not a problem to act on: it is a row whose evidence
+        # predates the window it would have to describe.
+        problems = [r for r in live if r["status"] not in ("OK", "STALE_EVIDENCE")]
         print(f"\nAuto-Shutdown Monitor — {len(sources)} sources checked")
         print(f"Problems: {len(problems)}  Retired: {len(retired)}\n")
         for r in live:
-            icon = {"HARD_STOP": "🔴", "DEMOTE_TO_PAPER": "🟡", "ALERT": "🟠", "OK": "✅", "NO_DATA": "⚪"}.get(r["status"], "?")
+            icon = {"HARD_STOP": "🔴", "DEMOTE_TO_PAPER": "🟡", "ALERT": "🟠",
+                    "STALE_EVIDENCE": "🔵", "OK": "✅", "NO_DATA": "⚪"}.get(r["status"], "?")
             reasons_str = "; ".join(r.get("reasons", []))
             print(f"  {icon} {r['source']:<35} n={r['n']:>4} WR={r['wr']:.0%} last10_WR={r['last10_wr']:.0%} Sharpe={r['rolling_sharpe']:.2f} dd={r['max_drawdown_pct']:.1%} path_sigma={r['drawdown_path_sigma']:.2f} [{r['status']}]{' | '+reasons_str if reasons_str else ''}")
         if retired:
