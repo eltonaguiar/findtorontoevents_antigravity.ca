@@ -1,1 +1,0 @@
-../tools/tests/test_gha_dead_gate_scan.py
