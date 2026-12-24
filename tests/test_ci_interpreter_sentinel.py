@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -72,26 +73,45 @@ def _strip_comments(block: str) -> str:
 
 
 def _job_level_if(job_id: str) -> str | None:
-    """The job-level `if:` expression of one job, or None when the job has none."""
-    code = _strip_comments(_job_block(job_id))
-    m = re.search(r"^    if:[ \t]*(.+)$", code, re.MULTILINE)
-    return m.group(1).strip() if m else None
+    """The job-level `if:` from the PARSED workflow, or None when the job has none.
+
+    Reading the text misses real conditions: YAML accepts `'if':` and `if :`,
+    and a text regex over the raw block cannot tell a quoted key from a
+    comment. yaml.safe_load normalises all of those to the same key (#2648).
+    """
+    import yaml
+    wf = yaml.safe_load(_workflow_text())
+    job = (wf.get("jobs") or {}).get(job_id) or {}
+    cond = job.get("if")
+    return None if cond is None else str(cond)
 
 
-_PR_EQUALS = re.compile(r"""github\.event_name\s*==\s*['"]pull_request['"]""")
-_PR_NOT_EQUALS = re.compile(r"""github\.event_name\s*!=\s*['"]pull_request['"]""")
+
+class _PullRequestEvent:
+    event_name = "pull_request"
 
 
 def _condition_clearly_allows_pr(expr: str) -> bool:
-    """True only for the shapes this test can actually prove allow pull_request.
+    """True only for a condition that provably holds on a pull_request event.
 
-    Absent, `always()`, or a positive `== 'pull_request'` that nothing negates.
-    Anything else is treated as a failure rather than an unknown: the point of
-    the guard is that a maintainer must look, not that a substring appears.
+    Absent / `always()` / a condition that evaluates true for
+    github.event_name == 'pull_request'. Anything else is a failure rather
+    than an unknown: the point of the guard is that a maintainer must look.
+
+    `always()` is evaluated as a literal True rather than short-circuited on a
+    substring: `always() && github.event_name == 'push'`, `always() && false`
+    and `!always()` all contain it and all evaluate false on a pull_request.
+    GitHub's `&&`, `||` and `!` are translated to Python operators before eval,
+    otherwise `&&` raises SyntaxError and every such condition is rejected for
+    the wrong reason (including the ones that legitimately allow a PR).
     """
-    if "always()" in expr:
-        return True
-    return bool(_PR_EQUALS.search(expr)) and not _PR_NOT_EQUALS.search(expr)
+    py = expr.replace("&&", " and ").replace("||", " or ")
+    py = re.sub(r"!(?!=)", " not ", py)
+    py = re.sub(r"\balways\(\s*\)", "True", py)
+    try:
+        return eval(py, {"__builtins__": {}}, {"github": _PullRequestEvent()}) is True
+    except Exception:
+        return False
 
 
 # --------------------------------------------------------------------------
@@ -140,6 +160,131 @@ def test_the_pr_guard_can_actually_fail():
         "github.event_name != 'pull_request'"
     ), "a negated PR condition must not read as PR-allowing"
 
+
+def _workflow_with_job_if(tmp_path: Path, job_if_block: str) -> Path:
+    """A tmp copy of ci-tests.yml with the sentinel's `if:` block inserted.
+
+    `_workflow_text` reads CI_TESTS; rather than mutate the real tracked
+    workflow, the bypass tests point CI_TESTS at a tmp copy via monkeypatch
+    so the working tree stays clean.
+    """
+    src = CI_TESTS.read_text(encoding="utf-8")
+    marker = "  interpreter-sentinel:\n"
+    assert marker in src, "can't locate the sentinel job in ci-tests.yml"
+    body = src.replace(marker, marker + job_if_block, 1)
+    p = tmp_path / "ci-tests.yml"
+    p.write_text(body, encoding="utf-8")
+    return p
+
+
+def test_bypass_a_quoted_if_key_is_rejected(tmp_path, monkeypatch):
+    """(a) #2648: `'if':` with a quoted key must be caught by the parsed guard.
+
+    A regex `^    if:` cannot see the key when it is quoted; yaml.safe_load
+    parses `'if'` and `if` as the same key, so the guard must reject it.
+    """
+    wf = _workflow_with_job_if(
+        tmp_path,
+        "    'if': github.event_name == 'push'\n",
+    )
+    monkeypatch.setattr(sys.modules[__name__], "CI_TESTS", wf)
+    expr = _job_level_if("interpreter-sentinel")
+    assert expr is not None, "a quoted 'if:' key must be read from the parsed YAML"
+    assert expr == "github.event_name == 'push'"
+    assert not _condition_clearly_allows_pr(expr), (
+        f"a quoted 'if:' key with a push-only condition must not allow pull_request: {expr!r}"
+    )
+
+
+def test_bypass_b_space_before_colon_is_rejected(tmp_path, monkeypatch):
+    """(b) #2648: `if :` with a space before the colon must be caught.
+
+    YAML accepts the space and parses it as the `if` key; a regex requiring a
+    bare `if:` misses it entirely.
+    """
+    wf = _workflow_with_job_if(
+        tmp_path,
+        "    if : github.event_name == 'push'\n",
+    )
+    monkeypatch.setattr(sys.modules[__name__], "CI_TESTS", wf)
+    expr = _job_level_if("interpreter-sentinel")
+    assert expr is not None, "an 'if :' with a space must be read from the parsed YAML"
+    assert expr == "github.event_name == 'push'"
+    assert not _condition_clearly_allows_pr(expr), (
+        f"an 'if :' with a push-only condition must not allow pull_request: {expr!r}"
+    )
+
+
+def test_bypass_c_unsatisfiable_pr_condition_is_rejected(tmp_path, monkeypatch):
+    """(c) #2648: a condition naming pull_request but `&& false` must be caught.
+
+    The text regex sees `== 'pull_request'` and no negation, so it calls the
+    guard PR-allowing. Evaluating the parsed condition under
+    github.event_name == 'pull_request' proves it unsatisfiable -> rejected.
+    """
+    wf = _workflow_with_job_if(
+        tmp_path,
+        "    if: github.event_name == 'pull_request' && false\n",
+    )
+    monkeypatch.setattr(sys.modules[__name__], "CI_TESTS", wf)
+    expr = _job_level_if("interpreter-sentinel")
+    assert expr is not None, "an unsatisfiable '&& false' condition must be read from the parsed YAML"
+    assert expr == "github.event_name == 'pull_request' && false"
+    assert not _condition_clearly_allows_pr(expr), (
+        f"an unsatisfiable PR-named condition must not allow pull_request: {expr!r}"
+    )
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        "always() && false",
+        "always() && github.event_name == 'push'",
+        "!always()",
+        "github.event_name == 'push'",
+        "github.event_name != 'pull_request'",
+    ],
+)
+def test_bypass_d_always_short_circuit_is_rejected(expr):
+    """(d) a substring test on `always()` accepts conditions that never run on a PR.
+
+    `always() && ...` and `!always()` contain the literal `always()`, so a
+    `"always()" in expr` short-circuit calls them PR-allowing; each of these
+    evaluates false when github.event_name == 'pull_request'.
+    """
+    assert not _condition_clearly_allows_pr(expr), (
+        f"a condition that is false on pull_request must not read as PR-allowing: {expr!r}"
+    )
+
+
+def test_bypass_d_always_short_circuit_is_rejected_end_to_end(tmp_path, monkeypatch):
+    """The same bypass through the YAML path, not just the predicate."""
+    wf = _workflow_with_job_if(
+        tmp_path,
+        "    if: always() && github.event_name == 'push'\n",
+    )
+    monkeypatch.setattr(sys.modules[__name__], "CI_TESTS", wf)
+    expr = _job_level_if("interpreter-sentinel")
+    assert expr == "always() && github.event_name == 'push'"
+    assert not _condition_clearly_allows_pr(expr), (
+        f"an always()-wrapped push-only condition must not allow pull_request: {expr!r}"
+    )
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        "github.event_name == 'pull_request'",
+        "github.event_name == 'push' || github.event_name == 'pull_request'",
+        "always()",
+        "github.event_name == 'pull_request' && always()",
+    ],
+)
+def test_bypass_d_pr_allowing_conditions_still_pass(expr):
+    """The translation must not reject valid PR-allowing conditions (no false negative)."""
+    assert _condition_clearly_allows_pr(expr), (
+        f"a condition that is true on pull_request must read as PR-allowing: {expr!r}"
+    )
 
 
 
