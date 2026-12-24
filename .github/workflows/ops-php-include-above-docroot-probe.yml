@@ -58,26 +58,56 @@ jobs:
           cat > /tmp/_zzops_incl_probe.php <<'PHPEOF'
           <?php
           header('Content-Type: text/plain');
-          $here = dirname(__FILE__);
-          $parent = dirname($here);
           echo 'php_version=' . PHP_VERSION . "\n";
           echo 'sapi=' . php_sapi_name() . "\n";
           echo 'open_basedir=' . var_export(ini_get('open_basedir'), true) . "\n";
-          echo 'doc_root_ini=' . var_export(ini_get('doc_root'), true) . "\n";
-          echo 'server_document_root=' . (isset($_SERVER['DOCUMENT_ROOT']) ? $_SERVER['DOCUMENT_ROOT'] : '(unset)') . "\n";
-          echo 'here=' . $here . "\n";
-          echo 'parent=' . $parent . "\n";
-          echo 'parent_is_dir=' . (is_dir($parent) ? 'yes' : 'no') . "\n";
-          $txt = $parent . '/_zzops_root_marker.txt';
-          $php = $parent . '/_zzops_root_marker.php';
-          echo 'txt_file_exists=' . (file_exists($txt) ? 'yes' : 'no') . "\n";
-          echo 'txt_is_readable=' . (is_readable($txt) ? 'yes' : 'no') . "\n";
-          echo 'txt_file_get_contents=' . var_export(@file_get_contents($txt), true) . "\n";
-          $inc = @include $php;
+          echo 'safe_mode=' . var_export(ini_get('safe_mode'), true) . "\n";
+          echo 'include_path=' . ini_get('include_path') . "\n";
+          echo 'script_filename=' . (isset($_SERVER['SCRIPT_FILENAME']) ? $_SERVER['SCRIPT_FILENAME'] : '(unset)') . "\n";
+          echo 'here=' . dirname(__FILE__) . ' realpath=' . @realpath(dirname(__FILE__)) . "\n";
+          echo 'php_uid=' . getmyuid() . ' here_owner=' . @fileowner(__FILE__) . "\n";
+
+          // What does PHP see one level above the docroot? The FTP account's login
+          // root lists the vhosts too, so this is the map between the two views.
+          foreach (array(dirname(dirname(__FILE__)), '/home/www', '/home') as $p) {
+              $tag = 'dir[' . $p . ']';
+              echo $tag . '_is_dir=' . (is_dir($p) ? 'yes' : 'no')
+                 . ' perms=' . (@fileperms($p) ? sprintf('%o', @fileperms($p)) : '?')
+                 . ' owner=' . var_export(@fileowner($p), true)
+                 . ' realpath=' . var_export(@realpath($p), true) . "\n";
+              $entries = @scandir($p);
+              if (!is_array($entries)) { echo $tag . '_scandir=(failed)' . "\n"; continue; }
+              echo $tag . '_count=' . count($entries) . ' names=' . implode(',', array_slice($entries, 0, 30)) . "\n";
+          }
+
+          // Known-in-parent names, so "not visible" cannot be an artefact of one file.
+          foreach (array('mysqlbackup', '.htaccess', 'sitemap.xml', 'tdotevent.ca') as $n) {
+              foreach (array(dirname(dirname(__FILE__)), '/home/www') as $p) {
+                  $f = $p . '/' . $n;
+                  echo 'exists[' . $f . ']=' . (file_exists($f) ? 'yes' : 'no')
+                     . ' readable=' . (is_readable($f) ? 'yes' : 'no') . "\n";
+              }
+          }
+
+          // The two markers this run uploaded: one via the docroot, one via the FTP root.
+          $here = dirname(__FILE__);
+          echo 'docroot_marker_seen_by_php=' . (file_exists($here . '/_zzops_docroot_marker.txt') ? 'yes' : 'no') . "\n";
+          echo 'root_marker_seen_by_php=' . (file_exists(dirname($here) . '/_zzops_root_marker.txt') ? 'yes' : 'no') . "\n";
+
+          $inc = @include dirname(dirname(__FILE__)) . '/_zzops_root_marker.php';
           $err = error_get_last();
-          echo 'warn=' . (is_array($err) && isset($err['message']) ? $err['message'] : '(none)') . "\n";
-          echo 'php_include_return=' . var_export($inc, true) . "\n";
-          echo 'php_include_side_effect=' . (isset($zzops_root_loaded) ? $zzops_root_loaded : '(unset)') . "\n";
+          echo 'include_warn=' . (is_array($err) && isset($err['message']) ? $err['message'] : '(none)') . "\n";
+          echo 'include_return=' . var_export($inc, true) . "\n";
+          echo 'include_side_effect=' . (isset($zzops_root_loaded) ? $zzops_root_loaded : '(unset)') . "\n";
+
+          // Can the web user write one level above the docroot at all? That is the
+          // write half of the same question; the file is removed in this request.
+          $w = dirname(dirname(__FILE__)) . '/_zzops_phpwrite.txt';
+          $n = @file_put_contents($w, 'phpwrite');
+          echo 'php_write_above_docroot=' . var_export($n, true) . "\n";
+          $err = error_get_last();
+          echo 'php_write_warn=' . (is_array($err) && isset($err['message']) ? $err['message'] : '(none)') . "\n";
+          if ($n !== false) { @unlink($w); echo 'php_write_unlink=' . (file_exists($w) ? 'still-there' : 'removed') . "\n"; }
           PHPEOF
 
           cat > /tmp/u.script <<LFTPEOF
