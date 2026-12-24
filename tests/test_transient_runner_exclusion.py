@@ -30,6 +30,7 @@ is not a vacuous one.
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -94,10 +95,39 @@ def served_php_uploads(text: str) -> set[str]:
     return names
 
 
+def tracked_workflows(workflow_dir: Path) -> list[Path]:
+    """The workflows that are actually part of the tree under test.
+
+    Not a plain ``glob``: CI reuses a self-hosted runner workspace, so a
+    half-finished branch from another run can leave an untracked workflow on
+    disk. Globbing the filesystem then audits code that is in nobody's PR and
+    fails the branch under test for a file it does not contain -- which is what
+    happened when another agent's throwaway ``zz-always-cancel-probe.yml`` sat
+    in the shared checkout and reddened this file on an unrelated branch.
+
+    ``git ls-files`` asks the same question the reviewer asks: what is in this
+    commit? Falls back to the glob outside a git checkout so the test still
+    works from an exported tarball.
+    """
+    try:
+        listing = subprocess.run(
+            ["git", "ls-files", "-z", "--", ".github/workflows"],
+            cwd=workflow_dir.parents[1],
+            capture_output=True,
+            check=True,
+            text=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return sorted(path for path in workflow_dir.glob("*.yml"))
+
+    tracked = [workflow_dir.parents[1] / rel for rel in listing.split("\0") if rel]
+    return sorted(path for path in tracked if path.suffix == ".yml")
+
+
 def all_served_php_uploads(workflow_dir: Path) -> dict[str, set[str]]:
     """{workflow filename: served PHP names it uploads} — only non-empty entries."""
     found: dict[str, set[str]] = {}
-    for path in sorted(workflow_dir.glob("*.yml")):
+    for path in tracked_workflows(workflow_dir):
         names = served_php_uploads(path.read_text(encoding="utf-8", errors="replace"))
         if names:
             found[path.name] = names
