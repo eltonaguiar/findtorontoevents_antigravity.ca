@@ -483,6 +483,16 @@ jobs:
           # window were fine, and 5 other databases exported cleanly in the same run.
           # Two tables at a time is still 2x serial and stays under that load.
           MAX_WORKERS = int(os.environ.get('EXPORT_MAX_WORKERS', '2'))
+          # Measured 2026-12-24 (run 51656031176): with MAX_WORKERS=2 the FIRST wave of
+          # `ejaguiar1_stocks` (477 tables) was enough to kill the vhost. Two table
+          # requests each held a PHP child that wrote nothing until its dump finished,
+          # the host's FcgidIOTimeout (40 s) killed one at 44.7 s, and /fc/api/ping.php
+          # then answered 500 for 5m44s. The health probe added earlier held correctly for
+          # 9 consecutive probes - it just cannot un-break a pool that is already dead,
+          # so the load that breaks it has to go. A database with this many tables pins
+          # one lane; scripts/db_export_runner.php now also emits a keepalive every 5 s,
+          # which is the half that makes a slow table survive at all.
+          BIG_DB_TABLES = int(os.environ.get('EXPORT_BIG_DB_TABLES', '120'))
           # A deferred re-run re-exports the database from its first table, so it needs the
           # room to make progress: below this much export budget left, leaving the leftovers
           # to the next scheduled run is the honest choice (the mirror keeps the partial
@@ -1085,7 +1095,17 @@ jobs:
               # between passes, short enough that a real 3-minute window is not excused.
               SERVE_WINDOW_S = 180
               skipped = []
-              pace = {'workers': MAX_WORKERS, 'stalls': 0}
+              # A database at or above BIG_DB_TABLES is where the pool dies, so it gets one
+              # lane regardless of MAX_WORKERS. Concurrency is restored for the next small
+              # database by re-seeding from MAX_WORKERS at the top of its own loop.
+              db_workers = 1 if len(tables) >= BIG_DB_TABLES else MAX_WORKERS
+              if db_workers < MAX_WORKERS:
+                  print(f"   {dbname}: {len(tables)} tables >= {BIG_DB_TABLES}; "
+                        f"one lane for this database")
+              # The ceiling for THIS database. The clean-wave branch climbs back toward
+              # MAX_WORKERS after every success, so without this the one-lane rule would
+              # last exactly one wave - which is the same 2 lanes that killed the pool.
+              pace = {'workers': db_workers, 'max': db_workers, 'stalls': 0}
               # A table is dropped only after this many retry PASSES. Counting individual
               # requests would drop it for the stall probes a pass spends on one table
               # while the window is still open, which is how a single leftover table once
@@ -1419,7 +1439,7 @@ jobs:
                       if not refused:
                           # A clean wave: try one more lane, never past the ceiling.
                           pace['stalls'] = 0
-                          if pace['workers'] < MAX_WORKERS:
+                          if pace['workers'] < pace['max']:
                               pace['workers'] += 1
                           i += len(wave)
                       elif refused == len(codes) and pace['workers'] > 1:
@@ -1437,6 +1457,9 @@ jobs:
                           pace['stalls'] = 0
                           if pace['workers'] > 1:
                               pace['workers'] -= 1
+                          # A lane lost this way is real evidence about the host, so the
+                          # ceiling drops with it: the next clean wave must not undo it.
+                          pace['max'] = max(1, pace['workers'])
                           print(f"   {dbname}: {refused}/{len(wave)} answered 5xx, "
                                 f"{pace['workers']} lane(s), idling 10s ({elapsed()})")
                           time.sleep(10)

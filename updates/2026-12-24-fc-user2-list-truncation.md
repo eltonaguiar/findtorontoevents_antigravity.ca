@@ -867,3 +867,155 @@ hand-managed over FTP by design. The change is durable.
 | headers are live on real assets | the five URLs tabled above |
 | HTML is not cached | `/fc/index.html` returns no `Cache-Control`/`Expires` |
 | the change is durable | no workflow uploads either root `.htaccess` |
+
+# Part 9: the export was silent, so the host killed it — reproduced under our own control
+
+Part 8 established *that* the export takes `.ca` down and proved the health gate was not the
+cause. It could not say *what* inside a table request kills the child, because the failure had
+only ever been observed as a side effect. Run **51656031176** (dispatched 2026-12-24T19:49:39Z,
+`--ref main`, cancelled 19:55:51Z) reproduced it deliberately with the gate in place, and the
+log names the mechanism.
+
+## What the log says
+
+```
+19:50:15.397  Exporting ***_stocks...
+              477 table(s)
+19:51:00.120  ***_stocks.at_local_picks attempt 1 failed: HTTP Error 500:
+              Internal Server Error <- <?xml ... <title>Server error!</title>
+19:51:10      ***_stocks: site busy, waiting 30s before the next table (79s)
+              ... nine consecutive probes, all "site busy"
+```
+
+Two facts, both measurable:
+
+1. **44.7 s between dispatch and the 500.** The first wave was two tables
+   (`EXPORT_MAX_WORKERS=2`). The table that failed had been served for 44.7 s when the host
+   answered, and no other cause in the log precedes it.
+2. **The 500 body is Apache's, not PHP's.** Captured live from the same host:
+
+   ```
+   Error message:
+   mod_fcgid: error reading data from FastCGI server
+   ```
+
+   That is the host killing a FastCGI child that produced **no output** for
+   `FcgidIOTimeout` — 40 s on this host. 44.7 s > 40 s. It is not a PHP fatal, not memory,
+   not load saturation: a PHP error names a file and line, and this one has neither.
+
+## Why this script was guaranteed to hit it
+
+`scripts/db_export_runner.php` built the entire response before writing a single byte:
+
+```
+mysqldump -> $tmp_sql          (exec(), silent)
+$tmp_sql -> $tmp_gz            (gzip, silent)
+$tmp_gz -> base64 string       (silent)
+_export_respond()              (first and only output)
+```
+
+So a table needing more than 40 s could never be exported, however much CPU or memory was
+free. `EXPORT_MAX_WORKERS=2` did not cause the defect — it made the vhost reach it sooner,
+because two silent children each get their own 40 s clock and the pool that loses both is the
+account's. The health gate behaved exactly as designed: it held for **nine consecutive
+probes** and never pushed another table into a dead site. A gate cannot revive a killed
+pool, so the load that kills it has to go, and the child has to stop being silent.
+
+## Measured outage window
+
+Independent sampling of `https://findtorontoevents.ca/fc/api/ping.php`, one request per 25 s:
+
+| Time (UTC) | `ca_php` | `tdot_php` (same server, same account, same DB) |
+|---|---|---|
+| 19:53:26 | **500** | 200 |
+| 19:55:56 | 500 | 200 |
+| 19:56:21 | 500 | 200 |
+| 19:56:46 | 500 | 200 |
+| 19:57:11 | 500 | 200 |
+| 19:57:36 | 500 | 200 |
+| 19:58:02 | 500 | 200 |
+| 19:58:27 | 500 | 200 |
+| 19:58:52 | **200** | 200 |
+| 19:59:17 | 200 | 200 |
+
+(19:53:26 is from the first watcher; 19:55:56 onward is a second watcher, one probe per 25 s.
+`tdot_php` was 200 at every one of those timestamps.)
+
+5m26s, `.ca` only, while the sibling vhost served throughout. Two 412s at 20:00:07 and
+20:00:33 are our own polling tripping mod_security, not findings — the body is 21 bytes,
+`denied by modsecurity`.
+
+Cancelling the run did not shorten the tail: recovery came 3m after the cancel, at 19:58:52,
+because the host's own `@set_time_limit(600)` children have to drain. The lesson is that a
+silent child is unrecoverable *and* expensive, which is why it is fixed at the source.
+
+## The fix, in two coordinated halves
+
+**1. `scripts/db_export_runner.php` speaks while it works.** A few KB of whitespace every
+**5 s** resets the IO timeout. Whitespace *before* a JSON body is still valid JSON for
+`json.loads` and PHP `json_decode`, so no client, format, or contract changes:
+
+- `_ka_begin()` — turns off `zlib.output_compression`, `output_buffering` and any nested
+  output buffer, sets `ob_implicit_flush(true)`, sends `Content-Type: application/json` +
+  `X-Accel-Buffering: no`, flushes. Called at the top of the single-table branch and before
+  the legacy whole-database loop.
+- `_ka_tick()` — every 5.0 s writes `str_repeat(' ', 4096)` and flushes. Called in the row
+  loop of `_export_php_dump`, both loops of `_export_b64_gz` (gzip slice and base64 slice),
+  and inside the new process runner.
+- `_export_run_keepalive($cmd)` — replaces `@exec($cmd)` in `_export_mysqldump`: `proc_open`
+  with `/dev/null` stdio, poll `proc_get_status` every 250 ms, tick each poll, fall back to
+  `@exec` if `proc_open` is unavailable. This is the half that covers mysqldump itself,
+  which is the slowest and most silent step.
+- `_export_respond()` guards its header with `if (!headers_sent())`. **Mandatory** once
+  padding exists: without it the re-send writes a "headers already sent" warning *into* the
+  JSON body and breaks every consumer.
+
+5 s, not 20: a single gzip or base64 slice of a large table can run for seconds between two
+ticks, so the interval has to leave room underneath the 40 s timeout rather than just under it.
+
+**2. One lane for a large database in `.github/workflows/db-sync-to-mirror.yml`.**
+`BIG_DB_TABLES = 120` (env-overridable), and a database at or above it exports with
+`db_workers = 1`. Threshold on the **count**, not a name list: 477 ≫ 120, and the small
+databases that export clean first (60, 58, 50, 2 tables) keep their parallelism, so the
+45-minute budget does not regress.
+
+The subtle part, which the test caught: `pace` is re-seeded per database and the clean-wave
+branch climbs toward `MAX_WORKERS` after every success. Without a per-database ceiling the
+one-lane rule lasted exactly **one wave** — i.e. it was the same two lanes that killed the
+pool. So `pace` now carries `'max'` (the ceiling for this database), the climb compares
+against `pace['max']`, and a lane lost to a 5xx lowers the ceiling too, because that is
+evidence about the host and must not be undone by the next clean wave.
+
+## Verification
+
+| Case | Result |
+|---|---|
+| the shipped PHP is syntactically valid | `php -l` clean (PHP 8.3.6 in WSL; file stays PHP 5.2-compatible — no closures, no short array on the hot path) |
+| the keepalive really emits padding | `tests/test_db_export_keepalive.py` executes the **shipped** functions, sliced out of the file at test time: padding present, body still parses |
+| a tick inside the interval stays silent | same test — the runner does not write on every row |
+| the interval beats the host timeout | asserted `<= 10.0 s` against `FcgidIOTimeout` 40 s |
+| a big database is one lane | `test_a_large_database_is_exported_one_table_at_a_time`: 130 tables, workers=4 → peak concurrency 1 for that DB, `>1` for the small one in the same run |
+| the rule is a count, not a name | `test_a_production_sized_database_keeps_the_parallel_lane_rule`: the 5-table stocks fixture stays parallel |
+| the one-lane rule survives a clean wave | the same first test — it failed at 2 lanes until `pace['max']` was added |
+| the whole export block still works | `tests/test_db_sync_export_budget.py` 19 passed (was 17) |
+| no regression in the neighbouring gates | budget + verify-retry + import-failfast + runner-modes + lint suite: 54 passed, 6 skipped |
+| the embedded Python compiles | 1,027 lines; `yaml.safe_load` OK, 13 steps |
+| the docroot cannot swallow the padding | both `.htaccess` (4,093 B each) contain no `deflate`, `filter`, `php_value` or `Fcgid` directive |
+
+Not yet verifiable: the acceptance run. The fix needs one dispatch against a healthy vhost,
+with `ca_php` sampled inline throughout the stocks export. That is the next step, and its
+result belongs in this section rather than an assumption.
+
+The 500s kept coming with the ladder already down to ONE lane (run 51650070462, 19:10:38
+through 19:21:07), so lower concurrency is not the thing this fix claims. The acceptance run
+has to show the keepalive stopping a 44.7 s silent dump - the child surviving a table that
+used to be killed for producing no output - not merely fewer lanes in flight.
+
+## One thing this does not fix
+
+A table request that never ticks at all — a blocked `mysqldump` on a lock, for instance —
+still reaches 40 s of silence before the poll can help. `proc_open` polling covers that case
+(the tick runs on the polling thread-independent path), which is why the process runner is
+part of the fix and not an optimisation. If a lock is genuinely held for minutes, the child
+is killed and the table is retried by the existing ladder, exactly as before — but now it is
+the only remaining way to lose a table.
