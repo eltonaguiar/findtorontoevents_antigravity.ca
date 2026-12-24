@@ -436,3 +436,55 @@ FastCGI outage; the same bytes are deployed to both.
 `gabbyvn3` is a saved creator in user 2's list (accounts: tiktok + kick) whose kick channel is gone,
 so its avatar and live status will stay empty until the client handles a missing channel instead of
 retrying — that is a separate, smaller defect than the dead proxies.
+
+# Part 5: the `.ca` outage is not permissions, and the 50webs ticket is filed
+
+## Ticket
+
+**`5e40c9318be0`** — filed 2026-12-24 under *Scripting*, status *Needs Assistance*, domain
+`findtorontoevents.ca`. A follow-up comment was added at 18:48:49 UTC with the permission and
+static-content measurements below, so support does not spend a round trip on the obvious guess.
+
+## Why a "fix the permissions" theory is wrong (measured, not assumed)
+
+FTP `LIST` sweep of both `fc` trees:
+
+| | `findtorontoevents.ca/fc` | `tdotevent.ca/fc` |
+|---|---|---|
+| PHP files | 264 | 264 |
+| ...mode | **all** `-rw-r--r--` | **all** `-rw-r--r--` |
+| ...owner | **all** uid `1001731297` | **all** uid `1001731297` |
+| Directories | 13 × `drwxr-xr-x` | 14 × `drwxr-xr-x` |
+| Files missing group/other read | 0 | 0 |
+| Files owned by another uid | 0 | 0 |
+
+And static content on the *failing* host is served perfectly, by Apache, at the same moment PHP
+fails:
+
+| URL | Result |
+|---|---|
+| `https://findtorontoevents.ca/fc/index.html` | **200**, 9,624 B, `Last-Modified` intact |
+| `https://findtorontoevents.ca/sitemap.xml` | **200**, 10,165 B |
+| `https://findtorontoevents.ca/fc/api/ping.php` | **500** `mod_fcgid: error reading data from FastCGI server` |
+| `https://tdotevent.ca/fc/api/ping.php` (control) | **200** |
+
+So on `findtorontoevents.ca`: Apache up, docroot right, ownership right, permissions right, files
+readable, disk fine — and only PHP execution broken. That isolates the fault to the FastCGI process
+pool for that vhost, which is what the ticket asks them to inspect (`php-cgi` process counts and
+state, `FcgidMaxProcesses` / `FcgidMaxProcessesPerClass` / `FcgidBusyTimeout`, and whether stuck
+processes are being reaped, compared against `tdotevent.ca` on the same server).
+
+## Debug endpoints removed
+
+`test_config_diag.php`, `full_diagnostic.php`, `streamer_updates_diagnostic.php` — deleted from
+**both** docroots, verified absent. Four more pre-existing untracked diagnostic endpoints remain and
+are **not** removed (they are not mine and deleting them was not requested):
+
+| Endpoint | Guest response | Problem |
+|---|---|---|
+| `diagnose_accounts.php` | 200 | dumps all 117 creators and the JSON structure for user 2 |
+| `diagnose_user2_list.php` | 200 | dumps user 2's list |
+| `diagnose_data_mismatch.php` | 200 | PHP parse error text (leaks the filesystem path) |
+| `diagnostic_brunitarte.php` | 401 | gated, harmless |
+
+The first two are an unauthenticated data leak of a real user's creator list and are worth deleting.
