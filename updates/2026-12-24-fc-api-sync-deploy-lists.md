@@ -84,6 +84,11 @@ and every delete is scoped to rows containing its own `probe-creator-` marker. A
 was added before it: those files are uploaded to and executed on the 5.2 host, and two of them
 had shipped unscanned. Repo-wide run: 150 files, 0 findings, 0 baselined.
 
+Note it is a fix to the **existing** lint, not a second one: `tools/validate_php52.py` already
+existed for a narrower check (`php52-gate.yml` scans `investments`); that gap is untouched here
+because it is a different scope, not a duplicate path. What was missing was this tree in
+`DEFAULT_ROOTS` — and, as the correction below records, in the workflow's `paths`.
+
 `db-sync-bidirectional.yml` gains the step immediately after the read-only diagnostic. Failure
 policy is deliberate: **unreachable = unknown** (a warning — `.ca` answers 500 whenever a mirror
 export is running), while a served file without the fold marker, or three surviving rows, fails
@@ -154,3 +159,17 @@ returned 0 entries. The earlier 55-row whole-DB backlog is empty.
 The `md5 60ce4eabad45e92ed914a66b68846cc5` quoted for `sync_log.php` earlier in this
 repo's notes is the **CRLF checkout** of the same file (7366 B, 170 CRLF pairs); the
 blob/LF form — what the servers hold — is `b2f60b5216…`. Not a version drift.
+
+## Correction: a lint root that cannot be triggered is not coverage
+
+(Two commits, so this is not hidden: the root went in first and this trigger fix follows it up.)
+
+Adding `scripts/sync` to `DEFAULT_ROOTS` is only half the fix. `.github/workflows/
+php52-compat-lint.yml` `paths` did not list the tree, so an edit to a `scripts/sync/*.php`
+file alone would not have started the gate — the new root would be scanned only when some
+*other* file in `paths` changed in the same PR. `paths` (both `pull_request` and `push`)
+now carries `scripts/sync/**/*.php`, and the gate's own header comment records why: the
+tree deploys to `/findtorontoevents.ca/_sync_tmp` and executes on the 5.2 host.
+
+The same self-describing gap as #2641 (a gate whose own file could not retrigger it), one
+level down: a root whose own files could not retrigger the scan.
