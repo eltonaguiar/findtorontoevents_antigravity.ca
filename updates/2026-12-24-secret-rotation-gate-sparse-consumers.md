@@ -8,8 +8,9 @@ running `tools/check_secret_rotation.py`. It is meant to exit 1 while a
 registered credential is inside its `warn_days` window or past `expiry`, open
 exactly one sticky `[security]` issue, and close that issue by itself on the
 first green run. Three things were wrong with it once `DB_PASS_*` was added to
-the registry (that entry is in PR #2677 only; `origin/main` registers `GH_PAT`
-alone, which is why all 17 scheduled runs so far are green).
+the registry. That entry landed with PR #2677 as `6500b37bb94` on 2026-12-24;
+every scheduled run before that merge carried `GH_PAT` alone and was green, so
+the first fire to exercise this path is the `13 7 * * *` run after it.
 
 Measured on a real dispatched run, `51657293471`, ref `fix/db-password-rotation`
 at `eec40d36cd0f`, 2026-12-24T19:58:33Z, conclusion `failure`.
@@ -95,5 +96,6 @@ Run after the last edit:
 
 Not fixed here, and out of scope: the credential itself. `DB_PASS_*` is expired
 and rotation is panel-only (no `CREATE USER` / `ALTER USER`; `mysql.user` is
-errno 1142), so only the account owner can move the expiry. PR #2677 is not
-merged by this change and this change does not touch it.
+errno 1142), so only the account owner can move the expiry. The PR that carries
+this fix touches neither the credential nor PR #2677, which merged as
+`6500b37bb94` before this branch's base.

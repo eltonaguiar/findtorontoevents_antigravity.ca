@@ -830,6 +830,23 @@ jobs:
           # stocks' at_local_picks from 100s to 2114s, marked 398 tables failed, and the
           # export ended 7/8 with nothing left to retry: the ladder's cap was spent on one
           # table instead of on the 397 not yet attempted.
+          #
+          # 2026-12-24: tables the RUNNER itself declined, with its own reason, keyed by
+          # `<db>.<table>`. They are not failures of this run and not retryable: the
+          # runner refuses a table whose catalogue size says its dump cannot fit one
+          # request (EXPORT_MAX_TABLE_BYTES), because holding that child is what answers
+          # 500 to every PHP request on the vhost. Reported as warnings each run - the
+          # mirror keeps its earlier copy, which is a stale-table fact worth seeing - but
+          # a refusal is not something a retry or a pause can fix, so it must not turn the
+          # run red and teach the next reader to ignore the alert. Keyed, not a list, so a
+          # deferred re-run replaces its entry instead of repeating it.
+          declined = {}
+          # 2026-12-24: per-table dump seconds, printed as each table lands. The guard's
+          # byte ceiling is compared against a catalogue ESTIMATE that under-reads by up
+          # to 10x here (at_filter_log: 131.3 MB catalogued, 196.9 MB of text), so the
+          # only way to set the next ceiling from evidence instead of argument is to print
+          # what each table actually cost. Keyed, so a retry overwrites its own number.
+          table_secs = {}
           queue = list(databases)
           attempted = set()
           done = set()        # databases whose dump on disk is complete
@@ -982,6 +999,7 @@ jobs:
 
               def _fetch_table(table):
                   key = f"{dbname}.{table}"
+                  _t_sent = time.time()
                   # One attempt with a timeout that outlives the server's own 600 s
                   # set_time_limit. The default 3 x 300 s + 2 x 10 s = 920 s worst case
                   # was both longer AND useless: a dump taking 300-600 s was aborted
@@ -1001,12 +1019,26 @@ jobs:
                   # duplicate every other table on import.
                   b64 = dumps.get(key)
                   if not b64:
+                      # 2026-12-24: the runner may answer 200 with `errors` and no dump,
+                      # which is a refusal it chose, not a broken response. Surfacing the
+                      # reason is what lets the caller tell "this table cannot be exported
+                      # in one request" apart from a contract fault - and stop re-sending
+                      # it, which is what armed the FastCGI stall nine times in run
+                      # 51650070462. `runner refused: ` is the marker the caller matches.
+                      _errs = data.get('errors') or []
+                      if _errs:
+                          _why = '; '.join(str(e) for e in _errs[:2])
+                          if _why.startswith(key + ': '):
+                              _why = _why[len(key) + 2:]
+                          return table, None, f"{key}: runner refused: {_why}", 0
                       # A missing key is a contract fault, never a retryable one.
                       return table, None, f"{key}: not in response ({list(dumps)[:3]})", 0
                   try:
-                      return table, gzip.decompress(base64.b64decode(b64)), None, 0
+                      chunk = gzip.decompress(base64.b64decode(b64))
                   except Exception as exc:
                       return table, None, f"{key}: decode failed: {exc}", 0
+                  table_secs[key] = time.time() - _t_sent
+                  return table, chunk, None, 0
 
               # 2026-12-24 (run 51589533963): a 5xx means the shared host refused; it is
               # not a statement about the table. Pacing at 2 and retrying twice, 15 s
@@ -1026,6 +1058,11 @@ jobs:
               # fix, is never retried, and keeps its own message.
               got = {}
               failed = {}        # table -> last error, for tables that never landed
+              # table -> the runner's reason, for tables it declined to dump at all.
+              # Kept apart from `failed` so they are neither retried nor reported as
+              # failures; see the `declined` note above. Not named `refused`: this pass
+              # already uses that for its per-wave count of 5xx answers.
+              declined_here = {}
               last_code = {}     # table -> its last HTTP 5xx, to pick the right wait
               # When that code was recorded, as the value of `served[0]` at that moment.
               # A 503 only says "the host is refusing now" while no table has landed
@@ -1335,6 +1372,26 @@ jobs:
                                   served[0] = time.time()
                                   host_refused[0] = False
                                   codes.append(0)
+                                  _secs = table_secs.get(f"{dbname}.{table}")
+                                  if _secs is not None and len(chunk) >= 1048576:
+                                      print(f"   {dbname}.{table}: "
+                                            f"{len(chunk) / 1048576:.1f} MB SQL in "
+                                            f"{_secs:.1f}s")
+                                  continue
+                              if code == 0 and "runner refused: " in str(err):
+                                  # Final from the first answer: the runner looked at the
+                                  # table's own catalogue size and declined. Re-sending it
+                                  # is what armed the FastCGI stall nine times in run
+                                  # 51650070462, so it never enters `failed` (no retry, no
+                                  # deferred re-run) nor `retryable`. A 200 carrying a JSON
+                                  # refusal also came from a PHP child the host served, so
+                                  # nothing is refusing right now.
+                                  host_refused[0] = False
+                                  declined_here[table] = err
+                                  failed.pop(table, None)
+                                  retryable.discard(table)
+                                  codes.append(0)
+                                  print(f"   {dbname}: {err} ({elapsed()})")
                                   continue
                               failed[table] = err
                               if code:
@@ -1618,6 +1675,14 @@ jobs:
               # dump it replaces; pool.map already returns in wave order.
               chunks = [got[t] for t in tables if t in got]
               table_errors = [failed[t] for t in tables if t in failed]
+              declined.update(declined_here)
+              # Said next to the database's own line: the dump is as complete as one
+              # request per table allows, and the tables it left out are named.
+              _left = [t for t in tables if t in declined_here]
+              if _left:
+                  print(f"   {dbname}: {len(_left)} table(s) declined by the runner as too "
+                        f"large for one request, the mirror keeps its earlier copy: "
+                        f"{', '.join(_left[:5])}" + (" ..." if len(_left) > 5 else ""))
               if skipped:
                   msg = (f"{dbname}: {len(skipped)} of {len(tables)} table(s) skipped - "
                          f"export budget of {BUDGET_S}s spent after {elapsed()}")
@@ -1667,12 +1732,16 @@ jobs:
           # 2026-12-24: persist the outcome so the always() Summary step can fail the run.
           try:
               with open('/tmp/db_sync_status.json', 'w') as _sf:
-                  json.dump({'exported': exported, 'total': len(databases), 'errors': errors}, _sf)
+                  json.dump({'exported': exported, 'total': len(databases), 'errors': errors,
+                             'declined': list(declined.values())}, _sf)
           except Exception as _exc:
               print(f"::warning::could not write /tmp/db_sync_status.json: {_exc}")
 
           print(f"\n{'='*50}")
           print(f"Total exported: {exported}/{len(databases)} in {elapsed()}")
+          for _d in declined.values():
+              print(f"::warning title=db-sync oversized table::not exported, the mirror "
+                    f"keeps its earlier copy: {_d}")
           if errors:
               print(f"Errors: {errors}")
               # A partially exported database is still uploaded and imported, so
@@ -1911,7 +1980,15 @@ jobs:
               print('::error::db-sync did not record an export status - the export step died before writing it. Treat this run as incomplete.')
               sys.exit(1)
           s = json.loads(p.read_text())
-          print(f"| **Databases** | {s['exported']}/{s['total']} exported cleanly |")
+          _big = len(s.get('declined') or [])
+          print(f"| **Databases** | {s['exported']}/{s['total']} exported cleanly"
+                + (f", {_big} oversized table(s) declined - see the warnings above"
+                   if _big else "") + " |")
+          # A table the runner declined by size is a declared limit, not a run failure: a
+          # warning with the reason is visible without being a red run that nobody can
+          # fix by retrying. Everything else still fails the run.
+          for d in s.get('declined', [])[:20]:
+              print(f"::warning::db-sync oversized table (mirror keeps its earlier copy): {d}")
           if s['errors'] or s['exported'] < s['total']:
               print(f"::error::db-sync: {s['exported']}/{s['total']} databases exported cleanly; a partial sync is a failure, not a green run")
               for e in s['errors'][:20]:
