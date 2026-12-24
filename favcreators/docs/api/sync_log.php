@@ -21,6 +21,52 @@ if (!function_exists('sync_log_write')) {
     }
 
     /**
+     * Tables merged Last-Write-Wins.
+     *
+     * Keep in step with sync_get_merge_strategies() in scripts/sync/sync_config.php:
+     * tests/test_sync_changelog_coalesce.py fails when the two lists disagree.
+     */
+    function _sync_log_lww_tables() {
+        return array(
+            'users',
+            'user_lists',
+            'user_notes',
+            'user_secondary_notes',
+            'user_link_lists',
+            'user_preferences',
+            'accountability_reminder_settings',
+            'shared_playlists',
+        );
+    }
+
+    /**
+     * Drop the unsynced changelog rows this write supersedes.
+     *
+     * A Last-Write-Wins row only needs its newest version: apply compares
+     * sync_version and discards a version older than the target's own. Keeping the
+     * intermediate versions costs one full row body each -- user_lists carries the
+     * whole ~175 KB creator blob -- and the export then ships blobs nothing will
+     * ever apply. Deleting the older unsynced rows of the same
+     * table + row_key + origin leaves exactly one row: the newest.
+     *
+     * Rows already sent to a destination are left alone (synced_to is non-empty
+     * once a destination marked them); pruning those is db_sync_prune.php's job,
+     * on its own retention window.
+     */
+    function _sync_log_supersede($conn, $table, $row_key, $origin, $sv) {
+        if ((int) $sv < 1) return;
+        if (!in_array($table, _sync_log_lww_tables(), true)) return;
+
+        $sql = "DELETE FROM sync_changelog "
+             . "WHERE table_name = '" . $conn->real_escape_string($table) . "' "
+             . "AND row_key = '" . $conn->real_escape_string($row_key) . "' "
+             . "AND origin_site = '" . $conn->real_escape_string($origin) . "' "
+             . "AND sync_version <= " . (int) $sv . " "
+             . "AND (synced_to IS NULL OR synced_to = '' OR synced_to = '[]')";
+        @$conn->query($sql);
+    }
+
+    /**
      * @param object $conn       mysqli connection
      * @param string $table      Table name
      * @param string $operation  'INSERT', 'UPDATE', or 'DELETE'
@@ -62,6 +108,11 @@ if (!function_exists('sync_log_write')) {
         }
 
         $now = gmdate('Y-m-d H:i:s');
+
+        // A newer version of an LWW row makes every earlier unsynced version dead weight.
+        if ($operation === 'UPDATE' || $operation === 'INSERT') {
+            _sync_log_supersede($conn, $table, $row_key, $origin, $sv);
+        }
 
         $sql = "INSERT INTO sync_changelog "
              . "(table_name, operation, row_key, row_data, user_email, origin_site, sync_version, changed_at) "
