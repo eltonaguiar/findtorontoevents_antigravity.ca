@@ -75,6 +75,7 @@ def evaluate(registry, today, root=ROOT):
                "expiry": entry.get("expiry"), "status": "ok", "days_left": None,
                "warn_days": int(entry.get("warn_days", default_warn)),
                "purpose": entry.get("purpose"),
+               "on_expiry": entry.get("on_expiry"),
                "confirmed_at": entry.get("confirmed_at")}
         missing = [field for field in REQUIRED if not entry.get(field)]
         if missing:
@@ -173,10 +174,14 @@ def main(argv=None):
 
     if not doc["ok"]:
         for row in doc["due"]:
-            print("::error::`%s` is %s: expiry %s, %s day(s) left (owner %s) - the "
-                  "registry mirror fast path dies silently when this credential does"
+            # The consequence comes from the row: a database password does not
+            # kill the registry mirror fast path, and printing that it does sends
+            # the reader to the wrong file.
+            print("::error::`%s` is %s: expiry %s, %s day(s) left (owner %s) - %s"
                   % (row.get("name"), row["status"], row.get("expiry"),
-                     row.get("days_left"), row.get("owner")))
+                     row.get("days_left"), row.get("owner"),
+                     row.get("on_expiry")
+                     or "nothing in this repository observes its expiry"))
         for failure in doc["failures"]:
             print("::error::secret rotation registry: %s" % failure)
         return 1
