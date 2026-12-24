@@ -20,7 +20,10 @@ from pathlib import Path
 import pytest
 
 from alpha_engine.money_ready_verdict import NB_TRIALS_BY_CLASS, _dsr_gate
-from tools.dsr_trial_baseline_report import audit, measure
+from tools import dsr_trial_baseline_report as baseline_report
+from tools.dsr_trial_baseline_report import (
+    LEGACY_SHRUNK_CLASSES, audit, measure,
+)
 
 REGISTRY = Path(__file__).resolve().parents[1] / "audit_dashboard" / "data" / "pf_registry.json"
 # Alternating, non-degenerate-variance fixture (n=80).
@@ -96,6 +99,34 @@ def test_over_still_fires_when_the_baseline_exceeds_every_evidence():
     bad = {r["class"]: r for r in audit(m) if r["state"] == "OVER"}
     assert "ETF" in bad
     assert "exceeds 1 tested strategy cells" in bad["ETF"]["problems"][0]
+
+
+def test_only_allowlisted_legacy_classes_report_shrunk():
+    """The SHRUNK carve-out must stay exactly LEGACY_SHRUNK_CLASSES.
+
+    If a new class starts reporting SHRUNK (a newly invented label, an
+    over-counted baseline, a dropped cell), this fails instead of passing CI
+    silently. The shipped registry currently carries both allowlisted labels.
+    """
+    registry = json.loads(REGISTRY.read_text())
+    shrunk = {r["class"] for r in audit(measure(registry))
+              if r["state"] == "SHRUNK"}
+    assert shrunk == set(LEGACY_SHRUNK_CLASSES), shrunk
+
+
+def test_a_new_noncanonical_label_is_over_not_shrunk(monkeypatch):
+    """An allowlist, not 'everything non-canonical': MEMECOIN stays OVER.
+
+    Reproduces the hole MausBot-EltonsDesktop reported: a class outside
+    CANONICAL_ASSET_CLASSES with an over-counted baseline used to audit as
+    SHRUNK and pass the CI test. Only MEME and PENNY_STOCK may be SHRUNK.
+    """
+    monkeypatch.setitem(baseline_report.NB_TRIALS_BY_CLASS, "MEMECOIN", 5)
+    m = measure({"by_asset_class_strategy": [_row("MEMECOIN", "only-one")]},
+                ledger={"cells": []})
+    rows = {r["class"]: r for r in audit(m)}
+    assert rows["MEMECOIN"]["state"] == "OVER", rows["MEMECOIN"]
+    assert "exceeds 1 tested strategy cells" in rows["MEMECOIN"]["problems"][0]
 
 
 def test_shipped_registry_evidences_the_bond_and_etf_baselines():
