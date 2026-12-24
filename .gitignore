@@ -71,6 +71,19 @@ __pycache__/
 # Environment files
 .env
 *.env
+# Any dotenv variant, not just `.env` and `.env.local`: the two-line rule above let
+# `favcreators/docs/api/.env.events` and `favcreators/public/api/.env.events` be
+# committed (a1f99c355562, 2026-12-17) with a real EVENTS_MYSQL_* password, because
+# `.env.events` has no `.env` suffix. tools/scan_credentials_git.py now flags any
+# `.env` basename for the same reason; keep the two rules in step.
+.env.*
+*.env.*
+# ...while the placeholders people are supposed to commit stay committable.
+!.env.example
+!*.env.example
+!*.env.template
+!*.env.sample
+!*.env.dist
 movies-db-private.php
 **/.movies-db-private/credentials.php
 # Local spend ledger (sensitive usage/cost telemetry — FreeLLM)
