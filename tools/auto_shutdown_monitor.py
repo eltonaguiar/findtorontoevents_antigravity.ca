@@ -318,13 +318,21 @@ STRATEGY_SQL = ("SELECT strategy, COUNT(*) AS n, AVG(pnl_pct) AS avg_pnl_pct, "
                 "GROUP BY strategy HAVING COUNT(*) >= %s ORDER BY n DESC")
 
 # A win rate says how many closes came out positive, never what kind of close
-# they were. On 2026-12-24 non_crypto_consensus read WR=1% over 100 closes
-# whose worst was only -2.0%, while the WON/LOST-only view of the same strategy
-# read 52.9% over 223: the two surfaces differ by which statuses they count, not
-# by the trades. Without the mix in the report a reader cannot tell a resolved
-# bleed from a resolver writing the wrong status on a live signal, and the fix
-# for those is not the same fix. Over the same window as the verdict, like the
-# strategy breakdown.
+# they were: two surfaces differ by which statuses they count, not by the trades.
+# Without the mix in the report a reader cannot tell a resolved bleed from a
+# resolver writing the wrong status on a live signal, and the fix for those is
+# not the same fix. Over the same window as the verdict, like the strategy
+# breakdown.
+#
+# Measured, not asserted (live ejaguiar1_stocks.trading_picks, 2026-12-24;
+# reproducible with the SQL below): non_crypto_consensus's gate-counted last 100
+# closes are exactly LOST n=99 (0 wins, avg -0.14%) and TP_HIT n=1 (1 win,
+# avg +4.52%) - no third status appears - and those 100 closes span
+# 2026-05-06..2026-12-22 over 9 distinct close days, so "last 100 closes" is a
+# sparse label history, not a recent sample. 24,491 of the source's 24,721
+# closed rows carry TIME_EXIT, which CLOSED_STATUSES does not include (see
+# issue #2620). Table-wide, status 'WON', 'WIN' and 'LOSS' are never written, so
+# a mix line naming them names a status the resolver does not emit.
 STATUS_SQL = ("SELECT status, COUNT(*) AS n, AVG(pnl_pct) AS avg_pnl_pct, "
               "SUM(CASE WHEN pnl_pct > 0 THEN 1 ELSE 0 END) AS wins "
               "FROM (SELECT status, pnl_pct FROM trading_picks "

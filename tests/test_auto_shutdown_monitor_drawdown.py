@@ -669,20 +669,22 @@ def test_strategy_breakdown_covers_the_window_it_explains():
 
 
 def test_status_mix_separates_a_resolver_artifact(capsys):
-    """non_crypto_consensus read WR=1% over 100 closes whose worst was -2.0%,
-    while the same strategy's WON/LOST-only view read 52.9% over 223. Two
-    surfaces, one set of trades: only the status mix says which statuses the
-    gate-counted closes are, and therefore whether the WR is an edge or a label."""
-    rows = [{"status": "EXPIRED", "n": 63, "avg_pnl_pct": -0.31, "wins": 0},
-            {"status": "LOST", "n": 35, "avg_pnl_pct": -0.42, "wins": 0},
-            {"status": "WON", "n": 2, "avg_pnl_pct": 0.55, "wins": 2}]
+    """The fixture below is the mix measured on live trading_picks for
+    non_crypto_consensus on 2026-12-24, not an invented one: its gate-counted
+    last 100 closes are LOST n=99 (0 wins) and TP_HIT n=1 (1 win), and no third
+    status appears. A win rate over those closes is a statement about how the
+    resolver labelled 99 losses, so the mix - not the WR - is what tells a
+    reader whether the number is an edge or a label."""
+    rows = [{"status": "LOST", "n": 99, "avg_pnl_pct": -0.1362, "wins": 0},
+            {"status": "TP_HIT", "n": 1, "avg_pnl_pct": 4.52, "wins": 1}]
     rep = mon.diagnose_source(FakeDB({"s": DEAD_SOURCE[:100]}, statuses={"s": rows}).cursor(),
                               "s")
-    assert [s["status"] for s in rep["statuses"]] == ["EXPIRED", "LOST", "WON"]
-    assert rep["statuses"][2]["wr"] == 1.0
+    assert [s["status"] for s in rep["statuses"]] == ["LOST", "TP_HIT"]
+    assert rep["statuses"][1]["wr"] == 1.0
+    assert rep["statuses"][0]["wr"] == 0.0
     mon.print_diagnosis([rep])
     out = capsys.readouterr().out
-    assert "by status: EXPIRED n=63 WR=0% net=-0.31%, LOST n=35 WR=0% net=-0.42%" in out
+    assert "by status: LOST n=99 WR=0% net=-0.14%, TP_HIT n=1 WR=100% net=+4.52%" in out
 
 
 def test_status_mix_covers_the_window_it_explains():
