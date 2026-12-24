@@ -42,6 +42,18 @@ WORKFLOW_DIR = REPO_ROOT / ".github" / "workflows"
 # one of these first (see the 2026-12-01 note in forward-observations-ingest.yml).
 SERVED_DOCROOTS = ("findtorontoevents.ca", "tdotevent.ca")
 
+# Served PHP that is NOT a transient runner and must NOT be swept. Each entry
+# is a live dependency of a served endpoint:
+#   `.fwd-db-private/credentials.php` (PR #2727) holds the stocks DB password
+#   that `_fwd_read_tmp.php` requires, inside a directory the server answers with
+#   403 (`Deny from all`). db-sync's sweep overwrites names with a 404 stub, so
+#   sweeping this would break the read endpoint until the next ingest run.
+#   mirror-site.yml excludes `.fwd-db-private/` on every leg, so no copy can be
+#   laundered into /tdotevent.ca; test_persistent_credential_dir_is_not_laundered
+#   pins that and test_every_served_php_upload_is_swept still fails on any other
+#   unlisted upload.
+PERSISTENT_SERVED_PHP = {".fwd-db-private/credentials.php"}
+
 # `put /tmp/thing.php -o name.php`. The local side is a path or a heredoc body,
 # so the uploaded name is the operand after `-o`. Workflows also pass the name
 # as an env var (`-o $EXPORT_SCRIPT_PATH`), which `resolve_env` below expands.
@@ -195,7 +207,7 @@ def test_every_served_php_upload_is_swept() -> None:
         f"{workflow}: {name}"
         for workflow, names in uploads.items()
         for name in names
-        if name not in swept
+        if name not in swept and name not in PERSISTENT_SERVED_PHP
     }
     assert not uncovered, (
         "these workflows upload PHP into a served 50webs docroot but "
@@ -222,6 +234,22 @@ def test_mirror_does_not_launder_transient_names() -> None:
             "/tmp/site_mirror and the upload into /tdotevent.ca, otherwise a single "
             "leftover in .ca is copied into the second served docroot and outlives "
             "the run that created it"
+        )
+
+
+def test_persistent_credential_dir_is_not_laundered() -> None:
+    """The one non-transient served PHP stays out of the mirror in both directions."""
+    mirror_text = (WORKFLOW_DIR / "mirror-site.yml").read_text(encoding="utf-8")
+    assert mirror_text.count("--exclude='^\\.fwd-db-private/'") >= 2, (
+        "mirror-site.yml must exclude .fwd-db-private/ from the download into "
+        "/tmp/site_mirror and every upload, otherwise the credential file the .ca "
+        "read endpoint needs is copied into another served docroot"
+    )
+    ingest_text = (WORKFLOW_DIR / "forward-observations-ingest.yml").read_text(encoding="utf-8")
+    for name in sorted(PERSISTENT_SERVED_PHP):
+        assert name in ingest_text, (
+            f"{name} is allowlisted here but no longer uploaded by forward-observations-ingest.yml; "
+            "remove it from PERSISTENT_SERVED_PHP"
         )
 
 
