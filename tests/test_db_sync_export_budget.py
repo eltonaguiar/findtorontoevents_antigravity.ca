@@ -26,6 +26,7 @@ stubbed ``urllib.request.urlopen``.
 from __future__ import annotations
 
 import base64
+import collections
 import gzip
 import io
 import json
@@ -479,13 +480,21 @@ def test_a_500_wave_over_the_whole_database_is_read_as_a_host_window(tmp_path, m
 
     Twelve unsent tables is more than any handful of dead ones can explain, so the
     ladder must run to the full window instead of the short 500 cap.
+
+    Every database refuses here: the cross-database probe added for run 51641287262
+    would otherwise land a table of the NEXT database on its first try and correctly
+    read this as a stocks-only refusal. A real host window is the case where nothing
+    answers, and that is what keeps the long ladder.
     """
     monkeypatch.setitem(TABLES, "ejaguiar1_stocks", [f"h{i}" for i in range(1, 13)])
     monkeypatch.setattr(time, "sleep", lambda s: None)
+    every_table = tuple(t for n in TABLES.values() for t in n)
     text, calls, exit_code, _ = _run_export(
-        tmp_path, monkeypatch, workers=1, dead_tables=tuple(TABLES["ejaguiar1_stocks"]))
-    assert "cap 1800s" in text, text
+        tmp_path, monkeypatch, workers=1, dead_tables=every_table)
+    cap = re.search(r"cap (\d+)s", text)
+    assert cap and int(cap.group(1)) >= 1800, text
     assert "cap 300s" not in text, text
+    assert "while other databases were being served" not in text, text
     # And the run still says so plainly instead of looking clean.
     assert "still failing on 5xx" in text and "nothing exported" in text, text
 
@@ -550,3 +559,78 @@ def test_a_late_500_window_too_small_to_count_is_proved_by_a_probe(tmp_path, mon
     assert "excused as per-table are re-tried" in text, (
         "a table excused as per-table inside the window was never re-tried: " + text
     )
+
+
+def test_a_pass_that_steps_aside_resumes_at_a_table_it_never_sent(tmp_path, monkeypatch):
+    """Every retry pass used to reopen on the table that had just refused.
+
+    Run 51641287262 asked ``at_local_picks`` first in all seven passes: the pass steps
+    aside, records the tables behind it as ``not attempted``, and the next pass rebuilt
+    the queue in the same SHOW TABLES order - so the same table refused again and the
+    tables behind it were never sent at all. A retry pass now charges only the tables it
+    actually sends, and rotates ``todo`` so each pass spends its wave on a table nothing
+    has been learnt about.
+
+    Every one of the 40 tables here is dead, which is worse than the live database: nine
+    rungs cannot reach all 40 either way. What they must not do is spend rungs re-asking
+    the table they already opened on. Measured: ``origin/main`` sends 144 requests to
+    these tables, reaches 7 of the 40, and asks one of them 48 times; with the rotation
+    the same nine rungs reach 22 of the 40 and never ask any table more than 18 times.
+    """
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    names = [f"s{i:02d}" for i in range(40)]
+    monkeypatch.setitem(TABLES, "ejaguiar1_stocks", names)
+    # Every table of every database is dead, so the cross-database probe cannot cut the
+    # ladder short - the rungs are what this test measures.
+    every_table = tuple(t for n in TABLES.values() for t in n)
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=1, dead_tables=every_table)
+    asks = collections.Counter(t for db, t in calls if db.endswith("stocks") and t in names)
+    assert sum(asks.values()) > 40, text
+    assert len(asks) > max(asks.values()), (
+        f"the ladder sent {sum(asks.values())} requests but reached only {len(asks)} of the "
+        f"{len(names)} dead tables, re-asking one of them {max(asks.values())} times: every "
+        f"rung reopened on the table that had just refused\n{text}")
+    assert "ejaguiar1_stocks: no tables exported" in text, text
+
+
+def test_a_database_only_refusal_is_not_waited_out_as_a_host_window(tmp_path, monkeypatch):
+    """A database refusing its own tables is not a host window, and must not be slept on.
+
+    Run 51641287262: stocks exported 79 of 477 tables, then every stocks table answered
+    500 while the NEXT database exported normally 430 s later. Every probe candidate was
+    a stocks table, so the ladder spent 1710 s of its 1800 s cap waiting for a host that
+    was serving - ``retrying 12 table(s) ... after a 480s pause`` and then
+    ``still failing on 5xx after 1710s of waiting (cap 1800s)``. Asking ONE table of
+    another database settles it in two cheap requests instead.
+    """
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    monkeypatch.setitem(TABLES, "ejaguiar1_stocks", [f"h{i}" for i in range(1, 13)])
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=1, dead_tables=tuple(TABLES["ejaguiar1_stocks"]))
+    assert "is being served right now" in text, text
+    assert "this database's own tables are refusing, not the host" in text, text
+    # The probe really asked a different database and it landed - cheaply. A probe that
+    # spends a real export's 620 s asking one table is the budget loss it exists to stop,
+    # so every sub-620 request in the run belongs to one: a 60 s list, then a 120 s table,
+    # once per attempt at this database (its deferred re-run probes again).
+    probe_to = [to for to in _run_export.last_timeouts if to < 620]
+    assert probe_to and probe_to == [60, 120] * (len(probe_to) // 2), (
+        f"the cross-database probe did not stay within its own budget: {probe_to}")
+    assert any(db != "ejaguiar1_stocks" and t != "<list>" for (db, t) in calls), calls
+    # The ladder kept the SHORT cap and stopped there, instead of sleeping 480 s twice
+    # for a host that was serving the whole time. Run 51641287262's give-up line was
+    # `still failing on 5xx after 1710s of waiting (cap 1800s)`; this one must name the
+    # 300 s cap and must have stopped within the first three rungs.
+    gave_up = re.search(r"still failing on 5xx after (\d+)s of waiting "
+                        r"\(cap (\d+)s, while other databases were being served\)", text)
+    assert gave_up, text
+    assert int(gave_up.group(2)) == 300, (
+        f"a database-scoped refusal kept the long ladder: cap {gave_up.group(2)}s")
+    assert int(gave_up.group(1)) < 400, (
+        f"the ladder waited {gave_up.group(1)}s on a database whose own tables refuse")
+    assert "after a 480s pause" not in text, text
+    # The rest of the export is untouched, and the run says what it lost.
+    assert "ejaguiar1_stocks: no tables exported" in text, text
+    assert "ejaguiar1_deals: 2/2 tables" in text, text
+    assert exit_code == 0, text
