@@ -60,7 +60,11 @@ import asset_class_scan as acs  # noqa: E402
 import crypto_scan as cs  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
+# The tracked copy was deleted on 2026-12-24 (it was a 27 MB frozen backup re-sent to
+# every host on each deploy). The blob still lives in git, so the snapshot is read from
+# a ref instead of the working tree; the default names the canonical one.
 DEFAULT_SNAPSHOT = "audit_dashboard/data/dashboard_data.snapshot-2026-12-03.json"
+DEFAULT_SNAPSHOT_REF = "subq/ml-scan-2026-12-03"
 DEFAULT_HORIZON_BARS = 20
 EXCLUDED_STRATEGY = "luxalgo_confluence"
 BENCHMARK = "BTC-USD"
@@ -695,6 +699,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.selftest:
         return selftest()
     snapshot = args.snapshot if os.path.isabs(args.snapshot) else os.path.join(ROOT, args.snapshot)
+    if not os.path.exists(snapshot):
+        raise SystemExit(
+            f"snapshot not found: {snapshot}\n"
+            f"The tracked copy was removed on 2026-12-24; the blob is still in git:\n"
+            f"  git show {DEFAULT_SNAPSHOT_REF}:{DEFAULT_SNAPSHOT} > /tmp/snap.json\n"
+            f"  python3 trading_scan/pod_b_rerun.py --snapshot /tmp/snap.json"
+        )
     result = run(snapshot, fetch=args.fetch)
     text = json.dumps(result, indent=1, default=str)
     if args.json_out:

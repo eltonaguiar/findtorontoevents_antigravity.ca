@@ -127,6 +127,14 @@ paths:
   ".github/workflows/picks-now-live-pnl.yml":
     ignore:
       - 'unexpected key "queue" for "concurrency" section'
+  # 2026-12-24: docroot-retire.yml and mirror-site.yml share the literal group
+  # `mirror-site`, so both need `queue: max` (one member alone leaves the group
+  # at one pending slot). Both therefore need the same scoped exemption as every
+  # other `concurrency.queue` user; tests/test_workflow_lint_gate.py fails if
+  # either set and this one disagree.
+  ".github/workflows/docroot-retire.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
   ".github/workflows/mirror-site.yml":
     ignore:
       - 'unexpected key "queue" for "concurrency" section'
