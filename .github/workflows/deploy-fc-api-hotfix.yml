@@ -151,6 +151,16 @@ jobs:
           # Using list of tuples to avoid Python dict duplicate-key bug
           files = [
               ("favcreators/docs/api/.htaccess", "findtorontoevents.ca/fc/api/.htaccess"),
+              # 2026-12-24: /fc/api/ is the path the live frontend calls, and these six
+              # files are its dependency closure (save_creators requires session_auth,
+              # db_connect, ensure_tables, db_schema and sync_log). Every one of them
+              # already answers on the host, but none was shipped by this workflow, so a
+              # redeploy could not repair them.
+              ("favcreators/docs/api/save_creators.php", "findtorontoevents.ca/fc/api/save_creators.php"),
+              ("favcreators/docs/api/sync_log.php", "findtorontoevents.ca/fc/api/sync_log.php"),
+              ("favcreators/docs/api/session_auth.php", "findtorontoevents.ca/fc/api/session_auth.php"),
+              ("favcreators/docs/api/ensure_tables.php", "findtorontoevents.ca/fc/api/ensure_tables.php"),
+              ("favcreators/docs/api/db_schema.php", "findtorontoevents.ca/fc/api/db_schema.php"),
               ("favcreators/docs/api/db_test.php", "findtorontoevents.ca/fc/api/db_test.php"),
               ("favcreators/docs/api/debug_paths.php", "findtorontoevents.ca/fc/api/debug_paths.php"),
               ("favcreators/docs/api/diag_list_state.php", "findtorontoevents.ca/fc/api/diag_list_state.php"),
@@ -181,6 +191,8 @@ jobs:
               ("favcreators/docs/api/get_streamer_last_seen_public.php", "findtorontoevents.ca/favcreators/api/get_streamer_last_seen_public.php"),
 
               ("favcreators/docs/api/sync_log.php", "findtorontoevents.ca/favcreators/api/sync_log.php"),
+              ("favcreators/docs/api/save_creators.php", "findtorontoevents.ca/favcreators/api/save_creators.php"),
+              ("favcreators/docs/api/db_schema.php", "findtorontoevents.ca/favcreators/api/db_schema.php"),
               ("favcreators/docs/api/db_test.php", "findtorontoevents.ca/favcreators/api/db_test.php"),
               ("favcreators/docs/api/debug_paths.php", "findtorontoevents.ca/favcreators/api/debug_paths.php"),
               ("favcreators/docs/api/diag_list_state.php", "findtorontoevents.ca/favcreators/api/diag_list_state.php"),
@@ -260,6 +272,8 @@ jobs:
               ("favcreators/docs/api/get_streamer_last_seen_public.php", "tdotevent.ca/favcreators/api/get_streamer_last_seen_public.php"),
 
               ("favcreators/docs/api/sync_log.php", "tdotevent.ca/favcreators/api/sync_log.php"),
+              ("favcreators/docs/api/save_creators.php", "tdotevent.ca/favcreators/api/save_creators.php"),
+              ("favcreators/docs/api/db_schema.php", "tdotevent.ca/favcreators/api/db_schema.php"),
               ("favcreators/docs/api/db_test.php", "tdotevent.ca/favcreators/api/db_test.php"),
               ("favcreators/docs/api/debug_paths.php", "tdotevent.ca/favcreators/api/debug_paths.php"),
               ("favcreators/docs/api/diag_list_state.php", "tdotevent.ca/favcreators/api/diag_list_state.php"),
@@ -268,6 +282,16 @@ jobs:
               ("favcreators/docs/api/.htaccess", "tdotevent.ca/favcreators/api/.htaccess"),
               ("favcreators/docs/api/.env", "tdotevent.ca/favcreators/api/.env"),
               ("favcreators/docs/api/.env.events", "tdotevent.ca/favcreators/api/.env.events"),
+
+              # 2026-12-24: tdotevent.ca serves /fc/api/ too (save_creators.php answers
+              # 401 Unauthorized there), but no list shipped it, so a redeploy left the
+              # frontend's API on whatever the docroot happened to hold. This mirrors the
+              # findtorontoevents.ca/fc/api/ set.
+              ("favcreators/docs/api/sync_log.php", "tdotevent.ca/fc/api/sync_log.php"),
+              ("favcreators/docs/api/save_creators.php", "tdotevent.ca/fc/api/save_creators.php"),
+              ("favcreators/docs/api/db_schema.php", "tdotevent.ca/fc/api/db_schema.php"),
+              ("favcreators/docs/api/session_auth.php", "tdotevent.ca/fc/api/session_auth.php"),
+              ("favcreators/docs/api/ensure_tables.php", "tdotevent.ca/fc/api/ensure_tables.php"),
           ]
           for local, remote in tdote_files:
               if not os.path.exists(local):
@@ -310,6 +334,11 @@ jobs:
           # Use GoDaddy-specific .env (different DB creds than 50webs)
           files = [
               ("favcreators/docs/api/.htaccess", "fc/api/.htaccess"),
+              ("favcreators/docs/api/save_creators.php", "fc/api/save_creators.php"),
+              ("favcreators/docs/api/sync_log.php", "fc/api/sync_log.php"),
+              ("favcreators/docs/api/db_schema.php", "fc/api/db_schema.php"),
+              ("favcreators/docs/api/session_auth.php", "fc/api/session_auth.php"),
+              ("favcreators/docs/api/ensure_tables.php", "fc/api/ensure_tables.php"),
               ("favcreators/docs/api/db_test.php", "fc/api/db_test.php"),
               ("favcreators/docs/api/debug_paths.php", "fc/api/debug_paths.php"),
               ("favcreators/docs/api/diag_list_state.php", "fc/api/diag_list_state.php"),
@@ -339,6 +368,8 @@ jobs:
               ("favcreators/docs/api/get_streamer_last_seen_public.php", "favcreators/api/get_streamer_last_seen_public.php"),
 
               ("favcreators/docs/api/sync_log.php", "favcreators/api/sync_log.php"),
+              ("favcreators/docs/api/save_creators.php", "favcreators/api/save_creators.php"),
+              ("favcreators/docs/api/db_schema.php", "favcreators/api/db_schema.php"),
               ("favcreators/docs/api/db_test.php", "favcreators/api/db_test.php"),
               ("favcreators/docs/api/debug_paths.php", "favcreators/api/debug_paths.php"),
               ("favcreators/docs/api/diag_list_state.php", "favcreators/api/diag_list_state.php"),
@@ -395,11 +426,18 @@ jobs:
           for URL in \
             "https://findtorontoevents.ca/fc/api/google_auth.php" \
             "https://findtorontoevents.ca/fc/api/google_signin.php" \
+            "https://findtorontoevents.ca/fc/api/save_creators.php" \
+            "https://findtorontoevents.ca/favcreators/api/save_creators.php" \
+            "https://findtorontoevents.ca/fc/api/sync_log.php" \
             "https://findtorontoevents.ca/favcreators/api/google_auth.php" \
             "https://torontoevent.net/fc/api/google_auth.php" \
             "https://torontoevent.net/fc/api/google_signin.php" \
+            "https://torontoevent.net/fc/api/save_creators.php" \
+            "https://torontoevent.net/fc/api/sync_log.php" \
             "https://tdotevent.ca/fc/api/google_auth.php" \
-            "https://tdotevent.ca/fc/api/google_signin.php"; do
+            "https://tdotevent.ca/fc/api/google_signin.php" \
+            "https://tdotevent.ca/fc/api/save_creators.php" \
+            "https://tdotevent.ca/fc/api/sync_log.php"; do
             STATUS=$(curl -o /dev/null -s -w "%{http_code}" --max-time 10 "$URL" || echo "000")
             echo "$URL  HTTP $STATUS"
           done
