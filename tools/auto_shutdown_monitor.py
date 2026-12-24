@@ -100,6 +100,7 @@ the existing source-discovery scan next to it.
 """
 from __future__ import annotations
 import sys, json, math, argparse
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -269,8 +270,66 @@ def max_drawdown_pct_of_equity(returns: list[float], risk_per_sd: float = FIXED_
 max_drawdown_pct_of_profits = max_drawdown_pct_of_equity
 
 
+# The closes a source is judged on. Kept in one place so the gate query and the
+# diagnosis query can never drift apart.
+CLOSED_STATUSES = ("LOST", "SL_HIT", "TP_HIT", "WON", "WIN", "EXPIRED", "LOSS")
+_CLOSED_IN = ", ".join("'%s'" % s for s in CLOSED_STATUSES)
+
 LIVENESS_SQL = """SELECT source_system, DATEDIFF(NOW(), MAX(created_at)) AS days_since_pick
                   FROM trading_picks GROUP BY source_system"""
+
+# Open exposure: picks the source still holds. A HARD_STOP verdict says the
+# closed sample is bad; it says nothing about whether stopping the source now
+# avoids any loss. A source with zero open picks is already stopped - the block
+# is bookkeeping. One with open picks is the only case where the verdict has
+# money attached to it, and the size of that book is what decides urgency.
+OPEN_SQL = ("SELECT source_system, COUNT(*) AS open_picks FROM trading_picks "
+            "WHERE closed_at IS NULL "
+            "AND (status IS NULL OR status NOT IN (" + _CLOSED_IN + ")) "
+            "GROUP BY source_system")
+
+DIAGNOSIS_SQL = ("SELECT pnl_pct, closed_at FROM trading_picks "
+                 "WHERE source_system=%s AND pnl_pct IS NOT NULL "
+                 "AND status IN (" + _CLOSED_IN + ") "
+                 "ORDER BY closed_at DESC LIMIT %s")
+
+# A gate can rest on one old close. These windows answer "when", not "whether".
+DIAGNOSIS_WINDOWS = (("last 100", 100), ("last 30", 30), ("last 10", 10))
+
+# Below three closes a strategy's average is a single trade wearing a label.
+MIN_STRATEGY_TRADES = 3
+
+# One source_system can be an aggregate of many strategies: etf_all_strategies
+# runs 7, and its 3% win rate may be one strategy dragging a healthy blend or
+# seven broken ones. A source-level verdict cannot say which, and the fix differs.
+#
+# Over the SAME closes the verdict is built from, never the source's whole
+# history: multi_asset_copytrader is judged on its last 100 closes and has
+# thousands behind them, so an unbounded GROUP BY reported n=2804 for a strategy
+# inside a row that says n=100. A breakdown over a different close set than the
+# verdict is worse than none - it reads as the composition of a sample it does
+# not describe.
+STRATEGY_SQL = ("SELECT strategy, COUNT(*) AS n, AVG(pnl_pct) AS avg_pnl_pct, "
+                "SUM(CASE WHEN pnl_pct > 0 THEN 1 ELSE 0 END) AS wins "
+                "FROM (SELECT strategy, pnl_pct FROM trading_picks "
+                "WHERE source_system=%s AND pnl_pct IS NOT NULL "
+                "AND status IN (" + _CLOSED_IN + ") "
+                "ORDER BY closed_at DESC LIMIT %s) AS gate_window "
+                "GROUP BY strategy HAVING COUNT(*) >= %s ORDER BY n DESC")
+
+
+def load_open_exposure(cursor) -> dict[str, int]:
+    """Map source_system -> picks it still holds. Empty on any failure.
+
+    Report-only: an unavailable count must not change a verdict or fail the run,
+    because the gate's own query is the one that decides.
+    """
+    try:
+        cursor.execute(OPEN_SQL)
+        return {str(r["source_system"]): int(r["open_picks"] or 0)
+                for r in cursor.fetchall() or [] if r.get("source_system")}
+    except Exception:  # noqa: BLE001 - auxiliary, the gate must survive
+        return {}
 
 
 def load_source_liveness(cursor) -> tuple[dict[str, int], str | None]:
@@ -302,13 +361,7 @@ def load_source_liveness(cursor) -> tuple[dict[str, int], str | None]:
 def check_source(cursor, source: str, last_n: int = 100,
                  days_since_pick: int | None = None,
                  retire_after_days: int = RETIRE_AFTER_DAYS) -> dict:
-    cursor.execute(
-        """SELECT pnl_pct, closed_at FROM trading_picks
-           WHERE source_system=%s AND pnl_pct IS NOT NULL
-           AND status IN ('LOST','SL_HIT','TP_HIT','WON','WIN','EXPIRED','LOSS')
-           ORDER BY closed_at DESC LIMIT %s""",
-        (source, last_n),
-    )
+    cursor.execute(DIAGNOSIS_SQL, (source, last_n))
     rows = cursor.fetchall()
     if not rows:
         return {"source": source, "status": "NO_DATA", "n": 0,
@@ -391,6 +444,162 @@ def check_source(cursor, source: str, last_n: int = 100,
     }
 
 
+def _as_utc(value):
+    """`closed_at` as an aware datetime, or None. MySQL hands back naive datetimes."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        dt = value
+    else:
+        try:
+            dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _window(returns, closed):
+    """One line of diagnosis: size, drift, worst close, and when the closes happened.
+
+    `dates` counts distinct calendar days among the closes. A 100-close window
+    that spans one day is not a chronological series, so its path_sigma is an
+    artifact of row order rather than a drawdown path - which is exactly what
+    the 2026-12-24 `closed_at = updated_at` backfill can leave behind on rows it
+    stamped in a single pass. Printing the count lets a reader see that without
+    having to trust the span.
+    """
+    if not returns:
+        return {"n": 0, "net_pct": 0.0, "wr": 0.0, "path_sigma": 0.0,
+                "worst_pct": 0.0, "newest": None, "oldest": None, "dates": 0}
+    return {
+        "n": len(returns),
+        "net_pct": round(_mean(returns) * 100.0, 3),
+        "wr": round(sum(1 for r in returns if r > 0) / len(returns), 3),
+        "path_sigma": round(drawdown_path_sigma(returns), 2),
+        "worst_pct": round(min(returns) * 100.0, 1),
+        "newest": max(closed) if closed else None,
+        "oldest": min(closed) if closed else None,
+        "dates": len({c.date() for c in closed}),
+    }
+
+
+def diagnose_source(cursor, source: str, now=None, recent_days: int = 14,
+                    days_since_pick: int | None = None,
+                    open_picks: int | None = None) -> dict:
+    """Why a source reads the way it does: the gate's window, shorter windows, and recency.
+
+    A HARD_STOP can rest on one old close. `recent` splits the last-100 closes by
+    age so an operator can tell a live bleed from a stale cluster that the 30-day
+    liveness rule has not yet retired. Read-only.
+
+    `days_since_pick` is how long ago the source last EMITTED, which is a
+    different fact from how long ago it last closed, and the pair is what an
+    operator needs: a source that emits today and last closed in May is
+    accumulating open risk that no close-based gate can see, and its whole
+    verdict is frozen at May. Printing the two ages side by side makes that
+    visible instead of inferable. RETIRE_AFTER_DAYS reads emit age too, so a
+    source in that state is never RETIRED either.
+    """
+    now = now or datetime.now(timezone.utc)
+    cursor.execute(DIAGNOSIS_SQL, (source, DIAGNOSIS_WINDOWS[0][1]))
+    rows = cursor.fetchall()
+    returns = [float(r["pnl_pct"]) / 100.0 for r in reversed(rows)]
+    closed = [_as_utc(r.get("closed_at")) for r in reversed(rows)]
+    windows = []
+    for label, n in DIAGNOSIS_WINDOWS:
+        tail = returns[-n:]
+        tail_closed = [c for c in closed[-n:] if c is not None]
+        entry = _window(tail, tail_closed)
+        entry["label"] = label
+        windows.append(entry)
+    cutoff = now.timestamp() - recent_days * 86400
+    young = [r for r, c in zip(returns, closed) if c is not None and c.timestamp() >= cutoff]
+    old = [r for r, c in zip(returns, closed) if c is None or c.timestamp() < cutoff]
+    # `worst trade=-50% of notional` is the whole HARD_STOP reason for two of the
+    # seven sources, and one number does not say whether that was one trade or a
+    # repeated shape. Pair each of the three worst closes with its date.
+    worst = sorted(zip(returns, closed), key=lambda pair: pair[0])[:3]
+    strategies = []
+    try:
+        cursor.execute(STRATEGY_SQL, (source, DIAGNOSIS_WINDOWS[0][1],
+                                       MIN_STRATEGY_TRADES))
+        for row in cursor.fetchall() or []:
+            n_row = int(row["n"])
+            wins = int(row["wins"] or 0)
+            avg = row.get("avg_pnl_pct")
+            strategies.append({"strategy": str(row.get("strategy") or "—"), "n": n_row,
+                               "wr": round(wins / n_row, 3) if n_row else 0.0,
+                               "net_pct": round(float(avg), 3) if avg is not None else 0.0})
+    except Exception as exc:  # noqa: BLE001 - additive evidence, never fail the run for it
+        print("WARNING: strategy breakdown unavailable for %s (%s: %s)"
+              % (source, type(exc).__name__, exc), file=sys.stderr)
+        strategies = []
+    return {
+        "source": source,
+        "windows": windows,
+        "recent_days": recent_days,
+        "days_since_pick": days_since_pick,
+        "open_picks": open_picks,
+        "recent": _window(young, []),
+        "older": _window(old, []),
+        "worst_closes": [{"pnl_pct": round(r * 100.0, 2),
+                          "date": None if c is None else c.date().isoformat()}
+                         for r, c in worst],
+        "strategies": strategies,
+    }
+
+
+def _fmt_sigma(value) -> str:
+    """`path_sigma` is a drawdown divided by the sample's sigma.
+
+    A window of identical closes has no sigma, and float noise then turns the
+    ratio into anything from `inf` to 4.6e16. Nothing above the 3.0 threshold is
+    distinguishable, so print the degenerate case as `inf` rather than a
+    seventeen-digit number that reads like a measurement.
+    """
+    if value != value or value in (float("inf"), float("-inf")) or value >= 100:
+        return "inf"
+    return "%.2f" % value
+
+
+def print_diagnosis(reports) -> None:
+    for rep in reports:
+        print("\n%s" % rep["source"])
+        for w in rep["windows"]:
+            if not w["n"]:
+                print("  %-9s n=0" % w["label"])
+                continue
+            span = ""
+            if w["newest"] is not None:
+                span = " %s..%s" % (w["oldest"].date(), w["newest"].date())
+                if w["dates"] < w["n"]:
+                    span += " (%d day%s)" % (w["dates"], "" if w["dates"] == 1 else "s")
+            print("  %-9s n=%3d net=%+.3f%%/trade WR=%3.0f%% path_sigma=%5s worst=%+.0f%%%s"
+                  % (w["label"], w["n"], w["net_pct"], w["wr"] * 100,
+                     _fmt_sigma(w["path_sigma"]), w["worst_pct"], span))
+        r, o = rep["recent"], rep["older"]
+        print("  split at last %d days: recent n=%d net=%+.3f%%/trade, older n=%d net=%+.3f%%/trade"
+              % (rep["recent_days"], r["n"], r["net_pct"], o["n"], o["net_pct"]))
+        newest = rep["windows"][0]["newest"] if rep["windows"] else None
+        if rep["days_since_pick"] is not None:
+            print("  last pick %dd ago%s" % (
+                rep["days_since_pick"],
+                "" if newest is None else ", last close %s" % newest.date()))
+        if rep["open_picks"] is not None:
+            print("  open picks: %d%s" % (
+                rep["open_picks"],
+                "" if rep["open_picks"] else " - nothing left to stop"))
+        if rep["worst_closes"]:
+            print("  worst closes: %s" % ", ".join(
+                "%+.1f%% on %s" % (c["pnl_pct"], c["date"] or "undated")
+                for c in rep["worst_closes"]))
+        if len(rep["strategies"]) > 1:
+            print("  by strategy: %s" % ", ".join(
+                "%s n=%d WR=%.0f%% net=%+.2f%%" % (s["strategy"], s["n"], s["wr"] * 100,
+                                                   s["net_pct"])
+                for s in rep["strategies"]))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", default=None,
@@ -400,6 +609,9 @@ def main():
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--retire-after-days", type=int, default=RETIRE_AFTER_DAYS,
                     help="Retire (never HARD_STOP) a source with no new pick in this many days")
+    ap.add_argument("--diagnose", action="store_true",
+                    help="Also print, per source, the gate window beside shorter windows and "
+                         "the recent/older split (read-only; answers when, not whether)")
     args = ap.parse_args()
 
     conn = connect()
@@ -425,8 +637,23 @@ def main():
                             retire_after_days=args.retire_after_days) for s in sources]
     results.sort(key=lambda x: {"HARD_STOP": 0, "DEMOTE_TO_PAPER": 1, "ALERT": 2, "OK": 3, "NO_DATA": 4, "RETIRED": 5}.get(x["status"], 5))
 
+    # Only the flagged sources get a breakdown: OK and RETIRED rows need none,
+    # and a HARD_STOP is the row an operator has to act on today.
+    diagnosis = []
+    if args.diagnose:
+        flagged = [r["source"] for r in results
+                   if r["status"] in ("HARD_STOP", "DEMOTE_TO_PAPER", "ALERT")]
+        exposure = load_open_exposure(cur)
+        diagnosis = [diagnose_source(cur, s, days_since_pick=liveness.get(s),
+                                     open_picks=exposure.get(s, 0))
+                     for s in flagged]
+
     if args.json:
-        print(json.dumps(results, indent=2, default=str))
+        if args.diagnose:
+            print(json.dumps({"sources": results, "diagnosis": diagnosis},
+                             indent=2, default=str))
+        else:
+            print(json.dumps(results, indent=2, default=str))
     else:
         live = [r for r in results if r["status"] != "RETIRED"]
         retired = [r for r in results if r["status"] == "RETIRED"]
@@ -445,6 +672,11 @@ def main():
             for r in retired:
                 print(f"  ⚫ {r['source']:<35} n={r['n']:>4} last={r['days_since_pick']}d ago "
                       f"WR={r['wr']:.0%} Sharpe={r['rolling_sharpe']:.2f} [RETIRED]")
+        if diagnosis:
+            print("\nDiagnosis of the flagged sources — shorter windows and the recent/older "
+                  "split. Read-only; this shows when the closes happened, it does not move a "
+                  "threshold.")
+            print_diagnosis(diagnosis)
 
     conn.close()
     return results
