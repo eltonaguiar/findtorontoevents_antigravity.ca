@@ -353,3 +353,86 @@ Both, eventually: the client should not include volatile fields in its dirty che
 is the only place that can bound what one buggy or stale client costs, and it also protects the
 2025-style case where a different build (or a third-party client) does the same thing. This change
 is what stops the 175 KB-per-26-s growth (Home-66's input) without waiting for a client release.
+
+---
+
+# Part 4: guest live-status broke because every fallback proxy died
+
+Not a regression from this work — found by following a console error from the live page:
+
+```
+corsproxy.io/?https%3A%2F%2Fkick.com%2Fapi%2Fv1%2Fchannels%2Fgabbyvn3:1
+Failed to load resource: the server responded with a status of 403 ()
+```
+
+The client's fetch helper (`ds()` in `docs/assets/main-DF_ZQ_dn.js`) tries, in order:
+
+1. `proxy.php?url=…` on its own API base,
+2. `https://corsproxy.io/?…`,
+3. `https://api.codetabs.com/v1/proxy?url=…`,
+4. `https://thingproxy.freeboard.io/fetch/…`,
+5. `https://r.jina.ai/…`.
+
+Measured today, from a guest's point of view, all four public fallbacks are unusable:
+
+| Fallback | Result |
+|---|---|
+| corsproxy.io | **403** `{"error":"keyless_legacy_url"}` — anonymous legacy proxy URLs are no longer supported; they now require an API key |
+| api.codetabs.com | **521** (origin down) |
+| thingproxy.freeboard.io | no connection (`curl` exits 000) |
+| r.jina.ai | 200, but returns **Markdown** ("Title: … URL Source: …"), which `JSON.parse` cannot read |
+
+And path 1 could never work for a guest either, because `proxy.php` required a session and returned
+`401 Unauthorized`. So for a logged-out visitor — which is what the public `/fc/` page is — every
+kick.com avatar and live-status check was guaranteed to fail. The 403 in the console was the first
+fallback in the chain, not the whole story.
+
+## What was changed
+
+`proxy.php` keeps its session gate for arbitrary URLs, but now allows **guests** to reach a small
+allowlist, because the alternative was "guests get nothing":
+
+```php
+$FC_PROXY_GUEST_HOSTS = array('kick.com', 'decapi.me', 'unavatar.io', 'www.google.com');
+```
+
+Everything else stays closed:
+
+- host match is exact or a true subdomain (`kick.com.evil.com` and `notkick.com` are rejected),
+- the resolved host must be public — `127.0.0.1`, `localhost`, `10/8`, `172.16/12`, `192.168/16`,
+  `169.254/16`, `0.0.0.0` and multicast are refused, so the endpoint cannot be aimed at the host
+  itself or the LAN,
+- a redirect must land back inside the allowlist, otherwise 403,
+- guest bodies are capped at 512 KB,
+- logged-in users keep the old unrestricted behaviour.
+
+Two host-specific bugs were found by testing on the PHP 5.2.17 box rather than assuming:
+
+1. `CURLOPT_MAXFILESIZE` does not exist on this host's libcurl. An undefined `CURLOPT_*` evaluates
+   to a **string**, `curl_setopt()` emits a warning, and with `display_errors` on that warning text
+   is prepended to the response body — corrupting the JSON the client parses. The constant is now
+   unused (the cap is applied to the returned body) and remains documented in the code.
+2. For the same reason the script now buffers output with `ob_start()` and discards it before
+   echoing, so any future notice cannot leak into a proxied payload.
+
+## Verified
+
+| Check | Result |
+|---|---|
+| allowlist, 13 host cases (`kick.com`, `api.kick.com`, `KICK.COM`, `kick.com.`, … `kick.com.evil.com`, `notkick.com`, `evil.com/kick.com`) | all PASS |
+| private-address guard, 9 cases (`127.0.0.1`, `localhost`, `10.0.0.5`, `192.168.1.1`, `172.16.0.1`, `169.254.169.254`, `0.0.0.0`, `8.8.8.8`, `162.210.101.36`) | all PASS |
+| live, guest, allow-listed host | `200`, 10,950 B, **valid JSON**, `slug=adinross`, avatar present |
+| live, guest, `gabbyvn3` | `200` with kick's own `"No query results for model [App\\Models\\Channel]"` — that channel no longer exists, which is the second half of the console error |
+| live, guest, non-allow-listed host | `401 Unauthorized` |
+| live, no `url` parameter | `400` |
+| `php -l` (PHP 8.3) + PHP 5.3-construct scan | clean |
+| deployed bytes on both docroots | identical, 7,419 B, md5 `63c75fb16d9b24b7846450394b11be59` |
+
+Confirmed live on `tdotevent.ca` (which is healthy) while `findtorontoevents.ca` is inside its
+FastCGI outage; the same bytes are deployed to both.
+
+## Still outstanding on this
+
+`gabbyvn3` is a saved creator in user 2's list (accounts: tiktok + kick) whose kick channel is gone,
+so its avatar and live status will stay empty until the client handles a missing channel instead of
+retrying — that is a separate, smaller defect than the dead proxies.
