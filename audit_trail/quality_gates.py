@@ -2064,6 +2064,20 @@ BLOCKED_SOURCE_SYSTEMS = {
     # copy_trader_bybit: n=5 CRYPTO, 0% WR, PF=0.0, all tiny losses.
     #   n=5 is below n>=10 statistical floor but 0% WR is unambiguous.
     "copy_trader_bybit",
+    # ── 2026-12-24 5-axis scrutiny sweep: six HARD_STOP sources investigated; five blocked ──
+    # Evidence: reports/per_class_scrutiny_202612{19..24}.json (6 consecutive days, min_n 20),
+    # engine tools/per_class_scrutiny_engine.py; investigation in
+    # docs/STRATEGY_INVESTIGATION_BEFORE_KILL.md ("Six HARD_STOP sources", 2026-12-24).
+    # The three-axis autopsy is unavailable for these six: alpha_engine/data/closed_picks.json
+    # holds 0 closed rows for every one of them, so tools/mutation_analysis.py cannot slice
+    # them; the 5-axis screen runs on the MySQL trading_picks history instead.
+    "genome_mutation_lab",   # crypto n=336  WR 1.5% PF 0.30 axes 0/5 — 5 wins in 336 closes
+    "bond_scanner",          # bond   n=458  WR 0.9% PF 0.19 axes 1/5 — 4 wins in 458 closes
+    "etf_all_strategies",    # etf    n=2726 WR 0.0% PF 0.00 axes 1/5 — 1 win in 2726 closes
+    "etf_scanner",           # etf    n=52   WR 1.9% PF 0.45 axes 2/5
+    "fx_cot_extremes",       # forex  n=93   WR 7.5% PF 0.02 axes 1/5 — PF 0.20 -> 0.02 over 6 days
+    # NOT blocked: luxalgo_filters — crypto n=7604 WR 29.7% PF 1.03, 3/5 axes (BORDERLINE).
+    # Already -8 scored and CRYPTO-pair-blocked. Thin edge, not a dead source.
 }
 
 # ── REQUIRES_WALKAHEAD_AUDIT (set): Systems flagged for mandatory walk-forward before live use ──
