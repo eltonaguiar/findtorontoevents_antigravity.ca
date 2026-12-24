@@ -494,6 +494,16 @@ def _normalize_genome_mutation_lab(pick: dict) -> dict | None:
         "source_system": "genome_mutation_lab",
         "category": "crypto",
         "created_at": pick.get("timestamp", pick.get("generated_at", "")),
+        # 2026-12-24 (#2629): the producer already labels every pick this way -
+        # 27 of 27 in the live file carry trust_tier "SANDBOX" - and this
+        # normalizer was throwing all of it away, so downstream consumers saw
+        # a lab pick as if it had no provenance at all. Copied through, not
+        # invented: a pick without the field yields None and nothing changes.
+        # Strictly additive - no gate below reads these, so no pick is added,
+        # dropped or re-verdict-ed by this block.
+        "trust_tier": pick.get("trust_tier"),
+        "mutation_type": pick.get("mutation_type"),
+        "parent_strategy": pick.get("parent_strategy"),
     }
 
 
