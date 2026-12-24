@@ -99,3 +99,16 @@ extra 300 s ladder, not an abandoned database.
   probe-vs-count ladder (`host_refused`, `sent`, `per_table_500`, `SERVE_WINDOW_S`).
   Those already own the "wait out a host window" reading, so this change only adds the
   database-scoped half and was re-implemented on their code rather than merged.
+
+## One line outside this change: `ops-ftp-get.yml` pinned below the floor
+
+The PR's `actionlint` job runs the pin ratchet
+(`tests/test_action_pin_baseline.py`), and it went red on a file this branch does not
+touch: `.github/workflows/ops-ftp-get.yml:99` pinned `actions/upload-artifact@v4`
+against a fleet floor of v7 (73 other uses are already v7). It reached `main`
+because the commit that added it carried `[skip ci]`, so nothing measured it. Fixed
+here with the one-line bump — without it, no workflow-touching PR can go green,
+including this one.
+
+`python -m pytest tests/test_action_pin_baseline.py tests/test_workflow_lint_gate.py
+-q` → **22 passed**; `actionlint -no-color -shellcheck=` over both files → clean.
