@@ -428,12 +428,21 @@ def _window(returns, closed):
     }
 
 
-def diagnose_source(cursor, source: str, now=None, recent_days: int = 14) -> dict:
+def diagnose_source(cursor, source: str, now=None, recent_days: int = 14,
+                    days_since_pick: int | None = None) -> dict:
     """Why a source reads the way it does: the gate's window, shorter windows, and recency.
 
     A HARD_STOP can rest on one old close. `recent` splits the last-100 closes by
     age so an operator can tell a live bleed from a stale cluster that the 30-day
     liveness rule has not yet retired. Read-only.
+
+    `days_since_pick` is how long ago the source last EMITTED, which is a
+    different fact from how long ago it last closed, and the pair is what an
+    operator needs: a source that emits today and last closed in May is
+    accumulating open risk that no close-based gate can see, and its whole
+    verdict is frozen at May. Printing the two ages side by side makes that
+    visible instead of inferable. RETIRE_AFTER_DAYS reads emit age too, so a
+    source in that state is never RETIRED either.
     """
     now = now or datetime.now(timezone.utc)
     cursor.execute(DIAGNOSIS_SQL, (source, DIAGNOSIS_WINDOWS[0][1]))
@@ -473,6 +482,7 @@ def diagnose_source(cursor, source: str, now=None, recent_days: int = 14) -> dic
         "source": source,
         "windows": windows,
         "recent_days": recent_days,
+        "days_since_pick": days_since_pick,
         "recent": _window(young, []),
         "older": _window(old, []),
         "worst_closes": [{"pnl_pct": round(r * 100.0, 2),
@@ -513,6 +523,11 @@ def print_diagnosis(reports) -> None:
         r, o = rep["recent"], rep["older"]
         print("  split at last %d days: recent n=%d net=%+.3f%%/trade, older n=%d net=%+.3f%%/trade"
               % (rep["recent_days"], r["n"], r["net_pct"], o["n"], o["net_pct"]))
+        newest = rep["windows"][0]["newest"] if rep["windows"] else None
+        if rep["days_since_pick"] is not None:
+            print("  last pick %dd ago%s" % (
+                rep["days_since_pick"],
+                "" if newest is None else ", last close %s" % newest.date()))
         if rep["worst_closes"]:
             print("  worst closes: %s" % ", ".join(
                 "%+.1f%% on %s" % (c["pnl_pct"], c["date"] or "undated")
@@ -567,7 +582,8 @@ def main():
     if args.diagnose:
         flagged = [r["source"] for r in results
                    if r["status"] in ("HARD_STOP", "DEMOTE_TO_PAPER", "ALERT")]
-        diagnosis = [diagnose_source(cur, s) for s in flagged]
+        diagnosis = [diagnose_source(cur, s, days_since_pick=liveness.get(s))
+                     for s in flagged]
 
     if args.json:
         if args.diagnose:

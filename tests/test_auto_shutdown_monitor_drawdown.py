@@ -539,6 +539,31 @@ def test_strategy_breakdown_separates_a_dragging_strategy(capsys):
     assert "by strategy: etf_rsi2_pullback n=22 WR=4% net=-2.40%" in out
 
 
+def test_emit_age_prints_beside_close_age(capsys):
+    """A source that emits today and last closed in May is accumulating open risk
+    no close-based gate can see, and RETIRE_AFTER_DAYS cannot reach it either
+    because it reads emit age. The two ages have to be visible together."""
+    dates = [datetime(2026, 5, 25, tzinfo=timezone.utc) + timedelta(days=i)
+             for i in range(4)]
+    rep = mon.diagnose_source(
+        FakeDB({"alpha_engine_fast": [-0.4, -0.5, -0.6, -0.7]},
+               closed_at={"alpha_engine_fast": dates}).cursor(),
+        "alpha_engine_fast", now=datetime(2026, 12, 24, tzinfo=timezone.utc),
+        days_since_pick=1)
+    assert rep["days_since_pick"] == 1
+    mon.print_diagnosis([rep])
+    out = capsys.readouterr().out
+    assert "last pick 1d ago, last close 2026-05-28" in out
+
+
+def test_emit_age_is_optional(capsys):
+    """Liveness can be unavailable; the diagnosis must still print."""
+    rep = mon.diagnose_source(FakeDB({"s": [-0.4, -0.5, -0.6]}).cursor(), "s")
+    assert rep["days_since_pick"] is None
+    mon.print_diagnosis([rep])
+    assert "last pick" not in capsys.readouterr().out
+
+
 def test_strategy_breakdown_covers_the_window_it_explains():
     """The breakdown must describe the closes the verdict was built from.
 
