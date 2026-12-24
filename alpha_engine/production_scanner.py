@@ -1705,16 +1705,23 @@ def sanitize_symbols(picks: list[dict]) -> list[dict]:
 
 
 def backfill_direction_and_timestamp(picks: list[dict]) -> list[dict]:
-    """Ensure every pick has 'direction' and 'timestamp' fields."""
-    now = _now_iso()
+    """Ensure every pick has 'direction' and 'timestamp' fields.
+
+    A missing timestamp may be filled from the pick's own `created_at` only.
+    A row with neither is left unclocked: assigning the scanner's `now` would
+    fabricate a signal_ts that forward_trade_executor_v2 resolves P&L against
+    (2026-12-24: the 26 ATR-gate rows reached disk with no clock and survived
+    every scanner run; the 6743 call would have stamped them with the run
+    clock). Fresh rows are stamped by their emitter at signal time.
+    """
     for pick in picks:
         # Backfill direction from signal_type
         if not pick.get("direction"):
             sig = pick.get("signal_type", "BUY").upper()
             pick["direction"] = "SHORT" if sig in ("SELL", "SHORT") else "LONG"
-        # Backfill timestamp from created_at or current time
-        if not pick.get("timestamp"):
-            pick["timestamp"] = pick.get("created_at") or now
+        # Backfill timestamp from created_at — never the scanner clock
+        if not pick.get("timestamp") and pick.get("created_at"):
+            pick["timestamp"] = pick["created_at"]
     return picks
 
 
