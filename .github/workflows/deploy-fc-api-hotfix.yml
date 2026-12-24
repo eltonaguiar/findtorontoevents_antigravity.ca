@@ -389,6 +389,11 @@ jobs:
           PYEOF
 
       - name: Verify endpoints
+        # What is live is worth reporting even when one host's upload failed: a stalled
+        # GoDaddy FTP connection must not hide the state of the other two hosts.
+        if: always()
+        env:
+          DIAG_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
         run: |
           sleep 5
           echo "=== HTTP Status Checks ==="
@@ -406,13 +411,13 @@ jobs:
 
           echo ""
           python3 - <<'PYEOF'
-          import json, sys, urllib.error, urllib.request
+          import json, os, sys, urllib.error, urllib.request
           
           SITES = ["findtorontoevents.ca", "torontoevent.net", "tdotevent.ca"]
           fails = []
           
-          def get(url):
-              req = urllib.request.Request(url, headers={"User-Agent": "gha-verify"})
+          def get(url, headers=None):
+              req = urllib.request.Request(url, headers=dict({"User-Agent": "gha-verify"}, **(headers or {})))
               try:
                   with urllib.request.urlopen(req, timeout=10) as r:
                       return r.status, r.read().decode("utf-8", "replace")
@@ -453,6 +458,85 @@ jobs:
               if not cid:
                   fails.append(f"{site} google_client_id.php no client_id")
           
+          # What this PR actually fixed, asserted against the hosts that serve it.
+          #   db_test.php      was live in its pre-gate form (db user, database, pass_len, pass_first3,
+          #                    absolute paths) because the upload list never named it. An unauthenticated
+          #                    caller must now get exactly {"ok", "php"}.
+          #   debug_paths.php  must not be readable without a token.
+          #   diag_list_state.php must not be readable without a token, and -- when this run's .env
+          #                    carries FC_DIAG_TOKEN -- must answer 200 JSON naming the host that served it.
+          # A directory whose PHP is down (500), whose host answers with a WAF challenge page (200 HTML),
+          # or whose WAF blocks the request (412) cannot prove anything about the gate, so the control is
+          # db_test.php answering JSON. A control that does not answer JSON is a warning naming that state,
+          # never a silent pass. "Unreadable" for the two gated files is 403 from the file's own gate,
+          # 404 for an absent file, or 412 from mod_security -- all mean an anonymous caller cannot read it.
+          def env_carries_token(rel):
+              try:
+                  text = open(rel, encoding="utf-8", errors="replace").read()
+              except OSError:
+                  return False
+              return any(
+                  line.strip().startswith("FC_DIAG_TOKEN=") and line.strip()[len("FC_DIAG_TOKEN="):].strip()
+                  for line in text.splitlines()
+              )
+
+          def probe(url, headers=None):
+              status, body = get(url, headers)
+              try:
+                  return status, body, json.loads(body)
+              except Exception:
+                  return status, body, None
+
+          unreadable = (403, 404, 412)
+          deployed_token = {
+              "findtorontoevents.ca": env_carries_token("favcreators/docs/api/.env"),
+              "torontoevent.net": env_carries_token("/tmp/godaddy_fc_env"),
+              "tdotevent.ca": env_carries_token("favcreators/docs/api/.env"),
+          }
+          token = os.environ.get("DIAG_TOKEN", "")
+
+          for site in SITES:
+              for path in ("fc/api", "favcreators/api"):
+                  base = f"https://{site}/{path}"
+                  status, body, pub = probe(f"{base}/db_test.php")
+                  if not (status == 200 and isinstance(pub, dict) and pub.get("ok") is True):
+                      print(f"::warning title=Diagnostic unverifiable::{site}/{path} db_test.php answered HTTP {status} ({body[:80]!r}); this run cannot see the deployed gate in this directory")
+                      continue
+                  if sorted(pub) != ["ok", "php"]:
+                      fails.append(f"{site}/{path} db_test.php exposed {sorted(pub)!r} to an unauthenticated caller; the gated file is not what is live")
+
+                  status, body, _ = probe(f"{base}/debug_paths.php")
+                  if status not in unreadable:
+                      fails.append(f"{site}/{path} debug_paths.php answered HTTP {status} to an unauthenticated caller; it must not be readable ({body[:80]!r})")
+                  elif status != 404:
+                      print(f"note {site}/{path} debug_paths.php: HTTP {status} from the host WAF, not readable")
+
+                  diag = f"{base}/diag_list_state.php?user_id=2"
+                  status, body, proof = probe(diag)
+                  if status not in unreadable:
+                      fails.append(f"{site}/{path} diag_list_state.php answered HTTP {status} without a token ({body[:120]!r})")
+                      continue
+                  if status != 403:
+                      print(f"diag {site}/{path}: HTTP {status} without a token (host WAF), so the tokened read was not attempted")
+                      continue
+                  if not (deployed_token[site] and token):
+                      print(f"diag {site}/{path}: 403 without a token, and no FC_DIAG_TOKEN in this run's .env for {site}, so the tokened read is unprovable here")
+                      continue
+                  status, body, proof = probe(diag, {"X-Diag-Token": token})
+                  if status != 200 or not isinstance(proof, dict) or proof.get("ok") is not True:
+                      fails.append(f"{site}/{path} diag_list_state.php answered HTTP {status} with the token ({body[:160]!r})")
+                      continue
+                  if proof.get("site") != site:
+                      fails.append(f"{site}/{path} diag_list_state.php reported site={proof.get('site')!r}, which is not the host that served it")
+                      continue
+                  if proof.get("user_id") != 2:
+                      fails.append(f"{site}/{path} diag_list_state.php reported user_id={proof.get('user_id')!r} for a user_id=2 request")
+                      continue
+                  print("diag %s/%s: user_id=%s creator_count=%s creators_bytes=%s sync_version=%s updated_at=%s email=%s queued_rows=%s site=%s" % (
+                      site, path, proof.get("user_id"), proof.get("creator_count"), proof.get("creators_bytes"),
+                      proof.get("sync_version"), proof.get("updated_at"), proof.get("email"),
+                      proof.get("changelog_unsynced_rows"), proof.get("site")))
+
           if fails:
               for f in fails:
                   print(f"::error title=Endpoint verification failed::{f}")
