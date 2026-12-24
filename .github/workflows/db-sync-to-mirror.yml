@@ -804,6 +804,14 @@ jobs:
               # the export budget: it covers a 30-minute window and still leaves room for
               # the other databases and for the tables that land after the window.
               MAX_WAIT_S = 1800
+              # ...but a window is not obliged to end inside 1800 s, and a fixed constant
+              # cannot know how much budget is left. Run 51641287262 abandoned stocks at
+              # 2129 s with 1471 s of the 3600 s budget unspent because this constant, not
+              # the budget, ended the ladder - and the host served the NEXT database 430 s
+              # later. So a long window may use every second the databases still to come do
+              # not need; each keeps a reserve for its own table list plus a few tables.
+              # tvmoviestrailers, the slowest, needs 453 s measured.
+              RESERVE_PER_DB_S = 480
               # A 500 is the host giving up on THAT request; the same request repeated
               # after eight minutes has never helped (at_local_picks answered 500 in every
               # one of the three passes of run 51589533963). Those get the short rungs and
@@ -878,7 +886,15 @@ jobs:
                       # `host_refused` exactly as the last real probe set it.
                       return False
                   order = []
-                  for fraction in (2, 4, 6):  # 1/2, 1/4, 3/4
+                  # Every eighth of what is left, not three fixed fractions: on run
+                  # 51641287262 the dead tables (at_local_picks, at_local_pnl_backfill_log,
+                  # at_permutation_picks, fx_algorithms, fx_algo_performance, lm_snapshots,
+                  # lm_smart_consensus, portfolio_comparisons, portfolio_daily_equity) form
+                  # one alphabetical run, and 1/4, 1/2 and 3/4 all landed inside it - so the
+                  # probe answered 500 three times and reported a refusing host that was in
+                  # fact serving everything else. Each failing candidate costs one fast
+                  # 500; a candidate that lands frees the whole pass.
+                  for fraction in range(1, 8):
                       t = ungot[len(ungot) * fraction // 8]
                       if t not in order:
                           order.append(t)
@@ -946,7 +962,57 @@ jobs:
                                 f"({elapsed()})")
                   return False
 
-              def _pass(todo):
+              def _served_by_another_db():
+                  """Ask ONE table of a database that is not this one.
+
+                  ``_probe`` above answers "is the HOST refusing?" only from THIS
+                  database's tables, which cannot tell a host-wide window from a database
+                  that answers 500 to every one of its own. Run 51641287262 is the case:
+                  stocks exported 79 of 477, then all seven probe candidates (every one a
+                  stocks table) answered 500 for 31 minutes while tvmoviestrailers - the
+                  very next database - exported normally 430 s later. The ladder waited
+                  1710 s against a cap of 1800 s, left stocks at 2129 s with 1471 s of its
+                  3600 s budget unspent, and blamed a host that was serving.
+
+                  Costs two requests, runs at most once per database attempt, and only on
+                  the path that was about to sleep for minutes: a refusing host answers
+                  both immediately, a serving one lands the table. Returns the "db.table"
+                  that answered, or None when no other database answered either - which
+                  leaves the caller's host-window reading exactly as it was.
+                  """
+                  # Databases other than this one that have not already had their turn,
+                  # then the rest: whichever answers first is evidence enough, and in the
+                  # live failure the databases behind stocks were the ones serving.
+                  others = ([d for d in queue[db_index:] if d != dbname]
+                            + [d for d in databases if d != dbname and d not in queue[db_index:]])
+                  for other in others:
+                      _o_list, _o_err = fetch_json(
+                          f"{base_url}?token={token}&db={other}&list_tables=1",
+                          attempts=1, timeout=min(TABLE_TIMEOUT_S, 60),
+                          label=f"{other} list (cross-db probe)")
+                      _o_names = [x.get('name') for x in
+                                  ((_o_list or {}).get('dumps') or {}).get(other) or []
+                                  if isinstance(x, dict) and x.get('name')]
+                      if not _o_names:
+                          continue
+                      # The middle table, not the first: a database's first table in SHOW
+                      # TABLES order is as likely as any other to be the heavy one.
+                      _o_name = _o_names[len(_o_names) // 2]
+                      # Two minutes, not the 620 s a real export gets: this exists to ask
+                      # whether the host answers at all, and a probe that eats a third of
+                      # MAX_WAIT_S on one table is the budget loss it was added to prevent.
+                      # A table that is genuinely that slow reads as "no answer", which
+                      # falls back to the host-window reading - the safe direction, since it
+                      # waits rather than abandoning the database.
+                      _o_data, _o_err = fetch_json(
+                          f"{base_url}?token={token}&db={other}&table={_o_name}",
+                          attempts=1, timeout=min(TABLE_TIMEOUT_S, 120),
+                          label=f"{other}.{_o_name} cross-db probe")
+                      if ((_o_data or {}).get('dumps') or {}).get(f"{other}.{_o_name}"):
+                          return f"{other}.{_o_name}"
+                  return None
+
+              def _pass(todo, charging=False):
                   """Fetch `todo` in waves; pace to how the host answers.
 
                   Returns the un-started remainder when the export budget runs out, so the
@@ -997,6 +1063,14 @@ jobs:
                       # refusing table had ever been sent, and the answer decides
                       # whether its refusal is evidence about the host.
                       sent.update(wave)
+                      # Charged when the table is SENT, not when the pass starts. A pass
+                      # that steps aside on its third table used to charge all 396 behind
+                      # it, so nine rungs of run 51641287262's queue exhausted MAX_PASSES
+                      # without ever asking 396 of them - and those were then reported as
+                      # "the host refused" although no request reached them.
+                      if charging:
+                          for _t in wave:
+                              passes[_t] = passes.get(_t, 0) + 1
                       codes = []
                       with ThreadPoolExecutor(max_workers=len(wave)) as pool:
                           for table, chunk, err, code in pool.map(_fetch_table, wave):
@@ -1124,6 +1198,13 @@ jobs:
               skipped = _pass(tables)
               rung = 0
               waited = 0
+              # The cross-database discriminator runs at most once per database attempt:
+              # it either proves this database alone is refusing (and no rung is worth
+              # spending) or it fails like everything else and the rungs are what is left.
+              cross_checked = False
+              # True once another database has been served while this one refuses: the
+              # ladder is then this database's own recovery time, not a host window.
+              host_serving_elsewhere = False
               while True:
                   if skipped:
                       break
@@ -1181,6 +1262,19 @@ jobs:
                   # the database and the ladder spends its full 1800 s on a database that
                   # is otherwise complete.
                   window = len([t for t in todo if t not in per_table_500]) > WINDOW_TABLES
+                  # Both readings below are about the HOST, and both are built from this
+                  # database's own tables. Run 51641287262 waited 1710 s on a stocks-only
+                  # refusal 31 minutes after stocks had exported 79 tables, while the next
+                  # database served normally. A database-scoped 500 wave is not waited out:
+                  # it is reported, and the budget goes to the databases behind it.
+                  if (host_refused[0] or window) and not cross_checked:
+                      cross_checked = True
+                      _serving = _served_by_another_db()
+                      if _serving:
+                          print(f"   {dbname}: {len(todo)} table(s) answering 5xx, but "
+                                f"{_serving} is being served right now - this database's "
+                                f"own tables are refusing, not the host ({elapsed()})")
+                          host_serving_elsewhere = True
                   host_wide = (
                       host_refused[0]
                       or window
@@ -1188,7 +1282,17 @@ jobs:
                       or any(last_code.get(t, 0) >= 503
                              and code_at.get(t, 0.0) >= served[0]
                              for t in todo))
-                  todo.sort(key=lambda t: 0 if last_code.get(t, 0) >= 503 else 1)
+                  # Send the tables nothing has been learned about BEFORE re-asking the one
+                  # that just refused: a pass that steps aside leaves the tables behind the
+                  # wave untouched in the same SHOW TABLES order, so without this every
+                  # retry reopens on the same failing table. Run 51641287262 asked
+                  # at_local_picks first in all seven passes while 396 healthy tables were
+                  # never sent at all - reported as "not attempted - the host refused",
+                  # which was the one reading the evidence did not support.
+                  # Within that, 503s first: a host answer is worth re-asking sooner than a
+                  # 500 the host gave up on.
+                  todo.sort(key=lambda t: (1 if t in sent else 0,
+                                           0 if last_code.get(t, 0) >= 503 else 1))
                   if not host_wide:
                       pace['workers'] = 1
                   # Past the end of the ladder the last rung repeats, so a window longer
@@ -1204,7 +1308,18 @@ jobs:
                   # lost 397 of stocks' 477 to the old reading. Anything else means the
                   # request itself was given up on: cap that at the short rungs. ONE cap
                   # expression, chosen by the one `host_wide` above.
-                  cap = MAX_WAIT_S if host_wide else MAX_WAIT_500_S
+                  # A long window may use the budget nothing behind it needs, so it is
+                  # waited out instead of abandoned with budget in hand; each database
+                  # still to come keeps RESERVE_PER_DB_S. A database-scoped refusal keeps
+                  # the short rungs either way - sleeping cannot fix a database that
+                  # refuses its own tables.
+                  long_window = host_wide and not host_serving_elsewhere
+                  if long_window:
+                      cap = max(MAX_WAIT_S,
+                                (BUDGET_S - (time.time() - START))
+                                - RESERVE_PER_DB_S * max(0, len(databases) - len(done) - 1))
+                  else:
+                      cap = MAX_WAIT_500_S
                   if waited + pause > cap:
                       # `waited` can be past `cap` already: the cap is re-evaluated each
                       # rung against fresh evidence, and a ladder that spent 750 s in a
@@ -1216,7 +1331,8 @@ jobs:
                                  f"still fail now that it serves again")
                       else:
                           why = (f"cap {cap}s"
-                                 f"{'' if host_wide else ', answered 500 not 503'}")
+                                 f"{'' if host_wide else ', answered 500 not 503'}"
+                                 f"{', while other databases were being served' if host_serving_elsewhere else ''}")
                       print(f"   {dbname}: {len(todo)} table(s) still failing on 5xx after "
                             f"{waited}s of waiting ({why}), "
                             f"leaving them for the next run ({elapsed()})")
@@ -1231,12 +1347,11 @@ jobs:
                   time.sleep(pause)
                   waited += pause
                   rung += 1
-                  for t in todo:
-                      passes[t] = passes.get(t, 0) + 1
                   # Tables the retry pass never reaches keep their earlier error. A pass
                   # that returns a remainder stopped on the budget, and those tables must
                   # be reported as skipped rather than as if the host had refused them.
-                  rest = _pass(todo)
+                  # `charging` is what makes a rung cost only the tables this pass sends.
+                  rest = _pass(todo, charging=True)
                   if rest:
                       skipped = rest
                       break
