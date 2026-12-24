@@ -1,35 +1,44 @@
 #!/usr/bin/env python3
-"""Live cache-header guard: the property the 50webs review asked us to add.
+"""Live cache-header guard: keep the 50webs cache split from silently regressing.
 
 The 2026-12-24 50webs performance review graded findtorontoevents.ca F and
-tdotevent.ca D for "images, CSS and JS are not cached", and supplied a
-`mod_expires` block to paste into each vhost's `.htaccess`. Measured live
-(2026-12-24 19:25-19:45Z, GET on both vhosts) both domains ALREADY return the
-values the report asks for:
+tdotevent.ca D for "images, CSS and JS are not cached" and supplied a
+`mod_expires` block to paste into each vhost's `.htaccess`. The finding was
+real: at 19:23:49Z on 2026-12-24 `/next/_next/static/chunks/cd9d6741b3ff3a25.css`
+returned 200 text/css with no `Cache-Control` and no `Expires`. The block was
+then applied over FTP by another agent that day (root `.htaccess` 2,866 ->
+4,093 B on both vhosts) and the live values are now:
 
     *.css  *.js            Cache-Control: max-age=2592000 + Expires (+30d)
     *.woff2  *.png  *.svg  Cache-Control: max-age=31536000
 
-while HTML and PHP carry no Cache-Control at all. The headers do not come from
-our `.htaccess` (the live 2866 B / 73-line root file holds no `mod_expires` and
-no `Header` directive, and nothing in this repo declares `ExpiresByType`): they
-are 50webs' server-level config for the box behind 162.210.101.36. Pasting the
-report's block on top would emit a SECOND `Cache-Control` value beside the
-existing one, which several CDNs handle worse than none.
+with HTML and PHP carrying no `Cache-Control` at all -- `text/html` is
+deliberately excluded from the block, because this site's HTML is replaced over
+FTP on every deploy and a cached page would show a returning visitor a stale
+build.
+
+That emitter is the danger this guard covers. Neither root `.htaccess` is
+tracked in git, and no workflow deploys it (`deploy-fte-index.yml` pushes
+`next/.htaccess`, `audit-dashboard.yml` pushes `audit/.htaccess`,
+`deploy-fc-api-hotfix.yml` pushes the `api/` ones, `ops-htaccess-audit.yml` is
+read-only), so the live cache policy exists only as a 4 KB file on a shared
+host, reachable only by FTP. Nothing in review can see it, nothing in git can
+diff it, and any re-application of the same block by hand -- or a fresh upload
+of the old 2,866 B file -- changes every visitor's bandwidth with no commit.
 
 So the durable thing to add is not another emitter, it is the invariant:
 
   1. every static asset the report named still arrives with a >= 1 day
      `Cache-Control` (or an equivalent future `Expires`);
   2. exactly one `Cache-Control` header -- a duplicate is how "two emitters"
-     shows up, and it is the regression that pasting the report's block would
-     cause;
+     shows up, and it is what a second pasting of the report's block causes;
   3. no HTML and no PHP endpoint gains a long-lived cache (the card's other
-     acceptance criterion).
+     acceptance criterion), while the three routes that deliberately set 300 s
+     stay at or under 300 s.
 
-A server-config change on shared hosting cannot be reviewed, so "it was right
-when I looked in December" is not an invariant. This runs on a schedule and
-fails when the property changes.
+An untracked config on shared hosting cannot be reviewed, so "it was right when
+I looked in December" is not an invariant. This runs on a schedule and fails
+when the property changes.
 
 Fail-closed: any probe that cannot be measured (DNS, TLS, timeout, non-2xx on a
 route that must exist) is a `could not check`, exit 2, never a silent pass.
