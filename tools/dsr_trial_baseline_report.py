@@ -51,6 +51,15 @@ whose recorded high-water covers a temporarily thinner live book reads ``ok``,
 never ``SHRUNK`` or ``UNDER``. The high-water fixes the COUNT for gating only;
 cell identity churn remains a separate task.
 
+IMPLICIT HIGH-WATER DISABLES THE OVER DETECTOR ON THE TRACKED PATH: because the
+tracked registry carries ``generated_utc`` the shipped sidecar always applies,
+``effective = max(cells, highwater)``, and the recorded high-water sits at or
+above every baseline, so ``mapped > effective`` can never be true for any of the
+9 baseline-bearing classes while the sidecar covers them - every one returns
+``ok``. Read ``ok`` as "not above the high-water", NEVER as "checked and fine".
+The ``state`` on that path is pinned by the tracked-path test in
+``tests/test_dsr_baseline_gap_report.py``.
+
 The gap between the baseline and the tested space (2026-12-24). The only
 comparison ``audit()`` makes is ``mapped > effective``, so a baseline FAR
 BELOW the space that was actually searched reads ``ok`` - and that is the
@@ -71,6 +80,13 @@ no baseline) still exits 1. Making the gap itself gate would require
 changing ``NB_TRIALS_BY_CLASS``, which is a verdict-affecting input and is
 out of scope here.
 
+A second INFORMATIONAL field, ``highwater_state``, is
+``LIVE_CELLS_BELOW_HIGHWATER`` when the live ``cells`` reading has fallen below
+the recorded ``highwater`` - the collapse the implicit high-water hides from the
+OVER detector (``effective`` stays at the high-water, so the class still reads
+``ok``). It is likewise NOT in ``GATING_STATES`` and changes no exit code;
+it exists so a collapsed live book does not read as "checked and fine".
+
 ``--record-highwater`` also stamps each raised entry with the commit that
 established it. The sidecar claims to record "the snapshot and commit that
 established it"; without the stamp a rewrite left the PREVIOUS commit in
@@ -85,6 +101,29 @@ Usage:
     python3 tools/dsr_trial_baseline_report.py --json --strict
     python3 tools/dsr_trial_baseline_report.py --record-highwater
     python3 tools/dsr_trial_baseline_report.py --record-highwater --commit <sha>
+
+The high-water sidecar on the COMMAND LINE. The CLI resolves ONE sidecar and
+uses it for both reading and (with ``--record-highwater``) writing. The
+resolution order is, highest first:
+
+  1. env ``DSR_HIGHWATER=0/off/no/false`` -> NO sidecar at all: the run
+     reports raw live counts (``highwater`` 0, ``effective`` = live cells).
+     This is the documented escape hatch for "show me the raw gate", and it
+     WINS over ``--highwater``: it is a deliberate "ignore the marks" switch.
+  2. an explicit ``--highwater PATH`` -> that sidecar.
+  3. env ``DSR_HIGHWATER=PATH`` -> that sidecar.
+  4. otherwise the tracked sidecar ``audit_dashboard/data/dsr_cell_highwater.json``.
+
+The env switch used to be INERT here. ``main()`` passed the sidecar to
+``measure()`` EXPLICITLY, and ``measure()`` only consults the env var when it
+is handed ``highwater=None`` - which the CLI never did. So
+``DSR_HIGHWATER=0`` changed nothing on the command line, and an operator
+following the docstring saw the sidecar's numbers and concluded the gate was
+healthy when the raw gate was not. The env var now reaches the gate.
+
+``--record-highwater`` refuses to write while the env switch disables the
+sidecar: recording marks from a run that was told to ignore the marks would
+write the wrong number into the tracked artifact.
 """
 from __future__ import annotations
 
@@ -115,10 +154,17 @@ LEDGER_KEY = "cells"
 MIN_N = 20
 
 # The states that make --strict exit 1. The informational gap state
-# (BASELINE_BELOW_SPACE) is deliberately NOT in this tuple: it reports a
-# baseline that understates the space actually searched and must never change
-# an exit code or a live verdict. See the module docstring.
+# (BASELINE_BELOW_SPACE) and the informational collapse state
+# (LIVE_CELLS_BELOW_HIGHWATER) are deliberately NOT in this tuple: they report
+# conditions that must never change an exit code or a live verdict. See the
+# module docstring.
 GATING_STATES = ("MISSING", "UNDER", "OVER")
+
+# Informational only: the live book has collapsed BELOW the recorded high-water.
+# That is the case the implicit high-water hides from the OVER detector (live
+# cells can fall under the baseline and still read ``ok`` because effective is
+# the high-water). It is NOT a gating verdict - ``--strict`` never sees it.
+LIVE_COLLAPSED_STATE = "LIVE_CELLS_BELOW_HIGHWATER"
 
 
 def _norm(name: object) -> str:
@@ -239,6 +285,34 @@ def _env_highwater_path() -> tuple[bool, Path | None]:
     return False, Path(val)
 
 
+def _resolve_cli_highwater(arg_path: str | None) -> tuple[bool, Path | None]:
+    """Resolve the ONE sidecar the CLI uses. Returns (disabled, path).
+
+    Resolution order, highest first:
+      1. env ``DSR_HIGHWATER=0/off/no/false`` -> ``(True, None)``: no sidecar
+         at all. The run reports raw live counts. This deliberate "ignore the
+         marks" switch WINS over ``--highwater``.
+      2. an explicit ``--highwater PATH`` -> that path.
+      3. env ``DSR_HIGHWATER=PATH`` -> that path.
+      4. otherwise the tracked sidecar ``dsr_cell_highwater.json``.
+
+    The env switch used to be INERT on the command line: ``main()`` passed the
+    sidecar to ``measure()`` EXPLICITLY, and ``measure()`` only consults the
+    env var when it is handed ``highwater=None`` - which the CLI never did.
+    An operator who set ``DSR_HIGHWATER=0`` to see the raw gate therefore saw
+    the sidecar's numbers and could conclude the gate was healthy when it was
+    not. This function is what makes the documented switch reach the gate.
+    """
+    env_off, env_path = _env_highwater_path()
+    if env_off:
+        return True, None
+    if arg_path:
+        return False, Path(arg_path)
+    if env_path is not None:
+        return False, env_path
+    return False, HIGHWATER
+
+
 def _is_tracked_snapshot(registry: dict) -> bool:
     """True for the tracked pf_registry.json shape (built by build_pf_registry.py).
 
@@ -334,6 +408,15 @@ def audit(measured: dict[str, dict]) -> list[dict]:
     ``gap_state`` is NOT part of ``GATING_STATES``: it never changes a
     ``--strict`` exit code and never moves a live verdict. It exists so the
     understated denominator is visible instead of silently reading ``ok``.
+
+    ``highwater_state`` is a second INFORMATIONAL field:
+    ``LIVE_CELLS_BELOW_HIGHWATER`` when the live ``cells`` reading has fallen
+    below the recorded ``highwater``. That is the collapse the implicit
+    high-water hides from the OVER detector - ``effective`` stays at the
+    high-water, so the class still reads ``ok`` even when the live book is now
+    below its own baseline. Like ``gap_state`` it is NOT in
+    ``GATING_STATES``; it exists so a collapsed live book does not read as
+    "checked and fine".
     """
     rows: list[dict] = []
     for cls in sorted(set(CANONICAL_ASSET_CLASSES) | set(measured)
@@ -366,13 +449,17 @@ def audit(measured: dict[str, dict]) -> list[dict]:
         # in it is `mapped`.
         gap = effective - mapped if mapped is not None else None
         gap_state = "BASELINE_BELOW_SPACE" if (gap is not None and gap > 0) else None
+        # Second informational field: live evidence collapsed below the mark
+        # that is carrying `effective`. Never gates (not in GATING_STATES).
+        highwater_state = (LIVE_COLLAPSED_STATE if hw > 0 and cells < hw else None)
         rows.append({"class": cls, "mapped": mapped, "cells": cells,
                      "highwater": hw, "effective": effective,
                      "cells_ge_20": int(m.get("cells_ge_20", 0)),
                      "book_cells": int(m.get("book_cells", 0)),
                      "ledger_cells": int(m.get("ledger_cells", 0)),
                      "state": state, "problems": problems,
-                     "gap": gap, "gap_state": gap_state})
+                     "gap": gap, "gap_state": gap_state,
+                     "highwater_state": highwater_state})
     return rows
 
 
@@ -381,8 +468,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--registry", default=str(REGISTRY))
     ap.add_argument("--ledger", default=str(LEDGER),
                     help="audit3 search-space ledger (audit3_ledger.json)")
-    ap.add_argument("--highwater", default=str(HIGHWATER),
-                    help="per-class high-water sidecar (dsr_cell_highwater.json)")
+    ap.add_argument("--highwater", default=None,
+                    help="per-class high-water sidecar (dsr_cell_highwater.json); "
+                         "DSR_HIGHWATER=0/off/no/false disables the sidecar entirely")
     ap.add_argument("--record-highwater", action="store_true",
                     help="raise the high-water sidecar for classes whose live cells exceed it")
     ap.add_argument("--commit", default=None,
@@ -398,8 +486,14 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as exc:
         print(f"ERROR: cannot read {args.registry}: {exc}", file=sys.stderr)
         return 2
-    hw_path = Path(args.highwater)
-    measured = measure(registry, _read(Path(args.ledger)), highwater=load_highwater(hw_path))
+    hw_disabled, hw_path = _resolve_cli_highwater(args.highwater)
+    if args.record_highwater and hw_disabled:
+        print("ERROR: --record-highwater with DSR_HIGHWATER disabled: refusing "
+              "to write the high-water sidecar from a run that was told to "
+              "ignore it.", file=sys.stderr)
+        return 2
+    hw = {} if hw_disabled else load_highwater(hw_path)
+    measured = measure(registry, _read(Path(args.ledger)), highwater=hw)
     if args.record_highwater:
         raised = record_highwater(measured, hw_path, commit=args.commit)
         if raised:
@@ -418,7 +512,9 @@ def main(argv: list[str] | None = None) -> int:
                   f"{r['book_cells']:>6}{r['ledger_cells']:>7}"
                   f"{r['cells_ge_20']:>6}{gap_txt:>7}  {r['state']}"
                   + (f" -- {'; '.join(r['problems'])}" if r["problems"] else "")
-                  + (f" [gap: {r['gap_state']}]" if r["gap_state"] else ""))
+                  + (f" [gap: {r['gap_state']}]" if r["gap_state"] else "")
+                  + (f" [highwater: {r['highwater_state']}]"
+                     if r.get("highwater_state") else ""))
     bad = [r for r in rows if r["state"] in GATING_STATES]
     if args.strict and bad:
         return 1
