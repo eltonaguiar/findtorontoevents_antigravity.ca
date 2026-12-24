@@ -352,16 +352,21 @@ jobs:
                   }).encode('utf-8')
 
                   mark_url = f'{source_base}/db_sync_mark.php'
-                  try:
-                      req = urllib.request.Request(mark_url, data=mark_payload, headers={
-                          'Content-Type': 'application/json',
-                          'User-Agent': 'GitHub-Actions-BiSync/1.0',
-                      })
-                      with urllib.request.urlopen(req, timeout=60) as resp:
-                          mark_data = json.loads(resp.read())
-                      print(f"  Marked {mark_data.get('marked', 0)} entries as synced on source")
-                  except Exception as e:
-                      print(f"   Mark-synced failed: {e}")
+                  # An unrecorded delivery is re-exported next run, so retry before giving up.
+                  for attempt in range(3):
+                      try:
+                          req = urllib.request.Request(mark_url, data=mark_payload, headers={
+                              'Content-Type': 'application/json',
+                              'User-Agent': 'GitHub-Actions-BiSync/1.0',
+                          })
+                          with urllib.request.urlopen(req, timeout=60) as resp:
+                              mark_data = json.loads(resp.read())
+                          print(f"  Marked {mark_data.get('marked', 0)} entries as synced on source")
+                          break
+                      except Exception as e:
+                          print(f"   Mark-synced attempt {attempt+1} failed: {e}")
+                          if attempt < 2:
+                              time.sleep(10)
 
           print("\n A  B sync complete")
           PYEOF
@@ -507,16 +512,20 @@ jobs:
                   }).encode('utf-8')
 
                   mark_url = f'{source_base}/db_sync_mark.php'
-                  try:
-                      req = urllib.request.Request(mark_url, data=mark_payload, headers={
-                          'Content-Type': 'application/json',
-                          'User-Agent': 'GitHub-Actions-BiSync/1.0',
-                      })
-                      with urllib.request.urlopen(req, timeout=60) as resp:
-                          mark_data = json.loads(resp.read())
-                      print(f"  Marked {mark_data.get('marked', 0)} entries as synced on source")
-                  except Exception as e:
-                      print(f"   Mark-synced failed: {e}")
+                  for attempt in range(3):
+                      try:
+                          req = urllib.request.Request(mark_url, data=mark_payload, headers={
+                              'Content-Type': 'application/json',
+                              'User-Agent': 'GitHub-Actions-BiSync/1.0',
+                          })
+                          with urllib.request.urlopen(req, timeout=60) as resp:
+                              mark_data = json.loads(resp.read())
+                          print(f"  Marked {mark_data.get('marked', 0)} entries as synced on source")
+                          break
+                      except Exception as e:
+                          print(f"   Mark-synced attempt {attempt+1} failed: {e}")
+                          if attempt < 2:
+                              time.sleep(10)
 
           print("\n B  A sync complete")
           PYEOF
