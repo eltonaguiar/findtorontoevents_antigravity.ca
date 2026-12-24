@@ -94,7 +94,11 @@ SOURCES: list[tuple[str, str | None, str]] = [
     ("genome/data/pumpwatch_v2_picks.json", "picks", "genome_mutations"),
     ("genome/data/rapid_fire_mutation_picks.json", "picks", "genome_mutations"),
     ("genome/data/confluence_mutation_picks.json", "picks", "genome_mutations"),
-    ("genome/data/battleground_mutation_picks.json", "picks", "genome_mutations"),
+    # 2026-12-24 (#2630 follow-up): producer ml_battleground/battleground_mutations.py
+    # L967 writes this list under "active_picks", not "picks", so the integrator scanned
+    # the file and found nothing. Both keys are tried, list-first, so a file that later
+    # gains "picks" keeps working.
+    ("genome/data/battleground_mutation_picks.json", ("picks", "active_picks"), "genome_mutations"),
     ("genome/data/mega_mutation_picks.json", "open_picks", "genome_mega_mutation"),
     ("genome/data/mutation_lab_picks.json", "picks", "genome_mutation_lab"),
     ("genome/data/momentum_scalp_picks.json", "picks", "genome_mutations"),
@@ -624,7 +628,16 @@ def integrate_isolated_signals(existing_picks: list[dict]) -> list[dict]:
 
         # Extract picks list
         if json_key:
-            picks_raw = raw.get(json_key, []) if isinstance(raw, dict) else []
+            # 2026-12-24: json_key may be a tuple of acceptable keys, because one
+            # producer wrote "active_picks" where every other writes "picks".
+            # Tried in order; the first present wins, so existing files are unaffected.
+            keys = json_key if isinstance(json_key, tuple) else (json_key,)
+            picks_raw = []
+            if isinstance(raw, dict):
+                for _k in keys:
+                    if _k in raw:
+                        picks_raw = raw.get(_k) or []
+                        break
         else:
             picks_raw = raw if isinstance(raw, list) else []
 
