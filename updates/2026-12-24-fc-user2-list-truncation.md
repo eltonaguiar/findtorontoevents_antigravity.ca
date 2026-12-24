@@ -670,7 +670,7 @@ from our own run log:
 
 ### The orphan was not just noise — it was an open database dump
 
-The file is a PHP 5.2 runner with `$expected_token = 'livetrader2026'` hardcoded, and a
+The file is a PHP 5.2 runner with `$expected_token = '<DB_SCRIPT_TOKEN>'` hardcoded, and a
 `$db_credentials_map` holding plaintext user/password pairs for **eight** databases.
 It was reachable at `https://tdotevent.ca/db_export_tmp.php`, and the token is published
 in this repository (`db-sync-to-mirror.yml` is public, and the repo is PUBLIC).
@@ -681,7 +681,7 @@ Proven live before deletion, with no credentials beyond the public repo:
 GET https://tdotevent.ca/db_export_tmp.php
   -> {"error":"Forbidden"}
 
-GET https://tdotevent.ca/db_export_tmp.php?token=livetrader2026&db=__ping__
+GET https://tdotevent.ca/db_export_tmp.php?token=<DB_SCRIPT_TOKEN>&db=__ping__
   -> {"status":"ok","ping":true,"timestamp":"2026-12-24T19:05:53+00:00"}
 
 GET ...&db=ejaguiar1_favcreators&list_tables=1
@@ -718,15 +718,15 @@ already in the repo and, worse, still valid:
 
 | Secret | Where it is published |
 | --- | --- |
-| `favcreators1234560` | `groksstuff.txt`, `updates/2026-05-23-fc-db-restore-after-repo-migration.md` |
-| `stocks1234560`, `memecoin1234560` | `groksstuff.txt` |
-| `livetrader2026` (export token) | 10+ files, incl. `CHATWITHIT.MD` |
+| `<favcreators DB_PASS>` | `groksstuff.txt`, `updates/2026-05-23-fc-db-restore-after-repo-migration.md` |
+| `<stocks DB_PASS>`, `<memecoin DB_PASS>` | `groksstuff.txt` |
+| `<DB_SCRIPT_TOKEN>` (export token) | 10+ files, incl. `CHATWITHIT.MD` |
 
 And the database is reachable from the open internet, not just from the host:
 
 ```python
 pymysql.connect(host='mysql.50webs.com', user='ejaguiar1_favcreators',
-                password='favcreators1234560', database='ejaguiar1_favcreators')
+                password='<favcreators DB_PASS>', database='ejaguiar1_favcreators')
 # -> connects; SELECT COUNT(*) FROM user_lists -> 14
 ```
 
