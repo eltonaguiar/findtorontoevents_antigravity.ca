@@ -29,6 +29,12 @@ name: CI Tests
       - 'audit_dashboard/*.html'
       - 'audit_dashboard/*.js'
       - 'tests/**'
+      # 2026-12-24 (#2632): ci/ holds the interpreter-sentinel manifest, which is the
+      # list that decides what the 3.11 leg tests. A change that only edits that list
+      # matched none of the paths above, so CI Tests -- and the sentinel inside it --
+      # did not run at all: deleting a failing file from the manifest produced zero CI
+      # feedback on the PR. The tripwire's own input has to be able to trip it.
+      - 'ci/**'
       - 'tools/*.py'
       - 'tools/**/*.py'
       - 'conftest.py'
@@ -74,6 +80,12 @@ name: CI Tests
       - 'audit_dashboard/*.html'
       - 'audit_dashboard/*.js'
       - 'tests/**'
+      # 2026-12-24 (#2632): ci/ holds the interpreter-sentinel manifest, which is the
+      # list that decides what the 3.11 leg tests. A change that only edits that list
+      # matched none of the paths above, so CI Tests -- and the sentinel inside it --
+      # did not run at all: deleting a failing file from the manifest produced zero CI
+      # feedback on the PR. The tripwire's own input has to be able to trip it.
+      - 'ci/**'
       - 'tools/*.py'
       - 'tools/**/*.py'
       - 'conftest.py'

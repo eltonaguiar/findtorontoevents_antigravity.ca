@@ -54,6 +54,46 @@ def _job_block(job_id: str) -> str:
     return text[start:m.end() + (nxt.start() if nxt else len(rest))]
 
 
+
+def _strip_comments(block: str) -> str:
+    """The block with whole-line YAML comments and blank lines removed.
+
+    #2633: this module's assertions are about *wiring*, and the sentinel job's own
+    explanation says "pull_request runs 3.12 ONLY" in a comment. Reading the raw
+    block let prose satisfy an assertion about code: `if: github.event_name ==
+    'push'` on the job still passed the old check, because the substring
+    "pull_request" was present in a comment two lines above it. Assertions about
+    wiring read code only.
+    """
+    return "\n".join(
+        ln for ln in block.splitlines()
+        if ln.strip() and not ln.lstrip().startswith("#")
+    )
+
+
+def _job_level_if(job_id: str) -> str | None:
+    """The job-level `if:` expression of one job, or None when the job has none."""
+    code = _strip_comments(_job_block(job_id))
+    m = re.search(r"^    if:[ \t]*(.+)$", code, re.MULTILINE)
+    return m.group(1).strip() if m else None
+
+
+_PR_EQUALS = re.compile(r"""github\.event_name\s*==\s*['"]pull_request['"]""")
+_PR_NOT_EQUALS = re.compile(r"""github\.event_name\s*!=\s*['"]pull_request['"]""")
+
+
+def _condition_clearly_allows_pr(expr: str) -> bool:
+    """True only for the shapes this test can actually prove allow pull_request.
+
+    Absent, `always()`, or a positive `== 'pull_request'` that nothing negates.
+    Anything else is treated as a failure rather than an unknown: the point of
+    the guard is that a maintainer must look, not that a substring appears.
+    """
+    if "always()" in expr:
+        return True
+    return bool(_PR_EQUALS.search(expr)) and not _PR_NOT_EQUALS.search(expr)
+
+
 # --------------------------------------------------------------------------
 # The job exists and is wired to pull_request
 # --------------------------------------------------------------------------
@@ -68,14 +108,39 @@ def test_a_311_sentinel_job_exists():
 def test_sentinel_runs_on_every_pull_request():
     """An `if:` that skips PRs, or a paths filter narrowed to nothing, defeats it."""
     block = _job_block("interpreter-sentinel")
-    assert block
-    assert "pull_request" in block or "always()" in block, (
-        "the sentinel must run on pull_request; a job-level `if:` that excludes PRs "
-        "would restore the #2619 hole while looking wired"
-    )
-    lowered = block.lower()
+    assert block, "no interpreter-sentinel job in ci-tests.yml - PR CI is 3.12-only again"
+    expr = _job_level_if("interpreter-sentinel")
+    if expr is not None:
+        assert _condition_clearly_allows_pr(expr), (
+            "the sentinel has a job-level `if:` that this test cannot prove allows "
+            f"pull_request: {expr!r}. #2633: a push-only condition here restores the "
+            "#2619 hole while a substring check still passes, because the job's own "
+            "comment mentions pull_request."
+        )
+    lowered = _strip_comments(block).lower()
     for bad in ("continue-on-error: true", "|| true"):
         assert bad not in lowered, f"the sentinel must be able to fail the PR (found {bad!r})"
+
+
+def test_the_pr_guard_can_actually_fail():
+    """Liveness, shown directly: the same predicate must reject a push-only `if:`.
+
+    Without this, `test_sentinel_runs_on_every_pull_request` could be dead again --
+    green because the workflow happens to have no `if:`, not because it checked one.
+    """
+    assert _job_level_if("interpreter-sentinel") is None or _condition_clearly_allows_pr(
+        _job_level_if("interpreter-sentinel")
+    )
+    assert not _condition_clearly_allows_pr("github.event_name == 'push'"), (
+        "a push-only job condition must not read as PR-allowing"
+    )
+    assert _condition_clearly_allows_pr("github.event_name == 'pull_request'")
+    assert _condition_clearly_allows_pr("always()")
+    assert not _condition_clearly_allows_pr(
+        "github.event_name != 'pull_request'"
+    ), "a negated PR condition must not read as PR-allowing"
+
+
 
 
 def test_sentinel_runs_the_manifest_not_the_whole_suite():
@@ -213,3 +278,82 @@ def test_pr_matrix_is_still_narrow_so_the_sentinel_is_what_covers_311():
         "3.11 somewhere (sentinel or full leg) before relaxing this test"
     )
     assert _job_block("interpreter-sentinel"), "PR legs are 3.12-only and the sentinel is gone"
+
+
+# --------------------------------------------------------------------------
+# The trigger itself: an edited gate must be able to run the gate
+# --------------------------------------------------------------------------
+
+def _trigger_section(event: str) -> str:
+    """The YAML text under `on.<event>:`, up to the next two-space key."""
+    text = _workflow_text()
+    m = re.search(rf"^  ['\"]?{event}['\"]?:\s*$", text, re.MULTILINE)
+    assert m, f"ci-tests.yml has no `{event}:` trigger - nothing gates the sentinel by it"
+    rest = text[m.end():]
+    nxt = re.search(r"^  [A-Za-z0-9_-]+:\s*$", rest, re.MULTILINE)
+    return rest[:nxt.start()] if nxt else rest
+
+
+def _paths_for(event: str) -> list[str]:
+    """The `paths:` entries under `on.<event>:`, in file order."""
+    paths: list[str] = []
+    inside = False
+    for raw in _trigger_section(event).splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line == "paths:":
+            inside = True
+            continue
+        if inside and line.startswith("- "):
+            paths.append(line[2:].strip().strip("'\""))
+        elif inside and re.fullmatch(r"[a-z_]+:.*", line):
+            inside = False
+    return paths
+
+
+def _github_glob_match(path: str, pattern: str) -> bool:
+    """GitHub paths-filter semantics: `*` and `?` stop at `/`, `**` does not."""
+    out: list[str] = []
+    i = 0
+    while i < len(pattern):
+        if pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+            continue
+        c = pattern[i]
+        out.append("[^/]*" if c == "*" else "[^/]" if c == "?" else re.escape(c))
+        i += 1
+    return re.fullmatch("".join(out), path) is not None
+
+
+@pytest.mark.parametrize("event", ["push", "pull_request"])
+def test_a_manifest_only_change_still_runs_ci(event):
+    """#2632: the sentinel's own input must be able to trigger the sentinel.
+
+    Before this, a change that only edited `ci/interpreter_sensitive_tests.txt`
+    matched none of `on.{push,pull_request}.paths`, so `CI Tests` did not run at
+    all -- the 3.11 leg was silently un-runnable on the one file that says what it
+    tests. Deleting a failing entry to dodge a red shard produced no CI feedback.
+    """
+    target = "ci/interpreter_sensitive_tests.txt"
+    patterns = _paths_for(event)
+    assert patterns, f"on.{event}.paths is missing or empty in ci-tests.yml"
+    assert any(_github_glob_match(target, p) for p in patterns), (
+        f"on.{event}.paths matches none of {target}, so editing only the sentinel "
+        "manifest runs no CI and the 3.11 tripwire is silently bypassable (#2632). "
+        f"patterns={patterns}"
+    )
+
+
+def test_the_path_filter_matcher_is_not_trivially_true():
+    """Negative control for the matcher above: it must reject non-matching globs."""
+    assert _github_glob_match("ci/interpreter_sensitive_tests.txt", "ci/**")
+    assert _github_glob_match("ci/a/b.txt", "ci/**")
+    assert _github_glob_match("ci/x.txt", "ci/*")
+    assert not _github_glob_match("ci/a/b.txt", "ci/*"), (
+        "a single star must stop at a slash, or any narrow filter would read as covering "
+        "the whole directory"
+    )
+    assert not _github_glob_match("docs/x.txt", "ci/**")
+    assert _github_glob_match("tests/test_a.py", "tests/**")
