@@ -15,6 +15,14 @@
  */
 if (!isset($conn) || !$conn) return;
 
+// Cost guard: this include ran the CREATE TABLE IF NOT EXISTS batch and the seed
+// queries on every save_creators.php, login.php and ft_*.php request (~10 DDL
+// statements per call on a shared host). Run them at most once per hour per server.
+$fc_ensure_stamp = rtrim(sys_get_temp_dir(), '/\\') . '/fc_ensure_tables_' . md5(__FILE__ . '|' . (isset($dbname) ? $dbname : '')) . '.stamp';
+if (file_exists($fc_ensure_stamp) && (time() - @filemtime($fc_ensure_stamp)) < 3600) {
+    return;
+}
+
 $sql_creators = "CREATE TABLE IF NOT EXISTS `creators` (
   `id` varchar(64) NOT NULL,
   `name` varchar(255) NOT NULL,
@@ -120,64 +128,8 @@ $sql_friendt_events = "CREATE TABLE IF NOT EXISTS `friendt_events` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci";
 $conn->query($sql_friendt_events);
 
-// Test user for Playwright: username bob, password bob
-$bob_check = $conn->query("SELECT id FROM users WHERE email = 'bob'");
-if (!$bob_check || $bob_check->num_rows === 0) {
-    $conn->query("INSERT INTO users (email, password, role, display_name) VALUES ('bob', 'bob', 'user', 'Bob')");
-}
-
-// Test user for FriendTracker: John Doe, password password123
-$john_check = $conn->query("SELECT id FROM users WHERE email = 'johndoe'");
-if (!$john_check || $john_check->num_rows === 0) {
-    $conn->query("INSERT INTO users (email, password, role, display_name) VALUES ('johndoe', 'password123', 'user', 'John Doe')");
-    $john_id = $conn->insert_id;
-} else {
-    $john_row = $john_check->fetch_assoc();
-    $john_id = $john_row['id'];
-}
-
-// If John Doe user exists, create test friend Jane Doe
-if (isset($john_id) && $john_id) {
-    // Check if Jane Doe friend already exists
-    $jane_check = $conn->query("SELECT id FROM friendt_friends WHERE id = 'jd_20260302' AND user_id = $john_id");
-    if (!$jane_check || $jane_check->num_rows === 0) {
-        $tags_json = $conn->real_escape_string(json_encode(array("best friend", "college", "coffee buddy")));
-        $sql_jane = "INSERT INTO friendt_friends (
-            id, user_id, name, nickname, birthday, how_met, notes,
-            phone, email, instagram, tags, cadence_days
-        ) VALUES (
-            'jd_20260302',
-            $john_id,
-            'Jane Doe',
-            'Jane',
-            '1990-05-15',
-            'College friends',
-            'Best friend from college. Loves coffee and hiking.',
-            '+1 (555) 123-4567',
-            'jane.doe@example.com',
-            '@janedoe',
-            '$tags_json',
-            7
-        )";
-        $conn->query($sql_jane);
-        
-        // Add hangout from yesterday (coffee)
-        $hangout_check = $conn->query("SELECT id FROM friendt_hangouts WHERE id = 'hangout_20260301' AND friend_id = 'jd_20260302'");
-        if (!$hangout_check || $hangout_check->num_rows === 0) {
-            $sql_hangout = "INSERT INTO friendt_hangouts (
-                id, friend_id, user_id, date, activity, notes
-            ) VALUES (
-                'hangout_20260301',
-                'jd_20260302',
-                $john_id,
-                '2026-03-01',
-                'Coffee catch-up',
-                'Met at local café. Discussed work and weekend plans.'
-            )";
-            $conn->query($sql_hangout);
-        }
-    }
-}
+// Test-user seeding removed: production must not create accounts with known
+// passwords ('bob'/'bob', 'johndoe'/'password123') or sample FriendTracker rows.
 
 $need_seed = false;
 $r = $conn->query("SELECT creators FROM user_lists WHERE user_id = 0");
@@ -222,3 +174,5 @@ if ($need_seed) {
         $conn->query("INSERT INTO user_lists (user_id, creators) VALUES (0, '$list_json') ON DUPLICATE KEY UPDATE creators = '$list_json'");
     }
 }
+
+@touch($fc_ensure_stamp);

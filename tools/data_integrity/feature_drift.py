@@ -68,13 +68,38 @@ def _manual_ks_pvalue(a: list[float], b: list[float]) -> float:
             d = diff
     en = math.sqrt(n1 * n2 / (n1 + n2))
     lam = (en + 0.12 + 0.11 / en) * d
-    # Smirnov series expansion
-    p = 0.0
-    for k in range(1, 101):
-        term = 2.0 * ((-1) ** (k - 1)) * math.exp(-2.0 * (lam ** 2) * (k ** 2))
-        p += term
-        if abs(term) < 1e-10:
-            break
+    return _kolmogorov_q(lam)
+
+
+def _kolmogorov_q(lam: float) -> float:
+    """Q_KS(lam) = P(D_nm >= observed) under the asymptotic Kolmogorov law.
+
+    Two equivalent series. The alternating one is exact but its terms are all
+    ~2 while lam is small, so the sum cancels to nothing: identical samples
+    (lam = 0) returned p = 0.0 - the opposite verdict, "certain drift" - and a
+    1e-4 shift returned p = 0.98. Below lam = 1 the Jacobi-theta form is used
+    instead, where each term vanishes like exp(-pi^2 / (8 lam^2)) and the sum
+    tends to 1 as lam -> 0. The two agree to 5e-5 at the switch (0.2700).
+    """
+    if lam <= 0.0:
+        return 1.0
+    if lam < 1.0:
+        # Q = 1 - sqrt(2*pi)/lam * sum_{k>=1} exp(-(2k-1)^2 * pi^2 / (8 lam^2))
+        theta = 0.0
+        for k in range(1, 101):
+            e = math.exp(-((2 * k - 1) ** 2) * math.pi ** 2 / (8.0 * lam * lam))
+            theta += e
+            if e < 1e-18:
+                break
+        p = 1.0 - math.sqrt(2.0 * math.pi) / lam * theta
+    else:
+        # Q = 2 * sum_{k>=1} (-1)^(k-1) * exp(-2 lam^2 k^2)
+        p = 0.0
+        for k in range(1, 101):
+            term = 2.0 * ((-1) ** (k - 1)) * math.exp(-2.0 * (lam ** 2) * (k ** 2))
+            p += term
+            if abs(term) < 1e-10:
+                break
     return max(0.0, min(1.0, p))
 
 

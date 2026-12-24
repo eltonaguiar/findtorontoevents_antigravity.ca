@@ -129,19 +129,33 @@ jobs:
 
         # `curl -s` exits 0 even on an error body, so the old `&& break` never fell
         # back. Only accept a response that actually says ok:true.
+        #
+        # 2026-12-24: run 51641952975 printed "Parse error: Expecting value: line 1
+        # column 1 (char 0)" - the body was Apache's `HTTP 412 denied by modsecurity`
+        # rate block (21 bytes, path-independent; measured 20:44Z: 12 concurrent GETs
+        # -> 12/12 412, then 200 in 0.09 s after ~60 s quiet), not this endpoint's
+        # answer. tools/gh_curl_json.sh retries only the host's refusals
+        # (412/429/5xx/transport/empty) and stops at a real JSON answer, so a refusal
+        # can no longer be parsed as a bad response.
+        HOST_RC=0
         for ENDPOINT in "${ENDPOINTS[@]}"; do
           echo "Trying: $ENDPOINT"
-          RESULT=$(curl -s --max-time 60 "${ENDPOINT}?action=scan&key=$MEME_SCAN_KEY" 2>&1)
+          HOST_RC=0
+          RESULT=$(bash tools/gh_curl_json.sh "${ENDPOINT}?action=scan&key=$MEME_SCAN_KEY" 4) || HOST_RC=$?
           case "$RESULT" in
             *'"ok":true'*) break ;;
           esac
-          echo "Endpoint did not return ok:true, trying fallback..."
+          echo "Endpoint did not return ok:true (helper rc=$HOST_RC), trying fallback..."
         done
         
-        echo "$RESULT" | python3 -c "
-        import sys, json
+        echo "$RESULT" | HOST_RC="$HOST_RC" python3 -c "
+        import os, sys, json
+        raw = sys.stdin.read()
+        # 2026-12-24: this except printed \"Raw: {sys.stdin.read()[:200]}\" AFTER json.load
+        # had already consumed stdin, so the body was always empty and the real cause
+        # (an HTTP 412 mod_security rate block) never appeared in the log. Read once.
         try:
-            d = json.load(sys.stdin)
+            d = json.loads(raw)
             if d.get('ok'):
                 print(' Scan successful')
                 print(f\"Version: {d.get('version', 'unknown')}\")
@@ -169,7 +183,9 @@ jobs:
                 sys.exit(1)
         except Exception as e:
             print(f\" Parse error: {e}\")
-            print(f\"Raw: {sys.stdin.read()[:200]}\")
+            print(f\"Raw: {raw[:200]!r}\")
+            if os.environ.get('HOST_RC') == '2':
+                print('::error title=meme scan refused by the host::the body above is the host refusing (HTTP 412 mod_security rate block or a FastCGI crash page), not this endpoint answering - MEME_SCAN_KEY was not tested.')
             sys.exit(1)
         "
     

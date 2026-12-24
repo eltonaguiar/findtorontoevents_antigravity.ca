@@ -1,0 +1,14 @@
+
+# Forward-ingest DB credentials live in this directory, which is INSIDE the
+# docroot but never served: `credentials.php` returns an array and answers 403,
+# exactly like `.movies-db-private`.
+#
+# Why not simply keep it above the docroot? Measured on the host (run
+# 51669475050): PHP sees `here=/home/www/findtorontoevents.ca`,
+# `open_basedir=false`, `safe_mode=''`, and `parent=/home/www` is root-owned
+# 0755 holding only this one vhost -- `file_put_contents('/home/www/...')`
+# answers "Permission denied" and a file written at the FTP login root is not
+# visible to PHP at all (the FTP root is a separate filesystem view, not
+# `/home/www`). An above-docroot include is therefore impossible on this host,
+# so the credential sits here and the server, not the path, blocks it.
+Deny from all

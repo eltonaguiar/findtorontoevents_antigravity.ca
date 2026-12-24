@@ -24,7 +24,13 @@ jobs:
     timeout-minutes: 10
 
     steps:
-    #  Step 1: Scan for new winners 
+    - name: Checkout the refusal-retry helper
+      uses: actions/checkout@v7
+      with:
+        sparse-checkout: tools/gh_curl_json.sh
+        sparse-checkout-cone-mode: false
+
+    #  Step 1: Scan for new winners
     - name: Scan 600+ crypto pairs
       env:
         # CRYPTO_SCAN_KEY secret only (no literal fallback — Gitleaks flags
@@ -34,7 +40,18 @@ jobs:
       run: |
         set -o pipefail
         echo "=== Scanning Crypto.com for momentum winners ==="
-        RESULT=$(curl -s --max-time 90 "https://findtorontoevents.ca/findcryptopairs/api/crypto_winners.php?action=scan&key=$CRYPTO_SCAN_KEY") || true
+        # 2026-12-24: run 51641645660 went red with "Parse error: scan endpoint
+        # returned no/invalid JSON" - `curl -s` had swallowed an `HTTP 412 denied by
+        # modsecurity` and the step then blamed JSON it never received. The helper
+        # retries the host's refusals (412/429/5xx/transport/empty) and stops at a
+        # real answer: 0 = JSON body, 2 = the host refused every attempt (NOT the
+        # key), 4 = the endpoint rejected the request (401/403 -> then it IS the key).
+        HOST_RC=0
+        RESULT=$(bash tools/gh_curl_json.sh "https://findtorontoevents.ca/findcryptopairs/api/crypto_winners.php?action=scan&key=$CRYPTO_SCAN_KEY" 4) || HOST_RC=$?
+        if [ "$HOST_RC" -eq 2 ]; then
+          echo "::error title=crypto scan refused by the host::HTTP 412 mod_security rate block / 5xx crash page on every attempt - the endpoint was never asked, so CRYPTO_SCAN_KEY was not tested. Re-run once quiet."
+          exit 1
+        fi
         echo "$RESULT" | python3 -c "
         import sys, json
         try:

@@ -19,44 +19,48 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Checkout the refusal-retry helper
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: tools/gh_curl_json.sh
+          sparse-checkout-cone-mode: false
+
       - name: Trigger Spike Scan
         env:
           SM_KEY: ${{ secrets.LIVE_MONITOR_KEY }}
         run: |
           # 2026-12-22: run 50937448975 failed with curl exit 56 and an EMPTY body.
-          # `curl -s` hid the transport error, so the step printed nothing and then blamed
-          # the key ("Reconcile secrets.LIVE_MONITOR_KEY"). The key was fine: the 22:27Z run
-          # returned {"ok":true,"action":"scan_all",...}, and a bogus key returns a clean
-          # {"ok":false,"error":"Unauthorized"} - so a rejection is distinguishable from a
-          # transport failure. Without -S we could not tell them apart.
-          # A transient receive failure deserves a retry, not a red run and a wrong diagnosis.
+          # 2026-12-24: run 51644030204 failed with Apache's own crash page while the
+          # endpoint answered ok:true from every probe - and the error text blamed the
+          # key ("if this is Unauthorized, reconcile secrets.LIVE_MONITOR_KEY").
+          #
+          # The host now refuses bursts with `HTTP 412 denied by modsecurity` (21 bytes,
+          # ~0.05 s, path-independent; measured 20:44Z: 12 concurrent GETs -> 12/12 412,
+          # then 200 in 0.09 s after ~60 s quiet) and, under pool pressure, with a 500
+          # carrying `mod_fcgid: error reading data from FastCGI server`. Both are the
+          # host refusing, not the endpoint's verdict - and `curl -s` exits 0 on both,
+          # which is how a refusal got misread as a rejection for so long.
+          #
+          # tools/gh_curl_json.sh retries exactly those and stops at a real answer:
+          # exit 0 = JSON arrived (ok:true or ok:false, read the body), exit 2 = the
+          # host refused every attempt (not the key), exit 4 = the endpoint itself
+          # rejected the request (401/403/404 -> then it IS the key or the path).
           URL="https://findtorontoevents.ca/live-monitor/api/spike_scanner.php?action=scan&key=$SM_KEY"
-          RESP=""
+          # `bash -e` (the runner's shell): a failing command substitution in a plain
+          # assignment kills the step before the case below can name the cause, so the
+          # exit code is captured with `|| rc=$?` instead.
           rc=0
-          for attempt in 1 2 3 4; do
-            RESP=$(curl -sS --max-time 60 "$URL" 2>/dev/null)
-            rc=$?
-            echo "spike_scan attempt $attempt: rc=$rc body=${RESP:0:200}"
-            if [ "$rc" -eq 0 ] && printf '%s' "$RESP" | grep -q '"ok":true'; then
-              break
-            fi
-            # A definitive API answer (auth/DB) will not improve by waiting; only transport
-            # failures (rc != 0, empty body) are worth retrying.
-            if [ "$rc" -eq 0 ] && [ -n "$RESP" ]; then
-              echo "server answered definitively on attempt $attempt; not retrying"
-              break
-            fi
-            sleep $((attempt * 20))
-          done
+          RESP=$(bash tools/gh_curl_json.sh "$URL" 4) || rc=$?
+          echo "spike_scan rc=$rc body=${RESP:0:300}"
           if printf '%s' "$RESP" | grep -q '"ok":true'; then
             echo "spike scan ok"
             exit 0
           fi
-          if [ "$rc" -ne 0 ]; then
-            echo "::error title=spike scan transport failure::curl exited $rc on every attempt after 4 tries (receive failure, not an auth error). The endpoint answers a bogus key with {\"ok\":false,\"error\":\"Unauthorized\"} in ~0.3s, so this is network/TLS, not the key. Ref #2324."
-          else
-            echo "::error title=spike scan rejected::server answered: ${RESP:0:300} - if this is Unauthorized, reconcile secrets.LIVE_MONITOR_KEY with the server-side key. Ref #2324."
-          fi
+          case "$rc" in
+            2) echo "::error title=spike scan refused by the host::HTTP 412 mod_security rate block / 5xx crash page on every attempt - the endpoint was never asked, so this says nothing about LIVE_MONITOR_KEY. Re-run once quiet. Ref #2324." ;;
+            4) echo "::error title=spike scan rejected::server answered: ${RESP:0:300} - a 401/403 here IS the key; reconcile secrets.LIVE_MONITOR_KEY with the server-side key. Ref #2324." ;;
+            *) echo "::error title=spike scan rejected::server answered: ${RESP:0:300} - if this is Unauthorized, reconcile secrets.LIVE_MONITOR_KEY with the server-side key. Ref #2324." ;;
+          esac
           exit 1
       - name: Trigger Pattern Build
         # pair_fingerprint.php?action=build has returned HTTP 500 server-side since ~2026-04-30

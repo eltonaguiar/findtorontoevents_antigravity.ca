@@ -96,6 +96,13 @@ def classify(status: int | None, body: str, error: str | None) -> tuple[str, str
                             f"about the endpoint)")
         excerpt = body_excerpt(body)
         return "fail", (f"HTTP {status} ({excerpt})" if body.strip() else f"HTTP {status}")
+    if status in RATE_BLOCK_CODES:
+        # Only reached when every attempt was blocked (probe retries these now), so it
+        # is a real failure - but of the host's firewall, not of the endpoint, and the
+        # reason has to say which or the next reader hunts a code bug that is not there.
+        return "fail", (f"HTTP {status} after every attempt ({body_excerpt(body)}) — the host's "
+                        f"mod_security rate rule refused this runner's IP; the endpoint was "
+                        f"never asked. Re-run now that the window has passed.")
     if status != 200:
         return "fail", f"HTTP {status}"
     try:
@@ -172,6 +179,25 @@ LAST_PROBE_FIRST_STATUS: int | None = None
 # from FastCGI server` as a plain 500 while the next request succeeds.
 TRANSIENT_5XX = (500, 502, 503, 504)
 
+# A host RATE BLOCK is not a verdict either, and until 2026-12-24 this module had no
+# concept of one. Measured on findtorontoevents.ca at 20:44Z: 12 concurrent GETs ->
+# 12/12 `HTTP 412` body exactly `denied by modsecurity` (21 bytes, ~0.05 s, identical
+# on `/audit/`, `/live-monitor/` and the two API paths, so it is path-independent);
+# a single probe 60 s later returned `200 {"ok":true,...}` in 0.09 s and the next 20
+# sequential GETs at 1/s were all 200. `classify()` rendered that as a bare
+# "HTTP 412" failure and `probe()` never retried it (`is_transient_http_error` only
+# covered 5xx), so every watchdog run that overlapped a burst went red on the host's
+# firewall rather than on the endpoint it is supposed to watch.
+RATE_BLOCK_CODES = (412, 429)
+
+# A rate block clears in ~45-60 s of quiet, not in the 2-4 s a 5xx flap needs. The
+# budget is shared across the whole run because the rule keys on the client IP: the
+# first endpoint that clears unblocks the rest, so four endpoints must not each pay
+# the full wait. 180 s keeps the 8-minute job cap intact even if every probe blocks.
+RATE_BLOCK_BACKOFF_S = (20, 45)
+RATE_BLOCK_SLEEP_BUDGET_S = 180
+_RATE_BLOCK_SPENT_S = 0.0
+
 
 def is_transient_http_error(status: int | None, body: str) -> bool:
     """Whether a 5xx is worth another attempt instead of an immediate verdict.
@@ -181,6 +207,10 @@ def is_transient_http_error(status: int | None, body: str) -> bool:
     credential, which retrying cannot fix and which must page someone on the
     first look (see the 2026-12-10 incident in the header comment).
     """
+    if status in RATE_BLOCK_CODES:
+        # mod_security's rate rule and HTTP 429 both say "you are too fast", which is
+        # the one thing waiting genuinely fixes. It says nothing about the endpoint.
+        return True
     if status not in TRANSIENT_5XX:
         return False
     return not (status == 503 and "1045" in body)
@@ -303,8 +333,35 @@ def probe(url: str, attempts: int = 3, timeout: int = 20) -> tuple[int | None, s
         except Exception as exc:  # noqa: BLE001 - transport layer, reported not raised
             last = (None, "", str(exc))
         if i + 1 < attempts:
-            time.sleep(2 * (i + 1))
+            _sleep_before_retry(last[0], i + 1, attempts)
     return last
+
+
+def _rate_block_wait(attempt_index: int) -> float:
+    """Seconds to wait after a rate block on `attempt_index` (0-based)."""
+    if attempt_index < len(RATE_BLOCK_BACKOFF_S):
+        return RATE_BLOCK_BACKOFF_S[attempt_index]
+    return RATE_BLOCK_BACKOFF_S[-1]
+
+
+def _sleep_before_retry(status: int | None, completed: int, attempts: int) -> None:
+    """Wait between probe attempts: short for a 5xx flap, ~a minute for a rate block.
+
+    Pure apart from the sleep, so the two budgets stay testable (tests monkeypatch
+    `time.sleep`). `RATE_BLOCK_SLEEP_BUDGET_S` is module state on purpose: the wait is
+    for this RUNNER's IP to leave the firewall's window, so once any endpoint has
+    waited it out, the others do not need to pay it again.
+    """
+    global _RATE_BLOCK_SPENT_S
+    if status in RATE_BLOCK_CODES:
+        want = _rate_block_wait(completed - 1)
+        room = max(0.0, RATE_BLOCK_SLEEP_BUDGET_S - _RATE_BLOCK_SPENT_S)
+        wait = min(want, room)
+        if wait > 0:
+            _RATE_BLOCK_SPENT_S += wait
+            time.sleep(wait)
+        return
+    time.sleep(2 * completed)
 
 
 def secret_timestamps(token: str | None) -> dict[str, str]:

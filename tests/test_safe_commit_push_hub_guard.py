@@ -83,11 +83,11 @@ def stage_stale_hub(worker):
     (worker / HUB).write_text(hub_doc(OLD_STAMP, 106790), encoding="utf-8")
 
 
-def run_helper(worker, **extra_env):
+def run_helper(worker, *files, **extra_env):
     env = dict(os.environ)
     env.update(extra_env)
     return subprocess.run(
-        [BASH, str(HELPER), "chore: stale job", HUB],
+        [BASH, str(HELPER), "chore: stale job", *(files or (HUB,))],
         cwd=str(worker), capture_output=True, text=True, timeout=300, env=env,
     )
 
@@ -112,3 +112,45 @@ def test_index_only_mode_keeps_the_remote_hub(repos):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "older than" in (result.stdout + result.stderr)
     assert pushed_stamp(remote) == NEW_STAMP
+
+
+def test_index_only_stale_whole_file_publisher_keeps_origin_rows(repos):
+    """A caller-supplied whole-file JSON publisher (e.g. active_picks.json) must not
+    revert rows another producer added or resurrect rows it removed.
+
+    Origin has rowB added and rowA removed relative to the worker's stale working
+    copy. Index-only assembly with the real helper must keep origin's copy: the
+    pushed tree contains rowB and not rowA.
+    """
+    remote, worker = repos
+    ap = "alpha_engine/data/active_picks.json"
+    ap_path = worker / ap
+    ap_path.parent.mkdir(parents=True, exist_ok=True)
+
+    def picks(symbols, stamp):
+        return json.dumps(
+            [{"symbol": s, "strategy": "s", "direction": "LONG",
+              "last_checked": stamp, "timestamp": stamp} for s in symbols],
+            indent=1,
+        ) + "\n"
+
+    # origin: rowB present, rowA removed; hub stays current
+    ap_path.write_text(picks(["rowB"], NEW_STAMP), encoding="utf-8")
+    git(worker, "add", "--", ap)
+    git(worker, "commit", "-m", "origin publisher state")
+    git(worker, "push", "origin", "main")
+
+    # worker's on-disk copy is stale: still has rowA, lacks rowB
+    ap_path.write_text(picks(["rowA"], OLD_STAMP), encoding="utf-8")
+
+    result = run_helper(
+        worker, ap,
+        SAFE_COMMIT_INDEX_ONLY="1", SAFE_COMMIT_FETCH_DEPTH="5",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    pushed = json.loads(git(remote, "show", "main:" + ap))
+    symbols = {row["symbol"] for row in pushed}
+    assert "rowB" in symbols, result.stdout + result.stderr
+    assert "rowA" not in symbols, result.stdout + result.stderr
+    assert "keeping origin's copy of %s" % ap in (result.stdout + result.stderr)

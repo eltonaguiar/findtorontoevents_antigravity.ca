@@ -35,23 +35,46 @@ jobs:
           pip install -q numpy pandas
 
       - name: Generate scorecard
+        # 2026-12-24: `python prover.py --all ... 2>&1 | tee log` reports TEE's exit
+        # status, so a prover that died early still exited 0 and the next step wrote a
+        # scorecard from a strategy_prover_results.json that was never refreshed -- the
+        # PARTIAL_PUBLISH this row has carried since 2026-12-11. Redirect to the log,
+        # keep the prover's own rc, then print the log. (`set -o pipefail` alone is not
+        # used on purpose: it turns a healthy run red the moment a consumer stops reading
+        # early, which is exactly the trap the strategy-tribunal fix had to avoid.)
         run: |
           mkdir -p tools/data updates
           DATE=$(date -u +%Y-%m-%d)
-          
-          # Full prover run
+
+          set +e
           python tools/strategy_prover/strategy_prover.py --all \
-            --output tools/data/strategy_prover_results.json 2>&1 | tee tools/data/prover_log.txt
-          
+            --output tools/data/strategy_prover_results.json > tools/data/prover_log.txt 2>&1
+          PROVER_RC=$?
+          set -e
+          tail -50 tools/data/prover_log.txt
+          echo "prover --all exit code: $PROVER_RC"
+          if [ "$PROVER_RC" -ne 0 ]; then
+            echo "::error title=strategy prover failed::strategy_prover.py --all exited $PROVER_RC, so strategy_prover_results.json was not refreshed - refusing to publish a scorecard computed from a stale prover run"
+            exit "$PROVER_RC"
+          fi
+
           # Scorecard markdown
           python tools/strategy_prover/strategy_prover.py --scorecard \
             > "updates/${DATE}-strategy-scorecard.md" 2>&1
-          
-          # Drift monitor (demo mode for now — wire to real baselines later)
+
+          # Drift monitor (demo mode for now — wire to real baselines later).
+          # Non-fatal by design: its output is informational and not published.
           python tools/strategy_prover/drift_monitor.py --demo \
-            > tools/data/drift_report.txt 2>&1 || true
+            > tools/data/drift_report.txt 2>&1 \
+            || echo "::warning title=drift monitor::drift_monitor.py --demo failed - drift_report.txt is from an earlier run (not published as a verdict)"
 
       - name: Commit scorecard
+        # 2026-12-24: this step ended with `bash safe_push.sh || echo "Push failed
+        # (non-fatal)"`, so all of safe_push.sh's retries could fail and the week's
+        # scorecard was committed locally and discarded while the run reported success
+        # (same class as ml-monthly-retrain, fixed 3faa70ae). Now: record whether the
+        # push landed, prove it against origin, fail the step when it did not, and put
+        # the outcome in the job summary whatever happens.
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
         run: |
@@ -62,12 +85,43 @@ jobs:
           # agent made in the checkout window (updates/ has no other writer in
           # this job) and could publish files this workflow never generated.
           DATE_F=$(date -u +%Y-%m-%d)
-          git add tools/data/strategy_prover_results.json 2>/dev/null || true
-          git add tools/data/prover_log.txt 2>/dev/null || true
-          git add tools/data/drift_report.txt 2>/dev/null || true
-          git add "updates/${DATE_F}-strategy-scorecard.md" 2>/dev/null || true
-          git diff --cached --quiet && echo "No changes" && exit 0
-          git commit -m "Weekly strategy scorecard $(date -u +%Y-%m-%d) [skip ci]"
-          bash .github/scripts/safe_push.sh || echo "Push failed (non-fatal)"
+          MISSING=""
+          for f in tools/data/strategy_prover_results.json tools/data/prover_log.txt \
+                   tools/data/drift_report.txt "updates/${DATE_F}-strategy-scorecard.md"; do
+            if [ -e "$f" ]; then
+              git add -- "$f"
+            else
+              MISSING="$MISSING $f"
+            fi
+          done
+          if [ -n "$MISSING" ]; then
+            echo "::warning title=scorecard artefacts missing::not produced this run:$MISSING"
+          fi
+          if ! git diff --cached --quiet; then
+            git commit -m "Weekly strategy scorecard $(date -u +%Y-%m-%d) [skip ci]"
+            LOCAL_SHA=$(git rev-parse HEAD)
+            pushed=0
+            for i in 1 2 3; do
+              if bash .github/scripts/safe_push.sh; then pushed=1; break; fi
+              echo "Push attempt $i failed, retrying in $((i * 10))s..."
+              sleep $((i * 10))
+            done
+            if [ "${pushed:-0}" -ne 1 ]; then
+              echo "::error title=scorecard dropped::all 3 push attempts failed - this week's scorecard was committed locally ($LOCAL_SHA) and then discarded, so updates/ on main still shows the previous week"
+              echo "PUSH_FAILED local=$LOCAL_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            git fetch -q origin main || true
+            REMOTE_SHA=$(git rev-parse origin/main 2>/dev/null || echo "")
+            if [ -n "$REMOTE_SHA" ] && git merge-base --is-ancestor "$LOCAL_SHA" "$REMOTE_SHA" 2>/dev/null; then
+              echo "push verified: $LOCAL_SHA is on origin/main" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning title=push unverified::safe_push.sh reported success but $LOCAL_SHA is not an ancestor of origin/main ($REMOTE_SHA) - check the branch before trusting this week's scorecard"
+              echo "PUSH_UNVERIFIED local=$LOCAL_SHA remote=$REMOTE_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            echo "NOTHING_TO_COMMIT: the prover produced no change against main" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=scorecard unchanged::every artefact is byte-identical to main - no scorecard was published this week"
+          fi
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)

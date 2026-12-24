@@ -207,3 +207,49 @@ def test_repo_without_a_hub_is_a_noop(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert "nothing to guard" in result.stdout
+
+
+def test_stale_paths_includes_extra_json_file(tmp_path):
+    """A caller-supplied whole-file publisher (e.g. active_picks.json) whose disk
+    copy is older than origin's is listed alongside the hub family."""
+    worker = seed_remote(tmp_path)
+    extra_rel = "alpha_engine/data/active_picks.json"
+    extra_file = worker / extra_rel
+    extra_file.parent.mkdir(parents=True, exist_ok=True)
+    # origin holds the fresh copy of the extra file (same freshness marker keys
+    # as active_picks.json: generated_at / as_of / run_ts / last_checked / timestamp)
+    extra_file.write_text(
+        json.dumps({"last_checked": REMOTE_STAMP, "data": []}), encoding="utf-8"
+    )
+    git(worker, "add", "--", extra_rel)
+    git(worker, "commit", "-m", "origin extra file")
+    git(worker, "push", "origin", "main")
+    # working copy is stale relative to origin's blob of the same path
+    extra_file.write_text(
+        json.dumps({"last_checked": STALE_STAMP, "data": []}), encoding="utf-8"
+    )
+    write_family(worker, REMOTE_STAMP, 106791)  # hub current; only the extra file is stale
+
+    result = run_guard(worker, "--stale-paths", "--json-file", extra_rel)
+
+    assert result.returncode == 0, result.stderr
+    listed = {line.strip() for line in result.stdout.splitlines() if line.strip()}
+    assert listed == {extra_rel}
+    assert "skip %s" % extra_rel in result.stderr
+
+    # A caller-supplied JSON file without a freshness marker is left alone.
+    extra_file.write_text(json.dumps({"data": []}), encoding="utf-8")
+    result = run_guard(worker, "--stale-paths", "--json-file", extra_rel)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == ""
+
+    # When the hub is stale too, both the family and the extra file are listed.
+    extra_file.write_text(
+        json.dumps({"last_checked": STALE_STAMP, "data": []}), encoding="utf-8"
+    )
+    write_family(worker, STALE_STAMP, 106790)
+    result = run_guard(worker, "--stale-paths", "--json-file", extra_rel)
+
+    assert result.returncode == 0, result.stderr
+    listed = {line.strip() for line in result.stdout.splitlines() if line.strip()}
+    assert listed == set(FAMILY) | {extra_rel}

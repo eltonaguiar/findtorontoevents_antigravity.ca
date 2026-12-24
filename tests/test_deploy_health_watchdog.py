@@ -400,3 +400,98 @@ def test_main_names_the_crashed_pool_and_still_fails(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "::warning title=shared host pool::" in out
     assert "::error title=ca_pair_fingerprint::" in out
+
+
+# --- 2026-12-24: the host's mod_security rate block (HTTP 412) is a refusal, not a verdict.
+#
+# Measured on findtorontoevents.ca at 20:44Z: 12 concurrent GETs -> 12/12
+# `HTTP 412` body exactly "denied by modsecurity" (21 bytes, ~0.05 s) on `/audit/`,
+# `/live-monitor/` and both API paths; one probe 60 s later got
+# `200 {"ok":true,...}` in 0.09 s, then 20 GETs at 1/s were all 200. Before this,
+# `probe()` retried only 5xx and `classify()` printed a bare "HTTP 412", so a run that
+# overlapped a burst reported the endpoint broken when it had never been asked.
+
+def test_412_is_retried_and_a_later_json_200_passes(monkeypatch):
+    watchdog._RATE_BLOCK_SPENT_S = 0.0
+    calls = _patch_urlopen_statuses(monkeypatch, [
+        (412, "denied by modsecurity"),
+        (200, '{"ok": true}'),
+    ])
+    status, body, err = watchdog.probe("https://example.test/x")
+    assert (status, err) == (200, None)
+    assert watchdog.classify(status, body, err)[0] == "ok"
+    assert len(calls) == 2
+    # the block is still reported, so a run that only just got through is not "clean"
+    assert watchdog.LAST_PROBE_FIRST_STATUS == 412
+
+
+def test_429_is_retried_too(monkeypatch):
+    watchdog._RATE_BLOCK_SPENT_S = 0.0
+    calls = _patch_urlopen_statuses(monkeypatch, [
+        (429, "Too Many Requests"),
+        (200, '{"ok": true}'),
+    ])
+    status, body, err = watchdog.probe("https://example.test/x")
+    assert status == 200 and len(calls) == 2
+
+
+def test_a_rate_block_waits_about_a_minute_between_attempts(monkeypatch):
+    # The window clears in ~45-60 s of quiet: the 5xx flap's 2-4 s is too short to help
+    # and 3 quick attempts just re-trip the rule.
+    sleeps = []
+    seq = [(412, "denied by modsecurity"), (412, "denied by modsecurity"), (200, '{"ok": true}')]
+    import io
+    calls = []
+
+    def fake(req, timeout=None):
+        calls.append(req.full_url)
+        status, body = seq.pop(0)
+        if status >= 400:
+            raise watchdog.urllib.error.HTTPError(
+                req.full_url, status, "Denied", {}, io.BytesIO(body.encode()))
+        return _FakeResp(status, body)
+
+    monkeypatch.setattr(watchdog.urllib.request, "urlopen", fake)
+    monkeypatch.setattr(watchdog.time, "sleep", sleeps.append)
+    watchdog._RATE_BLOCK_SPENT_S = 0.0
+    status, _body, err = watchdog.probe("https://example.test/x", attempts=3)
+    assert (status, err) == (200, None)
+    assert sleeps and min(sleeps) >= 20, sleeps
+
+
+def test_a_412_on_every_attempt_fails_and_names_the_host_rule(monkeypatch):
+    watchdog._RATE_BLOCK_SPENT_S = 0.0
+    calls = _patch_urlopen_statuses(monkeypatch, [(412, "denied by modsecurity")] * 3)
+    status, body, err = watchdog.probe("https://example.test/x", attempts=3)
+    assert len(calls) == 3
+    verdict, reason = watchdog.classify(status, body, err)
+    assert verdict == "fail"
+    assert "412" in reason and "mod_security" in reason
+    assert "endpoint was never asked" in reason
+    # the reason must not read like a bare status: that is what sent readers hunting
+    # a code bug while the host was refusing the runner's IP.
+    assert reason != "HTTP 412"
+
+
+def test_the_rate_block_sleep_budget_is_shared_across_endpoints(monkeypatch):
+    # The rule keys on the client IP, so the first endpoint that waits it out unblocks
+    # the rest. Four endpoints must not each sleep 60 s inside an 8-minute job.
+    sleeps = []
+
+    def fake_probe_loop():
+        watchdog._RATE_BLOCK_SPENT_S = 0.0
+        for _ in range(10):
+            watchdog._sleep_before_retry(412, 1, 3)
+
+    monkeypatch.setattr(watchdog.time, "sleep", sleeps.append)
+    fake_probe_loop()
+    assert sum(sleeps) <= watchdog.RATE_BLOCK_SLEEP_BUDGET_S
+    assert sleeps[-1] == 0 or sum(sleeps) == watchdog.RATE_BLOCK_SLEEP_BUDGET_S
+
+
+def test_a_5xx_still_keeps_its_short_wait(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(watchdog.time, "sleep", sleeps.append)
+    watchdog._RATE_BLOCK_SPENT_S = 0.0
+    watchdog._sleep_before_retry(500, 2, 3)
+    assert sleeps == [4]

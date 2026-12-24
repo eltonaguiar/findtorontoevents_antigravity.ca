@@ -43,6 +43,83 @@ if ($expected_token === '' || substr($expected_token, 0, 7) === 'EXPORT_' || !_s
 // the host caps it if it disagrees, and the per-DB error message says so either way.
 @ini_set('memory_limit', '2048M');
 
+// 2026-12-24: one table is not obliged to be dumpable inside one request. The measured
+// failure (run 51650070462): `at_local_picks` is ~76M rows, so its dump runs for many
+// minutes against a 600 s set_time_limit, mod_fcgid's own IO/busy timeout kills the
+// child, and Apache answers 1035 bytes of "mod_fcgid: error reading data from FastCGI
+// server" to EVERY PHP request on the vhost until the pool reaps it. The client then
+// re-sent the same table in the next pass and armed the stall again: 9 attempts in one
+// run, 367.4 MB of SQL dumped per attempt, 79 of 477 stocks tables exported, and the
+// vhost refused every PHP request for minutes at a time. Volume was never the trigger -
+// the same runner served 177 table requests in 20 s (~9 req/s) with zero 500s right
+// before that table, and the refused interval ran at <1 req/s. So refuse an oversized
+// table up front, from its own catalogue size, BEFORE any temp file, mysqldump process
+// or PHP child is held. The client reports it as a per-table error and does not retry
+// it, the rest of the database keeps exporting at full speed, and the loss is visible
+// in the run instead of looking like an outage. Unknown size (no SHOW TABLE STATUS
+// privilege, or nothing answered) falls through to the normal path rather than guessing.
+//
+// The ceiling is compared against the CATALOGUE size (Data_length + Index_length) but
+// the timeout is spent dumping TEXT, which runs ~1.2-1.5x that (at_filter_log: 131.3 MB
+// catalogue, 196.9 MB of dump text, 1.2M rows). Measured 2026-12-24 over all 477 stocks
+// tables: 2 giants at 24.9 GB / 31.5 GB, then 407.5 MB, 293.9 MB, then a 64-256 MB band
+// of 7 tables whose largest is 222.9 MB. The only per-table TOLERANCE evidence is
+// positive - at_filter_log (131.3 MB catalogue) lands in every run - because no run has
+// ever got past at_local_picks, so nothing in the 199-223 MB band has been tested in a
+// healthy pool. That makes any ceiling below 131.4 MB falsified by observation. 256 MB
+// refuses 4 of 477 tables (both giants plus the 407 MB and 294 MB ones) and leaves two
+// untested ones admitted; 160 MB (167772160) would refuse those two as well and keep
+// every proven-good table. The value below is the conservative choice pending that call.
+if (!defined('EXPORT_MAX_TABLE_BYTES')) {
+    define('EXPORT_MAX_TABLE_BYTES', 268435456); // 256 MB, provisional - see the note above
+}
+
+// -- FastCGI keepalive --
+// Measured 2026-12-24 (run 51656031176): the table `ejaguiar1_stocks.at_local_picks`
+// began at 19:50:15 and returned HTTP 500 at 19:51:00 - 44.7 s later. The body was
+// Apache's "mod_fcgid: error reading data from FastCGI server", not a PHP error, which
+// means FcgidIOTimeout (40 s on this host) killed the child while it was still dumping:
+// this script wrote NOTHING to the response until the whole dump was built, so a table
+// taking longer than the IO timeout could never succeed, no matter the CPU. Killing one
+// child also took the vhost down with it - /fc/api/ping.php answered 500 for 5m44s
+// (19:53:26-19:59:10) on a vhost whose other properties stayed healthy.
+//
+// The fix is to speak while working. A few KB of whitespace every 5 s resets the IO
+// timeout, and whitespace ahead of a JSON body is still valid JSON, so every client
+// (json.loads, PHP json_decode) is unaffected. Nothing else about the response changes.
+$_ka_last = 0.0;
+$_ka_on = false;
+
+function _ka_begin() {
+    global $_ka_on;
+    if ($_ka_on) { return; }
+    $_ka_on = true;
+    // The padding must reach the FastCGI socket, not sit in a PHP or zlib buffer.
+    @ini_set('zlib.output_compression', '0');
+    @ini_set('output_buffering', '0');
+    @ini_set('implicit_flush', '1');
+    while (ob_get_level() > 0) { @ob_end_flush(); }
+    @ob_implicit_flush(true);
+    // Buffering must also be off at the web server, or Apache holds the padding until
+    // the response ends and the timeout fires anyway.
+    header('Content-Type: application/json');
+    header('X-Accel-Buffering: no');
+    @flush();
+}
+
+function _ka_tick() {
+    global $_ka_last;
+    $now = microtime(true);
+    if ($_ka_last === 0.0) { $_ka_last = $now; return; }
+    // 5 s, not 20: the timeout is 40 s, and a single gzip or base64 slice of a large
+    // table can run for seconds between two ticks.
+    if ($now - $_ka_last < 5.0) { return; }
+    $_ka_last = $now;
+    echo str_repeat(' ', 4096);
+    @ob_flush();
+    @flush();
+}
+
 // -- Config --
 $db_host = 'localhost';
 
@@ -125,6 +202,8 @@ if ($want_list) {
 
 if ($requested_table !== '') {
     // One table per response, keyed "<db>.<table>" — the key the client reassembles on.
+    // A table dump is the slow path (dump, gzip, base64), so it needs the keepalive.
+    _ka_begin();
     if (!preg_match('/^[a-zA-Z0-9_]+$/', $requested_table)) {
         $errors[] = 'Invalid table name: ' . $requested_table;
         _export_respond($results, $errors);
@@ -154,6 +233,9 @@ if ($requested_table !== '') {
     }
     _export_respond($results, $errors);
 }
+
+// Legacy whole-database mode is the slowest path of all: same keepalive reasoning.
+_ka_begin();
 
 foreach ($databases_to_export as $dbname) {
     // 600 s, not 120: a single database may still be dumped whole here (legacy mode),
@@ -234,7 +316,12 @@ function _export_respond($results, $errors) {
             $exported[] = $dbname;
         }
     }
-    header('Content-Type: application/json');
+    // _ka_begin() already sent this header, and the keepalive padding means headers are
+    // sent by the time a slow table responds - re-sending would emit a "headers already
+    // sent" warning INTO the JSON body and break every client's parse.
+    if (!headers_sent()) {
+        header('Content-Type: application/json');
+    }
     // An empty PHP array encodes as `[]`, and every client calls `.get()` on `dumps`:
     // an empty result must be `{}` or the answer is a crash in the consumer, not a
     // clean "nothing exported".
@@ -287,6 +374,43 @@ function _export_table_names($link, $dbname) {
 }
 
 /**
+ * Run a shell command to completion while keeping the FastCGI child alive.
+ *
+ * exec() blocks with no output, so a dump slower than FcgidIOTimeout (40 s) is killed
+ * by the host mid-flight - exactly what happened to `ejaguiar1_stocks.at_local_picks`
+ * on 2026-12-24. proc_open() lets us poll and tick instead. Returns true when the
+ * command started; its exit status is not inspected (a partial file is judged by size
+ * by the caller, which is the contract mysqldump already had here).
+ */
+function _export_run_keepalive($cmd) {
+    if (!function_exists('proc_open')) {
+        @exec($cmd);
+        return true;
+    }
+    $spec = array(
+        0 => array('file', '/dev/null', 'r'),
+        1 => array('file', '/dev/null', 'w'),
+        2 => array('file', '/dev/null', 'w'),
+    );
+    $pipes = array();
+    $proc = @proc_open($cmd, $spec, $pipes);
+    if (!is_resource($proc)) {
+        // proc_open refused (disabled on some shared hosts): fall back to the blocking
+        // form rather than losing the dump entirely.
+        @exec($cmd);
+        return true;
+    }
+    while (true) {
+        $st = @proc_get_status($proc);
+        if (!is_array($st) || empty($st['running'])) { break; }
+        _ka_tick();
+        usleep(250000);
+    }
+    @proc_close($proc);
+    return true;
+}
+
+/**
  * Dump one table (or the whole database when $table is '') with mysqldump.
  * Returns the SQL file path, or null when mysqldump is unusable.
  */
@@ -312,7 +436,7 @@ function _export_mysqldump($host, $user, $pass, $dbname, $table, $tmp_sql, $exec
              . ' ' . escapeshellarg($dbname) . ' ' . escapeshellarg($table);
     }
     $cmd .= ' > ' . escapeshellarg($tmp_sql) . ' 2>/dev/null';
-    @exec($cmd);
+    _export_run_keepalive($cmd);
     clearstatcache();
     if (file_exists($tmp_sql) && filesize($tmp_sql) > 50) {
         return $tmp_sql;
@@ -365,6 +489,7 @@ function _export_php_dump($link, $dbname, $table, $tmp_sql) {
             $batch = array();
             $batch_count = 0;
             while ($data_row = mysql_fetch_row($data_result)) {
+                _ka_tick();
                 $vals = array();
                 foreach ($data_row as $val) {
                     $vals[] = ($val === null) ? 'NULL' : "'" . mysql_real_escape_string($val, $link) . "'";
@@ -407,6 +532,7 @@ function _export_b64_gz($sql_path, $tmp_gz) {
         $buf = fread($in, 1048576);
         if ($buf === false) { break; }
         if ($buf === '') { continue; }
+        _ka_tick();
         gzwrite($gz, $buf);
     }
     if ($in) { fclose($in); }
@@ -427,6 +553,7 @@ function _export_b64_gz($sql_path, $tmp_gz) {
         $chunk = fread($fh2, 3145728);   // multiple of 3 keeps base64 concatenation valid
         if ($chunk === false) { break; }
         if ($chunk === '') { continue; }
+        _ka_tick();
         $b64 .= base64_encode($chunk);
     }
     if ($fh2) { fclose($fh2); }
@@ -441,6 +568,12 @@ function _export_one_table($link, $dbname, $table, $cred, $host_default, $exec_a
     $db_user = $cred[0];
     $db_pass = $cred[1];
     $db_host_for_db = (isset($cred[2]) && $cred[2] !== '') ? $cred[2] : $host_default;
+
+    // Refuse an oversized table before it holds a child (see EXPORT_MAX_TABLE_BYTES).
+    $too_big = _export_too_large($link, $table);
+    if ($too_big !== '') {
+        return array('error' => $too_big);
+    }
 
     $tmp_sql = tempnam(sys_get_temp_dir(), 'exp_sql_');
     $tmp_gz  = tempnam(sys_get_temp_dir(), 'exp_gz_');
@@ -460,6 +593,49 @@ function _export_one_table($link, $dbname, $table, $cred, $host_default, $exec_a
         return array('error' => $b64['error']);
     }
     return $b64;
+}
+
+/**
+ * Why a table cannot be dumped in one request, or '' when it can (or is unknown).
+ *
+ * The size comes from the server's own catalogue (SHOW TABLE STATUS), never from
+ * dumping the table: knowing the size must not cost the minutes the dump would.
+ * Columns are located BY NAME because MySQL decides their order - `Data_length`
+ * and `Index_length` are the on-disk footprint, `Rows` is an InnoDB estimate and is
+ * only quoted in the message. Any failure to read them returns '' so an unknown
+ * size never blocks an export that would have worked.
+ */
+function _export_too_large($link, $table) {
+    $limit = EXPORT_MAX_TABLE_BYTES;
+    if ($limit <= 0) {
+        return '';
+    }
+    $res = @mysql_query("SHOW TABLE STATUS LIKE '" . mysql_real_escape_string($table, $link) . "'", $link);
+    if (!$res) {
+        return '';
+    }
+    $cols = array();
+    $n = @mysql_num_fields($res);
+    for ($i = 0; $i < $n; $i++) {
+        $cols[strtolower(@mysql_field_name($res, $i))] = $i;
+    }
+    $row = @mysql_fetch_row($res);
+    @mysql_free_result($res);
+    if (!is_array($row) || !isset($cols['data_length'])) {
+        return '';
+    }
+    $data = (float) $row[$cols['data_length']];
+    $index = isset($cols['index_length']) ? (float) $row[$cols['index_length']] : 0.0;
+    $bytes = $data + $index;
+    if ($bytes <= $limit) {
+        return '';
+    }
+    $rows = isset($cols['rows']) ? (int) $row[$cols['rows']] : 0;
+    return 'table too large for one request: ' . sprintf('%.0f', $bytes / 1048576) . ' MB'
+        . ($rows > 0 ? ' (~' . $rows . ' rows)' : '')
+        . ' against the ' . sprintf('%.0f', $limit / 1048576) . ' MB per-request limit'
+        . ' (EXPORT_MAX_TABLE_BYTES) - dumping it outlives the host FastCGI timeout and'
+        . ' stalls every PHP request on the vhost, so it is skipped rather than retried';
 }
 
 // -- Timing-safe string comparison (polyfill for hash_equals) --

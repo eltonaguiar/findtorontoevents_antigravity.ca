@@ -34,6 +34,7 @@ import os
 import re
 import subprocess
 import textwrap
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -144,6 +145,7 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
                 budget_s=None, workers=4, whole_dump=False, table_timeout_s=None,
                 stale_dumps=(), dead_tables=(), refuse_first_requests=0,
                 refuse_window_db=None, refuse_after=None, refuse_for=0.0,
+                inflight=None, stock_tables=None,
                 waf_at=None, waf_requests=0,
                 waf403_at=None, waf403_requests=0,
                 waf403_body='<!DOCTYPE html><p>denied by modsecurity</p>'):
@@ -172,6 +174,13 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
     serves again. This is the shape a count cannot see - the tables left are too
     few to be a wave - so only the probe can tell it from a batch of dead tables.
 
+    ``inflight`` is a dict the caller passes in to have the peak number of
+    simultaneously open table requests recorded per database under ``"max"``. It is
+    how the one-lane rule for a large database is observable from outside.
+
+    ``stock_tables`` replaces the table list of ``ejaguiar1_stocks`` for one test,
+    which is the only way to cross a table-count threshold without 120 tables.
+
     ``waf_at`` / ``waf_requests`` model a Web Application Firewall: when the request
     ``(db, table)`` is reached, the next ``waf_requests`` requests to this endpoint -
     list or table, any database - answer HTTP 412 ``denied by modsecurity``, then the
@@ -183,6 +192,26 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
     script's own token check answers, so the body is the only thing that separates a
     rate block (wait it out) from a credential mismatch (fatal, no wait).
     """
+    tables = dict(TABLES)
+    if stock_tables is not None:
+        tables["ejaguiar1_stocks"] = list(stock_tables)
+    lock = threading.Lock()
+    open_now: dict[str, int] = {}
+
+    def _enter(db):
+        if inflight is None:
+            return
+        with lock:
+            open_now[db] = open_now.get(db, 0) + 1
+            peak = inflight.setdefault("max", {})
+            peak[db] = max(peak.get(db, 0), open_now[db])
+
+    def _exit(db):
+        if inflight is None:
+            return
+        with lock:
+            open_now[db] = open_now.get(db, 0) - 1
+
     calls: list[tuple[str, str]] = []
     timeouts: list[object] = []
     refused_so_far: dict[str, int] = {}
@@ -199,6 +228,16 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
         nonlocal served_tables
         calls.append((db, table))
         timeouts.append(timeout)
+        if table != "<list>":
+            _enter(db)
+        try:
+            return _serve(db, table, url, q)
+        finally:
+            if table != "<list>":
+                _exit(db)
+
+    def _serve(db, table, url, q):
+        nonlocal served_tables
         if waf_at is not None and not waf['open'] and (db, table) == tuple(waf_at):
             # One window, opened once: a block that re-armed on every later request to
             # the same table would never lift, which is not what a rate block does.
@@ -214,6 +253,13 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
             waf403['left'] -= 1
             raise urllib.error.HTTPError(url, 403, "Forbidden", {},
                                          io.BytesIO(waf403_body.encode()))
+        if inflight is not None and table != "<list>":
+            # Without a pause the fake endpoint answers in microseconds, so two threads
+            # of the same wave never actually overlap and a concurrency reading of 1
+            # would prove nothing. 20 ms is invisible in the total runtime.
+            # threading.Event, not time.sleep: the tests neutralize time.sleep to skip
+            # the ladder's multi-minute pauses, which would also erase this overlap.
+            threading.Event().wait(0.02)
         if table in dead_tables:
             raise urllib.error.HTTPError(url, 500, "Internal Server Error", {}, None)
         if table != "<list>":
@@ -231,7 +277,7 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
                 refused_so_far[db] = seen + 1
                 raise urllib.error.HTTPError(url, 500, "Internal Server Error", {}, None)
         if whole_dump:
-            body = b"".join(f"INSERT INTO {t} VALUES (1);\n".encode() for t in TABLES[db])
+            body = b"".join(f"INSERT INTO {t} VALUES (1);\n".encode() for t in tables[db])
             payload = {
                 "status": "ok",
                 "exported": [db],
@@ -240,9 +286,9 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
             }
             return _Resp(json.dumps(payload).encode())
         if "list_tables" in q:
-            payload = {"dumps": {db: [{"name": t} for t in TABLES[db]]}, "errors": []}
+            payload = {"dumps": {db: [{"name": t} for t in tables[db]]}, "errors": []}
         else:
-            assert table in TABLES[db], f"asked for unknown table {table}"
+            assert table in tables[db], f"asked for unknown table {table}"
             if table in slow_tables:
                 time.sleep(slow_seconds)
             body = f"INSERT INTO {table} VALUES (1);\n".encode()
@@ -782,3 +828,48 @@ def test_a_database_only_refusal_is_not_waited_out_as_a_host_window(tmp_path, mo
     assert "ejaguiar1_stocks: no tables exported" in text, text
     assert "ejaguiar1_deals: 2/2 tables" in text, text
     assert exit_code == 0, text
+
+
+def test_a_large_database_is_exported_one_table_at_a_time(tmp_path, monkeypatch):
+    """Run 51656031176 (2026-12-24): two lanes on `ejaguiar1_stocks` killed the vhost.
+
+    The first wave of the 477-table stocks database was dispatched at 19:50:15 and
+    `at_local_picks` answered HTTP 500 at 19:51:00 - 44.7 s later, with Apache's
+    "mod_fcgid: error reading data from FastCGI server", which is a killed child and
+    not a PHP error. /fc/api/ping.php then answered 500 until 19:59:10, while
+    tdotevent.ca on the same server stayed 200. The health probe added earlier held
+    for 9 consecutive probes - it correctly refused to push into a dead site, but it
+    cannot revive a dead FastCGI pool, so the load that kills it has to go.
+
+    A database at or above BIG_DB_TABLES therefore exports on ONE lane regardless of
+    EXPORT_MAX_WORKERS, and the run says so instead of doing it silently.
+    """
+    monkeypatch.setattr(time, "sleep", lambda *_: None)
+    peak: dict = {}
+    stock = [f"t{i}" for i in range(130)]
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=4, inflight=peak, stock_tables=stock)
+    assert exit_code == 0, text
+    assert "8/8" in text, text
+    assert peak["max"]["ejaguiar1_stocks"] == 1, (
+        f"a {len(stock)}-table database ran {peak['max']['ejaguiar1_stocks']} lanes")
+    assert "130 tables >= 120; one lane for this database" in text, text
+    # Concurrency still applies where it is safe: a small database is not serialised
+    # by the rule, so the export does not lose the speed the 45-minute cap needs.
+    assert peak["max"]["ejaguiar1_deals"] > 1, peak
+
+
+def test_a_production_sized_database_keeps_the_parallel_lane_rule(tmp_path, monkeypatch):
+    """The threshold is a table COUNT, not a database name.
+
+    `ejaguiar1_sportsbet` has 50 tables and exports cleanly in 24 s with 2 lanes;
+    `ejaguiar1_stocks` has 477 and kills the pool. Pinning the limit to the count keeps
+    a renamed or newly-large database safe without a list of names to maintain.
+    """
+    monkeypatch.setattr(time, "sleep", lambda *_: None)
+    peak: dict = {}
+    text, calls, exit_code, _ = _run_export(tmp_path, monkeypatch, workers=2, inflight=peak)
+    assert exit_code == 0, text
+    # The fixture's stocks database has 5 tables - under the threshold, so parallel.
+    assert peak["max"]["ejaguiar1_stocks"] > 1, peak
+    assert "one lane for this database" not in text, text
