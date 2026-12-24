@@ -83,7 +83,8 @@ foreach ($dbs_to_process as $dbname) {
         INDEX idx_changed (changed_at),
         INDEX idx_origin (origin_site),
         INDEX idx_table_op (table_name, operation),
-        INDEX idx_email (user_email)
+        INDEX idx_email (user_email),
+        INDEX idx_table_row (table_name, row_key)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
 
     if ($dry_run) {
@@ -93,6 +94,21 @@ foreach ($dbs_to_process as $dbname) {
             $db_result['actions'][] = 'Created sync_changelog (or already exists)';
         } else {
             $db_result['errors'][] = 'sync_changelog: ' . $conn->error;
+        }
+    }
+
+    // ── 1b. Index the coalescing/exporter lookup ─────────────────────────
+    // log_sync_change() and db_sync_export.php both resolve a row by
+    // (table_name, row_key); without this index those become table scans on a
+    // changelog that keeps every user-data body.
+    if (!$dry_run) {
+        $idx_check = $conn->query("SHOW INDEX FROM sync_changelog WHERE Key_name = 'idx_table_row'");
+        if ($idx_check && $idx_check->num_rows === 0) {
+            if ($conn->query("ALTER TABLE sync_changelog ADD INDEX idx_table_row (table_name, row_key)")) {
+                $db_result['actions'][] = 'Added idx_table_row to sync_changelog';
+            } else {
+                $db_result['errors'][] = 'index idx_table_row: ' . $conn->error;
+            }
         }
     }
 
