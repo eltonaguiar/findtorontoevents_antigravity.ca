@@ -85,6 +85,14 @@ runs, pattern trials, ML metrics), not customer or credential data — the dump 
 `mysql.user` rows and no credentials. If that judgement changes, point the job at a private bucket
 instead; the job's only coupling to GitHub storage is the two `upload-artifact` steps.
 
+Two costs that are easy to overlook: `upload-artifact@v4` always zip-compresses, so the stored
+artifact is a zip of already-gzipped shards — no size win, real CPU on a multi-GB payload; and
+because `RUNNER_TEMP` on gx10 sits on a 99 %-full `/`, the preflight picks `/dev/shm` instead, so the
+dump occupies **RAM (tmpfs), not disk**, for its lifetime. Both are inside the host's capacity
+(61 GB tmpfs, 121 GB RAM, ~77 GB available) but neither is free — a concurrent memory-hungry job on
+the same host competes with the dump. Set `BACKTESTS_DUMP_ROOT` to a real disk if that becomes a
+problem.
+
 ## Known limitation
 
 `workflow_dispatch` is only exposed for a workflow file that exists on the default branch, so the new
