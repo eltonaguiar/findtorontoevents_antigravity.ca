@@ -650,6 +650,23 @@ class ForwardTradeExecutor:
         return s
 
     @staticmethod
+    def _coerce_timestamp(val) -> Optional[datetime]:
+        """Parse an ISO 8601 timestamp to a naive UTC datetime, or None."""
+        if not isinstance(val, str) or not val.strip():
+            return None
+        text = val.strip()
+        try:
+            # ISO 8601 with Zulu suffix is the shape the producers emit.
+            if text.endswith('Z'):
+                text = text[:-1] + '+00:00'
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            return None
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+        return parsed
+
+    @staticmethod
     def _parse_timestamp(pick: dict) -> Optional[datetime]:
         """Extract the signal's own generation time from a pick.
 
@@ -662,30 +679,49 @@ class ForwardTradeExecutor:
         has no known generation time and must not be resolved on a later quote.
         """
         for key in ('timestamp', 'created_at', 'entry_time', 'entryDate'):
-            val = pick.get(key)
-            if not isinstance(val, str) or not val.strip():
-                continue
-            text = val.strip()
-            try:
-                # ISO 8601 with Zulu suffix is the shape the producers emit.
-                if text.endswith('Z'):
-                    text = text[:-1] + '+00:00'
-                parsed = datetime.fromisoformat(text)
-            except ValueError:
-                continue
-            if parsed.tzinfo is not None:
-                parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
-            return parsed
+            parsed = ForwardTradeExecutor._coerce_timestamp(pick.get(key))
+            if parsed is not None:
+                return parsed
         return None
 
     @staticmethod
-    def _normalize_pick(pick: dict, system: str) -> Optional[dict]:
+    def _parse_file_timestamp(data) -> Optional[datetime]:
+        """The producer's own file-level generation time.
+
+        Some producer files (genome/active_picks.json) carry no timestamp on the
+        picks at all; their only clock is the file header. Used as the fallback
+        for picks that have no pick-level timestamp, so those signals are still
+        stamped with the producer's clock - never the import clock.
+
+        Order: metadata.generated_at, top-level generated_at, top-level timestamp.
+        Returns a naive UTC datetime, or None when none is present.
+        """
+        if not isinstance(data, dict):
+            return None
+        metadata = data.get('metadata')
+        candidates = []
+        if isinstance(metadata, dict):
+            candidates.append(metadata.get('generated_at'))
+        candidates.append(data.get('generated_at'))
+        candidates.append(data.get('timestamp'))
+        for val in candidates:
+            parsed = ForwardTradeExecutor._coerce_timestamp(val)
+            if parsed is not None:
+                return parsed
+        return None
+
+    @staticmethod
+    def _normalize_pick(pick: dict, system: str,
+                         fallback_ts: Optional[datetime] = None) -> Optional[dict]:
         """Normalize a pick from any system format to a common structure.
 
         Supports:
           - Genome: {symbol, direction, entry_price, take_profit, stop_loss}
           - Alpha Engine: {symbol, direction, entry_price, take_profit, stop_loss}
           - KIMI: {symbol, signal, entryPrice, targetPrice, stopPrice}
+
+        `fallback_ts` is the producer file's own generation time, used only when
+        the pick carries none. It is never the import clock.
         """
         try:
             # Determine direction
@@ -720,6 +756,8 @@ class ForwardTradeExecutor:
             )
 
             signal_ts = ForwardTradeExecutor._parse_timestamp(pick)
+            if signal_ts is None:
+                signal_ts = fallback_ts
 
             return {
                 'id': pick.get('id', f"{system}_{datetime.now().timestamp()}"),
@@ -767,14 +805,22 @@ class ForwardTradeExecutor:
                 logger.warning(f"No picks found in {json_path}")
                 return
 
+            # File-level generation time, used for picks that carry no timestamp of
+            # their own (genome/active_picks.json has only metadata.generated_at).
+            file_ts = self._parse_file_timestamp(data)
+
             # A source whose newest signal timestamp is older than the expiry window
             # is a stale producer, not a set of live signals. Importing it would either
             # resolve those signals against quotes that predate them or expire them on
             # arrival, so the whole source is rejected loudly and nothing is inserted.
+            # A pick with no timestamp of its own is judged on the file-level value,
+            # the same value it will be stamped with.
             expiry_cutoff = self._utcnow() - timedelta(hours=self.signal_expiry_hours)
             newest_ts = None
             for pick in picks:
                 ts = self._parse_timestamp(pick)
+                if ts is None:
+                    ts = file_ts
                 if ts is not None and (newest_ts is None or ts > newest_ts):
                     newest_ts = ts
             if newest_ts is not None and newest_ts < expiry_cutoff:
@@ -788,7 +834,7 @@ class ForwardTradeExecutor:
 
             imported = 0
             for pick in picks:
-                norm = self._normalize_pick(pick, system)
+                norm = self._normalize_pick(pick, system, fallback_ts=file_ts)
                 if norm is None:
                     continue
 

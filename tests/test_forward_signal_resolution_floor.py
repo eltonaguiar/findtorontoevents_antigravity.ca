@@ -9,7 +9,9 @@ reports/quality/latest.json, metric_semantics).
 
 These tests lock the fix:
   * `signal_ts` carries the signal's OWN generation time, taken from the
-    producer JSON (timestamp / created_at / entry_time / entryDate);
+    producer JSON (timestamp / created_at / entry_time / entryDate), falling
+    back to the producer file's own header when a pick carries none
+    (metadata.generated_at / generated_at / top-level timestamp);
   * a breach only resolves when the observation is in a LATER MINUTE than
     `signal_ts`;
   * a signal with no known generation time is never resolved;
@@ -24,7 +26,7 @@ import logging
 import os
 import sqlite3
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -94,6 +96,19 @@ def _write_picks(tmp_path, name, picks):
     return str(path)
 
 
+def _write_source(tmp_path, name, picks, **header):
+    """Write a producer file with a header (metadata.generated_at etc.)."""
+    path = tmp_path / name
+    path.write_text(__import__("json").dumps({**header, "picks": picks}), encoding="utf-8")
+    return str(path)
+
+
+def _utc_naive(**kwargs):
+    return (datetime.now(timezone.utc) - timedelta(**kwargs)).replace(
+        tzinfo=None, microsecond=0
+    )
+
+
 def _rows(db_path):
     conn = sqlite3.connect(db_path)
     try:
@@ -102,6 +117,154 @@ def _rows(db_path):
         ).fetchall()
     finally:
         conn.close()
+
+
+def test_file_level_generated_at_imports_and_resolves_on_later_breach(
+    executor, fte2, tmp_path, monkeypatch
+):
+    """genome/active_picks.json shape: no pick timestamps, only metadata.generated_at.
+
+    The file-level clock must stamp every pick's signal_ts, and a TP breach
+    30 minutes after that stamp must resolve the signal to TP_HIT.
+    """
+    file_ts = _utc_naive(hours=1)
+    path = _write_source(
+        tmp_path,
+        "genome_active_picks.json",
+        [_pick("genome_1")],
+        metadata={"generated_at": file_ts.isoformat()},
+    )
+
+    executor.import_from_json(path, "dna_genome")
+
+    rows = _rows(executor.db_path)
+    assert len(rows) == 1
+    assert rows[0][0] == "genome_1"
+    assert rows[0][2] == file_ts.isoformat(), (
+        "a pick with no timestamp must carry the file-level metadata.generated_at"
+    )
+
+    monkeypatch.setattr(executor, "fetch_current_price", lambda symbol: 111.0)
+    signal = fte2.ActiveSignal(
+        id="genome_1",
+        symbol="SPY",
+        direction="LONG",
+        entry_price=100.0,
+        tp_price=110.0,
+        sl_price=90.0,
+        risk_reward=2.0,
+        created_at=datetime.now(),
+        system="dna_genome",
+        quality_score=70.0,
+        signal_ts=datetime.fromisoformat(rows[0][2]),
+    )
+    status = executor.check_signal_resolution(
+        signal, observed_at=file_ts + timedelta(minutes=30)
+    )
+    assert status == fte2.SignalStatus.TP_HIT
+
+    # The scan path resolves it in the DB too.
+    executor.scan_all_signals()
+    rows = _rows(executor.db_path)
+    assert rows[0][1] == "tp_hit", "the file-level-timestamped signal must resolve"
+
+
+def test_file_level_only_stale_source_is_rejected_and_imports_zero_rows(
+    executor, tmp_path, caplog
+):
+    """A 9-month-old metadata.generated_at with no pick timestamps is a stale source."""
+    old = _utc_naive(days=270)
+    path = _write_source(
+        tmp_path,
+        "genome_stale_active_picks.json",
+        [_pick("genome_stale_1")],
+        metadata={"generated_at": old.isoformat()},
+    )
+
+    with caplog.at_level(logging.WARNING, logger="fte2_under_test"):
+        executor.import_from_json(path, "dna_genome")
+
+    assert _rows(executor.db_path) == [], "a stale source must import 0 rows"
+    warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert any(
+        "STALE SOURCE" in msg and "genome_stale_active_picks.json" in msg
+        for msg in warnings
+    ), warnings
+
+
+def test_fresh_file_with_one_stale_pick_rejects_only_that_pick(
+    executor, tmp_path, caplog
+):
+    """The file clock is fresh: the pick-level old timestamp is rejected, the rest imports."""
+    file_ts = _utc_naive(hours=1)
+    old = _utc_naive(days=270)
+    path = _write_source(
+        tmp_path,
+        "genome_mixed_picks.json",
+        # fresh_1 inherits the fresh file clock; old_1 carries its own 9-month-old stamp
+        [_pick("fresh_1"), _pick("old_1", timestamp=old.strftime("%Y-%m-%dT%H:%M:%SZ"))],
+        metadata={"generated_at": file_ts.isoformat()},
+    )
+
+    with caplog.at_level(logging.WARNING, logger="fte2_under_test"):
+        executor.import_from_json(path, "dna_genome")
+
+    rows = _rows(executor.db_path)
+    assert [r[0] for r in rows] == ["fresh_1"], "only the stale pick is rejected"
+    assert rows[0][2] == file_ts.isoformat()
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert any(
+        "STALE SIGNAL" in msg and "old_1" in msg for msg in warnings
+    ), warnings
+
+
+def test_file_with_no_timestamp_anywhere_stores_null_and_never_resolves(
+    executor, tmp_path, monkeypatch
+):
+    """No pick timestamp and no file-level clock: NULL signal_ts, never resolves."""
+    path = _write_source(
+        tmp_path,
+        "genome_no_ts.json",
+        [_pick("none_1")],
+        metadata={"engine": "DNA_Permutation_Engine"},
+    )
+
+    executor.import_from_json(path, "dna_genome")
+
+    rows = _rows(executor.db_path)
+    assert len(rows) == 1
+    assert rows[0][2] is None, "no timestamp anywhere must store signal_ts NULL"
+
+    monkeypatch.setattr(executor, "fetch_current_price", lambda symbol: 111.0)
+    executor.scan_all_signals()
+
+    rows = _rows(executor.db_path)
+    assert rows[0][1] == "open", "a NULL-signal_ts signal must never resolve"
+
+
+def test_top_level_generated_at_and_timestamp_are_used_when_metadata_is_absent(
+    executor, tmp_path
+):
+    """Fallback order: metadata.generated_at, then top-level generated_at, then timestamp."""
+    fresh = _utc_naive(hours=1)
+    gen = _write_source(
+        tmp_path, "top_generated_at.json", [_pick("top_gen_1")],
+        generated_at=fresh.isoformat(),
+    )
+    ts = _write_source(
+        tmp_path, "top_timestamp.json", [_pick("top_ts_1")],
+        timestamp=fresh.isoformat() + "Z",
+    )
+
+    executor.import_from_json(gen, "dna_genome")
+    executor.import_from_json(ts, "dna_genome")
+
+    rows = _rows(executor.db_path)
+    assert [(r[0], r[2]) for r in rows] == [
+        ("top_gen_1", fresh.isoformat()),
+        ("top_ts_1", fresh.isoformat()),
+    ]
 
 
 def test_stale_nine_month_timestamp_is_rejected_and_count_does_not_grow(
