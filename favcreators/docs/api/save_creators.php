@@ -127,6 +127,37 @@ if ($new_count === 0 && $current_count > 5) {
     exit;
 }
 
+// An unchanged list must not cost a 175 KB write. The live-status poller stamps lastChecked /
+// isLive / checkLive onto every creator every ~26 s, which changes the array identity but not the
+// list: comparing everything else first means a poll-only save becomes a no-op instead of a new
+// user_lists version plus a full-size sync_changelog row (user 2 alone wrote 56 rows in 24 min).
+function fc_strip_volatile($value) {
+    $volatile = array(
+        'lastChecked' => true, 'isLive' => true, 'checkLive' => true,
+        'lastSeen' => true, 'last_seen' => true, 'lastUpdated' => true,
+        'liveStatus' => true, 'isChecking' => true,
+    );
+    if (is_array($value)) {
+        $out = array();
+        foreach ($value as $k => $v) {
+            if (is_string($k) && isset($volatile[$k])) continue;
+            $out[$k] = fc_strip_volatile($v);
+        }
+        return $out;
+    }
+    return $value;
+}
+
+if ($current_count > 0 && is_array($current_creators) && $current_count === $new_count) {
+    if (json_encode(fc_strip_volatile($creators)) === json_encode(fc_strip_volatile($current_creators))) {
+        $log_entry .= "  UNCHANGED (only live status differs). No write.\n";
+        file_put_contents($log_file, $log_entry, FILE_APPEND);
+        echo json_encode(array('success' => true, 'unchanged' => true, 'count' => $new_count));
+        $conn->close();
+        exit;
+    }
+}
+
 file_put_contents($log_file, $log_entry, FILE_APPEND);
 
 $creators_json = json_encode($creators);
