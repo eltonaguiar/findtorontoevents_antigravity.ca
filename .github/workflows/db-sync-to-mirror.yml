@@ -715,6 +715,61 @@ jobs:
               STALL_RETRIES = 2
               STALL_PAUSE_S = 15
 
+              probed = set()
+
+              def _probe(avoid):
+                  """Ask for ONE table this pass has not sent: is the host refusing, or is
+                  the table that just failed simply dead?
+
+                  A refusal window is CONSECUTIVE refusals with nothing served in between,
+                  so a single request settles it. Run 51603216130 spent 300 s of the 424 s
+                  it gave stocks re-asking at_local_picks - a table that answers 500 on
+                  every attempt - and each pass read that as the host refusing, deferred
+                  the 394 healthy tables behind it, and never sent one of them. That is
+                  exactly the failure the lone-500 path above fixes for a dead table ALONE
+                  in a wave: the adjacent dead tables made that path miss, twice, because
+                  two of them in one wave look like a window. The probe costs one request
+                  and, when the host answers, frees the whole pass.
+
+                  Returns True when another table lands (and stores it), False when the
+                  host answers 5xx to that one too - the window path below is then correct.
+                  """
+                  # The candidates are spread across the middle of what is left, never
+                  # taken from either end: a table that answers 500 forever arrives in a
+                  # consecutive run of SHOW TABLES order - that is how at_local_picks /
+                  # at_local_pnl_backfill_log / at_permutation_picks deferred each other
+                  # into the same wave - so asking the next or the last unsent table can
+                  # put the probe itself on the dead run and report a refusing host.
+                  ungot = [t for t in tables if t not in got and t not in avoid
+                           and t not in probed]
+                  if not ungot:
+                      return False
+                  order = []
+                  for fraction in (2, 4, 6):  # 1/2, 1/4, 3/4
+                      t = ungot[len(ungot) * fraction // 8]
+                      if t not in order:
+                          order.append(t)
+                  for candidate in order:
+                      probed.add(candidate)
+                      data, err = fetch_json(
+                          f"{base_url}?token={token}&db={dbname}&table={candidate}",
+                          attempts=1, timeout=TABLE_TIMEOUT_S,
+                          label=f"{dbname}.{candidate} probe")
+                      b64 = ((data or {}).get('dumps') or {}).get(f"{dbname}.{candidate}")
+                      if not b64:
+                          continue
+                      try:
+                          got[candidate] = gzip.decompress(base64.b64decode(b64))
+                      except Exception:
+                          # A decode fault is that table's own problem and says nothing
+                          # about the host, so it is neither a served table nor a refusal.
+                          continue
+                      failed.pop(candidate, None)
+                      retryable.discard(candidate)
+                      served[0] = time.time()
+                      return True
+                  return False
+
               def _pass(todo):
                   """Fetch `todo` in waves; pace to how the host answers.
 
@@ -725,12 +780,22 @@ jobs:
                   attempted and stay retryable, never silently dropped from the report.
                   """
                   # Every pass gets its own stall probes: a pass that steps aside must not
-                  # leave the next one primed to give up on its very first refusal.
+                  # leave the next one primed to give up on its very first refusal. The
+                  # host probe is per pass for the same reason - one request each pass is
+                  # enough to tell a dead table from a refusing host, and a window that
+                  # opens mid-pass must not be probed table by table.
                   pace['stalls'] = 0
+                  probed.clear()
                   i = 0
                   while i < len(todo):
                       if time.time() - START > BUDGET_S:
                           return todo[i:]
+                      # A probe may already have exported a table further down the list;
+                      # requesting it again would be a wasted request and, on a refusal,
+                      # would report a table that is already in the dump as failed.
+                      if todo[i] in got:
+                          i += 1
+                          continue
                       wave = todo[i:i + pace['workers']]
                       codes = []
                       with ThreadPoolExecutor(max_workers=len(wave)) as pool:
@@ -805,10 +870,22 @@ jobs:
                                 f"host was serving other tables - per-table failure, "
                                 f"continuing ({elapsed()})")
                           i += len(wave)
+                      elif pace['stalls'] < STALL_RETRIES and _probe({wave[0]}):
+                          # The host answered a table this pass had not sent yet, so the
+                          # refusal is about THIS table. Skip it exactly as the lone-500
+                          # path above does and keep the pass moving: stepping aside here
+                          # is what deferred 394 healthy tables on run 51603216130.
+                          pace['stalls'] = 0
+                          per_table_500.add(wave[0])
+                          print(f"   {dbname}: {wave[0]} answered {max(codes)} while the "
+                                f"host served another table - per-table failure, "
+                                f"continuing ({elapsed()})")
+                          i += len(wave)
                       elif pace['stalls'] < STALL_RETRIES:
-                          # One lane and still refused. Probe the SAME wave again after a
-                          # short wait first: the window may already be closing, and
-                          # stepping aside on the first refusal wastes the pass.
+                          # One lane and still refused, and a table fetched beside it did
+                          # not land either. Probe the SAME wave again after a short wait:
+                          # the window may already be closing, and stepping aside on the
+                          # first refusal wastes the pass.
                           pace['stalls'] += 1
                           print(f"   {dbname}: {refused}/{len(wave)} refused at one lane, "
                                 f"retrying it after {STALL_PAUSE_S}s "
@@ -820,11 +897,14 @@ jobs:
                           # let the ladder below wait out the window.
                           # The in-flight wave WAS attempted (and keeps its own error); only
                           # the tables after it were never sent.
-                          rest = todo[i + len(wave):]
+                          rest = [t for t in todo[i + len(wave):] if t not in got]
                           # The tables never sent must carry the code the host is giving
                           # now, or the retry loop below cannot tell a refusal window from
                           # one heavy table failing, and would pick the wrong wait.
                           worst = max(codes) if codes else 503
+                          # The tables after the wave were never sent, so nothing is known
+                          # about them: they keep the full ladder here and are allowed the
+                          # whole run of rungs, unlike a table that answered for itself.
                           for t in rest:
                               failed[t] = (f"{dbname}.{t}: not attempted - the host refused "
                                            f"{refused + 1} consecutive request(s)")
