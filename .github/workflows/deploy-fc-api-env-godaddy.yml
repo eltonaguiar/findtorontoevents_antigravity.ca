@@ -27,6 +27,7 @@ jobs:
           DB_USER: ${{ secrets.TORONTOEVENT_DB_USER }}
           DB_PASS: ${{ secrets.TORONTOEVENT_DB_PASS }}
           ENV_EXTRAS: ${{ secrets.FC_API_ENV_EXTRAS }}
+          DIAG_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_SECRET_CLIENTID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_SERCRET_CLOUD }}
         run: |
@@ -36,6 +37,7 @@ jobs:
           db_user = os.environ.get('DB_USER', '')
           db_pass = os.environ.get('DB_PASS', '')
           extras = os.environ.get('ENV_EXTRAS', '')
+          diag_token = os.environ.get('DIAG_TOKEN', '')
           google_id = os.environ.get('GOOGLE_CLIENT_ID', '')
           google_secret = os.environ.get('GOOGLE_CLIENT_SECRET', '')
 
@@ -49,6 +51,10 @@ jobs:
               lines.append('GOOGLE_CLIENT_ID=' + google_id)
           if google_secret:
               lines.append('GOOGLE_CLIENT_SECRET=' + google_secret)
+          # X-Diag-Token value for the gated diag endpoints; see deploy-fc-api-hotfix.yml.
+          # Skipped when ENV_EXTRAS already sets FC_DIAG_TOKEN (first match wins in .env).
+          if diag_token and 'FC_DIAG_TOKEN=' not in extras:
+              lines.append('FC_DIAG_TOKEN=' + diag_token)
           if extras:
               lines.append('')
               lines.append(extras)
