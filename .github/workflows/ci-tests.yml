@@ -550,6 +550,96 @@ jobs:
           echo "paper_trading + alpha_engine CI suite finished."
           echo "::endgroup::"
 
+  interpreter-sentinel:
+    # 2026-12-24 (#2619): pull_request runs 3.12 ONLY (see the python-version
+    # expression above) while push/schedule run 3.11 AND 3.12. That is not a
+    # hypothetical gap: #2610 shipped `sd <= 0.0`, and CPython 3.12's Neumaier
+    # compensated sum() makes the sd of an identical-close sample exactly 0.0
+    # while 3.11 leaves ~3.5e-18, so main's 3.11 shard stayed red for 80 minutes
+    # and no PR was ever asked to pass it. #2612 fixed that instance; nothing
+    # stopped the next one.
+    #
+    # Cost decision (issue #2619 offered three): NOT a second full 3.11 PR leg,
+    # which would double PR test minutes on a repo whose own comments show
+    # CI-minute sensitivity. Instead a short, reviewable manifest of the files
+    # whose verdict actually depends on the interpreter - see
+    # ci/interpreter_sensitive_tests.txt for the admission rule. ~1 min of
+    # runner time, and it fails on the pre-#2612 bytes while a 3.12 run of the
+    # same files passes.
+    #
+    # Fail-closed: an empty manifest, or one naming a file that no longer
+    # exists, exits 1 with a named error instead of handing pytest zero targets
+    # and reporting green (the "guard that tests nothing" shape).
+    name: interpreter sentinel (3.11)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install the sentinel's minimal dependencies
+        # Deliberately not requirements.txt: these files are pure-float kernels
+        # and must stay runnable without the full (slow) stack. A test that
+        # needs more than this does not belong in the manifest.
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest pymysql numpy
+
+      - name: Select the interpreter-sensitive files
+        run: |
+          set -u
+          MANIFEST="ci/interpreter_sensitive_tests.txt"
+          if [ ! -f "$MANIFEST" ]; then
+            echo "::error title=interpreter-sentinel::$MANIFEST is missing, so the 3.11 tripwire cannot run"
+            exit 1
+          fi
+          # Strip CR (a Windows edit) and TRAILING whitespace before the lookup:
+          # "tests/test_b.py  " is not a path, and grep -v only drops whole comment
+          # lines. Without this the sentinel dies on a harmless trailing space.
+          mapfile -t FILES < <(sed -e 's/\r$//' "$MANIFEST" \
+            | grep -vE '^[[:space:]]*(#|$)' \
+            | sed -e 's/[[:space:]]*$//')
+          if [ "${#FILES[@]}" -eq 0 ]; then
+            echo "::error title=interpreter-sentinel::$MANIFEST selects no test files; the 3.11 tripwire would pass while testing nothing"
+            exit 1
+          fi
+          missing=0
+          for f in "${FILES[@]}"; do
+            if [ ! -f "$f" ]; then
+              echo "::error title=interpreter-sentinel::manifest names a missing file: $f"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then exit 1; fi
+          printf '%s\0' "${FILES[@]}" > /tmp/sentinel_files
+          echo "interpreter sentinel: ${#FILES[@]} file(s) under Python $(python -V 2>&1)"
+          printf '  %s\n' "${FILES[@]}"
+
+      - name: Run the sentinel under 3.11
+        run: |
+          set -u
+          mapfile -d '' -t FILES < /tmp/sentinel_files
+          echo "Python: $(python -V 2>&1)"
+          # -p no:cacheprovider keeps the checkout clean; the repo's pytest.ini
+          # supplies pythonpath/testpaths, so no extra flags are needed.
+          python -m pytest -p no:cacheprovider -q "${FILES[@]}"
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "::group::interpreter sentinel"
+          echo "3.11 pre-merge check for the files listed in ci/interpreter_sensitive_tests.txt."
+          echo "If this is red and the 3.12 leg is green, the change is interpreter-dependent."
+          echo "::endgroup::"
+
   coverage-ratchet:
     # 2026-12-11: the ratchet moved out of the test job because each shard now writes only
     # its own half of the coverage data. Without this job the gate would read one shard's
