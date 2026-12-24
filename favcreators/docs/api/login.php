@@ -25,8 +25,18 @@ if (!$data) {
     exit;
 }
 
-// Admin backdoor - Check BEFORE connection; set session so admin-only APIs work
-if (isset($data['email']) && $data['email'] === 'admin' && isset($data['password']) && $data['password'] === 'adminelton2016') {
+// Bootstrap admin - Check BEFORE the connection; set session so admin-only APIs work.
+// The password is not in this file: it comes from FC_ADMIN_BOOTSTRAP_PASSWORD, read
+// from the process environment or, when the host only exposes it there, from
+// $_SERVER (cPanel SetEnv lands there). Unset or empty means this branch is inert and
+// the request continues to the normal users-table check below.
+$fc_admin_bootstrap = getenv('FC_ADMIN_BOOTSTRAP_PASSWORD');
+if (!is_string($fc_admin_bootstrap) || $fc_admin_bootstrap === '') {
+    $fc_admin_bootstrap = isset($_SERVER['FC_ADMIN_BOOTSTRAP_PASSWORD']) ? $_SERVER['FC_ADMIN_BOOTSTRAP_PASSWORD'] : '';
+}
+if (isset($data['email']) && $data['email'] === 'admin' && isset($data['password'])
+    && is_string($fc_admin_bootstrap) && $fc_admin_bootstrap !== ''
+    && $data['password'] === $fc_admin_bootstrap) {
     session_set_cookie_params(86400, '/', null, true, true);
     session_start();
     $_SESSION['user'] = array(
