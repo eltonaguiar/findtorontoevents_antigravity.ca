@@ -5,6 +5,9 @@ credentials, and the sheet's own column order is the contract being pinned.
 """
 from __future__ import annotations
 
+import base64
+import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -132,3 +135,161 @@ def test_a_404_is_genuinely_no_runs_not_an_error():
     fake = [sys.executable, "-c",
             "import sys; sys.stderr.write('gh: Not Found (HTTP 404)\\n'); sys.exit(1)"]
     assert _gh_json(fake) == []
+
+WORKFLOW_YAML = """\
+name: Test
+on:
+  schedule:
+    - cron: '0 * * * *'
+    - cron: "22 */6 * * *"  # Every 6 hours
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+"""
+
+RUNS_JSON = json.dumps([{
+    "id": 1,
+    "event": "schedule",
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-12-24T07:31:00Z",
+    "run_started_at": "2026-12-24T07:31:00Z",
+    "updated_at": "2026-12-24T07:33:00Z",
+    "head_branch": "main",
+    "head_sha": "0123456789abcdef",
+}])
+
+
+def _fake_gh(runner):
+    """Build a subprocess.run replacement that dispatches on the gh URL."""
+    def run(args, **kwargs):
+        return runner(args)
+    return run
+
+
+def _contents_ok(args):
+    payload = base64.b64encode(WORKFLOW_YAML.encode("utf-8")).decode("ascii")
+    return subprocess.CompletedProcess(args, 0, stdout=payload, stderr="")
+
+
+def _runs_ok(args):
+    return subprocess.CompletedProcess(args, 0, stdout=RUNS_JSON, stderr="")
+
+
+def test_workflow_crons_decodes_the_base64_content_and_returns_expressions(monkeypatch):
+    """`gh api --jq .content` prints bare base64, not JSON.
+
+    The bug this pins: the content call used to go through _gh_json(), whose
+    json.loads() on a bare base64 string raised JSONDecodeError -> ApiUnavailable
+    -> build_row's `crons = []` -> column I blank on every single row.
+    """
+    from tools.gha_sheet_lastrun import workflow_crons
+    monkeypatch.setattr(
+        "tools.gha_sheet_lastrun.subprocess.run",
+        _fake_gh(lambda args: _contents_ok(args)),
+    )
+    assert workflow_crons("o/r", "test.yml") == ["0 * * * *", "22 */6 * * *"]
+
+
+def test_workflow_crons_strips_a_trailing_yaml_comment_and_quotes(monkeypatch):
+    """The quoted line must yield the bare expression, not the quoted text."""
+    from tools.gha_sheet_lastrun import workflow_crons
+    monkeypatch.setattr(
+        "tools.gha_sheet_lastrun.subprocess.run",
+        _fake_gh(lambda args: _contents_ok(args)),
+    )
+    crons = workflow_crons("o/r", "test.yml")
+    assert all(not c.startswith(("'", '"')) for c in crons)
+    assert all("#" not in c for c in crons)
+
+
+def test_build_row_counts_the_crons_and_reports_the_schedule_trigger(monkeypatch):
+    """Column I is the COUNT of cron entries; Trigger is 'schedule'."""
+    from tools.gha_sheet_lastrun import build_row
+
+    def runner(args):
+        joined = " ".join(args)
+        if "/contents/" in joined:
+            return _contents_ok(args)
+        return _runs_ok(args)
+
+    monkeypatch.setattr(
+        "tools.gha_sheet_lastrun.subprocess.run", _fake_gh(runner))
+    row = build_row("test", "o/r", "test.yml")
+    assert row["CronPattern"] == 2
+    assert row["Trigger"] == "schedule"
+    assert row["cron_expressions"] == "0 * * * *; 22 */6 * * *"
+
+
+def test_workflow_crons_raises_api_unavailable_on_a_gh_failure(monkeypatch):
+    """A non-404 gh failure is an error, not an empty string.
+
+    It must not silently return "" (a lie about 'no crons') and it must not be
+    swallowed into a blank column.
+    """
+    from tools.gha_sheet_lastrun import ApiUnavailable, workflow_crons
+
+    def runner(args):
+        return subprocess.CompletedProcess(
+            args, 1, stdout="", stderr="gh: something broke\n")
+
+    monkeypatch.setattr(
+        "tools.gha_sheet_lastrun.subprocess.run", _fake_gh(runner))
+    with pytest.raises(ApiUnavailable):
+        workflow_crons("o/r", "test.yml")
+
+
+def test_workflow_crons_treats_a_404_as_no_crons(monkeypatch):
+    """A retired workflow file is a legitimate empty answer, like a 404 on runs."""
+    from tools.gha_sheet_lastrun import workflow_crons
+
+    def runner(args):
+        return subprocess.CompletedProcess(
+            args, 1, stdout="", stderr="gh: Not Found (HTTP 404)\n")
+
+    monkeypatch.setattr(
+        "tools.gha_sheet_lastrun.subprocess.run", _fake_gh(runner))
+    assert workflow_crons("o/r", "gone.yml") == []
+
+
+def test_workflow_crons_treats_empty_output_as_no_crons(monkeypatch):
+    from tools.gha_sheet_lastrun import workflow_crons
+
+    def runner(args):
+        return subprocess.CompletedProcess(args, 0, stdout="  \n", stderr="")
+
+    monkeypatch.setattr(
+        "tools.gha_sheet_lastrun.subprocess.run", _fake_gh(runner))
+    assert workflow_crons("o/r", "test.yml") == []
+
+
+def test_workflow_crons_treats_malformed_base64_as_no_crons(monkeypatch):
+    from tools.gha_sheet_lastrun import workflow_crons
+
+    def runner(args):
+        return subprocess.CompletedProcess(
+            args, 0, stdout="!!!not base64!!!", stderr="")
+
+    monkeypatch.setattr(
+        "tools.gha_sheet_lastrun.subprocess.run", _fake_gh(runner))
+    assert workflow_crons("o/r", "test.yml") == []
+
+
+def test_build_row_leaves_cron_pattern_blank_when_the_api_is_unavailable(monkeypatch):
+    """ApiUnavailable must degrade to a blank cell, never to a fake count."""
+    from tools.gha_sheet_lastrun import build_row
+
+    def runner(args):
+        joined = " ".join(args)
+        if "/contents/" in joined:
+            return subprocess.CompletedProcess(
+                args, 1, stdout="", stderr="gh: API rate limit exceeded\n")
+        return _runs_ok(args)
+
+    monkeypatch.setattr(
+        "tools.gha_sheet_lastrun.subprocess.run", _fake_gh(runner))
+    row = build_row("test", "o/r", "test.yml")
+    assert row["CronPattern"] == ""
+    assert row["Trigger"] == "schedule"
