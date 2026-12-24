@@ -41,8 +41,13 @@ BAD_NAMES = [
     r"^get_gh_token\.ps1$",
     r"^extract_dbpass\.py$",
     r"^get_dbpass\.py$",
-    r"^\.env$",
-    r"^\.env\.(local|prod|production)$",
+    # Any .env variant is a credential file. The old list enumerated `.env` and
+    # `.env.{local,prod,production}`, so `favcreators/docs/api/.env.events` and its
+    # public twin - a full EVENTS_MYSQL_* block with a real password - were tracked
+    # in the public repo from 2026-12-17 and this scanner said nothing on any of its
+    # three modes. OK_NAME_RE below still exempts .example/.sample/.template/.dist,
+    # so the pattern people are supposed to use is unaffected.
+    r"^\.env(\.[a-z0-9_.-]+)?$",
     r"^id_(rsa|dsa|ecdsa|ed25519)$",
     r"^.*\.(pem|p12|pfx|keystore|jks)$",
     r"^(credentials|secrets)\.(json|ya?ml|ini|txt)$",
