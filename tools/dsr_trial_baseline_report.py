@@ -101,6 +101,29 @@ Usage:
     python3 tools/dsr_trial_baseline_report.py --json --strict
     python3 tools/dsr_trial_baseline_report.py --record-highwater
     python3 tools/dsr_trial_baseline_report.py --record-highwater --commit <sha>
+
+The high-water sidecar on the COMMAND LINE. The CLI resolves ONE sidecar and
+uses it for both reading and (with ``--record-highwater``) writing. The
+resolution order is, highest first:
+
+  1. env ``DSR_HIGHWATER=0/off/no/false`` -> NO sidecar at all: the run
+     reports raw live counts (``highwater`` 0, ``effective`` = live cells).
+     This is the documented escape hatch for "show me the raw gate", and it
+     WINS over ``--highwater``: it is a deliberate "ignore the marks" switch.
+  2. an explicit ``--highwater PATH`` -> that sidecar.
+  3. env ``DSR_HIGHWATER=PATH`` -> that sidecar.
+  4. otherwise the tracked sidecar ``audit_dashboard/data/dsr_cell_highwater.json``.
+
+The env switch used to be INERT here. ``main()`` passed the sidecar to
+``measure()`` EXPLICITLY, and ``measure()`` only consults the env var when it
+is handed ``highwater=None`` - which the CLI never did. So
+``DSR_HIGHWATER=0`` changed nothing on the command line, and an operator
+following the docstring saw the sidecar's numbers and concluded the gate was
+healthy when the raw gate was not. The env var now reaches the gate.
+
+``--record-highwater`` refuses to write while the env switch disables the
+sidecar: recording marks from a run that was told to ignore the marks would
+write the wrong number into the tracked artifact.
 """
 from __future__ import annotations
 
@@ -262,6 +285,34 @@ def _env_highwater_path() -> tuple[bool, Path | None]:
     return False, Path(val)
 
 
+def _resolve_cli_highwater(arg_path: str | None) -> tuple[bool, Path | None]:
+    """Resolve the ONE sidecar the CLI uses. Returns (disabled, path).
+
+    Resolution order, highest first:
+      1. env ``DSR_HIGHWATER=0/off/no/false`` -> ``(True, None)``: no sidecar
+         at all. The run reports raw live counts. This deliberate "ignore the
+         marks" switch WINS over ``--highwater``.
+      2. an explicit ``--highwater PATH`` -> that path.
+      3. env ``DSR_HIGHWATER=PATH`` -> that path.
+      4. otherwise the tracked sidecar ``dsr_cell_highwater.json``.
+
+    The env switch used to be INERT on the command line: ``main()`` passed the
+    sidecar to ``measure()`` EXPLICITLY, and ``measure()`` only consults the
+    env var when it is handed ``highwater=None`` - which the CLI never did.
+    An operator who set ``DSR_HIGHWATER=0`` to see the raw gate therefore saw
+    the sidecar's numbers and could conclude the gate was healthy when it was
+    not. This function is what makes the documented switch reach the gate.
+    """
+    env_off, env_path = _env_highwater_path()
+    if env_off:
+        return True, None
+    if arg_path:
+        return False, Path(arg_path)
+    if env_path is not None:
+        return False, env_path
+    return False, HIGHWATER
+
+
 def _is_tracked_snapshot(registry: dict) -> bool:
     """True for the tracked pf_registry.json shape (built by build_pf_registry.py).
 
@@ -417,8 +468,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--registry", default=str(REGISTRY))
     ap.add_argument("--ledger", default=str(LEDGER),
                     help="audit3 search-space ledger (audit3_ledger.json)")
-    ap.add_argument("--highwater", default=str(HIGHWATER),
-                    help="per-class high-water sidecar (dsr_cell_highwater.json)")
+    ap.add_argument("--highwater", default=None,
+                    help="per-class high-water sidecar (dsr_cell_highwater.json); "
+                         "DSR_HIGHWATER=0/off/no/false disables the sidecar entirely")
     ap.add_argument("--record-highwater", action="store_true",
                     help="raise the high-water sidecar for classes whose live cells exceed it")
     ap.add_argument("--commit", default=None,
@@ -434,8 +486,14 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as exc:
         print(f"ERROR: cannot read {args.registry}: {exc}", file=sys.stderr)
         return 2
-    hw_path = Path(args.highwater)
-    measured = measure(registry, _read(Path(args.ledger)), highwater=load_highwater(hw_path))
+    hw_disabled, hw_path = _resolve_cli_highwater(args.highwater)
+    if args.record_highwater and hw_disabled:
+        print("ERROR: --record-highwater with DSR_HIGHWATER disabled: refusing "
+              "to write the high-water sidecar from a run that was told to "
+              "ignore it.", file=sys.stderr)
+        return 2
+    hw = {} if hw_disabled else load_highwater(hw_path)
+    measured = measure(registry, _read(Path(args.ledger)), highwater=hw)
     if args.record_highwater:
         raised = record_highwater(measured, hw_path, commit=args.commit)
         if raised:

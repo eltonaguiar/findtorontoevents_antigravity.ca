@@ -60,6 +60,7 @@ Offline: synthetic fixtures plus the shipped registry/sidecar for the
 integration checks. Nothing here writes the shipped sidecar.
 """
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -89,14 +90,25 @@ def _by_class(rows):
     return {r["class"]: r for r in rows}
 
 
-def _run_cli(*args):
+def _run_cli(*args, env=None):
     """Run the report tool as a subprocess; return (rc, stdout, stderr)."""
     proc = subprocess.run(
         [sys.executable, str(REPO / "tools" / "dsr_trial_baseline_report.py"),
          *args],
         capture_output=True, text=True, cwd=str(REPO), timeout=300,
+        env=env,
     )
     return proc.returncode, proc.stdout, proc.stderr
+
+
+def _run_cli_env(value, *args):
+    """Run the CLI with DSR_HIGHWATER set to ``value`` (unset if None)."""
+    env = dict(os.environ)
+    if value is None:
+        env.pop("DSR_HIGHWATER", None)
+    else:
+        env["DSR_HIGHWATER"] = value
+    return _run_cli(*args, env=env)
 
 
 # ------------------------------------------------------------- the gap report
@@ -518,3 +530,157 @@ def test_shipped_artifacts_strict_still_exits_0_with_the_collapse_reported():
         assert r["effective"] == max(r["cells"], r["highwater"]), (cls, r)
     # The collapse is visible in the human-readable table too.
     assert LIVE_COLLAPSED_STATE in out
+
+
+# ------------------------------------------ the env switch reaches the gate
+# The docstring promises "DSR_HIGHWATER=0/off/no/false -> raw live counts".
+# On the command line that promise was INERT: main() passed the sidecar to
+# measure() EXPLICITLY, and measure() only consults the env var when it is
+# handed highwater=None - which the CLI never did. So an operator who set
+# DSR_HIGHWATER=0 to see the raw gate saw the sidecar's numbers instead and
+# could conclude the gate was healthy when it was not.
+
+def test_env_highwater_zero_disables_the_sidecar_on_the_cli():
+    """DSR_HIGHWATER=0 -> highwater 0 for every class, on the command line."""
+    rc, out, err = _run_cli_env("0", "--json")
+    assert rc == 0, (out, err)
+    rows = json.loads(out)
+    assert rows
+    for r in rows:
+        assert r["highwater"] == 0, r
+        assert r["effective"] == r["cells"], r
+
+
+@pytest.mark.parametrize("value", ["0", "off", "no", "false", "OFF", "False"])
+def test_every_documented_off_value_disables_the_sidecar(value):
+    """The docstring lists 0/off/no/false - all four must work, any case."""
+    rc, out, err = _run_cli_env(value, "--json")
+    assert rc == 0, (out, err)
+    for r in json.loads(out):
+        assert r["highwater"] == 0, (value, r)
+
+
+def test_env_highwater_zero_differs_from_the_default_run():
+    """The switch must CHANGE something: default has a sidecar, off does not.
+
+    Note the class SET can differ: a class that exists only in the sidecar
+    (no live evidence, no baseline) is dropped from the report entirely when
+    the sidecar is off, because there is then nothing to report about it.
+    """
+    rc_d, out_d, _ = _run_cli_env(None, "--json")
+    rc_o, out_o, _ = _run_cli_env("0", "--json")
+    assert rc_d == 0 and rc_o == 0
+    default = {r["class"]: r for r in json.loads(out_d)}
+    off = {r["class"]: r for r in json.loads(out_o)}
+    common = set(default) & set(off)
+    assert common, (default, off)
+    assert any(default[c]["highwater"] > 0 for c in common), \
+        "the shipped sidecar should mark at least one class"
+    for cls in common:
+        assert off[cls]["highwater"] == 0, (cls, off[cls])
+        assert off[cls]["effective"] == off[cls]["cells"], (cls, off[cls])
+    # The default run still carries the marks the off run does not.
+    assert any(default[c]["highwater"] > 0 for c in common)
+
+
+def test_env_highwater_zero_makes_over_reachable_on_the_cli():
+    """The point of the switch: with the marks off, OVER fires again.
+
+    The tracked path makes OVER unreachable for every baseline-bearing class
+    because the recorded high-water is at or above every baseline. With the
+    sidecar disabled the raw live cells decide, and a class whose live book
+    has collapsed below its baseline reports OVER - and --strict exits 1.
+    """
+    reg = REPO / "tests" / "_tmp_env_fixture_registry.json"
+    reg.write_text(json.dumps({
+        "generated_utc": "2026-12-24T08:00:00Z",
+        "by_asset_class_strategy": [_row("EQUITY", "only-one")],
+    }))
+    try:
+        # Default (sidecar on): the mark carries effective -> OVER is muted.
+        rc, out, _ = _run_cli_env(None, "--strict", "--registry", str(reg),
+                                  "--ledger", str(reg))
+        assert rc == 0, out
+        # Env switch off: the raw live cell decides -> OVER fires -> exit 1.
+        rc, out, _ = _run_cli_env("0", "--strict", "--registry", str(reg),
+                                  "--ledger", str(reg))
+        assert rc == 1, out
+        assert "OVER" in out, out
+    finally:
+        reg.unlink()
+
+
+def test_env_highwater_zero_exits_1_on_the_shipped_artifacts():
+    """The raw gate on the shipped artifacts: MEME/PENNY_STOCK collapsed below
+    their baseline of 2 (1 live cell each), so the raw gate is NOT green."""
+    rc, out, _ = _run_cli_env("0", "--strict")
+    assert rc == 1, out
+    assert "OVER" in out, out
+
+
+def test_env_highwater_path_selects_that_sidecar():
+    """DSR_HIGHWATER=PATH points the CLI at another sidecar."""
+    path = REPO / "tests" / "_tmp_env_sidecar.json"
+    path.write_text(json.dumps({"schema": 1, "highwater": {
+        "EQUITY": {"cells": 999},
+    }}))
+    try:
+        rc, out, _ = _run_cli_env(str(path), "--json")
+        assert rc == 0, out
+        rows = {r["class"]: r for r in json.loads(out)}
+        assert rows["EQUITY"]["highwater"] == 999, rows["EQUITY"]
+        assert rows["EQUITY"]["effective"] == 999, rows["EQUITY"]
+    finally:
+        path.unlink()
+
+
+def test_explicit_highwater_flag_beats_the_env_path():
+    """--highwater PATH wins over DSR_HIGHWATER=PATH (the flag is explicit)."""
+    env_sidecar = REPO / "tests" / "_tmp_env_sidecar_a.json"
+    flag_sidecar = REPO / "tests" / "_tmp_env_sidecar_b.json"
+    env_sidecar.write_text(json.dumps({"schema": 1, "highwater": {
+        "EQUITY": {"cells": 111}}}))
+    flag_sidecar.write_text(json.dumps({"schema": 1, "highwater": {
+        "EQUITY": {"cells": 222}}}))
+    try:
+        rc, out, _ = _run_cli_env(str(env_sidecar), "--json",
+                                  "--highwater", str(flag_sidecar))
+        assert rc == 0, out
+        rows = {r["class"]: r for r in json.loads(out)}
+        assert rows["EQUITY"]["highwater"] == 222, rows["EQUITY"]
+    finally:
+        env_sidecar.unlink()
+        flag_sidecar.unlink()
+
+
+def test_env_highwater_zero_still_wins_over_the_highwater_flag():
+    """The "ignore the marks" switch is the strongest signal on the CLI."""
+    rc, out, _ = _run_cli_env("0", "--json",
+                              "--highwater", str(SIDECAR))
+    assert rc == 0, out
+    for r in json.loads(out):
+        assert r["highwater"] == 0, r
+
+
+def test_record_highwater_refuses_to_write_while_the_env_disables_it():
+    """Recording marks from a run that was told to ignore them would write
+    the wrong number into the tracked artifact. The CLI refuses."""
+    reg = REPO / "tests" / "_tmp_env_record_registry.json"
+    sidecar = REPO / "tests" / "_tmp_env_record_sidecar.json"
+    reg.write_text(json.dumps({
+        "generated_utc": "2026-12-24T08:00:00Z",
+        "by_asset_class_strategy": [_row("PENNY_STOCK", "s")],
+    }))
+    sidecar.write_text(json.dumps({"schema": 1, "highwater": {}}))
+    try:
+        rc, out, err = _run_cli_env("0", "--record-highwater",
+                                    "--registry", str(reg), "--ledger", str(reg),
+                                    "--highwater", str(sidecar))
+        assert rc == 2, (out, err)
+        assert "DSR_HIGHWATER" in err, err
+        # Nothing was written.
+        doc = json.loads(sidecar.read_text())
+        assert not doc["highwater"], doc
+    finally:
+        reg.unlink()
+        sidecar.unlink()
