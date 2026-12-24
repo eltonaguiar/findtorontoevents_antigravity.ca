@@ -641,6 +641,10 @@ class ForwardTradeExecutor:
           - Genome:       {"picks": [...]}
           - Alpha Engine: [...] (bare list)
           - KIMI:         {"activePicks": [...]}
+          - Battleground mutations: {"active_picks": [...]}
+            (ml_battleground/battleground_mutations.py writes this key; without it
+             genome/data/battleground_mutation_picks.json imported 0 picks and the
+             log said "No picks found". Issue #2630.)
         """
         try:
             with open(json_path, 'r') as f:
@@ -654,6 +658,9 @@ class ForwardTradeExecutor:
                     data.get('picks')
                     or data.get('activePicks')
                     or data.get('signals')
+                    # 2026-12-24 (#2630): snake_case variant. Producer is
+                    # ml_battleground/battleground_mutations.py L967.
+                    or data.get('active_picks')
                     or []
                 )
             else:
