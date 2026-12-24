@@ -1,0 +1,31 @@
+name: Ops - always() on timeout kill probe (THROWAWAY)
+
+# THROWAWAY, delete after measurement. Question: when a job hits its own
+# timeout-minutes and GitHub force-kills it, does a later step carrying
+# `if: always()` still execute? Writes nothing anywhere - the only signal is
+# whether the cleanup step runs and what it prints.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: [self-hosted, gx10]
+    timeout-minutes: 2
+    steps:
+      - name: Burn the job budget
+        run: |
+          echo "burn started at $(date -u +%FT%TZ)"
+          for i in $(seq 1 60); do
+            echo "burning $i/60 $(date -u +%FT%TZ)"
+            sleep 5
+          done
+          echo "burn finished at $(date -u +%FT%TZ)"
+
+      - name: Cleanup must run
+        if: always()
+        run: |
+          echo "CLEANUP ENTERED at $(date -u +%FT%TZ)"
+          echo "cleanup-mark"
