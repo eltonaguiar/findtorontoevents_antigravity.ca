@@ -15,6 +15,8 @@ name: Validate HF by asset class
       - 'tests/test_hf_validation_stats.py'
       - 'tests/test_hf_pick_contracts.py'
       - 'tests/test_dashboard_hc_rules.py'
+      # Self-match (#2641): an edit to this file must be able to trigger it.
+      - '.github/workflows/validate-hf-asset-class.yml'
   push:
     branches:
       - main
@@ -26,6 +28,8 @@ name: Validate HF by asset class
       - 'tools/hf_validation_stats.py'
       - 'alpha_engine/conviction_stack.py'
       - 'config/hf_conviction_tiers.json'
+      # Self-match (#2641): an edit to this file must be able to trigger it.
+      - '.github/workflows/validate-hf-asset-class.yml'
   schedule:
     - cron: '35 6 * * *'  # daily 06:35 UTC
   workflow_dispatch:

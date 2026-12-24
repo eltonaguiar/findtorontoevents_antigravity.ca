@@ -330,6 +330,9 @@ if ($current_count > 0 && is_array($current_creators) && $current_count === $new
 `lastChecked` cannot defeat the comparison either. Everything else — names, ids, urls, platforms,
 account lists — still has to match exactly, so a real edit always writes.
 
+One consequence of that exactness is measured in production below: a rotating signed `avatarUrl`
+defeats the no-op on most polls, and deliberately so.
+
 ## Verified
 
 | Case | Result |
@@ -347,12 +350,47 @@ all rather than proven by inspection. In cases 2 and 3 the harness stopped at th
 (`sync_get_user_email_local`), which the stub does not implement — after the `INSERT` had already
 been recorded, which is the assertion that matters here.
 
+## Measured in production afterwards: the strip is necessary but not sufficient
+
+The 30-row A/B above ran with a hand-built 3-creator payload. Against the real 118-creator row the
+no-op still fires, but it is **not** what stops the writes, and the difference matters for anyone
+tempted to widen `fc_strip_volatile()`.
+
+Every live-tick row written after the deploy (`sync_changelog` 1437-1441, then 1443) differs from
+its predecessor in exactly one non-stripped leaf: a TikTok `avatarUrl` whose query string is a
+**per-response signature** (`p16-`/`p19-` host, `refresh_token`, `x-expires`, `x-signature` all
+rotate; the `~tplv-` path hash does not). 39 of user 2's avatars are on that CDN.
+
+Do not strip it. A stored TikTok CDN URL carries `x-expires`, measured at **42 h** of TTL from the
+time of the write, and the bare path without the signature answers **403** (verified: signed
+`200 image/jpeg 126099 B`, bare `403`). `fc_strip_volatile()` is comparison-only — `$creators_json`
+still stores the fresh URL — so a poll that "unchanged"s through would leave the row pointing at a
+signature that expires in under two days, permanently. The client does have an `unavatar.io` fallback
+per platform, so the failure mode is quiet: real avatars silently degrade to placeholders.
+
+So on this row the per-poll write is load-bearing: it is the only thing refreshing the signature.
+What the no-op does stop is the cost of the *timestamp-only* re-POST when nothing else moved; the
+full-size row per poll remains while a tab is polling — measured as 6 rows (`sv` 896-901) in the
+70 s from 19:46:59 to 19:48:09, i.e. ~1 per 12 s across the open tabs — and stops the moment no tab
+is open (no new row for the next 7.5 minutes). It is an input to the export budget, not a defect in
+this change.
+
+The practical consequence: do not "fix" this by adding `avatarUrl` to the strip list. The stored row
+would keep a signature that expires 42 h after it was captured, so every TikTok avatar degrades to
+its `unavatar.io` placeholder with nothing in any log — and stays there until some unrelated edit
+forces a real write.
+
 ## Why server-side rather than fixing the poller
 
 Both, eventually: the client should not include volatile fields in its dirty check. But the server
 is the only place that can bound what one buggy or stale client costs, and it also protects the
-2025-style case where a different build (or a third-party client) does the same thing. This change
-is what stops the 175 KB-per-26-s growth (Home-66's input) without waiting for a client release.
+2025-style case where a different build (or a third-party client) does the same thing.
+
+Correction after measuring it live: this change removes the *timestamp-only* write, not every
+per-poll write. On user 2's row the signed-avatar rotation above still produces roughly one full row
+per 12 s while tabs are polling, so the 175 KB-per-poll growth (Home-66's input to the export
+budget) is reduced, not stopped. Closing it needs the client to stop re-sending a fresh signature on
+every poll — and that fix has to keep refreshing it before 42 h, so it cannot simply be skipped.
 
 ---
 
@@ -632,7 +670,7 @@ from our own run log:
 
 ### The orphan was not just noise — it was an open database dump
 
-The file is a PHP 5.2 runner with `$expected_token = 'livetrader2026'` hardcoded, and a
+The file is a PHP 5.2 runner with `$expected_token = '<DB_SCRIPT_TOKEN>'` hardcoded, and a
 `$db_credentials_map` holding plaintext user/password pairs for **eight** databases.
 It was reachable at `https://tdotevent.ca/db_export_tmp.php`, and the token is published
 in this repository (`db-sync-to-mirror.yml` is public, and the repo is PUBLIC).
@@ -643,7 +681,7 @@ Proven live before deletion, with no credentials beyond the public repo:
 GET https://tdotevent.ca/db_export_tmp.php
   -> {"error":"Forbidden"}
 
-GET https://tdotevent.ca/db_export_tmp.php?token=livetrader2026&db=__ping__
+GET https://tdotevent.ca/db_export_tmp.php?token=<DB_SCRIPT_TOKEN>&db=__ping__
   -> {"status":"ok","ping":true,"timestamp":"2026-12-24T19:05:53+00:00"}
 
 GET ...&db=ejaguiar1_favcreators&list_tables=1
@@ -680,15 +718,15 @@ already in the repo and, worse, still valid:
 
 | Secret | Where it is published |
 | --- | --- |
-| `favcreators1234560` | `groksstuff.txt`, `updates/2026-05-23-fc-db-restore-after-repo-migration.md` |
-| `stocks1234560`, `memecoin1234560` | `groksstuff.txt` |
-| `livetrader2026` (export token) | 10+ files, incl. `CHATWITHIT.MD` |
+| `<favcreators DB_PASS>` | `groksstuff.txt`, `updates/2026-05-23-fc-db-restore-after-repo-migration.md` |
+| `<stocks DB_PASS>`, `<memecoin DB_PASS>` | `groksstuff.txt` |
+| `<DB_SCRIPT_TOKEN>` (export token) | 10+ files, incl. `CHATWITHIT.MD` |
 
 And the database is reachable from the open internet, not just from the host:
 
 ```python
 pymysql.connect(host='mysql.50webs.com', user='ejaguiar1_favcreators',
-                password='favcreators1234560', database='ejaguiar1_favcreators')
+                password='<favcreators DB_PASS>', database='ejaguiar1_favcreators')
 # -> connects; SELECT COUNT(*) FROM user_lists -> 14
 ```
 

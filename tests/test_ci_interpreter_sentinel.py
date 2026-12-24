@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -72,26 +73,45 @@ def _strip_comments(block: str) -> str:
 
 
 def _job_level_if(job_id: str) -> str | None:
-    """The job-level `if:` expression of one job, or None when the job has none."""
-    code = _strip_comments(_job_block(job_id))
-    m = re.search(r"^    if:[ \t]*(.+)$", code, re.MULTILINE)
-    return m.group(1).strip() if m else None
+    """The job-level `if:` from the PARSED workflow, or None when the job has none.
+
+    Reading the text misses real conditions: YAML accepts `'if':` and `if :`,
+    and a text regex over the raw block cannot tell a quoted key from a
+    comment. yaml.safe_load normalises all of those to the same key (#2648).
+    """
+    import yaml
+    wf = yaml.safe_load(_workflow_text())
+    job = (wf.get("jobs") or {}).get(job_id) or {}
+    cond = job.get("if")
+    return None if cond is None else str(cond)
 
 
-_PR_EQUALS = re.compile(r"""github\.event_name\s*==\s*['"]pull_request['"]""")
-_PR_NOT_EQUALS = re.compile(r"""github\.event_name\s*!=\s*['"]pull_request['"]""")
+
+class _PullRequestEvent:
+    event_name = "pull_request"
 
 
 def _condition_clearly_allows_pr(expr: str) -> bool:
-    """True only for the shapes this test can actually prove allow pull_request.
+    """True only for a condition that provably holds on a pull_request event.
 
-    Absent, `always()`, or a positive `== 'pull_request'` that nothing negates.
-    Anything else is treated as a failure rather than an unknown: the point of
-    the guard is that a maintainer must look, not that a substring appears.
+    Absent / `always()` / a condition that evaluates true for
+    github.event_name == 'pull_request'. Anything else is a failure rather
+    than an unknown: the point of the guard is that a maintainer must look.
+
+    `always()` is evaluated as a literal True rather than short-circuited on a
+    substring: `always() && github.event_name == 'push'`, `always() && false`
+    and `!always()` all contain it and all evaluate false on a pull_request.
+    GitHub's `&&`, `||` and `!` are translated to Python operators before eval,
+    otherwise `&&` raises SyntaxError and every such condition is rejected for
+    the wrong reason (including the ones that legitimately allow a PR).
     """
-    if "always()" in expr:
-        return True
-    return bool(_PR_EQUALS.search(expr)) and not _PR_NOT_EQUALS.search(expr)
+    py = expr.replace("&&", " and ").replace("||", " or ")
+    py = re.sub(r"!(?!=)", " not ", py)
+    py = re.sub(r"\balways\(\s*\)", "True", py)
+    try:
+        return eval(py, {"__builtins__": {}}, {"github": _PullRequestEvent()}) is True
+    except Exception:
+        return False
 
 
 # --------------------------------------------------------------------------
@@ -141,6 +161,131 @@ def test_the_pr_guard_can_actually_fail():
     ), "a negated PR condition must not read as PR-allowing"
 
 
+def _workflow_with_job_if(tmp_path: Path, job_if_block: str) -> Path:
+    """A tmp copy of ci-tests.yml with the sentinel's `if:` block inserted.
+
+    `_workflow_text` reads CI_TESTS; rather than mutate the real tracked
+    workflow, the bypass tests point CI_TESTS at a tmp copy via monkeypatch
+    so the working tree stays clean.
+    """
+    src = CI_TESTS.read_text(encoding="utf-8")
+    marker = "  interpreter-sentinel:\n"
+    assert marker in src, "can't locate the sentinel job in ci-tests.yml"
+    body = src.replace(marker, marker + job_if_block, 1)
+    p = tmp_path / "ci-tests.yml"
+    p.write_text(body, encoding="utf-8")
+    return p
+
+
+def test_bypass_a_quoted_if_key_is_rejected(tmp_path, monkeypatch):
+    """(a) #2648: `'if':` with a quoted key must be caught by the parsed guard.
+
+    A regex `^    if:` cannot see the key when it is quoted; yaml.safe_load
+    parses `'if'` and `if` as the same key, so the guard must reject it.
+    """
+    wf = _workflow_with_job_if(
+        tmp_path,
+        "    'if': github.event_name == 'push'\n",
+    )
+    monkeypatch.setattr(sys.modules[__name__], "CI_TESTS", wf)
+    expr = _job_level_if("interpreter-sentinel")
+    assert expr is not None, "a quoted 'if:' key must be read from the parsed YAML"
+    assert expr == "github.event_name == 'push'"
+    assert not _condition_clearly_allows_pr(expr), (
+        f"a quoted 'if:' key with a push-only condition must not allow pull_request: {expr!r}"
+    )
+
+
+def test_bypass_b_space_before_colon_is_rejected(tmp_path, monkeypatch):
+    """(b) #2648: `if :` with a space before the colon must be caught.
+
+    YAML accepts the space and parses it as the `if` key; a regex requiring a
+    bare `if:` misses it entirely.
+    """
+    wf = _workflow_with_job_if(
+        tmp_path,
+        "    if : github.event_name == 'push'\n",
+    )
+    monkeypatch.setattr(sys.modules[__name__], "CI_TESTS", wf)
+    expr = _job_level_if("interpreter-sentinel")
+    assert expr is not None, "an 'if :' with a space must be read from the parsed YAML"
+    assert expr == "github.event_name == 'push'"
+    assert not _condition_clearly_allows_pr(expr), (
+        f"an 'if :' with a push-only condition must not allow pull_request: {expr!r}"
+    )
+
+
+def test_bypass_c_unsatisfiable_pr_condition_is_rejected(tmp_path, monkeypatch):
+    """(c) #2648: a condition naming pull_request but `&& false` must be caught.
+
+    The text regex sees `== 'pull_request'` and no negation, so it calls the
+    guard PR-allowing. Evaluating the parsed condition under
+    github.event_name == 'pull_request' proves it unsatisfiable -> rejected.
+    """
+    wf = _workflow_with_job_if(
+        tmp_path,
+        "    if: github.event_name == 'pull_request' && false\n",
+    )
+    monkeypatch.setattr(sys.modules[__name__], "CI_TESTS", wf)
+    expr = _job_level_if("interpreter-sentinel")
+    assert expr is not None, "an unsatisfiable '&& false' condition must be read from the parsed YAML"
+    assert expr == "github.event_name == 'pull_request' && false"
+    assert not _condition_clearly_allows_pr(expr), (
+        f"an unsatisfiable PR-named condition must not allow pull_request: {expr!r}"
+    )
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        "always() && false",
+        "always() && github.event_name == 'push'",
+        "!always()",
+        "github.event_name == 'push'",
+        "github.event_name != 'pull_request'",
+    ],
+)
+def test_bypass_d_always_short_circuit_is_rejected(expr):
+    """(d) a substring test on `always()` accepts conditions that never run on a PR.
+
+    `always() && ...` and `!always()` contain the literal `always()`, so a
+    `"always()" in expr` short-circuit calls them PR-allowing; each of these
+    evaluates false when github.event_name == 'pull_request'.
+    """
+    assert not _condition_clearly_allows_pr(expr), (
+        f"a condition that is false on pull_request must not read as PR-allowing: {expr!r}"
+    )
+
+
+def test_bypass_d_always_short_circuit_is_rejected_end_to_end(tmp_path, monkeypatch):
+    """The same bypass through the YAML path, not just the predicate."""
+    wf = _workflow_with_job_if(
+        tmp_path,
+        "    if: always() && github.event_name == 'push'\n",
+    )
+    monkeypatch.setattr(sys.modules[__name__], "CI_TESTS", wf)
+    expr = _job_level_if("interpreter-sentinel")
+    assert expr == "always() && github.event_name == 'push'"
+    assert not _condition_clearly_allows_pr(expr), (
+        f"an always()-wrapped push-only condition must not allow pull_request: {expr!r}"
+    )
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        "github.event_name == 'pull_request'",
+        "github.event_name == 'push' || github.event_name == 'pull_request'",
+        "always()",
+        "github.event_name == 'pull_request' && always()",
+    ],
+)
+def test_bypass_d_pr_allowing_conditions_still_pass(expr):
+    """The translation must not reject valid PR-allowing conditions (no false negative)."""
+    assert _condition_clearly_allows_pr(expr), (
+        f"a condition that is true on pull_request must read as PR-allowing: {expr!r}"
+    )
+
 
 
 def test_sentinel_runs_the_manifest_not_the_whole_suite():
@@ -188,10 +333,11 @@ def test_manifest_is_small_enough_to_stay_cheap():
 # --------------------------------------------------------------------------
 
 _SELECT_STEP = "Select the interpreter-sensitive files"
+_RUN_SENTINEL_STEP = "Run the sentinel under 3.11"
 
 
-def _select_step_body() -> str:
-    """The `run:` body of the sentinel's select step, read from ci-tests.yml.
+def _step_body(step_name: str) -> str:
+    """The `run:` body of one named step in the sentinel job, read from ci-tests.yml.
 
     #2636: these tests used to execute a hand-copied `_SELECT_IDIOM`, and the copy
     had already drifted from the program CI runs - no manifest-presence check,
@@ -199,23 +345,26 @@ def _select_step_body() -> str:
     and no `/tmp/sentinel_files` handoff. A copy means an edit to the workflow
     (say, dropping the trailing-space strip) keeps the suite green while changing
     which files the 3.11 leg selects. There is now exactly one writer: the YAML.
+    #2645: the same rule must hold for the CONSUMER - the 'Run the sentinel under
+    3.11' step that hands the selected files to pytest - so the extractor is
+    generic over any step name instead of a private copy of that body too.
     """
     block = _job_block("interpreter-sentinel")
     assert block, "no interpreter-sentinel job in ci-tests.yml"
     lines = block.splitlines()
     step_at = [
         n for n, line in enumerate(lines)
-        if line.strip().lstrip("- ").strip() == f"name: {_SELECT_STEP}"
+        if line.strip().lstrip("- ").strip() == f"name: {step_name}"
     ]
-    assert step_at, f"the sentinel has no step named {_SELECT_STEP!r}"
+    assert step_at, f"the sentinel has no step named {step_name!r}"
     run_at = next(
         (n for n in range(step_at[0] + 1, len(lines)) if lines[n].strip().startswith("run:")),
         None,
     )
-    assert run_at is not None, f"step {_SELECT_STEP!r} has no run: body"
+    assert run_at is not None, f"step {step_name!r} has no run: body"
     header = lines[run_at].strip()
     assert re.fullmatch(r"run:\s*\|[+-]?", header), (
-        f"step {_SELECT_STEP!r} no longer uses a `run: |` block scalar ({header!r}); "
+        f"step {step_name!r} no longer uses a `run: |` block scalar ({header!r}); "
         "update this extractor rather than falling back to a copy"
     )
     indent = len(lines[run_at]) - len(lines[run_at].lstrip())
@@ -225,10 +374,21 @@ def _select_step_body() -> str:
             break
         body.append(line[indent + 2:] if len(line) > indent + 2 else "")
     text = "\n".join(body).rstrip()
-    assert "mapfile" in text and "MANIFEST" in text, (
-        "the extracted step body does not look like the selector; refusing to test an empty body"
+    assert "mapfile" in text, (
+        f"the extracted step body does not look like a mapfile-based sentinel step; "
+        "refusing to test an empty body"
     )
     return text + "\n"
+
+
+def _select_step_body() -> str:
+    """The `run:` body of the sentinel's select step, read from ci-tests.yml."""
+    return _step_body(_SELECT_STEP)
+
+
+def _run_sentinel_step_body() -> str:
+    """The `run:` body of the 'Run the sentinel under 3.11' consumer step (#2645)."""
+    return _step_body(_RUN_SENTINEL_STEP)
 
 
 def _bash_step(body: str, cwd: Path) -> subprocess.CompletedProcess:
@@ -320,6 +480,15 @@ def test_the_suite_executes_the_deployed_step_not_a_private_copy(tmp_path):
     green: with it, "tests/test_b.py  " is a path; without it, it resolves as a
     different (missing) file. If this test passes with the mutated body too, the
     suite is not reading what CI runs.
+
+    #2645: the 'bad' arm used to run in the SAME directory as the 'ok' arm, and
+    `_run_idiom(..., body=mutated)` deliberately skipped writing the manifest - so
+    the step failed at the `-f "$MANIFEST"` guard ('is missing') before it could
+    exercise the strip at all. `assert bad.returncode == 1` was then satisfied for
+    the wrong reason: it proved the manifest guard fires, not that the missing
+    strip was noticed. The bad arm now runs in its own directory with NO manifest
+    and we assert the failure message names the missing manifest, so the test
+    fails the moment the step stops checking the manifest (or the file order).
     """
     body = _select_step_body()
     strip = "| sed -e 's/[[:space:]]*$//')"
@@ -329,8 +498,89 @@ def test_the_suite_executes_the_deployed_step_not_a_private_copy(tmp_path):
     files = ["tests/test_a.py", "tests/test_b.py"]
     ok = _run_idiom(tmp_path, "tests/test_a.py\ntests/test_b.py  \n", files)
     assert ok.returncode == 0, ok.stdout + ok.stderr
-    bad = _run_idiom(tmp_path, "tests/test_a.py\ntests/test_b.py  \n", files, body=mutated)
+    # Non-vacuous negative arm: run in its OWN fresh directory with NO manifest, so
+    # the only way the mutated step can fail is the fail-closed missing-manifest
+    # guard - not the manifest left behind by the ok arm in the same directory, which
+    # is what let the bare `returncode == 1` assertion pass for the wrong reason.
+    bad_dir = tmp_path / "bad"
+    bad = _run_idiom(bad_dir, "tests/test_a.py\ntests/test_b.py  \n", files, body=mutated)
     assert bad.returncode == 1, "a body without the trailing-space strip still passed"
+    assert "is missing, so the 3.11 tripwire cannot run" in bad.stdout, (
+        "the mutated step failed for a reason other than the missing manifest; "
+        "if the manifest-presence guard is gone this control is vacuous again. "
+        f"stdout={bad.stdout!r}"
+    )
+
+
+def test_the_run_sentinel_step_runs_pytest_on_exactly_the_manifest_files(tmp_path):
+    """The CONSUMER (#2645): the 'Run the sentinel under 3.11' step must hand pytest
+    exactly the files the Select step put in /tmp/sentinel_files - not a narrower
+    list a PR could slip past the existing tests, which exercise only the producer
+    (the Select step) and never execute this step.
+
+    The REAL deployed step body is executed (read from ci-tests.yml via
+    _run_sentinel_step_body, no hand-copied literal) against a fixture
+    /tmp/sentinel_files carrying two known names, with a stub `python` earlier on
+    PATH that records its argv. The deployed step ends in
+    `python -m pytest -p no:cacheprovider -q "${FILES[@]}"`, so the pytest file
+    list IS the last argv entries of the python invocation - the step's own shape
+    (it globs /tmp/sentinel_files into one pytest call), so the file list is the
+    thing to assert. If a PR narrows which files reach pytest here, this fails.
+
+    Directory independent: CI_TESTS is derived from REPO = Path(__file__).parent
+    .parent, not a `tests.test_...` dotted import path (#2666), so a renamed
+    checkout cannot make the extractor read the wrong workflow.
+    """
+    step = _run_sentinel_step_body()
+    assert "python -m pytest" in step and "FILES" in step, (
+        "the deployed consumer step no longer invokes pytest on FILES; "
+        "update this test rather than letting it go stale"
+    )
+
+    # Fixture: two known file names, NUL-delimited exactly as the producer writes it.
+    sentinel = Path("/tmp/sentinel_files")
+    sentinel.write_bytes(b"tests/test_a.py\x00tests/test_b.py\x00")
+
+    # Stub python earlier on PATH: records argv, exits 0 like a passing pytest.
+    stub_dir = tmp_path / "bin"
+    stub_dir.mkdir()
+    argv_file = tmp_path / "argv.txt"
+    stub = stub_dir / "python"
+    stub.write_text(
+        # Record only the pytest invocation the step builds (python -m pytest ...),
+        # so argv_file is exactly that call and we assert its file list. The step's
+        # `echo ... $(python -V ...)` call is intentionally ignored: it is not the
+        # pytest handoff we are guarding.
+        "#!/bin/sh\n"
+        "if [ \"$1\" = \"-m\" ] && [ \"$2\" = \"pytest\" ]; then\n"
+        f"  printf '%s\\0' \"$@\" >> \"{argv_file}\"\n"
+        "fi\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    stub.chmod(0o755)
+
+    env = dict(__import__("os").environ)
+    env["PATH"] = f"{stub_dir}:{env['PATH']}"
+
+    done = subprocess.run(
+        ["bash", "-e", "-s"],
+        input=step.encode("utf-8"),
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+    argv_raw = argv_file.read_bytes()
+    args = [a for a in argv_raw.split(b"\x00") if a]
+    # The pytest invocation must be the one the step builds, carrying both files.
+    assert args[:2] == [b"-m", b"pytest"], f"stub python was not called as pytest: {args}"
+    assert args[-2:] == [b"tests/test_a.py", b"tests/test_b.py"], (
+        f"the 3.11 leg handed pytest {args[-2:]!r}, not exactly the manifest files; "
+        "a PR narrowed the sentinel's coverage and the suite missed it"
+    )
+
 
 
 def test_no_second_copy_of_the_selector_is_kept_in_this_file():

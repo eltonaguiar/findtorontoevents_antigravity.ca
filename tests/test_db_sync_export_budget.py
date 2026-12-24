@@ -26,6 +26,7 @@ stubbed ``urllib.request.urlopen``.
 from __future__ import annotations
 
 import base64
+import collections
 import gzip
 import io
 import json
@@ -142,7 +143,8 @@ class _Resp(io.BytesIO):
 def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
                 budget_s=None, workers=4, whole_dump=False, table_timeout_s=None,
                 stale_dumps=(), dead_tables=(), refuse_first_requests=0,
-                refuse_window_db=None, refuse_after=None, refuse_for=0.0):
+                refuse_window_db=None, refuse_after=None, refuse_for=0.0,
+                waf_at=None, waf_requests=0):
     """Execute the workflow's real export block against a fake export endpoint.
 
     ``whole_dump=True`` makes the endpoint behave like the real
@@ -167,12 +169,19 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
     ``refuse_for`` seconds of the caller's (normally virtual) clock, then the host
     serves again. This is the shape a count cannot see - the tables left are too
     few to be a wave - so only the probe can tell it from a batch of dead tables.
+
+    ``waf_at`` / ``waf_requests`` model a Web Application Firewall: when the request
+    ``(db, table)`` is reached, the next ``waf_requests`` requests to this endpoint -
+    list or table, any database - answer HTTP 412 ``denied by modsecurity``, then the
+    host serves again. That is run 51657091584 exactly: the block opened on stocks'
+    table LIST after ~180 requests in 25 s and lifted by itself minutes later.
     """
     calls: list[tuple[str, str]] = []
     timeouts: list[object] = []
     refused_so_far: dict[str, int] = {}
     served_tables = 0
     window_close: list[float | None] = [None]
+    waf = {'open': False, 'left': 0}
 
     def fake_urlopen(req, timeout=None):
         url = req.full_url if hasattr(req, "full_url") else req
@@ -182,6 +191,14 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
         nonlocal served_tables
         calls.append((db, table))
         timeouts.append(timeout)
+        if waf_at is not None and not waf['open'] and (db, table) == tuple(waf_at):
+            # One window, opened once: a block that re-armed on every later request to
+            # the same table would never lift, which is not what a rate block does.
+            waf['open'] = True
+            waf['left'] = waf_requests
+        if waf['left'] > 0:
+            waf['left'] -= 1
+            raise urllib.error.HTTPError(url, 412, "Precondition Failed", {}, None)
         if table in dead_tables:
             raise urllib.error.HTTPError(url, 500, "Internal Server Error", {}, None)
         if table != "<list>":
@@ -302,6 +319,55 @@ def test_a_permanently_dead_table_does_not_cost_the_rest_of_its_database(tmp_pat
     # The second dead table is the one that used to end the pass: the first is caught
     # by the lone-500 path, the second only by asking a different table.
     assert "per-table failure, continuing" in text, text
+
+
+def test_a_waf_block_on_the_table_list_is_waited_out_not_abandoned(tmp_path, monkeypatch):
+    """Run 51657091584: a 412 on the list call dropped two databases with no wait.
+
+    ``_server_code`` answers "which 5xx", so a 412 read as 0 - "not the host" - and the
+    list ladder broke on its first rung: stocks and tvmoviestrailers were recorded as
+    ``table list failed: HTTP Error 412`` and never exported, ending the run 6/8. The
+    block is mod_security refusing on request RATE, opens by itself and clears by
+    itself, so it is the same fact as a 500 here and must be waited out.
+    """
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=1,
+        waf_at=("ejaguiar1_stocks", "<list>"), waf_requests=3)
+    assert "table list failed" not in text, text
+    assert "::error title=db-sync::" not in text, text
+    assert "8/8" in text, text
+    assert exit_code == 0, text
+    # It waited rather than stepping to the next database: a rung of the list ladder
+    # re-asks the list, and the one that lands is what lets the database export.
+    asks = [t for db, t in calls if db == "ejaguiar1_stocks" and t == "<list>"]
+    assert len(asks) >= 2, calls
+    assert (tmp_path / "db_sync" / "ejaguiar1_stocks.b64gz").exists(), text
+    assert (tmp_path / "db_sync" / "ejaguiar1_tvmoviestrailers.b64gz").exists(), text
+    for healthy in TABLES["ejaguiar1_stocks"]:
+        assert f"INSERT INTO {healthy} " in gzip.decompress(
+            base64.b64decode((tmp_path / "db_sync" / "ejaguiar1_stocks.b64gz").read_text())
+        ).decode(), f"{healthy} was never exported: {text}"
+
+
+def test_a_waf_block_on_a_table_is_retried_not_recorded_as_a_dead_table(tmp_path, monkeypatch):
+    """A 412 on a table request is the host refusing, never that table's own fault.
+
+    ``_server_code`` returned 0 for it, so the table was dropped from ``retryable`` and
+    the database ended ``partial`` for a block that lifted seconds later.
+    """
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=1,
+        waf_at=("ejaguiar1_stocks", "h3"), waf_requests=2)
+    assert "partial" not in text, text
+    assert "8/8" in text, text
+    assert exit_code == 0, text
+    sql = gzip.decompress(
+        base64.b64decode((tmp_path / "db_sync" / "ejaguiar1_stocks.b64gz").read_text())
+    ).decode()
+    for name in TABLES["ejaguiar1_stocks"]:
+        assert f"INSERT INTO {name} " in sql, f"{name} was never exported: {text}"
 
 
 def test_a_real_refusal_window_is_still_waited_out(tmp_path, monkeypatch):
@@ -479,13 +545,21 @@ def test_a_500_wave_over_the_whole_database_is_read_as_a_host_window(tmp_path, m
 
     Twelve unsent tables is more than any handful of dead ones can explain, so the
     ladder must run to the full window instead of the short 500 cap.
+
+    Every database refuses here: the cross-database probe added for run 51641287262
+    would otherwise land a table of the NEXT database on its first try and correctly
+    read this as a stocks-only refusal. A real host window is the case where nothing
+    answers, and that is what keeps the long ladder.
     """
     monkeypatch.setitem(TABLES, "ejaguiar1_stocks", [f"h{i}" for i in range(1, 13)])
     monkeypatch.setattr(time, "sleep", lambda s: None)
+    every_table = tuple(t for n in TABLES.values() for t in n)
     text, calls, exit_code, _ = _run_export(
-        tmp_path, monkeypatch, workers=1, dead_tables=tuple(TABLES["ejaguiar1_stocks"]))
-    assert "cap 1800s" in text, text
+        tmp_path, monkeypatch, workers=1, dead_tables=every_table)
+    cap = re.search(r"cap (\d+)s", text)
+    assert cap and int(cap.group(1)) >= 1800, text
     assert "cap 300s" not in text, text
+    assert "while other databases were being served" not in text, text
     # And the run still says so plainly instead of looking clean.
     assert "still failing on 5xx" in text and "nothing exported" in text, text
 
@@ -550,3 +624,78 @@ def test_a_late_500_window_too_small_to_count_is_proved_by_a_probe(tmp_path, mon
     assert "excused as per-table are re-tried" in text, (
         "a table excused as per-table inside the window was never re-tried: " + text
     )
+
+
+def test_a_pass_that_steps_aside_resumes_at_a_table_it_never_sent(tmp_path, monkeypatch):
+    """Every retry pass used to reopen on the table that had just refused.
+
+    Run 51641287262 asked ``at_local_picks`` first in all seven passes: the pass steps
+    aside, records the tables behind it as ``not attempted``, and the next pass rebuilt
+    the queue in the same SHOW TABLES order - so the same table refused again and the
+    tables behind it were never sent at all. A retry pass now charges only the tables it
+    actually sends, and rotates ``todo`` so each pass spends its wave on a table nothing
+    has been learnt about.
+
+    Every one of the 40 tables here is dead, which is worse than the live database: nine
+    rungs cannot reach all 40 either way. What they must not do is spend rungs re-asking
+    the table they already opened on. Measured: ``origin/main`` sends 144 requests to
+    these tables, reaches 7 of the 40, and asks one of them 48 times; with the rotation
+    the same nine rungs reach 22 of the 40 and never ask any table more than 18 times.
+    """
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    names = [f"s{i:02d}" for i in range(40)]
+    monkeypatch.setitem(TABLES, "ejaguiar1_stocks", names)
+    # Every table of every database is dead, so the cross-database probe cannot cut the
+    # ladder short - the rungs are what this test measures.
+    every_table = tuple(t for n in TABLES.values() for t in n)
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=1, dead_tables=every_table)
+    asks = collections.Counter(t for db, t in calls if db.endswith("stocks") and t in names)
+    assert sum(asks.values()) > 40, text
+    assert len(asks) > max(asks.values()), (
+        f"the ladder sent {sum(asks.values())} requests but reached only {len(asks)} of the "
+        f"{len(names)} dead tables, re-asking one of them {max(asks.values())} times: every "
+        f"rung reopened on the table that had just refused\n{text}")
+    assert "ejaguiar1_stocks: no tables exported" in text, text
+
+
+def test_a_database_only_refusal_is_not_waited_out_as_a_host_window(tmp_path, monkeypatch):
+    """A database refusing its own tables is not a host window, and must not be slept on.
+
+    Run 51641287262: stocks exported 79 of 477 tables, then every stocks table answered
+    500 while the NEXT database exported normally 430 s later. Every probe candidate was
+    a stocks table, so the ladder spent 1710 s of its 1800 s cap waiting for a host that
+    was serving - ``retrying 12 table(s) ... after a 480s pause`` and then
+    ``still failing on 5xx after 1710s of waiting (cap 1800s)``. Asking ONE table of
+    another database settles it in two cheap requests instead.
+    """
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    monkeypatch.setitem(TABLES, "ejaguiar1_stocks", [f"h{i}" for i in range(1, 13)])
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=1, dead_tables=tuple(TABLES["ejaguiar1_stocks"]))
+    assert "is being served right now" in text, text
+    assert "this database's own tables are refusing, not the host" in text, text
+    # The probe really asked a different database and it landed - cheaply. A probe that
+    # spends a real export's 620 s asking one table is the budget loss it exists to stop,
+    # so every sub-620 request in the run belongs to one: a 60 s list, then a 120 s table,
+    # once per attempt at this database (its deferred re-run probes again).
+    probe_to = [to for to in _run_export.last_timeouts if to < 620]
+    assert probe_to and probe_to == [60, 120] * (len(probe_to) // 2), (
+        f"the cross-database probe did not stay within its own budget: {probe_to}")
+    assert any(db != "ejaguiar1_stocks" and t != "<list>" for (db, t) in calls), calls
+    # The ladder kept the SHORT cap and stopped there, instead of sleeping 480 s twice
+    # for a host that was serving the whole time. Run 51641287262's give-up line was
+    # `still failing on 5xx after 1710s of waiting (cap 1800s)`; this one must name the
+    # 300 s cap and must have stopped within the first three rungs.
+    gave_up = re.search(r"still failing on 5xx after (\d+)s of waiting "
+                        r"\(cap (\d+)s, while other databases were being served\)", text)
+    assert gave_up, text
+    assert int(gave_up.group(2)) == 300, (
+        f"a database-scoped refusal kept the long ladder: cap {gave_up.group(2)}s")
+    assert int(gave_up.group(1)) < 400, (
+        f"the ladder waited {gave_up.group(1)}s on a database whose own tables refuse")
+    assert "after a 480s pause" not in text, text
+    # The rest of the export is untouched, and the run says what it lost.
+    assert "ejaguiar1_stocks: no tables exported" in text, text
+    assert "ejaguiar1_deals: 2/2 tables" in text, text
+    assert exit_code == 0, text
