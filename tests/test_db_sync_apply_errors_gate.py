@@ -8,13 +8,14 @@ next to Applied/Skipped/Conflicts, and then never looked at it again. A response
 with ``status: 'partial'`` and one or more errored rows therefore produced a
 green job, and the mirror silently fell behind on exactly the rows that failed.
 
-It also had a second silent-green path: a chunk whose three apply attempts all
-raised never reached a response, so it added no ``applied_ids``, no errors and
-no failure - indistinguishable from a chunk that applied cleanly.
+It also had a second silent-green path: a chunk whose apply attempts all raised
+never reached a response, so it added no ``applied_ids``, no errors and no
+failure - indistinguishable from a chunk that applied cleanly.
 
-Both directions now gate: if the direction applied anything and got a non-zero
-errors count (or a chunk with no response at all), the direction prints an
-``::error`` naming the count and the errored rows and exits non-zero.
+Both directions now gate: a non-zero errors count prints an ``::error`` naming
+the count and the errored rows and exits non-zero, and a chunk that never
+answers raises out of ``call_json`` (after waiting out a host outage, see
+``test_db_sync_fastcgi_outage_wait.py``) instead of being counted as clean.
 
 These tests execute the workflow's own embedded python block against a stub
 endpoint - not a paraphrase of it - so the assertions stay true if the block is
@@ -146,11 +147,13 @@ def test_a_zero_errors_response_does_not_fail_the_job(monkeypatch, step_name):
 
 @pytest.mark.parametrize("step_name", [A_TO_B, B_TO_A])
 def test_a_chunk_that_never_answers_fails_the_job(monkeypatch, step_name):
-    """All three attempts raise: no response, no errors count, no applied ids.
+    """A 500 from apply that never clears must fail the direction, not look clean.
 
-    This used to look exactly like a clean chunk from the outside.
+    This used to look exactly like a clean chunk from the outside. It now waits
+    out the outage budget first (sleeps are stubbed here, so the attempt cap is
+    what ends it) and then raises with the host named.
     """
     text, exit_code = _run(monkeypatch, apply_raises=True, step_name=step_name)
     assert exit_code != 0, f"an unanswered apply still exited 0:\n{text}"
-    assert "::error title=db-sync apply unanswered::" in text, text
-    assert "unanswered chunk(s)" in text, text
+    assert "Apply chunk 1/1" in text, text
+    assert "refusing to report it as nothing to sync" in text, text

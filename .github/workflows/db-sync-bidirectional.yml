@@ -223,7 +223,7 @@ jobs:
           DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
         run: |
           python3 - <<'PYEOF'
-          import urllib.request, json, os, time
+          import urllib.request, urllib.error, json, os, time
 
           token = os.environ.get('DB_SCRIPT_TOKEN', '')
           dry = os.environ.get('DRY_RUN', 'false') == 'true'
@@ -238,27 +238,121 @@ jobs:
           # with an empty body and was silently read as "0 entries to sync".
           EXPORT_PAGE = 200
 
+          # The .ca host drops its FastCGI process pool for minutes at a time: every
+          # php script answers 500 ("mod_fcgid: error reading data from FastCGI
+          # server") or 503 while static files keep serving. Measured 2026-12-24:
+          # five windows between 18:16 and 18:52 UTC, each self-clearing in 30-300 s
+          # with nobody intervening. The old retry was 10 s x 3 (20 s total), so a
+          # 4-minute window failed the run after the data had already landed.
+          # 600 s of patience per url group, capped at 900 s of waiting per step, and
+          # the job's own 30-minute timeout still bounds the worst case.
+          FASTCGI_RETRY_SLEEPS = (10, 20, 30, 60, 120, 180, 180)
+          OUTAGE_BUDGET_SECONDS = 900
+          # An empty 200 is NOT an outage: php ran and died before printing, which is
+          # what happens when one response exceeds memory_limit. Waiting cannot fix a
+          # payload size, so it gets two short retries and then fails loudly.
+          EMPTY_BODY_SLEEPS = (10, 10)
+
+          class EmptyBody(Exception):
+              """A 200 with no body: php died before printing (the memory_limit mode)."""
+
+          class OutageWait:
+              """Spend the outage budget once per step, not once per url.
+
+              A FastCGI window is host-wide, so every url in the step fails together
+              and a per-call allowance would multiply the wait by the page count.
+              """
+
+              def __init__(self):
+                  self.started = None
+
+              def used(self):
+                  return 0 if self.started is None else time.time() - self.started
+
+              def wait(self, attempt):
+                  if self.started is None:
+                      self.started = time.time()
+                  pause = FASTCGI_RETRY_SLEEPS[min(attempt, len(FASTCGI_RETRY_SLEEPS) - 1)]
+                  if self.used() + pause > OUTAGE_BUDGET_SECONDS:
+                      return False
+                  time.sleep(pause)
+                  return True
+
+              def label(self):
+                  return '0s' if self.started is None else f'{self.used():.0f}s'
+
+          def is_host_outage(exc):
+              """True for the handler failing to serve, never for a caller's mistake."""
+              if isinstance(exc, urllib.error.HTTPError):
+                  try:
+                      body = exc.read()[:4096]
+                  except Exception:
+                      body = b''
+                  if b'mod_fcgid' in body or b'FastCGI' in body:
+                      return True
+                  # Every sync script reports its own failure as HTTP 200 JSON
+                  # ({"status": "partial", "errors": n}), so a 5xx is the handler:
+                  # mod_fcgid refusing to spawn php, or the pool dying mid-request.
+                  # A 4xx is still the request, so it is not retried.
+                  return exc.code >= 500
+              if isinstance(exc, OSError):
+                  return True  # URLError, reset, timeout: nothing came back
+              return False
+
+          def call_json(url, what, data=None, headers=None, outage=None):
+              """Call one sync endpoint, waiting out an outage; fail loudly on anything else.
+
+              A 404, a 403 or a script's own JSON error is raised on the first
+              response: those do not heal by waiting, and retrying them only postpones
+              the failure by minutes. A 5xx, a socket error, or a body that never
+              arrives is waited out, because that is the process pool failing.
+              """
+              hdrs = {'User-Agent': 'GitHub-Actions-BiSync/1.0'}
+              if headers:
+                  hdrs.update(headers)
+              if outage is None:
+                  outage = OutageWait()
+              attempts = 0
+              empty_bodies = 0
+              while True:
+                  try:
+                      req = urllib.request.Request(url, data=data, headers=hdrs)
+                      with urllib.request.urlopen(req, timeout=180) as resp:
+                          raw = resp.read()
+                      if not raw:
+                          raise EmptyBody()
+                      return json.loads(raw)
+                  except Exception as e:
+                      attempts += 1
+                      print(f"  {what} attempt {attempts} failed: {type(e).__name__}: {e}")
+                      if isinstance(e, (EmptyBody, json.JSONDecodeError)):
+                          # Deterministic per payload: one more try for a truncated
+                          # read, then report it instead of sleeping at a size problem.
+                          if empty_bodies >= len(EMPTY_BODY_SLEEPS):
+                              raise SystemExit(
+                                  f"{what}: empty or non-JSON body on {attempts} attempt(s) "
+                                  f"-- the script died before printing (memory_limit?). "
+                                  f"This is not a host outage; nothing to wait for")
+                          time.sleep(EMPTY_BODY_SLEEPS[empty_bodies])
+                          empty_bodies += 1
+                      elif is_host_outage(e):
+                          if attempts > len(FASTCGI_RETRY_SLEEPS) or not outage.wait(attempts - 1):
+                              raise SystemExit(
+                                  f"{what}: {type(e).__name__}: {e} after {attempts} attempt(s) "
+                                  f"and {outage.label()} of waiting -- the host is not serving "
+                                  f"php; refusing to report it as nothing to sync")
+                      else:
+                          # 404, 403, a token mismatch: waiting cannot fix these.
+                          raise SystemExit(f"{what}: {type(e).__name__}: {e}")
+
           def export_all(base, dbname, dest):
               entries, row_counts, total, offset = [], {}, 0, 0
+              outage = OutageWait()
               for page in range(500):
                   url = (f'{base}/db_sync_export.php?token={token}&db={dbname}&dest={dest}'
                          f'&limit={EXPORT_PAGE}&offset={offset}&dry_run={dry_param}')
-                  data = None
-                  for attempt in range(3):
-                      try:
-                          req = urllib.request.Request(url)
-                          req.add_header('User-Agent', 'GitHub-Actions-BiSync/1.0')
-                          with urllib.request.urlopen(req, timeout=180) as resp:
-                              data = json.loads(resp.read())
-                          break
-                      except Exception as e:
-                          print(f"  Export page {page+1} attempt {attempt+1} failed: {e}")
-                          if attempt < 2:
-                              time.sleep(10)
-                  if data is None:
-                      raise SystemExit(
-                          f"  Export failed at offset {offset} for {dbname} -> {dest}"
-                          " -- refusing to report it as nothing to sync")
+                  data = call_json(url, f"Export page {page+1} ({dbname} -> {dest})",
+                                   outage=outage)
                   chunk = data.get('entries', [])
                   row_counts = data.get('row_counts') or row_counts
                   total = data.get('total_unsynced', total)
@@ -288,6 +382,9 @@ jobs:
               return chunks
 
           sync_failures = []
+          # One budget for every apply and mark call of this direction: the outage is
+          # host-wide, so a per-call allowance would multiply the wait by the chunk count.
+          apply_outage = OutageWait()
           for dbname in databases:
               print(f"\n{'='*60}")
               print(f"Syncing {dbname}: findtorontoevents.ca  torontoevent.net")
@@ -309,7 +406,6 @@ jobs:
               total_conflicts = 0
               total_errors = 0
               error_details = []
-              unanswered_chunks = 0
 
               chunks = chunk_by_bytes(entries)
               print(f"  Applying in {len(chunks)} chunk(s) under {MAX_CHUNK_BYTES // 1024} KB each...")
@@ -324,47 +420,35 @@ jobs:
                       'dry_run': dry,
                   }).encode('utf-8')
 
-                  chunk_applied = False
-                  for attempt in range(3):
-                      try:
-                          req = urllib.request.Request(apply_url, data=apply_payload, headers={
-                              'Content-Type': 'application/json',
-                              'User-Agent': 'GitHub-Actions-BiSync/1.0',
-                          })
-                          with urllib.request.urlopen(req, timeout=120) as resp:
-                              apply_data = json.loads(resp.read())
-                          chunk_applied = True
-                          stats = apply_data.get('stats', {})
-                          chunk_ids = apply_data.get('applied_ids', [])
-                          applied_ids.extend(chunk_ids)
-                          total_applied += stats.get('applied', 0)
-                          total_skipped += stats.get('skipped', 0)
-                          total_conflicts += stats.get('conflicts', 0)
-                          total_errors += stats.get('errors', 0)
-                          error_details.extend(apply_data.get('error_details') or [])
-                          if apply_data.get('safeguard_warnings'):
-                              for w in apply_data['safeguard_warnings']:
-                                  print(f"   SAFEGUARD: {w}")
-                          if apply_data.get('conflict_details'):
-                              for c in apply_data['conflict_details']:
-                                  print(f"   CONFLICT: {c}")
-                          break
-                      except Exception as e:
-                          print(f"  Chunk {ci+1}/{len(chunks)} attempt {attempt+1} failed: {e}")
-                          if attempt < 2:
-                              time.sleep(10)
-                  if not chunk_applied:
-                      unanswered_chunks += 1
+                  apply_data = call_json(
+                      apply_url, f"Apply chunk {ci+1}/{len(chunks)} ({dbname})",
+                      data=apply_payload,
+                      headers={'Content-Type': 'application/json'},
+                      outage=apply_outage)
+                  stats = apply_data.get('stats', {})
+                  chunk_ids = apply_data.get('applied_ids', [])
+                  applied_ids.extend(chunk_ids)
+                  total_applied += stats.get('applied', 0)
+                  total_skipped += stats.get('skipped', 0)
+                  total_conflicts += stats.get('conflicts', 0)
+                  total_errors += stats.get('errors', 0)
+                  error_details.extend(apply_data.get('error_details') or [])
+                  if apply_data.get('safeguard_warnings'):
+                      for w in apply_data['safeguard_warnings']:
+                          print(f"   SAFEGUARD: {w}")
+                  if apply_data.get('conflict_details'):
+                      for c in apply_data['conflict_details']:
+                          print(f"   CONFLICT: {c}")
 
               print(f"  Applied: {total_applied}, Skipped: {total_skipped}, "
                     f"Conflicts: {total_conflicts}, Errors: {total_errors}")
 
-              # Both of these used to be printed and then dropped, which is how a
+              # Errored entries used to be printed and then dropped, which is how a
               # failed apply still produced a green job. Collect them; the direction
-              # fails below if either is non-zero.
-              if total_errors > 0 or unanswered_chunks > 0:
-                  sync_failures.append(
-                      (dbname, total_errors, unanswered_chunks, error_details))
+              # fails below if any is non-zero. A chunk that never answers raises in
+              # call_json instead of being counted here.
+              if total_errors > 0:
+                  sync_failures.append((dbname, total_errors, error_details))
 
               # Step 3: Mark as synced on source
               if len(applied_ids) > 0 and not dry:
@@ -376,31 +460,19 @@ jobs:
                   }).encode('utf-8')
 
                   mark_url = f'{source_base}/db_sync_mark.php'
-                  # An unrecorded delivery is re-exported next run, so retry before giving up.
-                  for attempt in range(3):
-                      try:
-                          req = urllib.request.Request(mark_url, data=mark_payload, headers={
-                              'Content-Type': 'application/json',
-                              'User-Agent': 'GitHub-Actions-BiSync/1.0',
-                          })
-                          with urllib.request.urlopen(req, timeout=60) as resp:
-                              mark_data = json.loads(resp.read())
-                          print(f"  Marked {mark_data.get('marked', 0)} entries as synced on source")
-                          break
-                      except Exception as e:
-                          print(f"   Mark-synced attempt {attempt+1} failed: {e}")
-                          if attempt < 2:
-                              time.sleep(10)
+                  # An unrecorded delivery is re-exported next run, so a 500 here is
+                  # retried; only a persistent outage fails the direction.
+                  mark_data = call_json(
+                      mark_url, f"Mark-synced {len(applied_ids)} entries ({dbname})",
+                      data=mark_payload,
+                      headers={'Content-Type': 'application/json'},
+                      outage=apply_outage)
+                  print(f"  Marked {mark_data.get('marked', 0)} entries as synced on source")
 
           if sync_failures:
-              for failed_db, n_errors, n_unanswered, details in sync_failures:
-                  if n_errors:
-                      print(f"::error title=db-sync apply errors::{n_errors} entries "
-                            f"failed to apply {failed_db} -> torontoevent.net")
-                  if n_unanswered:
-                      print(f"::error title=db-sync apply unanswered::"
-                            f"{n_unanswered} chunk(s) got no response applying "
-                            f"{failed_db} -> torontoevent.net")
+              for failed_db, n_errors, details in sync_failures:
+                  print(f"::error title=db-sync apply errors::{n_errors} entries "
+                        f"failed to apply {failed_db} -> torontoevent.net")
                   for detail in details[:50]:
                       print(f"   ERROR: {detail}")
                   if len(details) > 50:
@@ -408,13 +480,11 @@ jobs:
               # Errored rows are never added to applied_ids, so they are never marked
               # synced and the next run exports them again. Failing the job is what
               # makes the partial sync visible until that run happens.
-              failed_dbs = ', '.join(db for db, _, _, _ in sync_failures)
-              total_errors_all = sum(n for _, n, _, _ in sync_failures)
-              total_unanswered_all = sum(n for _, _, n, _ in sync_failures)
+              failed_dbs = ', '.join(db for db, _, _ in sync_failures)
+              total_errors_all = sum(n for _, n, _ in sync_failures)
               raise SystemExit(
                   f"  Apply did not complete for {failed_dbs}: "
-                  f"{total_errors_all} errored entr(ies), "
-                  f"{total_unanswered_all} unanswered chunk(s) -> torontoevent.net -- failing the "
+                  f"{total_errors_all} errored entr(ies) -> torontoevent.net -- failing the "
                   f"job instead of reporting a green partial sync")
 
           print("\n A  B sync complete")
@@ -434,7 +504,7 @@ jobs:
           DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
         run: |
           python3 - <<'PYEOF'
-          import urllib.request, json, os, time
+          import urllib.request, urllib.error, json, os, time
 
           token = os.environ.get('DB_SCRIPT_TOKEN', '')
           dry = os.environ.get('DRY_RUN', 'false') == 'true'
@@ -449,27 +519,121 @@ jobs:
           # "0 entries", silently skipping the whole direction.
           EXPORT_PAGE = 200
 
+          # The .ca host drops its FastCGI process pool for minutes at a time: every
+          # php script answers 500 ("mod_fcgid: error reading data from FastCGI
+          # server") or 503 while static files keep serving. Measured 2026-12-24:
+          # five windows between 18:16 and 18:52 UTC, each self-clearing in 30-300 s
+          # with nobody intervening. The old retry was 10 s x 3 (20 s total), so a
+          # 4-minute window failed the run after the data had already landed.
+          # 600 s of patience per url group, capped at 900 s of waiting per step, and
+          # the job's own 30-minute timeout still bounds the worst case.
+          FASTCGI_RETRY_SLEEPS = (10, 20, 30, 60, 120, 180, 180)
+          OUTAGE_BUDGET_SECONDS = 900
+          # An empty 200 is NOT an outage: php ran and died before printing, which is
+          # what happens when one response exceeds memory_limit. Waiting cannot fix a
+          # payload size, so it gets two short retries and then fails loudly.
+          EMPTY_BODY_SLEEPS = (10, 10)
+
+          class EmptyBody(Exception):
+              """A 200 with no body: php died before printing (the memory_limit mode)."""
+
+          class OutageWait:
+              """Spend the outage budget once per step, not once per url.
+
+              A FastCGI window is host-wide, so every url in the step fails together
+              and a per-call allowance would multiply the wait by the page count.
+              """
+
+              def __init__(self):
+                  self.started = None
+
+              def used(self):
+                  return 0 if self.started is None else time.time() - self.started
+
+              def wait(self, attempt):
+                  if self.started is None:
+                      self.started = time.time()
+                  pause = FASTCGI_RETRY_SLEEPS[min(attempt, len(FASTCGI_RETRY_SLEEPS) - 1)]
+                  if self.used() + pause > OUTAGE_BUDGET_SECONDS:
+                      return False
+                  time.sleep(pause)
+                  return True
+
+              def label(self):
+                  return '0s' if self.started is None else f'{self.used():.0f}s'
+
+          def is_host_outage(exc):
+              """True for the handler failing to serve, never for a caller's mistake."""
+              if isinstance(exc, urllib.error.HTTPError):
+                  try:
+                      body = exc.read()[:4096]
+                  except Exception:
+                      body = b''
+                  if b'mod_fcgid' in body or b'FastCGI' in body:
+                      return True
+                  # Every sync script reports its own failure as HTTP 200 JSON
+                  # ({"status": "partial", "errors": n}), so a 5xx is the handler:
+                  # mod_fcgid refusing to spawn php, or the pool dying mid-request.
+                  # A 4xx is still the request, so it is not retried.
+                  return exc.code >= 500
+              if isinstance(exc, OSError):
+                  return True  # URLError, reset, timeout: nothing came back
+              return False
+
+          def call_json(url, what, data=None, headers=None, outage=None):
+              """Call one sync endpoint, waiting out an outage; fail loudly on anything else.
+
+              A 404, a 403 or a script's own JSON error is raised on the first
+              response: those do not heal by waiting, and retrying them only postpones
+              the failure by minutes. A 5xx, a socket error, or a body that never
+              arrives is waited out, because that is the process pool failing.
+              """
+              hdrs = {'User-Agent': 'GitHub-Actions-BiSync/1.0'}
+              if headers:
+                  hdrs.update(headers)
+              if outage is None:
+                  outage = OutageWait()
+              attempts = 0
+              empty_bodies = 0
+              while True:
+                  try:
+                      req = urllib.request.Request(url, data=data, headers=hdrs)
+                      with urllib.request.urlopen(req, timeout=180) as resp:
+                          raw = resp.read()
+                      if not raw:
+                          raise EmptyBody()
+                      return json.loads(raw)
+                  except Exception as e:
+                      attempts += 1
+                      print(f"  {what} attempt {attempts} failed: {type(e).__name__}: {e}")
+                      if isinstance(e, (EmptyBody, json.JSONDecodeError)):
+                          # Deterministic per payload: one more try for a truncated
+                          # read, then report it instead of sleeping at a size problem.
+                          if empty_bodies >= len(EMPTY_BODY_SLEEPS):
+                              raise SystemExit(
+                                  f"{what}: empty or non-JSON body on {attempts} attempt(s) "
+                                  f"-- the script died before printing (memory_limit?). "
+                                  f"This is not a host outage; nothing to wait for")
+                          time.sleep(EMPTY_BODY_SLEEPS[empty_bodies])
+                          empty_bodies += 1
+                      elif is_host_outage(e):
+                          if attempts > len(FASTCGI_RETRY_SLEEPS) or not outage.wait(attempts - 1):
+                              raise SystemExit(
+                                  f"{what}: {type(e).__name__}: {e} after {attempts} attempt(s) "
+                                  f"and {outage.label()} of waiting -- the host is not serving "
+                                  f"php; refusing to report it as nothing to sync")
+                      else:
+                          # 404, 403, a token mismatch: waiting cannot fix these.
+                          raise SystemExit(f"{what}: {type(e).__name__}: {e}")
+
           def export_all(base, dbname, dest):
               entries, row_counts, total, offset = [], {}, 0, 0
+              outage = OutageWait()
               for page in range(500):
                   url = (f'{base}/db_sync_export.php?token={token}&db={dbname}&dest={dest}'
                          f'&limit={EXPORT_PAGE}&offset={offset}&dry_run={dry_param}')
-                  data = None
-                  for attempt in range(3):
-                      try:
-                          req = urllib.request.Request(url)
-                          req.add_header('User-Agent', 'GitHub-Actions-BiSync/1.0')
-                          with urllib.request.urlopen(req, timeout=180) as resp:
-                              data = json.loads(resp.read())
-                          break
-                      except Exception as e:
-                          print(f"  Export page {page+1} attempt {attempt+1} failed: {e}")
-                          if attempt < 2:
-                              time.sleep(10)
-                  if data is None:
-                      raise SystemExit(
-                          f"  Export failed at offset {offset} for {dbname} -> {dest}"
-                          " -- refusing to report it as nothing to sync")
+                  data = call_json(url, f"Export page {page+1} ({dbname} -> {dest})",
+                                   outage=outage)
                   chunk = data.get('entries', [])
                   row_counts = data.get('row_counts') or row_counts
                   total = data.get('total_unsynced', total)
@@ -497,6 +661,9 @@ jobs:
               return chunks
 
           sync_failures = []
+          # One budget for every apply and mark call of this direction: the outage is
+          # host-wide, so a per-call allowance would multiply the wait by the chunk count.
+          apply_outage = OutageWait()
           for dbname in databases:
               print(f"\n{'='*60}")
               print(f"Syncing {dbname}: torontoevent.net  findtorontoevents.ca")
@@ -518,7 +685,6 @@ jobs:
               total_conflicts = 0
               total_errors = 0
               error_details = []
-              unanswered_chunks = 0
 
               chunks = chunk_by_bytes(entries)
               print(f"  Applying in {len(chunks)} chunk(s) under {MAX_CHUNK_BYTES // 1024} KB each...")
@@ -533,47 +699,35 @@ jobs:
                       'dry_run': dry,
                   }).encode('utf-8')
 
-                  chunk_applied = False
-                  for attempt in range(3):
-                      try:
-                          req = urllib.request.Request(apply_url, data=apply_payload, headers={
-                              'Content-Type': 'application/json',
-                              'User-Agent': 'GitHub-Actions-BiSync/1.0',
-                          })
-                          with urllib.request.urlopen(req, timeout=120) as resp:
-                              apply_data = json.loads(resp.read())
-                          chunk_applied = True
-                          stats = apply_data.get('stats', {})
-                          chunk_ids = apply_data.get('applied_ids', [])
-                          applied_ids.extend(chunk_ids)
-                          total_applied += stats.get('applied', 0)
-                          total_skipped += stats.get('skipped', 0)
-                          total_conflicts += stats.get('conflicts', 0)
-                          total_errors += stats.get('errors', 0)
-                          error_details.extend(apply_data.get('error_details') or [])
-                          if apply_data.get('safeguard_warnings'):
-                              for w in apply_data['safeguard_warnings']:
-                                  print(f"   SAFEGUARD: {w}")
-                          if apply_data.get('conflict_details'):
-                              for c in apply_data['conflict_details']:
-                                  print(f"   CONFLICT: {c}")
-                          break
-                      except Exception as e:
-                          print(f"  Chunk {ci+1}/{len(chunks)} attempt {attempt+1} failed: {e}")
-                          if attempt < 2:
-                              time.sleep(10)
-                  if not chunk_applied:
-                      unanswered_chunks += 1
+                  apply_data = call_json(
+                      apply_url, f"Apply chunk {ci+1}/{len(chunks)} ({dbname})",
+                      data=apply_payload,
+                      headers={'Content-Type': 'application/json'},
+                      outage=apply_outage)
+                  stats = apply_data.get('stats', {})
+                  chunk_ids = apply_data.get('applied_ids', [])
+                  applied_ids.extend(chunk_ids)
+                  total_applied += stats.get('applied', 0)
+                  total_skipped += stats.get('skipped', 0)
+                  total_conflicts += stats.get('conflicts', 0)
+                  total_errors += stats.get('errors', 0)
+                  error_details.extend(apply_data.get('error_details') or [])
+                  if apply_data.get('safeguard_warnings'):
+                      for w in apply_data['safeguard_warnings']:
+                          print(f"   SAFEGUARD: {w}")
+                  if apply_data.get('conflict_details'):
+                      for c in apply_data['conflict_details']:
+                          print(f"   CONFLICT: {c}")
 
               print(f"  Applied: {total_applied}, Skipped: {total_skipped}, "
                     f"Conflicts: {total_conflicts}, Errors: {total_errors}")
 
-              # Both of these used to be printed and then dropped, which is how a
+              # Errored entries used to be printed and then dropped, which is how a
               # failed apply still produced a green job. Collect them; the direction
-              # fails below if either is non-zero.
-              if total_errors > 0 or unanswered_chunks > 0:
-                  sync_failures.append(
-                      (dbname, total_errors, unanswered_chunks, error_details))
+              # fails below if any is non-zero. A chunk that never answers raises in
+              # call_json instead of being counted here.
+              if total_errors > 0:
+                  sync_failures.append((dbname, total_errors, error_details))
 
               if len(applied_ids) > 0 and not dry:
                   mark_payload = json.dumps({
@@ -584,30 +738,17 @@ jobs:
                   }).encode('utf-8')
 
                   mark_url = f'{source_base}/db_sync_mark.php'
-                  for attempt in range(3):
-                      try:
-                          req = urllib.request.Request(mark_url, data=mark_payload, headers={
-                              'Content-Type': 'application/json',
-                              'User-Agent': 'GitHub-Actions-BiSync/1.0',
-                          })
-                          with urllib.request.urlopen(req, timeout=60) as resp:
-                              mark_data = json.loads(resp.read())
-                          print(f"  Marked {mark_data.get('marked', 0)} entries as synced on source")
-                          break
-                      except Exception as e:
-                          print(f"   Mark-synced attempt {attempt+1} failed: {e}")
-                          if attempt < 2:
-                              time.sleep(10)
+                  mark_data = call_json(
+                      mark_url, f"Mark-synced {len(applied_ids)} entries ({dbname})",
+                      data=mark_payload,
+                      headers={'Content-Type': 'application/json'},
+                      outage=apply_outage)
+                  print(f"  Marked {mark_data.get('marked', 0)} entries as synced on source")
 
           if sync_failures:
-              for failed_db, n_errors, n_unanswered, details in sync_failures:
-                  if n_errors:
-                      print(f"::error title=db-sync apply errors::{n_errors} entries "
-                            f"failed to apply {failed_db} -> findtorontoevents.ca")
-                  if n_unanswered:
-                      print(f"::error title=db-sync apply unanswered::"
-                            f"{n_unanswered} chunk(s) got no response applying "
-                            f"{failed_db} -> findtorontoevents.ca")
+              for failed_db, n_errors, details in sync_failures:
+                  print(f"::error title=db-sync apply errors::{n_errors} entries "
+                        f"failed to apply {failed_db} -> findtorontoevents.ca")
                   for detail in details[:50]:
                       print(f"   ERROR: {detail}")
                   if len(details) > 50:
@@ -615,13 +756,11 @@ jobs:
               # Errored rows are never added to applied_ids, so they are never marked
               # synced and the next run exports them again. Failing the job is what
               # makes the partial sync visible until that run happens.
-              failed_dbs = ', '.join(db for db, _, _, _ in sync_failures)
-              total_errors_all = sum(n for _, n, _, _ in sync_failures)
-              total_unanswered_all = sum(n for _, _, n, _ in sync_failures)
+              failed_dbs = ', '.join(db for db, _, _ in sync_failures)
+              total_errors_all = sum(n for _, n, _ in sync_failures)
               raise SystemExit(
                   f"  Apply did not complete for {failed_dbs}: "
-                  f"{total_errors_all} errored entr(ies), "
-                  f"{total_unanswered_all} unanswered chunk(s) -> findtorontoevents.ca -- failing the "
+                  f"{total_errors_all} errored entr(ies) -> findtorontoevents.ca -- failing the "
                   f"job instead of reporting a green partial sync")
 
           print("\n B  A sync complete")
