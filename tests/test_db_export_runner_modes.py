@@ -65,7 +65,7 @@ $__db = array(
         'quotes' => array(array('id'), array(array('1'))),
     ),
 );
-class FakeResult { public $rows; public $i = 0; }
+class FakeResult { public $rows; public $cols; public $i = 0; }
 function mysql_connect($host, $user, $pass) { return (object) array('db' => null); }
 function mysql_select_db($db, $link) {
     global $__db;
@@ -75,7 +75,12 @@ function mysql_select_db($db, $link) {
 }
 function mysql_error($link = null) { return 'stub error'; }
 function mysql_close($link) { return true; }
-function _mk($rows) { $r = new FakeResult(); $r->rows = $rows; return $r; }
+function _mk($rows) { $r = new FakeResult(); $r->rows = $rows; $r->cols = array(); return $r; }
+// A result with real column names, the way mysql_query reports them: MySQL puts the
+// names in the result's metadata, not in a first data row, and the runner reads them
+// with mysql_field_name. Returning them as data would make the runner read the header
+// as if it were the table's own size row.
+function _mkc($cols, $rows) { $r = _mk($rows); $r->cols = $cols; return $r; }
 function mysql_query($sql, $link = null) {
     global $__db;
     $db = $link->db;
@@ -92,6 +97,21 @@ function mysql_query($sql, $link = null) {
         if (!isset($__db[$db][$m[1]])) { return false; }
         return _mk($__db[$db][$m[1]][1]);
     }
+    // SHOW TABLE STATUS answers one row whose columns are located BY NAME by the
+    // runner, so they are deliberately out of the order MySQL documents. `quotes` is
+    // the oversized one: 76,123,456 estimated rows in 4,608 MB (3.5 GiB of data + 1 GiB
+    // of index), the shape of at_local_picks on the live host. Its dump below still
+    // works, because the point of the refusal is that the dump is never asked for.
+    if (preg_match('#^SHOW TABLE STATUS LIKE \'(.+)\'$#', $sql, $m)) {
+        if (!isset($__db[$db][$m[1]])) { return _mk(array()); }
+        $huge = ($m[1] === 'quotes');
+        return _mkc(
+            array('Name', 'Rows', 'Index_length', 'Data_length', 'Engine'),
+            array(array($m[1], $huge ? '76123456' : '2',
+                        $huge ? '1073741824' : '0',
+                        $huge ? '3758096384' : '1024',
+                        'InnoDB')));
+    }
     return false;
 }
 function mysql_unbuffered_query($sql, $link = null) { return mysql_query($sql, $link); }
@@ -100,8 +120,11 @@ function mysql_fetch_row($res) {
     if ($res->i >= count($res->rows)) { return false; }
     return $res->rows[$res->i++];
 }
-function mysql_num_fields($res) { return isset($res->rows[0]) ? count($res->rows[0]) : 0; }
-function mysql_field_name($res, $i) { return $res->rows[0][$i]; }
+function mysql_num_fields($res) {
+    if ($res->cols) { return count($res->cols); }
+    return isset($res->rows[0]) ? count($res->rows[0]) : 0;
+}
+function mysql_field_name($res, $i) { return $res->cols[$i]; }
 function mysql_free_result($res) { return true; }
 function mysql_real_escape_string($s, $link = null) { return addslashes($s); }
 
@@ -171,6 +194,31 @@ def test_list_mode_exposes_the_second_database():
     assert [e["name"] for e in body["dumps"]["ejaguiar1_stocks"]] == ["quotes"], body
 
 
+def test_an_oversized_table_is_refused_before_any_dump():
+    """A table whose dump cannot fit one request must not be dumped at all.
+
+    Run 51650070462: `at_local_picks` held a PHP child past the host's FastCGI timeout,
+    the vhost answered 500 to every PHP request for seven minutes, and the client
+    re-sent the same table in each retry pass. The size is read from the catalogue and
+    the table is refused, so the refusal costs one cheap query instead of the stall.
+    """
+    body = _run_runner("token=test-token&db=ejaguiar1_stocks&table=quotes")
+    assert body["dumps"] == {}, body
+    assert len(body["errors"]) == 1, body
+    assert "too large for one request" in body["errors"][0], body
+    assert "4608 MB" in body["errors"][0], body
+    assert "76123456 rows" in body["errors"][0], body
+    assert "ejaguiar1_stocks.quotes" in body["errors"][0], body
+
+
+def test_a_table_under_the_limit_is_still_dumped():
+    """The guard must not refuse the ordinary case: 1 KB of data is served as before."""
+    body = _run_runner("token=test-token&db=ejaguiar1_deals&table=deals")
+    assert body["errors"] == [], body
+    sql = gzip.decompress(base64.b64decode(body["dumps"]["ejaguiar1_deals.deals"]))
+    assert b"CREATE TABLE `deals`" in sql, sql
+
+
 def test_a_bad_token_is_403_and_leaks_nothing():
     body = _run_runner("token=wrong&db=ejaguiar1_deals&list_tables=1")
     assert body == {"error": "Forbidden"}, body
@@ -219,6 +267,66 @@ def test_client_never_accepts_a_whole_database_in_answer_to_a_table_request(tmp_
         "a whole-database payload was written under a table's name: " + str(sorted(p.name for p in (tmp_path / "db_sync").glob("*")))
     )
     assert "ejaguiar1_deals" in text, text
+
+
+def test_the_client_reports_a_runner_refusal_instead_of_retrying_it(tmp_path, monkeypatch):
+    """A 200 with `errors` and no dump is a refusal, not a transport fault.
+
+    The runner says why in `errors`; without surfacing that, the client reported a bare
+    "not in response", re-sent the same oversized table in every pass, and every attempt
+    re-armed the FastCGI stall (run 51650070462: nine attempts at one 4.5 GB table while
+    the vhost answered 500 to every PHP request). So the refusal must be reported once,
+    never retried, and must not fail the run either: the table is a declared limit, not a
+    defect the next run could fix.
+    """
+    calls: list[str] = []
+    oversized = TABLES["ejaguiar1_stocks"][0]
+
+    def fake_urlopen(req, timeout=None):
+        url = req.full_url if hasattr(req, "full_url") else req
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+        if "db" not in q:
+            # The site-health probe: this fake host is up.
+            return _Resp(b"true")
+        db = q["db"][0]
+        table = q.get("table", ["<list>"])[0]
+        calls.append(table)
+        if table == "<list>":
+            payload = {"dumps": {db: [{"name": t} for t in TABLES[db]]}, "errors": []}
+        elif table == oversized:
+            payload = {"status": "partial", "exported": [], "dumps": {}, "errors": [
+                f"{db}.{table}: table too large for one request: 4608 MB (~76123456 rows) "
+                f"against the 256 MB per-request limit (EXPORT_MAX_TABLE_BYTES)"]}
+        else:
+            body = f"INSERT INTO {table} VALUES (1);\n".encode()
+            payload = {"dumps": {db + "." + table: base64.b64encode(gzip.compress(body)).decode()}}
+        return _Resp(json.dumps(payload).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setenv("DB_SCRIPT_TOKEN", "fake-token")
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "db_sync").mkdir()
+    out = io.StringIO()
+    import contextlib
+    with contextlib.redirect_stdout(out):
+        try:
+            exec(compile(_export_code().replace("/tmp/db_sync", _dump_dir(tmp_path)),
+                         "export_step", "exec"), {"__name__": "__main__"})
+        except SystemExit as exc:
+            assert exc.code == 0, out.getvalue()
+    text = out.getvalue()
+    assert "runner refused" in text, text
+    assert "too large for one request" in text, text
+    assert "declined by the runner" in text, text
+    assert calls.count(oversized) == 1, (
+        "an oversized table was re-sent: a runner refusal must be final, not retryable: "
+        + str(calls))
+    # The refused table must not cost the run its verdict: it is a declared limit, so the
+    # status step must see every database exported and the table listed as declined.
+    status = json.loads((tmp_path / "db_sync_status.json").read_text())
+    assert status["exported"] == status["total"], status
+    assert status["errors"] == [], status
+    assert any(oversized in d for d in status["declined"]), status
 
 
 def test_the_deployed_runner_is_the_one_the_tests_exercise():
