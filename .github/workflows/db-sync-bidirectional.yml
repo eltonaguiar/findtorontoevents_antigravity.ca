@@ -109,6 +109,8 @@ jobs:
           # Upload to source server
           cat > /tmp/lftp_src.script << LFTPEOF
           set ftp:ssl-force true
+          set net:timeout 30
+          set net:max-retries 2
           set ssl:verify-certificate no
           open -u "$FTP_USER","$FTP_PASS" "$FTP_HOST"
           cd /findtorontoevents.ca
@@ -162,6 +164,8 @@ jobs:
 
           cat > /tmp/lftp_dst.script << LFTPEOF
           set ftp:ssl-force true
+          set net:timeout 30
+          set net:max-retries 2
           set ssl:verify-certificate no
           open -u "$DST_FTP_USER","$DST_FTP_PASS" "$DST_FTP_HOST"
           mkdir -p $SYNC_SCRIPT_DIR
@@ -994,6 +998,8 @@ jobs:
 
           cat > /tmp/lftp_clean_src.script << LFTPEOF
           set ftp:ssl-force true
+          set net:timeout 30
+          set net:max-retries 2
           set ssl:verify-certificate no
           open -u "$FTP_USER","$FTP_PASS" "$FTP_HOST"
           cd /findtorontoevents.ca
@@ -1004,6 +1010,8 @@ jobs:
 
           cat > /tmp/lftp_clean_dst.script << LFTPEOF
           set ftp:ssl-force true
+          set net:timeout 30
+          set net:max-retries 2
           set ssl:verify-certificate no
           open -u "$DST_FTP_USER","$DST_FTP_PASS" "$DST_FTP_HOST"
           rm -rf $SYNC_SCRIPT_DIR
