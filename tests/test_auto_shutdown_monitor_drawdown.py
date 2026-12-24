@@ -233,7 +233,8 @@ def test_json_keys_are_present_in_both_branches():
     full = check_source(FakeCursor(DEAD_SOURCE), "full")
     for key in ("source", "status", "n", "wr", "last10_wr", "rolling_sharpe",
                 "max_drawdown_pct", "mdd_pct_of_profits",
-                "drawdown_sd_units", "drawdown_path_sigma", "days_since_pick", "reasons"):
+                "drawdown_sd_units", "drawdown_path_sigma", "days_since_pick",
+                "days_since_close", "reasons"):
         assert key in empty
         assert key in full
     assert full["max_drawdown_pct"] == full["mdd_pct_of_profits"]
@@ -337,6 +338,24 @@ def test_liveness_maps_sources_and_skips_unknown_ages():
     assert days == {"a": 3, "c": 41}
 
 
+def _closed(returns, last_close):
+    """Rows the way DIAGNOSIS_SQL returns them: newest first, each with a date."""
+    n = len(returns)
+    return [{"pnl_pct": r * 100.0, "closed_at": last_close - timedelta(days=n - 1 - i)}
+            for i, r in enumerate(returns)]
+
+
+class _DatedCursor:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def execute(self, *a, **k):
+        return None
+
+    def fetchall(self):
+        return self.rows
+
+
 class FakeDB:
     """Routes the monitor's three queries by SQL shape."""
 
@@ -427,6 +446,112 @@ def test_report_still_fails_the_gate_on_a_live_dead_source(monkeypatch, capsys):
     _, out, _ = _run_main(monkeypatch, db, capsys)
     assert out.count("HARD_STOP") == 1
     assert "Problems: 1" in out
+
+
+NOW = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+
+
+def test_a_frozen_close_cluster_is_stale_evidence_not_hard_stop():
+    """Run 51611760049: alpha_engine_fast's HARD_STOP rests on 100 closes that
+    all landed by 2026-05-25 while the source kept emitting, so RETIRED (which
+    reads emit age) could never fire and the gate failed every night on a
+    period that had ended 213 days earlier."""
+    rows = _closed(DEAD_SOURCE, datetime(2026, 5, 25, tzinfo=timezone.utc))
+    res = check_source(_DatedCursor(rows), "alpha_engine_fast",
+                       days_since_pick=18, now=NOW)
+    assert res["days_since_close"] == 213
+    assert res["status"] == "STALE_EVIDENCE"
+    assert "HARD_STOP" not in res["status"]
+    # The evidence stays on the page: only the verdict leaves the gate.
+    assert res["n"] == 81
+    assert res["drawdown_path_sigma"] > HARD_STOP_DRAWDOWN_SIGMA
+
+
+def test_staleness_boundary_is_the_documented_window():
+    fresh = _closed(DEAD_SOURCE, NOW - timedelta(days=mon.STALE_EVIDENCE_DAYS - 1))
+    stale = _closed(DEAD_SOURCE, NOW - timedelta(days=mon.STALE_EVIDENCE_DAYS))
+    assert check_source(_DatedCursor(fresh), "x", now=NOW)["status"] == "HARD_STOP"
+    assert check_source(_DatedCursor(stale), "x", now=NOW)["status"] == "STALE_EVIDENCE"
+
+
+def test_a_slow_turnover_source_is_not_excused_by_its_own_cadence():
+    """A 28-day-hold book can be trading today with a 28-day-old newest close,
+    so a flat 21-day window would excuse a live bleed on it. The window scales
+    with the sample's own spacing: this book needs 84 days of silence."""
+    def _spaced(gap_days, n=20):
+        return [{"pnl_pct": p * 100.0,
+                 "closed_at": NOW - timedelta(days=gap_days * (1 + i))}
+                for i, p in enumerate([-0.05, 0.02] * (n // 2))]
+
+    slow = check_source(_DatedCursor(_spaced(28)), "slow_book", now=NOW)
+    assert slow["days_since_close"] == 28
+    assert slow["status"] != "STALE_EVIDENCE"
+
+    # Once it misses three of its own cycles it is a stall, not a live verdict.
+    behind = [dict(r, closed_at=r["closed_at"] - timedelta(days=63))
+              for r in _spaced(28)]
+    stalled = check_source(_DatedCursor(behind), "slow_book", now=NOW)
+    assert stalled["days_since_close"] == 91
+    assert stalled["status"] == "STALE_EVIDENCE"
+
+
+def test_an_aged_catastrophe_does_not_hard_stop_a_source_today():
+    """Run 51611760049: combined_confidence_strategy was HARD_STOP on a -71.2%
+    close from 2026-07-11 (166 days old) while the worst of its last 30 was
+    -3%. A July loss is a fact about July; the verdict downgrades to the
+    demotion its live Sharpe already earns, and says why the loss did not count.
+    """
+    # Reconstructed from the run: n=100, WR 36%, net -0.97%/trade,
+    # path_sigma 1.45 (so the drawdown clause never fires - the worst-trade
+    # clause is the only reason), newest close 16 days old (under the 21-day
+    # staleness window, so the row is not stale either).
+    body = [2.5 if i % 10 < 3 else -1.5 for i in range(99)]
+    # Newest first; the catastrophe sits 166 days back, outside the window.
+    shape = [(p, 1 + i) for i, p in enumerate(body[:59])]
+    shape.append((-71.2, 166))
+    shape += [(p, 168 + i) for i, p in enumerate(body[59:])]
+    rows = [{"pnl_pct": p, "closed_at": NOW - timedelta(days=d)} for p, d in shape]
+
+    res = check_source(_DatedCursor(rows), "combined_confidence_strategy", now=NOW)
+    assert res["n"] == 100
+    assert res["days_since_close"] == 1
+    assert res["drawdown_path_sigma"] < HARD_STOP_DRAWDOWN_SIGMA
+    assert res["status"] == "DEMOTE_TO_PAPER"
+    assert any("166 days old" in r for r in res["reasons"])
+    assert not any("HARD_STOP" in r for r in res["reasons"])
+
+    # The same catastrophe inside the window still hard-stops, and the reason
+    # carries its date so an operator can see the loss is current.
+    live = [{"pnl_pct": -71.2, "closed_at": NOW - timedelta(days=3)}] + rows[1:]
+    live_res = check_source(_DatedCursor(live), "catastrophe_today", now=NOW)
+    assert live_res["status"] == "HARD_STOP"
+    assert "2026-12-21" in live_res["reasons"][0]
+
+
+def test_undated_closes_keep_the_verdict():
+    """An unknown age must not excuse a bleed: missing `closed_at` is not
+    evidence of staleness, and the gate is the only thing that fails CI."""
+    res = check_source(FakeCursor(DEAD_SOURCE), "undated", now=NOW)
+    assert res["days_since_close"] is None
+    assert res["status"] == "HARD_STOP"
+
+
+def test_a_live_bleed_still_fails_the_gate_beside_a_stale_row(monkeypatch, capsys):
+    """The workflow greps stdout, so the two verdicts must be distinguishable
+    there: a frozen source must not mask a live one, or add to it."""
+    old = datetime(2026, 5, 25, tzinfo=timezone.utc)
+    db = FakeDB({"frozen": DEAD_SOURCE, "live": DEAD_SOURCE},
+                closed_at={"frozen": [old] * len(DEAD_SOURCE),
+                           "live": [NOW - timedelta(days=1)] * len(DEAD_SOURCE)},
+                liveness_rows=[{"source_system": "frozen", "days_since_pick": 1},
+                               {"source_system": "live", "days_since_pick": 0}])
+    results, out, _ = _run_main(monkeypatch, db, capsys)
+    by_source = {r["source"]: r for r in results}
+    assert by_source["frozen"]["status"] == "STALE_EVIDENCE"
+    assert by_source["live"]["status"] == "HARD_STOP"
+    assert out.count("HARD_STOP") == 1
+    assert "Problems: 1" in out
+    assert "[STALE_EVIDENCE]" in out
 
 
 def test_report_warns_and_treats_everything_as_live_without_liveness(monkeypatch, capsys):
