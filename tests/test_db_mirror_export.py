@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import base64
 import gzip
+import json
+import re
 import sys
 from pathlib import Path
 
@@ -227,3 +229,31 @@ def test_a_missing_credential_pair_counts_as_an_error_not_a_silent_skip(tmp_path
     assert payload["exported"] == 1
     assert any("no credentials" in e for e in payload["errors"])
     assert code == 0  # one database exported: the step is not a total failure
+
+
+def test_every_table_logs_its_dump_wall_time(tmp_path):
+    """The next size/time threshold has to be measured from a run, not argued."""
+    lines = []
+    conn = _Conn(plan=[("t", 10)], columns={"t": [("id", "int")]},
+                 rows=[[(i,) for i in range(3)]])
+    dme.export_database(conn, "db1", tmp_path, 1 << 20, None, 0, log=lines.append)
+    assert any(re.fullmatch(r"   db1\.t: 3 row\(s\) in \d+\.\ds", line) for line in lines), lines
+
+
+def test_a_declined_table_is_counted_in_the_status_the_summary_reads(tmp_path, monkeypatch, capsys):
+    """The run's own headline must not read as a clean 1/1 when a table was skipped."""
+    monkeypatch.setattr(dme, "connect", lambda *a, **k: _Conn(
+        plan=[("huge", 5 << 20), ("small", 10)],
+        columns={"small": [("id", "int")]}, rows=[[(1,)]]))
+    status = tmp_path / "status.json"
+    code = dme.main(["--out-dir", str(tmp_path), "--status-file", str(status),
+                     "--databases", "db1", "--budget-s", "0",
+                     "--max-table-bytes", str(1 << 20),
+                     "--creds-json", '{"db1": ["u", "p"]}'])
+    out = capsys.readouterr().out
+    payload = json.loads(status.read_text())
+    assert payload["declined"] == 1, payload
+    assert payload["declined_tables"] == ["db1.huge"], payload
+    assert payload["exported"] == 1 and payload["total"] == 1, payload
+    assert "1 table(s) declined by size" in out, out
+    assert code == 0, out

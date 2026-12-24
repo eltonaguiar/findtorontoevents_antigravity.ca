@@ -360,6 +360,7 @@ def export_database(conn, schema: str, out_dir: Path, max_table_bytes: int,
                 continue
             create_sql = create_row[1]
 
+            table_started = time.monotonic()
             part_sql = out_dir / (".%s.%s.sql.part" % (schema, table))
             try:
                 with _alarm(table_timeout_s):
@@ -401,7 +402,9 @@ def export_database(conn, schema: str, out_dir: Path, max_table_bytes: int,
 
             report["exported"].append(table)
             report["rows"] += rows
-            log("   %s.%s: %d row(s)" % (schema, table, rows))
+            # Wall time per table, so the next threshold is measured, not argued.
+            log("   %s.%s: %d row(s) in %.1fs"
+                % (schema, table, rows, time.monotonic() - table_started))
     finally:
         if gz is not None:
             try:
@@ -499,6 +502,7 @@ def main(argv: list[str] | None = None) -> int:
 
     errors: list[str] = []
     notes: list[str] = []
+    declined: list[str] = []   # tables refused by the per-table size cap, "<db>.<table>"
     exported = 0
     conn = None
     try:
@@ -545,6 +549,7 @@ def main(argv: list[str] | None = None) -> int:
             for table, size in report["skipped_size"]:
                 notes.append("%s.%s: %.1f MB over the %d MB per-table cap"
                              % (db, table, size / 1048576, args.max_table_bytes // 1048576))
+                declined.append("%s.%s" % (db, table))
             for table, _size in report["skipped_budget"]:
                 notes.append("%s.%s: not started, %ds export budget spent"
                              % (db, table, args.budget_s))
@@ -559,7 +564,9 @@ def main(argv: list[str] | None = None) -> int:
 
     elapsed = time.monotonic() - started
     print("\n%s" % ("=" * 50))
-    print("Total exported: %d/%d in %.0fs" % (exported, len(args.databases), elapsed))
+    print("Total exported: %d/%d in %.0fs%s"
+          % (exported, len(args.databases), elapsed,
+             (", %d table(s) declined by size" % len(declined)) if declined else ""))
     for note in notes:
         print("::warning title=db-export skipped::%s" % note)
     for err in errors[:20]:
@@ -571,6 +578,7 @@ def main(argv: list[str] | None = None) -> int:
               "incomplete export - see the errors above")
 
     status = {"exported": exported, "total": len(args.databases),
+              "declined": len(declined), "declined_tables": declined,
               "errors": errors, "notes": notes}
     try:
         Path(args.status_file).write_text(json.dumps(status), encoding="utf-8")

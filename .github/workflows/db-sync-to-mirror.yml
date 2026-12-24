@@ -523,12 +523,25 @@ jobs:
               print('::error::db-sync did not record an export status - the export step died before writing it. Treat this run as incomplete.')
               sys.exit(1)
           s = json.loads(p.read_text())
-          print(f"| **Databases** | {s['exported']}/{s['total']} exported cleanly |")
+          # A database whose one big table was declined still counts as exported, so a
+          # headline counting only databases printed "8/8 exported cleanly" beside a
+          # mirror missing that table. Count declined tables into the headline itself.
+          # .get: a status file written before this field existed carries no key.
+          declined = int(s.get('declined') or 0)
+          if declined:
+              print(f"| **Databases** | {s['exported']}/{s['total']} exported, {declined} table(s) declined by size |")
+          else:
+              print(f"| **Databases** | {s['exported']}/{s['total']} exported cleanly |")
           if s['errors'] or s['exported'] < s['total']:
               print(f"::error::db-sync: {s['exported']}/{s['total']} databases exported cleanly; a partial sync is a failure, not a green run")
               for e in s['errors'][:20]:
                   print(f"::error::db-sync: {e}")
               sys.exit(1)
-          print(f"db-sync clean: {s['exported']}/{s['total']} databases")
+          if declined:
+              tables = ', '.join(s.get('declined_tables') or [])
+              print(f"::warning title=db-sync declined::db-sync: {declined} table(s) declined over the per-table size cap and not mirrored: {tables}")
+              print(f"db-sync complete with losses: {s['exported']}/{s['total']} databases, {declined} table(s) not exported")
+          else:
+              print(f"db-sync clean: {s['exported']}/{s['total']} databases")
           PYEOF2
 
