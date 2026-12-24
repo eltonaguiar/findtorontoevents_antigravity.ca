@@ -1,0 +1,63 @@
+name: FC Sync Changelog Coalesce Gate
+
+# sync_log_write() folds a never-exported entry for the same (table_name, row_key)
+# instead of queueing a second copy of the whole row body. Every guard around that
+# fold is silent when it regresses: another origin's body vanishes, an already
+# exported row is rewritten under a destination, a lower version erases the write
+# it was going to be skipped past, or a field-merged table loses a body its merge
+# still reads. Nothing errors -- the changelog just stops carrying the truth.
+#
+# The regression that made this gate necessary: user_lists holds the whole creator
+# list (~175 KB), every save appended a copy, and the unsynced backlog on
+# ejaguiar1_favcreators reached 1272 rows / 140 MB, beyond what one export drains
+# inside memory_limit.
+#
+# The tests drive the real sync_log_write() under a stub mysqli and execute the
+# statements it emits in stdlib sqlite3, so the fold is evaluated rather than
+# pattern-matched. PHP CLI is preinstalled on ubuntu-latest and is required: the
+# executable half skips without it, which would make this gate green and blind.
+on:
+  pull_request:
+    paths:
+      - "favcreators/docs/api/sync_log.php"
+      - "scripts/sync/sync_config.php"
+      - "scripts/sync/ensure_sync_tables.php"
+      - "tests/test_sync_changelog_coalesce.py"
+      - ".github/workflows/fc-sync-changelog-coalesce-gate.yml"
+  push:
+    branches: [main]
+    paths:
+      - "favcreators/docs/api/sync_log.php"
+      - "scripts/sync/sync_config.php"
+      - "scripts/sync/ensure_sync_tables.php"
+      - "tests/test_sync_changelog_coalesce.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fc-sync-changelog-coalesce-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coalesce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: PHP CLI must be present (the executable tests skip without it)
+        run: php --version
+
+      - name: Syntax-check the file under gate
+        run: php -l favcreators/docs/api/sync_log.php
+
+      - name: Unit tests
+        run: |
+          python3 -m pip install --quiet pytest
+          python3 -m pytest tests/test_sync_changelog_coalesce.py -q

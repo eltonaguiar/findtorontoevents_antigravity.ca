@@ -1,0 +1,104 @@
+name: Ops - FTP fetch one file (read-only)
+
+# Dispatch-only. Retrieves a single file from either FTP account so a server-side
+# artefact (an audit report, a log export) can be read without shell access.
+# Prints the head into the job summary and uploads the whole file as an artifact.
+#
+# Refuses anything that looks like a credential file: this prints and stores
+# file contents, so .env / password / key files are out of scope by design.
+on:
+  workflow_dispatch:
+    inputs:
+      path:
+        description: "Absolute path on the server, e.g. /findtorontoevents.ca/fc/x.html"
+        required: true
+      host_kind:
+        description: "source (findtorontoevents.ca / 50webs) | target (torontoevent.net / GoDaddy)"
+        required: false
+        default: source
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install lftp
+        run: sudo apt-get install -y lftp >/dev/null
+
+      - name: Fetch
+        env:
+          SRC_HOST: ${{ secrets.FTP_HOST }}
+          SRC_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
+          SRC_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
+          DST_HOST: ${{ secrets.FTPGODADDYHOST_TE_DOTNET }}
+          DST_USER: ${{ secrets.FTPGODADDYUSER }}
+          DST_PASS: ${{ secrets.FTPGODADDYPASS }}
+          KIND: ${{ github.event.inputs.host_kind }}
+          REMOTE_PATH: ${{ github.event.inputs.path }}
+        run: |
+          set -euo pipefail
+
+          if [ "$KIND" = "target" ]; then
+            FTP_HOST="$DST_HOST"; FTP_USER="$DST_USER"; FTP_PASS="$DST_PASS"
+          else
+            FTP_HOST="$SRC_HOST"; FTP_USER="$SRC_USER"; FTP_PASS="$SRC_PASS"
+          fi
+
+          if [ -z "${FTP_HOST:-}" ] || [ -z "${FTP_USER:-}" ]; then
+            echo "::error::FTP host/user secret missing for host_kind=$KIND"
+            exit 1
+          fi
+
+          case "$(basename "$REMOTE_PATH" | tr 'A-Z' 'a-z')" in
+            .env*|*password*|*secret*|*.key|*.pem|*credential*)
+              echo "::error::refusing to fetch a credential-shaped file: $REMOTE_PATH"
+              exit 1
+              ;;
+          esac
+
+          REMOTE_DIR="$(dirname "$REMOTE_PATH")"
+          REMOTE_NAME="$(basename "$REMOTE_PATH")"
+          mkdir -p out
+
+          cat > /tmp/f.script <<LFTPEOF
+          set ftp:ssl-force true
+          set ssl:verify-certificate no
+          set net:timeout 30
+          set net:max-retries 2
+          open -u "$FTP_USER","$FTP_PASS" "$FTP_HOST"
+          cd $REMOTE_DIR
+          ls -l $REMOTE_NAME
+          lcd out
+          get $REMOTE_NAME
+          bye
+          LFTPEOF
+
+          lftp -f /tmp/f.script 2>&1 | sed -E 's/(open -u ).*/\1[redacted]/'
+
+          if [ ! -f "out/$REMOTE_NAME" ]; then
+            echo "::error::fetch produced no file (path missing or not readable)"
+            exit 1
+          fi
+
+          BYTES=$(wc -c < "out/$REMOTE_NAME")
+          echo "fetched $REMOTE_NAME ($BYTES bytes)"
+          echo "### $REMOTE_PATH ($BYTES bytes)" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo '```'
+            head -c 20000 "out/$REMOTE_NAME"
+            echo
+            echo '```'
+            [ "$BYTES" -gt 20000 ] && echo "_truncated to 20 KB in the summary; full file is in the artifact_"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the file
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ftp-fetched
+          path: out/
+          if-no-files-found: warn
+          retention-days: 3
