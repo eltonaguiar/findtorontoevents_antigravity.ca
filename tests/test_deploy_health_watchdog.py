@@ -158,3 +158,92 @@ def test_hint_requires_a_1045_or_503_failure():
 def test_hint_needs_both_drift_and_a_credential_failure():
     assert watchdog.failure_hint({}, [{"check": "x", "verdict": "fail", "reason": "HTTP 503"}]) == ""
     assert watchdog.failure_hint({"A": ("a", "b")}, []) == ""
+
+
+def _patch_urlopen_statuses(monkeypatch, steps):
+    """Serve (status, body) tuples in order; a 5xx comes back as urllib HTTPError.
+
+    Exactly how the host answers: Apache hands back a 500 with an HTML body in the
+    same shape as a 200, so the probe sees it through `except HTTPError`.
+    """
+    import io
+    seq = list(steps)
+    calls = []
+
+    def fake(req, timeout=None):
+        calls.append(req.full_url)
+        status, body = seq.pop(0)
+        if status >= 400:
+            raise watchdog.urllib.error.HTTPError(
+                req.full_url, status, "Server Error", {}, io.BytesIO(body.encode()))
+        return _FakeResp(status, body)
+
+    monkeypatch.setattr(watchdog.urllib.request, "urlopen", fake)
+    monkeypatch.setattr(watchdog.time, "sleep", lambda _s: None)
+    return calls
+
+
+def test_transient_500_is_retried_and_a_later_json_200_passes(monkeypatch):
+    # 2026-12-24: four watchdog reds (51579197749, 51586028347, 51592568914,
+    # 51598545234) each reported two bare "HTTP 500"s while 25/25 probes from
+    # outside, seconds either side, got ok:true JSON. The host flaps.
+    calls = _patch_urlopen_statuses(monkeypatch, [
+        (500, "<html>Internal Server Error</html>"),
+        (200, '{"ok": true}'),
+    ])
+    status, body, err = watchdog.probe("https://example.test/x")
+    assert (status, err) == (200, None)
+    assert watchdog.classify(status, body, err)[0] == "ok"
+    assert len(calls) == 2
+    # the flap is still reported: a first-attempt 5xx must not look like a clean pass
+    assert watchdog.LAST_PROBE_FIRST_STATUS == 500
+
+
+def test_500_on_every_attempt_still_fails(monkeypatch):
+    # Retrying must not turn a persistently broken host into a green run.
+    calls = _patch_urlopen_statuses(monkeypatch, [
+        (500, "a"), (502, "b"), (503, "c"),
+    ])
+    status, body, err = watchdog.probe("https://example.test/x", attempts=3)
+    assert len(calls) == 3
+    verdict, reason = watchdog.classify(status, body, err)
+    assert verdict == "fail" and "503" in reason
+
+
+def test_503_with_1045_is_never_retried(monkeypatch):
+    # The database rejecting a rotated credential is deterministic: retrying it
+    # would only delay the page, and the 2026-12-10 incident is why it exists.
+    body = '{"ok":false,"error":"Database connection failed","error_code":1045}'
+    calls = _patch_urlopen_statuses(monkeypatch, [(503, body)])
+    status, got, err = watchdog.probe("https://example.test/x", attempts=3)
+    assert len(calls) == 1
+    verdict, reason = watchdog.classify(status, got, err)
+    assert verdict == "fail" and "1045" in reason and "credential" in reason
+
+
+def test_500_failure_keeps_the_body_it_got():
+    # "HTTP 500" with no body is what made today's four reds unreadable; the
+    # host's own page names the cause (mod_fcgid: error reading data from FastCGI).
+    verdict, reason = watchdog.classify(
+        500, "<html>mod_fcgid: error reading data from FastCGI server</html>", None)
+    assert verdict == "fail"
+    assert "HTTP 500" in reason
+    assert "mod_fcgid" in reason
+    assert "\n" not in reason
+
+
+def test_500_with_an_empty_body_is_still_plain(monkeypatch):
+    verdict, reason = watchdog.classify(500, "", None)
+    assert (verdict, reason) == ("fail", "HTTP 500")
+
+
+def test_a_recovered_5xx_is_warned_about_not_hidden(monkeypatch, capsys):
+    monkeypatch.setattr(watchdog, "ENDPOINTS", [
+        ("ca_pair_fingerprint", "https://example.test/x", True)])
+    _patch_urlopen_statuses(monkeypatch, [(500, "boom"), (200, '{"ok": true}')])
+    monkeypatch.delenv("GH_PAT", raising=False)
+    assert watchdog.main([]) == 0
+    out = capsys.readouterr().out
+    assert "PASS ca_pair_fingerprint" in out
+    assert "::warning title=ca_pair_fingerprint::" in out
+    assert "recovered" in out
