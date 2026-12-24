@@ -18,7 +18,11 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import genome_provenance_gate as gate  # noqa: E402
 
-NOW = datetime(2026, 12, 24, 18, 0, tzinfo=timezone.utc)
+# Anchored to the real clock. `gate.main()` reads the wall clock itself, so a hard-coded NOW
+# turned every test in this file into a time bomb that expired --max-age-minutes after that
+# literal: it went red at 21:00Z on 2026-12-24, 180 min after the 18:00Z value, on every branch
+# including main. Every offset below is relative to NOW, so the assertions keep their meaning.
+NOW = datetime.now(timezone.utc).replace(microsecond=0)
 
 
 @pytest.fixture(autouse=True)
