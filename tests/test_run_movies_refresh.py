@@ -247,6 +247,39 @@ def test_generic_500_is_still_retried(monkeypatch):
     assert len(calls) == refresh.SERVER_ERROR_ATTEMPTS
 
 
+def test_transport_failure_is_retried_then_recovers(monkeypatch):
+    """A transient socket error must not fail the whole refresh on attempt 1.
+
+    2026-12-24: fetch-movies-v3 failed at 09:08Z with "connection failed or timed
+    out on /MOVIESHOWS3/fetch_new_content.php" while the same endpoint answered 200
+    in 0.2s minutes later, so the run was lost to one dropped connection. Only 5xx
+    was retried before this; transport errors failed immediately.
+    """
+    replies = [TimeoutError("timed out"), {"success": True, "added": 5}]
+    calls = []
+
+    def urlopen(request, timeout=None):
+        calls.append(request.full_url)
+        reply = replies[min(len(calls), len(replies)) - 1]
+        if isinstance(reply, Exception):
+            raise reply
+        return io.BytesIO(json.dumps(reply).encode("utf-8"))
+
+    monkeypatch.setattr(refresh.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(refresh.time, "sleep", lambda seconds: None)
+    assert refresh.request_json("https://example.test/a.php", 5) == {"success": True, "added": 5}
+    assert len(calls) == 2
+
+
+def test_transport_failure_still_fails_after_all_attempts(monkeypatch):
+    calls = stub_urlopen(monkeypatch, refresh.urllib.error.URLError("network unreachable"))
+    with pytest.raises(refresh.RefreshError) as caught:
+        refresh.request_json("https://example.test/a.php?key=secret", 5)
+    assert len(calls) == refresh.SERVER_ERROR_ATTEMPTS
+    assert "transport failure" in str(caught.value)
+    assert "secret" not in str(caught.value)
+
+
 def test_error_body_never_leaks_the_sync_key(monkeypatch):
     body = json.dumps({"success": False, "error": "fatal in key=super-secret-key handler"})
     stub_urlopen(monkeypatch, lambda: http_error(500, body))
