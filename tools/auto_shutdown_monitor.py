@@ -100,6 +100,7 @@ the existing source-discovery scan next to it.
 """
 from __future__ import annotations
 import sys, json, math, argparse
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -238,8 +239,21 @@ def max_drawdown_pct_of_equity(returns: list[float], risk_per_sd: float = FIXED_
 max_drawdown_pct_of_profits = max_drawdown_pct_of_equity
 
 
+# The closes a source is judged on. Kept in one place so the gate query and the
+# diagnosis query can never drift apart.
+CLOSED_STATUSES = ("LOST", "SL_HIT", "TP_HIT", "WON", "WIN", "EXPIRED", "LOSS")
+_CLOSED_IN = ", ".join("'%s'" % s for s in CLOSED_STATUSES)
+
 LIVENESS_SQL = """SELECT source_system, DATEDIFF(NOW(), MAX(created_at)) AS days_since_pick
                   FROM trading_picks GROUP BY source_system"""
+
+DIAGNOSIS_SQL = ("SELECT pnl_pct, closed_at FROM trading_picks "
+                 "WHERE source_system=%s AND pnl_pct IS NOT NULL "
+                 "AND status IN (" + _CLOSED_IN + ") "
+                 "ORDER BY closed_at DESC LIMIT %s")
+
+# A gate can rest on one old close. These windows answer "when", not "whether".
+DIAGNOSIS_WINDOWS = (("last 100", 100), ("last 30", 30), ("last 10", 10))
 
 
 def load_source_liveness(cursor) -> tuple[dict[str, int], str | None]:
@@ -271,13 +285,7 @@ def load_source_liveness(cursor) -> tuple[dict[str, int], str | None]:
 def check_source(cursor, source: str, last_n: int = 100,
                  days_since_pick: int | None = None,
                  retire_after_days: int = RETIRE_AFTER_DAYS) -> dict:
-    cursor.execute(
-        """SELECT pnl_pct, closed_at FROM trading_picks
-           WHERE source_system=%s AND pnl_pct IS NOT NULL
-           AND status IN ('LOST','SL_HIT','TP_HIT','WON','WIN','EXPIRED','LOSS')
-           ORDER BY closed_at DESC LIMIT %s""",
-        (source, last_n),
-    )
+    cursor.execute(DIAGNOSIS_SQL, (source, last_n))
     rows = cursor.fetchall()
     if not rows:
         return {"source": source, "status": "NO_DATA", "n": 0,
@@ -360,6 +368,85 @@ def check_source(cursor, source: str, last_n: int = 100,
     }
 
 
+def _as_utc(value):
+    """`closed_at` as an aware datetime, or None. MySQL hands back naive datetimes."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        dt = value
+    else:
+        try:
+            dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _window(returns, closed):
+    """One line of diagnosis: size, drift, worst close, and the closes' date span."""
+    if not returns:
+        return {"n": 0, "net_pct": 0.0, "wr": 0.0, "path_sigma": 0.0,
+                "worst_pct": 0.0, "newest": None, "oldest": None}
+    return {
+        "n": len(returns),
+        "net_pct": round(_mean(returns) * 100.0, 3),
+        "wr": round(sum(1 for r in returns if r > 0) / len(returns), 3),
+        "path_sigma": round(drawdown_path_sigma(returns), 2),
+        "worst_pct": round(min(returns) * 100.0, 1),
+        "newest": max(closed) if closed else None,
+        "oldest": min(closed) if closed else None,
+    }
+
+
+def diagnose_source(cursor, source: str, now=None, recent_days: int = 14) -> dict:
+    """Why a source reads the way it does: the gate's window, shorter windows, and recency.
+
+    A HARD_STOP can rest on one old close. `recent` splits the last-100 closes by
+    age so an operator can tell a live bleed from a stale cluster that the 30-day
+    liveness rule has not yet retired. Read-only.
+    """
+    now = now or datetime.now(timezone.utc)
+    cursor.execute(DIAGNOSIS_SQL, (source, DIAGNOSIS_WINDOWS[0][1]))
+    rows = cursor.fetchall()
+    returns = [float(r["pnl_pct"]) / 100.0 for r in reversed(rows)]
+    closed = [_as_utc(r.get("closed_at")) for r in reversed(rows)]
+    windows = []
+    for label, n in DIAGNOSIS_WINDOWS:
+        tail = returns[-n:]
+        tail_closed = [c for c in closed[-n:] if c is not None]
+        entry = _window(tail, tail_closed)
+        entry["label"] = label
+        windows.append(entry)
+    cutoff = now.timestamp() - recent_days * 86400
+    young = [r for r, c in zip(returns, closed) if c is not None and c.timestamp() >= cutoff]
+    old = [r for r, c in zip(returns, closed) if c is None or c.timestamp() < cutoff]
+    return {
+        "source": source,
+        "windows": windows,
+        "recent_days": recent_days,
+        "recent": _window(young, []),
+        "older": _window(old, []),
+    }
+
+
+def print_diagnosis(reports) -> None:
+    for rep in reports:
+        print("\n%s" % rep["source"])
+        for w in rep["windows"]:
+            if not w["n"]:
+                print("  %-9s n=0" % w["label"])
+                continue
+            span = ""
+            if w["newest"] is not None:
+                span = " %s..%s" % (w["oldest"].date(), w["newest"].date())
+            print("  %-9s n=%3d net=%+.3f%%/trade WR=%3.0f%% path_sigma=%.2f worst=%+.0f%%%s"
+                  % (w["label"], w["n"], w["net_pct"], w["wr"] * 100, w["path_sigma"],
+                     w["worst_pct"], span))
+        r, o = rep["recent"], rep["older"]
+        print("  split at last %d days: recent n=%d net=%+.3f%%/trade, older n=%d net=%+.3f%%/trade"
+              % (rep["recent_days"], r["n"], r["net_pct"], o["n"], o["net_pct"]))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", default=None,
@@ -369,6 +456,9 @@ def main():
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--retire-after-days", type=int, default=RETIRE_AFTER_DAYS,
                     help="Retire (never HARD_STOP) a source with no new pick in this many days")
+    ap.add_argument("--diagnose", action="store_true",
+                    help="Also print, per source, the gate window beside shorter windows and "
+                         "the recent/older split (read-only; answers when, not whether)")
     args = ap.parse_args()
 
     conn = connect()
@@ -394,8 +484,20 @@ def main():
                             retire_after_days=args.retire_after_days) for s in sources]
     results.sort(key=lambda x: {"HARD_STOP": 0, "DEMOTE_TO_PAPER": 1, "ALERT": 2, "OK": 3, "NO_DATA": 4, "RETIRED": 5}.get(x["status"], 5))
 
+    # Only the flagged sources get a breakdown: OK and RETIRED rows need none,
+    # and a HARD_STOP is the row an operator has to act on today.
+    diagnosis = []
+    if args.diagnose:
+        flagged = [r["source"] for r in results
+                   if r["status"] in ("HARD_STOP", "DEMOTE_TO_PAPER", "ALERT")]
+        diagnosis = [diagnose_source(cur, s) for s in flagged]
+
     if args.json:
-        print(json.dumps(results, indent=2, default=str))
+        if args.diagnose:
+            print(json.dumps({"sources": results, "diagnosis": diagnosis},
+                             indent=2, default=str))
+        else:
+            print(json.dumps(results, indent=2, default=str))
     else:
         live = [r for r in results if r["status"] != "RETIRED"]
         retired = [r for r in results if r["status"] == "RETIRED"]
@@ -414,6 +516,11 @@ def main():
             for r in retired:
                 print(f"  ⚫ {r['source']:<35} n={r['n']:>4} last={r['days_since_pick']}d ago "
                       f"WR={r['wr']:.0%} Sharpe={r['rolling_sharpe']:.2f} [RETIRED]")
+        if diagnosis:
+            print("\nDiagnosis of the flagged sources — shorter windows and the recent/older "
+                  "split. Read-only; this shows when the closes happened, it does not move a "
+                  "threshold.")
+            print_diagnosis(diagnosis)
 
     conn.close()
     return results

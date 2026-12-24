@@ -18,6 +18,7 @@ from __future__ import annotations
 import random
 import statistics
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -289,10 +290,13 @@ def test_liveness_maps_sources_and_skips_unknown_ages():
 class FakeDB:
     """Routes the monitor's three queries by SQL shape."""
 
-    def __init__(self, picks, liveness_rows=None, liveness_error=None):
+    def __init__(self, picks, liveness_rows=None, liveness_error=None, closed_at=None):
         self.picks = picks
         self.liveness_rows = liveness_rows
         self.liveness_error = liveness_error
+        # {source: [datetime, ...]} oldest first, same order as `picks[source]`.
+        self.closed_at = closed_at or {}
+        self.statements = []
         self.closed = False
 
     def cursor(self):
@@ -308,6 +312,7 @@ class FakeDBCursor:
         self.rows = []
 
     def execute(self, sql, params=None):
+        self.db.statements.append(sql)
         if "DATEDIFF" in sql:
             if self.db.liveness_error:
                 raise self.db.liveness_error
@@ -315,7 +320,14 @@ class FakeDBCursor:
         elif "DISTINCT source_system" in sql:
             self.rows = [{"source_system": s} for s in self.db.picks]
         else:
-            self.rows = _pct(self.db.picks[params[0]])
+            source = params[0]
+            rows = _pct(self.db.picks[source])
+            dates = self.db.closed_at.get(source) or []
+            if dates:
+                # _pct reverses, so row i is the (n-1-i)-th close of `dates`.
+                for i, row in enumerate(rows):
+                    row["closed_at"] = dates[len(rows) - 1 - i]
+            self.rows = rows
 
     def fetchall(self):
         return self.rows
@@ -373,4 +385,87 @@ def test_json_mode_is_parseable(monkeypatch, capsys):
     _, out, err = _run_main(monkeypatch, db, capsys, argv=["--json"])
     payload = json.loads(out)
     assert payload[0]["status"] == "RETIRED"
+    assert err == ""
+
+
+# ---- diagnosis mode (2026-12-24) -------------------------------------------
+# A HARD_STOP can rest on one old close: the gate reads the last 100 closes with
+# no date filter, and the 30-day liveness rule only retires a source that has
+# stopped emitting entirely. Diagnosis is what tells the two apart, so these
+# tests pin that it reads the same closes as the gate and that it changes the
+# verdict of nothing.
+
+def _days_ago(days, now=None):
+    now = now or datetime(2026, 12, 24, tzinfo=timezone.utc)
+    return now - timedelta(days=days)
+
+
+def test_diagnosis_reads_the_same_closes_the_gate_does():
+    db = FakeDB({"bond_scanner": DEAD_SOURCE})
+    cursor = db.cursor()
+    gate = check_source(cursor, "bond_scanner")
+    diag = mon.diagnose_source(cursor, "bond_scanner")
+    assert diag["windows"][0]["n"] == gate["n"] == 81
+    assert diag["windows"][0]["net_pct"] == pytest.approx(round(cursor.rows and
+        sum(float(r["pnl_pct"]) for r in cursor.rows) / len(cursor.rows), 3))
+    assert diag["windows"][0]["path_sigma"] == gate["drawdown_path_sigma"]
+    # Three windows over one fetch: the gate's, then 30 and 10 closes of it.
+    assert [w["n"] for w in diag["windows"]] == [81, 30, 10]
+    assert len(db.statements) == 2  # one per call, not one per window
+
+
+def test_diagnosis_separates_a_live_bleed_from_a_stale_cluster():
+    """Same last-100 verdict, opposite reading: everything recent vs all old."""
+    recent = [_days_ago(1)] * len(DEAD_SOURCE)
+    stale = [_days_ago(200)] * len(DEAD_SOURCE)
+    live = mon.diagnose_source(FakeDB({"s": DEAD_SOURCE}, closed_at={"s": recent}).cursor(), "s")
+    dead = mon.diagnose_source(FakeDB({"s": DEAD_SOURCE}, closed_at={"s": stale}).cursor(), "s")
+    assert live["recent"]["n"] == len(DEAD_SOURCE) and live["older"]["n"] == 0
+    assert dead["recent"]["n"] == 0 and dead["older"]["n"] == len(DEAD_SOURCE)
+    assert live["recent"]["net_pct"] < 0
+    assert live["windows"][0]["newest"].date().isoformat() == "2026-12-23"
+    assert dead["windows"][0]["oldest"].date().isoformat() == "2026-06-07"
+
+
+def test_diagnosis_window_dates_follow_the_fetch_order():
+    """`closed_at DESC` newest first, reversed into chronological order: the
+    10-close window must be the newest ten, not the oldest ten."""
+    dates = [_days_ago(100 - i) for i in range(100)]      # one per day, oldest first
+    returns = [0.01] * 90 + [-0.05] * 10                  # the loss cluster is newest
+    db = FakeDB({"s": returns}, closed_at={"s": dates})
+    diag = mon.diagnose_source(db.cursor(), "s")
+    assert diag["windows"][0]["net_pct"] > 0
+    assert diag["windows"][2]["n"] == 10
+    assert diag["windows"][2]["net_pct"] == pytest.approx(-5.0)
+    assert diag["windows"][1]["n"] == 30
+    assert diag["windows"][1]["net_pct"] == pytest.approx((20 * 1.0 - 10 * 5.0) / 30, abs=1e-6)
+
+
+def test_diagnose_prints_for_flagged_sources_only_and_moves_no_verdict(monkeypatch, capsys):
+    db = FakeDB({"bond_scanner": DEAD_SOURCE, "mega_mutation": HIGH_SHARPE},
+                liveness_rows=[{"source_system": "bond_scanner", "days_since_pick": 2},
+                               {"source_system": "mega_mutation", "days_since_pick": 1}])
+    plain, out_plain, _ = _run_main(monkeypatch, db, capsys)
+    db2 = FakeDB({"bond_scanner": DEAD_SOURCE, "mega_mutation": HIGH_SHARPE},
+                 liveness_rows=[{"source_system": "bond_scanner", "days_since_pick": 2},
+                                {"source_system": "mega_mutation", "days_since_pick": 1}])
+    flagged, out, _ = _run_main(monkeypatch, db2, capsys, argv=["--diagnose"])
+    assert [(r["source"], r["status"]) for r in plain] == \
+           [(r["source"], r["status"]) for r in flagged]
+    assert "Diagnosis of the flagged sources" in out
+    assert out.count("\nbond_scanner\n") == 1
+    assert "mega_mutation\n  last 100" not in out      # OK rows get no breakdown
+    assert out_plain.count("Diagnosis") == 0
+    assert "HARD_STOP" in out                          # the gate line still fires
+
+
+def test_diagnose_json_stays_parseable(monkeypatch, capsys):
+    import json
+
+    db = FakeDB({"bond_scanner": DEAD_SOURCE},
+                liveness_rows=[{"source_system": "bond_scanner", "days_since_pick": 2}])
+    _, out, err = _run_main(monkeypatch, db, capsys, argv=["--json", "--diagnose"])
+    payload = json.loads(out)
+    assert payload["sources"][0]["status"] == "HARD_STOP"
+    assert payload["diagnosis"][0]["source"] == "bond_scanner"
     assert err == ""
