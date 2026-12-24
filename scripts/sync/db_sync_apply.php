@@ -223,6 +223,12 @@ foreach ($entries as $entry) {
     if ($apply_result === 'applied') {
         $stats['applied']++;
         $applied_ids[] = $entry_id;
+    } elseif (strpos($apply_result, 'skipped:') === 0) {
+        // Destination already holds this row or a newer one, so there is nothing left to send.
+        // Counting it as skipped but still marking it prevents the same entry being re-exported
+        // on every run -- the source row is dead under LWW.
+        $stats['skipped']++;
+        $applied_ids[] = $entry_id;
     } elseif ($apply_result === 'skipped') {
         $stats['skipped']++;
     } elseif (strpos($apply_result, 'conflict:') === 0) {
@@ -314,7 +320,7 @@ function _apply_entry($conn, $tbl, $op, $pk, $row_data, $version, $changed, $str
     // ── DELETE ────────────────────────────────────────────────────────────
     if ($op === 'DELETE') {
         if ($local_row === null) {
-            return 'skipped'; // already gone
+            return 'skipped:gone'; // already gone, nothing to send
         }
         // DELETE wins if remote version >= local version
         if ($version >= $local_version) {
@@ -407,7 +413,7 @@ function _apply_entry($conn, $tbl, $op, $pk, $row_data, $version, $changed, $str
             }
         }
 
-        return 'skipped'; // local is newer or same
+        return 'skipped:current'; // local is newer or same
     }
 
     return 'skipped';
