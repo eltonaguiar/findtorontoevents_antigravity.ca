@@ -94,7 +94,11 @@ SOURCES: list[tuple[str, str | None, str]] = [
     ("genome/data/pumpwatch_v2_picks.json", "picks", "genome_mutations"),
     ("genome/data/rapid_fire_mutation_picks.json", "picks", "genome_mutations"),
     ("genome/data/confluence_mutation_picks.json", "picks", "genome_mutations"),
-    ("genome/data/battleground_mutation_picks.json", "picks", "genome_mutations"),
+    # 2026-12-24 (#2630 follow-up): producer ml_battleground/battleground_mutations.py
+    # L967 writes this list under "active_picks", not "picks", so the integrator scanned
+    # the file and found nothing. Both keys are tried, list-first, so a file that later
+    # gains "picks" keeps working.
+    ("genome/data/battleground_mutation_picks.json", ("picks", "active_picks"), "genome_mutations"),
     ("genome/data/mega_mutation_picks.json", "open_picks", "genome_mega_mutation"),
     ("genome/data/mutation_lab_picks.json", "picks", "genome_mutation_lab"),
     ("genome/data/momentum_scalp_picks.json", "picks", "genome_mutations"),
@@ -494,6 +498,16 @@ def _normalize_genome_mutation_lab(pick: dict) -> dict | None:
         "source_system": "genome_mutation_lab",
         "category": "crypto",
         "created_at": pick.get("timestamp", pick.get("generated_at", "")),
+        # 2026-12-24 (#2629): the producer already labels every pick this way -
+        # 27 of 27 in the live file carry trust_tier "SANDBOX" - and this
+        # normalizer was throwing all of it away, so downstream consumers saw
+        # a lab pick as if it had no provenance at all. Copied through, not
+        # invented: a pick without the field yields None and nothing changes.
+        # Strictly additive - no gate below reads these, so no pick is added,
+        # dropped or re-verdict-ed by this block.
+        "trust_tier": pick.get("trust_tier"),
+        "mutation_type": pick.get("mutation_type"),
+        "parent_strategy": pick.get("parent_strategy"),
     }
 
 
@@ -614,7 +628,16 @@ def integrate_isolated_signals(existing_picks: list[dict]) -> list[dict]:
 
         # Extract picks list
         if json_key:
-            picks_raw = raw.get(json_key, []) if isinstance(raw, dict) else []
+            # 2026-12-24: json_key may be a tuple of acceptable keys, because one
+            # producer wrote "active_picks" where every other writes "picks".
+            # Tried in order; the first present wins, so existing files are unaffected.
+            keys = json_key if isinstance(json_key, tuple) else (json_key,)
+            picks_raw = []
+            if isinstance(raw, dict):
+                for _k in keys:
+                    if _k in raw:
+                        picks_raw = raw.get(_k) or []
+                        break
         else:
             picks_raw = raw if isinstance(raw, list) else []
 

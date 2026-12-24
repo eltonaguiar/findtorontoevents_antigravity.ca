@@ -327,8 +327,23 @@ BINANCE_MIRRORS = [
 ]
 
 
+# 2026-12-24: the mirror loop used to `except Exception: continue` and return None,
+# so a total upstream outage - every mirror refusing - was indistinguishable from
+# "this symbol has no data". The committed artifact proved how bad that is:
+# fear_greed 13 (the other HTTP call worked) with symbols_scanned 0 and 0 picks, at
+# 09:23Z, 12:26Z AND 15:21Z, committed three-hourly as if it were a real scan.
+# Now every mirror's failure is recorded with its status code or exception, and the
+# caller can tell "no data for this symbol" from "the exchange refused all of them".
+FETCH_ERRORS: list[str] = []
+
+
 def fetch_klines(symbol: str, interval: str = "4h", limit: int = 300) -> list | None:
-    """Fetch klines from Binance with mirror rotation."""
+    """Fetch klines from Binance with mirror rotation.
+
+    Returns None only after every mirror has failed for this symbol; the reason for
+    each attempt is appended to FETCH_ERRORS so a total outage is visible in the log
+    and can fail the run instead of committing an empty artifact.
+    """
     import requests
     for base in BINANCE_MIRRORS:
         try:
@@ -338,8 +353,9 @@ def fetch_klines(symbol: str, interval: str = "4h", limit: int = 300) -> list | 
             }, timeout=15)
             if resp.status_code == 200:
                 return resp.json()
-        except Exception:
-            continue
+            FETCH_ERRORS.append(f"{symbol} {base} HTTP {resp.status_code}")
+        except Exception as exc:  # noqa: BLE001 - reported, never swallowed silently
+            FETCH_ERRORS.append(f"{symbol} {base} {type(exc).__name__}: {exc}")
     return None
 
 
@@ -954,6 +970,18 @@ def run_battleground_mutations():
 
     # Sort by confidence
     deduped.sort(key=lambda x: x["confidence"], reverse=True)
+
+    # 2026-12-24: a scan that reached the exchange for zero symbols is not a scan.
+    # The artifact it would commit is indistinguishable from "no signals today",
+    # and downstream import (forward-trade executor, signal integrator) then reads
+    # an empty pick list believing the market was quiet. Fail instead, with the
+    # per-mirror reasons, so the job goes red where someone will see it.
+    if symbols_scanned == 0:
+        sample = "; ".join(FETCH_ERRORS[:6]) or "no errors recorded"
+        print(f"\n  [FATAL] symbols_scanned=0 of {len(SYMBOLS)} - every kline fetch "
+              f"failed. Not writing {OUTPUT_FILE}.")
+        print(f"  [FATAL] first failures: {sample}")
+        raise SystemExit(2)
 
     output = {
         "system": "battleground_mutations",
