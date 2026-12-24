@@ -1,8 +1,10 @@
 # Sync all databases from findtorontoevents.ca  torontoevent.net
-# 1. Deploys export runner to source server, exports all 8 DBs
+# 1. Exports all 8 DBs ON THE RUNNER (tools/db_mirror_export.py) - no PHP file is
+#    deployed to the source webroot, so the credential map never leaves this runner
 # 2. Deploys import runner to target server
 # 3. POSTs each dump to the import runner on torontoevent.net
-# 4. Cleans up both temp scripts
+# 4. Cleans up both temp scripts; .github/workflows/db-sync-tmp-reaper.yml is the
+#    time-bounded guarantee that they are gone even when this job is killed
 name: "DB Sync: findtorontoevents.ca  torontoevent.net"
 
 on:
@@ -120,120 +122,40 @@ jobs:
       - name: Recover stale runner workspace
         uses: ./.github/actions/recover-workspace
         with:
-          required-files: scripts/db_export_runner.php
+          required-files: tools/db_mirror_export.py
 
 
       - name: Install dependencies
-        run: sudo apt-get install -y lftp
-
-      #  Deploy export runner to SOURCE (findtorontoevents.ca) 
-      - name: Deploy export runner to findtorontoevents.ca
-        env:
-          FTP_HOST: ${{ secrets.FTP_HOST }}
-          FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
-          FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
-          DB_CREDENTIALS_JSON: ${{ secrets.FINDTORONTOEVENTS_DB_CREDENTIALS }}
-          DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
         run: |
-          python3 - <<'PYEOF'
-          import os, json
-
-          db_creds_json = os.environ.get('DB_CREDENTIALS_JSON', '{}')
-          token         = os.environ.get('DB_SCRIPT_TOKEN', '')
-
-          try:
-              creds = json.loads(db_creds_json)
-          except Exception:
-              creds = {}
-
-          # Build PHP 5.2 array literal for per-DB credential map
-          cred_map_parts = []
-          for dbname, dbcreds in creds.items():
-              u = dbcreds[0].replace("'", "\\'")
-              p = dbcreds[1].replace("'", "\\'")
-              cred_map_parts.append(f"'{dbname}' => array('{u}', '{p}')")
-          cred_map_php = 'array(' + ', '.join(cred_map_parts) + ')' if cred_map_parts else 'array()'
-
-          with open('scripts/db_export_runner.php', 'r') as f:
-              content = f.read()
-
-          content = content.replace('EXPORT_TOKEN_PLACEHOLDER', token)
-          content = content.replace('array(); // EXPORT_DB_CRED_MAP', cred_map_php + '; // EXPORT_DB_CRED_MAP')
-
-          with open('/tmp/export_runner.php', 'w') as f:
-              f.write(content)
-          print(" Export runner prepared (PHP 5.2 compatible) with per-DB credentials")
-          PYEOF
-
-          # Lint BEFORE uploading. A PHP parse error on the host surfaces only as the host's
-          # generic "Server error!" page (HTTP 500) with no detail, which is unactionable; the
-          # runner's own PHP reports the file and line immediately.
-          if command -v php >/dev/null 2>&1; then
-            php -v | head -1
-            if ! php -l /tmp/export_runner.php; then
-              echo "::error::export runner failed PHP lint - not uploading a broken file"
-              exit 1
-            fi
-          else
-            echo "::warning::no php binary on this runner; skipping lint"
-          fi
-
-          # Every lftp call in this workflow is network-bounded. lftp's default TCP
-          # connect has no timeout of its own: against a host that blackholes SYN it
-          # sits in SYN-SENT until the job's own timeout-minutes (90) expires. Run
-          # 51662400648 (2026-12-24 20:34Z) burned the whole budget exactly that way -
-          # torontoevent.net stopped answering on 21/80/443 and the only signal was a
-          # job still IN_PROGRESS 20 minutes later.
-          cat > /tmp/lftp_src_deploy.script << LFTPEOF
-          set net:timeout 20
-          set net:max-retries 1
-          set net:reconnect-interval-base 3
-          set net:reconnect-interval-max 10
-          set ftp:ssl-force true
-          set ssl:verify-certificate no
-          set cmd:fail-exit yes
-          open -u "$FTP_USER","$FTP_PASS" "$FTP_HOST"
-          cd /findtorontoevents.ca
-          put /tmp/export_runner.php -o $EXPORT_SCRIPT_PATH
-          quit
-          LFTPEOF
-          if ! timeout 300 lftp -f /tmp/lftp_src_deploy.script; then
-            echo "::error::FTP deploy to the 50webs origin failed. If lftp printed '530 Login authentication failed', the credential pair is wrong for this host - the host is reachable (it answered 220) and the login, not the network, was refused. FTP_HOST takes secrets FTP_USERNAME_50WEBS + FTP_PASSWORD_50WEBS; secrets FTP_USER/FTP_PASS belong to FTP_SERVER and are rejected with 530 here."
-            exit 1
-          fi
-          echo " Export runner deployed to findtorontoevents.ca"
+          sudo apt-get install -y lftp
+          # The export runs on THIS runner now, so it needs the MySQL client library. The
+          # self-hosted image already has it; a fresh ubuntu-latest does not.
+          python3 -c 'import mysql.connector' 2>/dev/null \
+            || python3 -m pip install --quiet 'mysql-connector-python>=9.0'
 
       #  Deploy import runner to TARGET (torontoevent.net) 
       - name: Deploy import runner to torontoevent.net
-        # Bounded on purpose. Runs 51660544445 (20:21:09-20:59:21Z) and 51662400648
-        # (20:34:38-20:59:22Z, cancelled) printed "Import runner prepared" and then
-        # printed nothing for 38 minutes until the runner killed them; the only bound
-        # was the job's 90-minute timeout, which also terminated the always() cleanup,
-        # leaving the temp runners on both FTP servers. A healthy deploy of this runner
-        # takes a couple of minutes, so 10 fails fast without pinching a slow runner.
         timeout-minutes: 10
         env:
           DST_FTP_HOST: ${{ secrets.FTPGODADDYHOST_TE_DOTNET }}
           DST_FTP_USER: ${{ secrets.FTPGODADDYUSER }}
           DST_FTP_PASS: ${{ secrets.FTPGODADDYPASS }}
-          DST_DB_USER: ${{ secrets.TORONTOEVENT_DB_USER }}
-          DST_DB_PASS: ${{ secrets.TORONTOEVENT_DB_PASS }}
           DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
         run: |
           python3 - <<'PYEOF'
           import os, sys
 
-          db_user = os.environ.get('DST_DB_USER', '')
-          db_pass = os.environ.get('DST_DB_PASS', '')
           token   = os.environ.get('DB_SCRIPT_TOKEN', '')
 
-          # Fail fast on a missing required credential: a silent fallback only
-          # guarantees a login the mirror cannot accept (issue #2214 - the mirror
-          # has no 'admin' account, so a wrong user means 1045 on all ten DBs).
-          # Only secret NAMES are printed here, never their values.
+          # Fail fast on a missing nonce. Only secret NAMES are printed here, never values.
+          #
+          # 2026-12-24: the import runner no longer carries the database credentials at all.
+          # They used to be substituted into the PHP, which put a live MySQL password in a
+          # world-readable webroot (and in the host's own backups) for the length of every
+          # run. The nonce in X-DB-Nonce gates the endpoint; the login arrives in the POST
+          # body. Only the token is substituted now - a file still carrying
+          # IMPORT_NONCE_PLACEHOLDER refuses every request, including its own ping.
           missing = [name for name, value in (
-              ('TORONTOEVENT_DB_USER', db_user),
-              ('TORONTOEVENT_DB_PASS', db_pass),
               ('DB_SCRIPT_TOKEN', token),
           ) if not value]
           if missing:
@@ -243,9 +165,17 @@ jobs:
           with open('scripts/db_import_runner.php', 'r') as f:
               content = f.read()
 
-          content = content.replace('IMPORT_TOKEN_PLACEHOLDER', token)
-          content = content.replace('IMPORT_DB_USER_PLACEHOLDER', db_user)
-          content = content.replace('IMPORT_DB_PASS_PLACEHOLDER', db_pass)
+          content = content.replace('IMPORT_NONCE_PLACEHOLDER', token)
+
+          # The deploy must never upload a file that still knows the placeholder: that file
+          # would answer 404 to the workflow's own nonce, and the failure would read as a
+          # host/upload problem rather than a missing substitution.
+          leftover = [p for p in ('IMPORT_NONCE_PLACEHOLDER', 'IMPORT_DB_USER_PLACEHOLDER',
+                                  'IMPORT_DB_PASS_PLACEHOLDER') if p in content]
+          if leftover:
+              print("::error::import runner still contains " + ", ".join(leftover)
+                    + " after substitution - refusing to upload a file that cannot authenticate.")
+              sys.exit(1)
 
           with open('/tmp/import_runner.php', 'w') as f:
               f.write(content)
@@ -277,6 +207,10 @@ jobs:
       - name: Preflight import permissions on torontoevent.net
         env:
           DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
+          # The runner receives its MySQL login in the request BODY, so the deployed file
+          # never holds a password. Both are passed straight through to POST /__diag__.
+          DST_DB_USER: ${{ secrets.TORONTOEVENT_DB_USER }}
+          DST_DB_PASS: ${{ secrets.TORONTOEVENT_DB_PASS }}
         run: |
           set -uo pipefail
           URL="https://torontoevent.net/${{ env.IMPORT_SCRIPT_PATH }}"
@@ -306,10 +240,21 @@ jobs:
           jar = http.cookiejar.CookieJar()
           opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 
+          body_json = json.dumps({
+              'user': os.environ.get('DST_DB_USER', ''),
+              'pass': os.environ.get('DST_DB_PASS', ''),
+              'db': '__diag__',
+          }).encode()
+
           def fetch():
-              req = urllib.request.Request(f"{url}?token={token}&db=__diag__&dbs={dbs}")
+              # POST + X-DB-Nonce: the nonce must not sit in the URL (it would land in the
+              # host's access log), and the MySQL login must not sit in the deployed file.
+              req = urllib.request.Request(f"{url}?db=__diag__&dbs={dbs}", data=body_json,
+                                           method='POST')
               req.add_header('User-Agent', 'GitHub-Actions-DB-Sync/1.0')
               req.add_header('Accept', 'application/json')
+              req.add_header('Content-Type', 'application/json')
+              req.add_header('X-DB-Nonce', token)
               with opener.open(req, timeout=60) as r:
                   return r.status, r.read().decode('utf-8', 'replace')
 
@@ -381,109 +326,16 @@ jobs:
           print(f'All {len(required)} exported databases writable by the import user.')
           PYEOF
 
-      #  Verify export script is accessible 
-      - name: Verify export script deployed
+      # Export runs ON THE RUNNER. Before 2026-12-24 it ran inside a PHP file uploaded
+      # into the 50webs docroot, together with the full per-database credential map. That
+      # file answered the public internet: 403 {"error":"Forbidden"} / 21 bytes at
+      # 2026-12-24T20:23:02Z, which is proof of existence no matter what it answers. The
+      # export needs server-side MySQL access, and this runner has it (mysql.50webs.com
+      # allows the network; validated end-to-end against all 8 databases, 197 s).
+      - name: Export databases from mysql.50webs.com
         env:
-          DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
-          EXPORT_VERIFY_ATTEMPTS: '5'
-          EXPORT_VERIFY_DELAY_S: '20'
-        run: |
-          python3 - <<'PYEOF'
-          import json, os, sys, time, urllib.error, urllib.request
-
-          # 2026-12-24: this was a single curl and the FIRST non-2xx killed the run before a
-          # byte was exported. Run 51578287291 (11:53Z) died on one HTTP 500 whose body was the
-          # host's generic "Server error!" page - while the very same file bytes pinged fine at
-          # 07:05Z (run 51532448291) and scripts/db_export_runner.php has not changed since
-          # 2026-12-22T16:08Z (cac85a330). A 5xx here is a shared-host blip, not proof that the
-          # upload is broken: the import probe two steps earlier already retries this same host
-          # four times for exactly this class of reply. Retry, and fail only when every attempt
-          # fails - keeping 403 fatal, because a token mismatch cannot heal on its own.
-          script = os.environ.get('EXPORT_SCRIPT_PATH') or 'db_export_tmp.php'
-          token = os.environ.get('DB_SCRIPT_TOKEN', '')
-          url = f"https://findtorontoevents.ca/{script}?token={token}&db=__ping__"
-          attempts = max(1, int(os.environ.get('EXPORT_VERIFY_ATTEMPTS', '5')))
-          delay = max(0, int(os.environ.get('EXPORT_VERIFY_DELAY_S', '20')))
-
-          def fetch():
-              req = urllib.request.Request(url)
-              req.add_header('User-Agent', 'GitHub-Actions-DB-Sync/1.0')
-              req.add_header('Accept', 'application/json')
-              try:
-                  with urllib.request.urlopen(req, timeout=60) as r:
-                      return r.status, r.read().decode('utf-8', 'replace')
-              except urllib.error.HTTPError as e:
-                  try:
-                      body = e.read().decode('utf-8', 'replace')
-                  except Exception:
-                      body = ''
-                  return e.code, body
-              except Exception as e:
-                  return 0, f"transport error: {e}"
-
-          print(" Verifying export script is accessible...")
-          codes = []
-          body = ''
-          for attempt in range(1, attempts + 1):
-              status, body = fetch()
-              codes.append(status)
-              stripped = body.lstrip()
-              print(f"  attempt {attempt}/{attempts}: HTTP {status}, {len(body)} bytes")
-              if status == 403:
-                  # Two different 403s answer on this host: the script's own token check
-                  # (JSON `{"error":"Forbidden"}`) and mod_security refusing on request
-                  # rate (an HTML page saying `denied by modsecurity`, measured
-                  # 2026-12-24T20:32:48Z). The body separates them. Only the first is a
-                  # credential mismatch that retrying cannot fix; killing the run on the
-                  # firewall page discarded a run that a pause would have completed.
-                  lowered = body.lower()
-                  if any(marker.lower() in lowered for marker in (
-                          'denied by modsecurity', 'mod_security',
-                          'One moment, please', 'blocked by security policy')):
-                      print(f"  attempt {attempt}/{attempts}: HTTP 403 from the host's "
-                            f"firewall (mod_security), not the script's token check - "
-                            f"waiting for the block to lift")
-                      if attempt < attempts - 1:
-                          time.sleep(delay * attempt)
-                      continue
-                  print("::error::The deployed export script answered 403: the token in the file does not "
-                        "match secrets.DB_SCRIPT_TOKEN, or the placeholder was never substituted. That is a "
-                        "credential mismatch, so retrying cannot fix it. Nothing was exported.")
-                  sys.exit(1)
-              if status == 200 and stripped.startswith('{'):
-                  try:
-                      payload = json.loads(body)
-                  except Exception as exc:
-                      print(f"  body is not parseable JSON: {exc}")
-                  else:
-                      if payload.get('ping') is True:
-                          print("  Export script is reachable and returns valid JSON (ping=true)")
-                          sys.exit(0)
-                      print(f"::error::Export script answered HTTP 200 without ping=true: {body[:300]}")
-                      sys.exit(1)
-              else:
-                  print("  non-JSON body head: " + stripped[:300].replace("\n", " "))
-              if attempt < attempts:
-                  time.sleep(delay * attempt)
-
-          print(f"::error::The export script never returned valid JSON in {attempts} attempts "
-                f"(HTTP codes: {codes}). Nothing was exported. An HTTP 500 carrying the host's generic "
-                f"'Server error!' page means the shared host could not run PHP at all - check that the "
-                f"site serves other .php pages, then re-dispatch. Body head: {body.lstrip()[:300]!r}")
-          sys.exit(1)
-          PYEOF
-
-      #  Export databases one at a time (avoids PHP timeout) 
-      - name: Export databases from findtorontoevents.ca
-        env:
-          DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
-          # Same pairing as the Deploy step above, and for the same host: run 51650070462
-          # (2026-12-24) lost the deployed script from the docroot MID-RUN, so the export
-          # must be able to put it back. FTP_HOST takes FTP_USERNAME_50WEBS +
-          # FTP_PASSWORD_50WEBS; pairing it with FTP_USER/FTP_PASS answers 530.
-          FTP_HOST: ${{ secrets.FTP_HOST }}
-          FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
-          FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
+          # {db: [user, password]} - read in memory, never written into any file.
+          DB_CREDENTIALS_JSON: ${{ secrets.FINDTORONTOEVENTS_DB_CREDENTIALS }}
         run: |
           # 2026-12-24: this is a self-hosted, reused runner and /tmp survives between runs -
           # "Reset reused runner workspace" only resets $GITHUB_WORKSPACE. Two things leak across
@@ -496,1327 +348,11 @@ jobs:
           rm -rf /tmp/db_sync
           rm -f /tmp/db_sync_status.json
           mkdir -p /tmp/db_sync
-          echo " Exporting databases from findtorontoevents.ca (one database at a time, ${EXPORT_MAX_WORKERS:-2} tables in parallel, budget ${EXPORT_BUDGET_S:-3600}s)..."
 
-          python3 - <<'PYEOF'
-          import urllib.request, urllib.error, json, os, time, sys, gzip, base64
-          import urllib.parse
-          import subprocess, threading
-          from concurrent.futures import ThreadPoolExecutor
-
-          # 2026-12-24: this step fetched every table of every database strictly one
-          # at a time, and each request may burn 3 attempts x 300 s timeout plus
-          # 2 x 10 s backoff (~15 min) before it gives up on ONE table. With 8
-          # databases that is unbounded, which is how runs 252 and 253 died at the
-          # job cap mid-export. Two fixes: fetch tables concurrently, and stop
-          # starting new tables once EXPORT_BUDGET_S is spent so Upload and Import
-          # still run on what was exported instead of the whole job being cancelled.
-          START = time.time()
-          # 2026-12-24 (run 51585584897): four concurrent dumps were enough to push the
-          # shared host into a refusal window. Same minutes, measured off-box: the static
-          # index.html served 200 / 363268 B throughout, while the PERMANENT
-          # /discord-interactions.php answered 405 (PHP/5.2.17, healthy) and then 500/503
-          # on 12 of 24 sequential requests, failures clustering at 1.55 s vs 0.15-0.25 s
-          # when healthy. So the 398 stocks tables that answered 500 did so because the
-          # host was refusing, not because of their payload - the 79 fetched before that
-          # window were fine, and 5 other databases exported cleanly in the same run.
-          # Two tables at a time is still 2x serial and stays under that load.
-          MAX_WORKERS = int(os.environ.get('EXPORT_MAX_WORKERS', '2'))
-          # Measured 2026-12-24 (run 51656031176): with MAX_WORKERS=2 the FIRST wave of
-          # `ejaguiar1_stocks` (477 tables) was enough to kill the vhost. Two table
-          # requests each held a PHP child that wrote nothing until its dump finished,
-          # the host's FcgidIOTimeout (40 s) killed one at 44.7 s, and /fc/api/ping.php
-          # then answered 500 for 5m44s. The health probe added earlier held correctly for
-          # 9 consecutive probes - it just cannot un-break a pool that is already dead,
-          # so the load that breaks it has to go. A database with this many tables pins
-          # one lane; scripts/db_export_runner.php now also emits a keepalive every 5 s,
-          # which is the half that makes a slow table survive at all.
-          BIG_DB_TABLES = int(os.environ.get('EXPORT_BIG_DB_TABLES', '120'))
-          # A deferred re-run re-exports the database from its first table, so it needs the
-          # room to make progress: below this much export budget left, leaving the leftovers
-          # to the next scheduled run is the honest choice (the mirror keeps the partial
-          # dump either way, and import only replaces the tables the dump carries).
-          DEFER_MIN_S = int(os.environ.get('EXPORT_DEFER_MIN_S', '600'))
-          BUDGET_S = int(os.environ.get('EXPORT_BUDGET_S', str(60 * 60)))
-          # scripts/db_export_runner.php sets set_time_limit(600). A client that gives up
-          # EARLIER than the server cannot tell "still working" from "dead": the server
-          # keeps going and the client retries from scratch, so a table whose dump needs
-          # 300-600 s could never complete. Keep the client just outside the server's
-          # own limit so a real timeout comes back as a response instead.
-          SERVER_LIMIT_S = int(os.environ.get('EXPORT_SERVER_LIMIT_S', '600'))
-          TABLE_TIMEOUT_S = int(os.environ.get('EXPORT_TABLE_TIMEOUT_S', str(SERVER_LIMIT_S + 20)))
-
-          def elapsed() -> str:
-              return f"{time.time() - START:.0f}s"
-
-          token = os.environ.get('DB_SCRIPT_TOKEN', '')
-          base_url = "https://findtorontoevents.ca/db_export_tmp.php"
-
-          databases = [
-              'ejaguiar1_deals',
-              'ejaguiar1_events',
-              'ejaguiar1_favcreators',
-              'ejaguiar1_memecoin',
-              'ejaguiar1_news',
-              'ejaguiar1_sportsbet',
-              'ejaguiar1_stocks',
-              'ejaguiar1_tvmoviestrailers',
-          ]
-
-          def _reason(exc) -> str:
-              """The exception plus, for an HTTP error, what the host actually said.
-
-              "HTTP Error 500: Internal Server Error" is the status line every PHP fatal
-              shares, so a run that fails on ten tables cannot tell a memory exhaustion
-              from a missing extension from a proxy rejecting one query. The body is where
-              the host says which. It is scrubbed of the token and cut short, because this
-              text goes into a public Actions log.
-              """
-              cached = getattr(exc, '_omp_reason', None)
-              if cached:
-                  return cached
-              text = str(exc)
-              if getattr(exc, 'code', None) is None:
-                  return text
-              try:
-                  # The body can be read once; every later caller needs the same text.
-                  body = exc.read(2000).decode('utf-8', 'replace')
-              except Exception:
-                  return text
-              body = ' '.join(body.split())
-              for secret in (token, urllib.parse.quote(token, safe='')):
-                  if secret:
-                      body = body.replace(secret, '***')
-              if body:
-                  text = f"{text} <- {body[:300]}"
-              exc._omp_reason = text
-              return text
-
-          def fetch_json(url, attempts=3, label="", timeout=300):
-              """GET a JSON endpoint with a few retries; returns (data, err)."""
-              last = None
-              for attempt in range(attempts):
-                  try:
-                      req = urllib.request.Request(url)
-                      req.add_header('User-Agent', 'GitHub-Actions-DB-Sync/1.0')
-                      with urllib.request.urlopen(req, timeout=timeout) as resp:
-                          body = resp.read()
-                      if not body:
-                          raise ValueError("empty response body")
-                      return json.loads(body), None
-                  except Exception as exc:
-                      last = exc
-                      print(f"    {label} attempt {attempt + 1} failed: {_reason(exc)}")
-                      if attempt < attempts - 1:
-                          time.sleep(10)
-              return None, last
-
-          # The site's OWN health, not a table's. Measured 2026-12-24 (run 51650070462):
-          # with MAX_WORKERS=2 the vhost answered 500 on every PHP request from 19:11:41
-          # to 19:18:16 - static files served 200 throughout, and tdotevent.ca on the
-          # same server, account and database served 200 with no export running - then
-          # recovered at 19:18:47, within 31 s of the export step ending. A second sample
-          # at 19:21:06 caught it failing again. Each export table pins a PHP child for
-          # up to its 600 s set_time_limit, so starting the next table while the site
-          # cannot answer a trivial request is what starves it. The earlier reading
-          # (4 workers too many, so use 2) had the cause right and the threshold wrong:
-          # 2 still saturates it. Waiting is the only cure, and an export that finishes
-          # slower is worth more than a site that answers 500 to its own users.
-          SITE_PROBE_URL = os.environ.get('EXPORT_SITE_PROBE_URL',
-                                          'https://findtorontoevents.ca/fc/api/ping.php')
-          SITE_PROBE_TTL_S = int(os.environ.get('EXPORT_SITE_PROBE_TTL_S', '20'))
-          SITE_WAIT_S = int(os.environ.get('EXPORT_SITE_WAIT_S', '30'))
-          # Bounded on purpose: a probe broken for its own reasons must not stall the
-          # export forever, so after this many consecutive holds the export proceeds
-          # and says so in the log.
-          SITE_MAX_HOLD = int(os.environ.get('EXPORT_SITE_MAX_HOLD', '20'))
-          # Statuses that mean "the host will not answer now" and clear on their own:
-          # the PHP pool giving up (500/502/503/504) and mod_security's rate block (412,
-          # measured on 2026-12-24 as `denied by modsecurity` on every request after ~180
-          # in 25 s) or its overload answer (429). A 412 has nothing to do with the table
-          # asked for, only with the rate that produced it, which is why waiting is the
-          # cure and why it belongs with the 5xx family in every "wait and retry" branch.
-          REFUSAL_CODES = frozenset((412, 429, 500, 502, 503, 504))
-          # 2026-12-24: a 403 is TWO different facts on this host, and the code alone
-          # cannot tell them apart. scripts/db_export_runner.php answers a wrong token
-          # with `403` + JSON `{"error":"Forbidden"}`; mod_security answers a refused
-          # request with `403` + an HTML page saying `denied by modsecurity`. Observed
-          # together in the same hour (20:32:48Z, a one-database probe on the runner:
-          # `HTTP Error 403: Forbidden <- <!DOCTYPE html><p>denied by modsecurity`),
-          # against 200 for the workflow's own User-Agent on every ping.
-          #
-          # So 403 keeps its fatal meaning only when the body is the script's own
-          # refusal. A firewall page is a REFUSAL: it opens on request rate, says
-          # nothing about the token or the table, and clears by waiting - treating it
-          # as a credential mismatch aborts a run that a pause would have finished
-          # (the Verify step does exactly that today; see below).
-          WAF_BODY_MARKERS = ('denied by modsecurity', 'mod_security',
-                              'One moment, please', 'blocked by security policy')
-          _site = {'at': 0.0, 'busy': False}
-
-          def site_busy() -> bool:
-              """True when this vhost cannot serve a trivial PHP request right now."""
-              now = time.time()
-              if now - _site['at'] < SITE_PROBE_TTL_S:
-                  return _site['busy']
-              busy = False
-              try:
-                  req = urllib.request.Request(SITE_PROBE_URL)
-                  req.add_header('User-Agent', 'GitHub-Actions-DB-Sync/1.0')
-                  with urllib.request.urlopen(req, timeout=15) as resp:
-                      busy = resp.status >= 500
-              except urllib.error.HTTPError as exc:
-                  # 412/429 from the site's OWN endpoint is the same fact as a 500: the
-                  # vhost will not answer right now. Reading it as healthy is what let a
-                  # mod_security block run on to 180+ requests on 2026-12-24.
-                  busy = (500 <= exc.code < 600 or exc.code in REFUSAL_CODES
-                          or _is_waf_block(exc))
-              except Exception:
-                  # No answer is not proof the site is unhealthy; reading it as healthy
-                  # keeps a network blip from stalling an export that is fine.
-                  busy = False
-              _site['at'] = now
-              _site['busy'] = busy
-              return busy
-
-          def _server_code(exc) -> int:
-              """The host's 5xx status, or 0 when this failure is not the host refusing.
-
-              500 and 503 mean different things and deserve different waits: 500 is one
-              request the host gave up on, 503 is the host saying "not now" to everything.
-              """
-              code = getattr(exc, 'code', None)
-              return code if isinstance(code, int) and 500 <= code < 600 else 0
-
-          def _is_waf_block(exc) -> bool:
-              """True when the host's firewall, not the script, answered 403.
-
-              Reads the body `_reason` caches. A 403 whose body is the export script's
-              own `{"error":"Forbidden"}` is a token mismatch and stays fatal; an HTML
-              page naming the firewall is a rate block and must be waited out.
-              """
-              if getattr(exc, 'code', None) != 403:
-                  return False
-              text = _reason(exc).lower()
-              return any(marker.lower() in text for marker in WAF_BODY_MARKERS)
-
-          def _refusal_code(exc) -> int:
-              """The status when the HOST refused this request, 5xx or WAF; else 0.
-
-              `_server_code` answers "which 5xx", and every wait in this step is chosen by
-              comparing those codes. A Web Application Firewall block is not a 5xx, so it
-              was code 0 - "this table's own contract fault" - and run 51657091584 turned
-              one block into two lost databases: the list ladder broke on the first 412
-              (`not _server_code(err)`) and went on to the next database, and every table
-              request that met the block was dropped as unretryable.
-
-              Refusal codes are the ones that clear by waiting: this host's PHP pool
-              exhaustion (500/502/503/504) and mod_security's 412 and 429. A block opens
-              on request RATE, so it is host-shaped: it must never be read as a fact about
-              one table. A 403 is answered by BOTH the token check and the firewall, so it
-              is resolved by `_is_waf_block` from the body rather than by the code alone:
-              the token check's JSON refusal stays fatal, the firewall's HTML page joins
-              the refusal family.
-              """
-              code = getattr(exc, 'code', None)
-              if not isinstance(code, int):
-                  return 0
-              if code == 403:
-                  # Fatal only when the script itself refused the token.
-                  return 403 if _is_waf_block(exc) else 0
-              return code if code in REFUSAL_CODES else 0
-
-          # A refusal window on this host is MINUTES long, so one wait has to grow past
-          # it instead of repeating a short one. Run 51589533963 refused every request
-          # from 12:58 to 13:10 - thirteen consecutive minutes - so the ladder starts
-          # short and ends at 480 s. The cumulative wait is the point: a host that is
-          # refusing right now is not helped by asking it again 15 s later, and the
-          # window is host-wide, so the FIRST database to meet it pays the wait and the
-          # databases after it start once the window has closed. The list call walks
-          # the ladder once, then fails that database; the table loop repeats the last
-          # rung until MAX_WAIT_S, because a database that already holds most of its
-          # tables is worth more waiting than one whose table list never arrived.
-          PAUSES = (30, 60, 120, 240, 300, 480)
-
-          # 2026-12-24: the deployed export script can disappear from the docroot while a run
-          # is using it. Run 51650070462 answered every request until 19:22:14Z, then the host
-          # returned 500 for ~2 min and 404 from 19:24:26Z onward - with a 992-byte Apache
-          # "Object not found!" body, which is the static-file-missing page, not PHP running.
-          # The file was simply gone: nothing in this workflow removes it before Cleanup
-          # (which runs after Import), no other scheduled workflow of this repo deletes that
-          # path (checked by census over the runner _diag logs of 2026-12-24), and the export
-          # step still holds the exact bytes it uploaded at /tmp/export_runner.php. So a 404
-          # at the listing boundary is recoverable in seconds instead of costing databases:
-          # ejaguiar1_tvmoviestrailers was lost outright and stocks' deferred re-run could
-          # not even list its tables, ending the run at 6/8 with a dump it never refreshed.
-          #
-          # The heal is deliberately narrow. It fires ONLY on HTTP 404 (a 500/503 is the host
-          # refusing to run PHP, which re-uploading does not fix and the ladder already
-          # waits out), it is single-flight across the two worker threads, and it is capped
-          # so a docroot that keeps dropping the file cannot turn into an upload loop. A 404
-          # on a TABLE request is not handled here: there the whole script is answering, so
-          # the table, not the deployment, is what the host says is missing.
-          script_path = os.environ.get('EXPORT_SCRIPT_PATH') or 'db_export_tmp.php'
-          heal_enabled = os.environ.get('EXPORT_HEAL_ENABLED', '1') != '0'
-          heal_cooldown_s = int(os.environ.get('EXPORT_HEAL_COOLDOWN_S', '60'))
-          heal_max = int(os.environ.get('EXPORT_HEAL_MAX', '3'))
-          heal_ping_attempts = max(1, int(os.environ.get('EXPORT_HEAL_PING_ATTEMPTS', '5')))
-          heal_ping_delay_s = max(0, int(os.environ.get('EXPORT_HEAL_PING_DELAY_S', '6')))
-
-          _heal_lock = threading.Lock()
-          # 'tries' counts ATTEMPTS, not successes: an upload that lands while the host keeps
-          # refusing to serve it must still spend the cap, or a docroot that never serves the
-          # file again turns the export into an upload loop.
-          _heal_state = {'last': 0.0, 'tries': 0, 'failed': 0}
-
-          def _ping_once() -> bool:
-              """One attempt at the Verify step's contract: HTTP 200 whose JSON says ping."""
-              url = f"https://findtorontoevents.ca/{script_path}?token={token}&db=__ping__"
-              try:
-                  req = urllib.request.Request(url)
-                  req.add_header('User-Agent', 'GitHub-Actions-DB-Sync/1.0')
-                  req.add_header('Accept', 'application/json')
-                  with urllib.request.urlopen(req, timeout=60) as resp:
-                      body = resp.read().decode('utf-8', 'replace')
-              except Exception as exc:
-                  print(f"     heal: ping failed: {_reason(exc)}")
-                  return False
-              try:
-                  return json.loads(body).get('ping') is True
-              except Exception:
-                  print(f"     heal: ping answered non-JSON: {body.lstrip()[:200]!r}")
-                  return False
-
-          def _redeploy() -> bool:
-              """Put /tmp/export_runner.php back at the docroot path (the Deploy step's recipe)."""
-              host = os.environ.get('FTP_HOST', '')
-              user = os.environ.get('FTP_USER', '')
-              password = os.environ.get('FTP_PASS', '')
-              if not (host and user and password):
-                  print("     heal: no source FTP credentials in this step's env "
-                        "(FTP_HOST/FTP_USER/FTP_PASS) - cannot redeploy")
-                  return False
-              if not os.path.exists('/tmp/export_runner.php'):
-                  print("     heal: /tmp/export_runner.php is gone - cannot redeploy")
-                  return False
-              script = '/tmp/lftp_src_heal.script'
-              try:
-                  with open(script, 'w') as fh:
-                      fh.write('set net:timeout 20\n'
-                               'set net:max-retries 1\n'
-                               'set net:reconnect-interval-base 3\n'
-                               'set net:reconnect-interval-max 10\n'
-                               'set ftp:ssl-force true\n'
-                               'set ssl:verify-certificate no\n'
-                               'set cmd:fail-exit yes\n'
-                               f'open -u "{user}","{password}" "{host}"\n'
-                               'cd /findtorontoevents.ca\n'
-                               f'put /tmp/export_runner.php -o {script_path}\n'
-                               'quit\n')
-                  os.chmod(script, 0o600)
-                  proc = subprocess.run(['lftp', '-f', script], capture_output=True,
-                                        text=True, timeout=120)
-              except Exception as exc:
-                  print(f"     heal: redeploy could not run lftp: {exc}")
-                  return False
-              finally:
-                  # The script carries the password; this runner is reused between jobs.
-                  try:
-                      os.unlink(script)
-                  except OSError:
-                      pass
-              if proc.returncode != 0:
-                  detail = ' '.join(((proc.stderr or '') + ' ' + (proc.stdout or '')).split())
-                  print(f"     heal: FTP redeploy failed (rc={proc.returncode}): {detail[:300]}")
-                  return False
-              return True
-
-          def _heal(reason: str) -> bool:
-              """Re-upload the export script once and wait for it to serve again.
-
-              Held under the lock for the whole heal: the other worker thread must wait for
-              the result instead of starting a second upload to the same host.
-              """
-              if not heal_enabled:
-                  print(f"     heal: {reason}; healing disabled by EXPORT_HEAL_ENABLED=0")
-                  return False
-              with _heal_lock:
-                  now = time.time()
-                  if _heal_state['tries'] >= heal_max:
-                      print(f"     heal: {reason}; already tried {_heal_state['tries']}x this "
-                            f"run ({_heal_state['failed']} of them did not restore the script, "
-                            f"cap {heal_max}), not trying again")
-                      return False
-                  if now - _heal_state['last'] < heal_cooldown_s:
-                      print(f"     heal: {reason}; a redeploy ran "
-                            f"{now - _heal_state['last']:.0f}s ago (< {heal_cooldown_s}s), "
-                            f"not repeating")
-                      return False
-                  _heal_state['last'] = now
-                  _heal_state['tries'] += 1
-                  print(f"     heal: {reason}; redeploying from /tmp/export_runner.php "
-                        f"({elapsed()})")
-                  if not _redeploy():
-                      _heal_state['failed'] += 1
-                      return False
-                  for attempt in range(1, heal_ping_attempts + 1):
-                      if _ping_once():
-                          print(f"     heal: the export script serves again (ping ok on "
-                                f"attempt {attempt}/{heal_ping_attempts}, {elapsed()})")
-                          return True
-                      if attempt < heal_ping_attempts:
-                          time.sleep(heal_ping_delay_s)
-                  print(f"     heal: redeployed, but the script never answered ping=true in "
-                        f"{heal_ping_attempts} attempts; the 404 is not a missing file")
-                  _heal_state['failed'] += 1
-                  return False
-
-          # A database that ends its pass with tables missing is queued ONCE more, at the
-          # END of the queue, so its leftovers are retried after every other database has
-          # had its turn. The refusal it hit is host-wide, not per-table: a later database
-          # answering is the evidence that window closed, and its turn costs seconds where
-          # waiting inside the failed pass spends the whole budget. Run 51641287262 refused
-          # stocks' at_local_picks from 100s to 2114s, marked 398 tables failed, and the
-          # export ended 7/8 with nothing left to retry: the ladder's cap was spent on one
-          # table instead of on the 397 not yet attempted.
-          #
-          # 2026-12-24: tables the RUNNER itself declined, with its own reason, keyed by
-          # `<db>.<table>`. They are not failures of this run and not retryable: the
-          # runner refuses a table whose catalogue size says its dump cannot fit one
-          # request (EXPORT_MAX_TABLE_BYTES), because holding that child is what answers
-          # 500 to every PHP request on the vhost. Reported as warnings each run - the
-          # mirror keeps its earlier copy, which is a stale-table fact worth seeing - but
-          # a refusal is not something a retry or a pause can fix, so it must not turn the
-          # run red and teach the next reader to ignore the alert. Keyed, not a list, so a
-          # deferred re-run replaces its entry instead of repeating it.
-          declined = {}
-          # 2026-12-24: per-table dump seconds, printed as each table lands. The guard's
-          # byte ceiling is compared against a catalogue ESTIMATE that under-reads by up
-          # to 10x here (at_filter_log: 131.3 MB catalogued, 196.9 MB of text), so the
-          # only way to set the next ceiling from evidence instead of argument is to print
-          # what each table actually cost. Keyed, so a retry overwrites its own number.
-          table_secs = {}
-          queue = list(databases)
-          attempted = set()
-          done = set()        # databases whose dump on disk is complete
-          db_errors = {}      # dbname -> errors of its LAST attempt, so a recovered
-                              # database stops failing the run
-          landed = {}         # dbname -> tables in the dump on disk, newest attempt
-          db_index = 0
-
-          # One TABLE per request. Dumping a whole database in a single call is what killed
-          # stocks: the export holds the dump, its gzip and its base64 at once inside a 512 MB
-          # PHP limit. Per-table requests keep every response small, and the runner
-          # reassembles the database locally, where memory is free.
-          while db_index < len(queue):
-              dbname = queue[db_index]
-              db_index += 1
-              is_retry = dbname in attempted
-              attempted.add(dbname)
-              # The retry REPLACES this database's error list: a run that recovers must not
-              # still be reported as failed, and a run that recovers fewer tables must not
-              # read as one that recovered all of them.
-              db_errors.pop(dbname, None)
-              print(f"\n Exporting {dbname}..." + (" (deferred re-run)" if is_retry else ""))
-
-              def _defer():
-                  """Queue this database for ONE more pass if it is worth another.
-
-                  Called only on the paths that leave tables undumped. A deferred pass
-                  re-lists and re-exports the whole database rather than merging the
-                  missing tables into the dump already on disk: one vintage in the file,
-                  no foreign-key ordering to get wrong, and the pass is capped at one.
-                  """
-                  if is_retry or dbname in queue[db_index:]:
-                      return
-                  left = BUDGET_S - (time.time() - START)
-                  if left < DEFER_MIN_S:
-                      print(f"   {dbname}: not queueing a deferred re-run, {int(left)}s of "
-                            f"budget left (< {DEFER_MIN_S}s) ({elapsed()})")
-                      return
-                  queue.append(dbname)
-                  print(f"   {dbname}: queued for one deferred re-run after the remaining "
-                        f"{len(queue) - db_index - 1} database(s) ({elapsed()})")
-
-              # 2026-12-24: this call used to be unguarded. fetch_json allows 300 s x 3
-              # attempts + 2 x 10 s sleeps (~920 s), so eight listings alone could
-              # exhaust the whole budget and the job cap before a single table moved.
-              _remaining = BUDGET_S - (time.time() - START)
-              if _remaining <= 0:
-                  db_errors[dbname] = [f"{dbname}: skipped, export budget {BUDGET_S}s "
-                                       f"spent before the table list"]
-                  print(f"\n::warning::skipping {dbname}: budget exhausted before listing")
-                  continue
-              # 2026-12-24: list_tables=1 is answered by the runner's SHOW TABLES
-              # path and returns names only. Until this change it was ignored, so the
-              # "list" call WAS the whole dump - which is how a 300 s client cap and a
-              # failed attempt turned into 3 x 300 s + backoff for one database. Keep
-              # the timeout that outlives the server's own 600 s (the response still
-              # carries a dump when the deployed runner predates the listing).
-              #
-              # attempts=1 here, not 3: three attempts 10 s apart cannot outlast a
-              # refusal window and cost 2 x 10 s that the ladder below spends better.
-              # tvmoviestrailers lost its whole database that way on run 51589533963 -
-              # the list call answered 500 on all 3 attempts.
-              list_timeout = max(15, min(TABLE_TIMEOUT_S, int(_remaining)))
-              list_url = f"{base_url}?token={token}&db={dbname}&list_tables=1"
-              listing, err = fetch_json(list_url, attempts=1, timeout=list_timeout,
-                                        label=f"{dbname} list")
-              # `_refusal_code`, not `_server_code`: a 412 here is a block that lifts by
-              # itself, and breaking on it abandoned the database without one wait.
-              for _wait in PAUSES:
-                  if listing is not None or not _refusal_code(err):
-                      break
-                  if BUDGET_S - (time.time() - START) < _wait + list_timeout:
-                      print(f"   {dbname}: table list refused ({err}), but the remaining "
-                            f"budget cannot cover another {_wait}s wait")
-                      break
-                  print(f"   {dbname}: table list refused ({err}), idling {_wait}s ({elapsed()})")
-                  time.sleep(_wait)
-                  listing, err = fetch_json(list_url, attempts=1, timeout=list_timeout,
-                                            label=f"{dbname} list")
-              if listing is None and getattr(err, 'code', None) == 404:
-                  # The docroot answered Apache's own "Object not found!", so the deployed
-                  # script is gone rather than refusing. Put it back and re-ask once; the
-                  # budget is re-read because the heal just spent some of it.
-                  if _heal(f"{dbname}: table list answered 404 (the deployed script is missing)"):
-                      _left = BUDGET_S - (time.time() - START)
-                      if _left > 15:
-                          list_timeout = max(15, min(TABLE_TIMEOUT_S, int(_left)))
-                          listing, err = fetch_json(list_url, attempts=1, timeout=list_timeout,
-                                                    label=f"{dbname} list after redeploy")
-                      else:
-                          print(f"   {dbname}: redeployed, but only {int(_left)}s of budget "
-                                f"is left for the table list")
-              if listing is None:
-                  db_errors[dbname] = [
-                      f"{dbname}: table list failed: {_reason(err) if err else 'unknown'}"
-                      + (f", the dump keeps the {landed[dbname]} table(s) of the earlier pass"
-                         if landed.get(dbname) else "")]
-                  _defer()
-                  continue
-
-              _dumps = listing.get('dumps') or {}
-              _payload = _dumps.get(dbname)
-
-              # 2026-12-24: a whole-database payload is not a table list. When the
-              # runner answers with dumps[dbname] = <base64 string>, the old
-              # `tables = [...]` + `[x for x in tables if isinstance(x, str)]`
-              # iterated that string one base64 CHARACTER at a time: run
-              # 51532448291 (2026-12-24 07:05Z) made 3,496 requests for 8
-              # databases, spent 45m05s, wrote no dump, and the job was recorded
-              # `cancelled` with Upload/Import skipped and no alert. The response
-              # already holds the entire database, so write it straight out.
-              if isinstance(_payload, str) and _payload:
-                  try:
-                      _sql = gzip.decompress(base64.b64decode(_payload))
-                  except Exception as exc:
-                      db_errors[dbname] = [
-                          f"{dbname}: whole-dump payload did not decode: {exc}"]
-                      print(f"::warning title=db-sync decode::{dbname}: {exc}")
-                      continue
-                  out_path = f"/tmp/db_sync/{dbname}.b64gz"
-                  with open(out_path, 'w') as f:
-                      f.write(_payload)
-                  size_kb = os.path.getsize(out_path) / 1024
-                  print(f"   {dbname}: whole-database payload "
-                        f"{len(_sql) / 1048576:.1f} MB SQL -> {size_kb:.1f} KB "
-                        f"(compressed), {elapsed()} total")
-                  done.add(dbname)
-                  continue
-
-              tables = _payload or []
-              if isinstance(tables, list) and tables and isinstance(tables[0], dict):
-                  tables = [x.get('name', '') for x in tables]
-              tables = [x for x in tables if isinstance(x, str) and x]
-              if not tables:
-                  # 2026-12-24 (run 51585584897): ejaguiar1_deals answered dumps[db] = []
-                  # with an empty errors list - the database genuinely has no tables, and
-                  # an empty database cannot make the mirror stale. Count it exported with
-                  # no dump file (nothing to upload or import) instead of failing the run;
-                  # a listing that DID report errors keeps the failing path below.
-                  if not listing.get('errors'):
-                      print(f"   {dbname}: 0 tables (database is empty)")
-                      done.add(dbname)
-                      continue
-                  db_errors[dbname] = [
-                      f"{dbname}: no tables returned: {listing.get('errors')}"]
-                  _defer()
-                  continue
-              print(f"   {len(tables)} table(s): {', '.join(tables[:6])}"
-                    + (" ..." if len(tables) > 6 else ""))
-
-              def _fetch_table(table):
-                  key = f"{dbname}.{table}"
-                  _t_sent = time.time()
-                  # One attempt with a timeout that outlives the server's own 600 s
-                  # set_time_limit. The default 3 x 300 s + 2 x 10 s = 920 s worst case
-                  # was both longer AND useless: a dump taking 300-600 s was aborted
-                  # client-side every time, then retried from scratch. Worst case per
-                  # table is now 620 s, and a genuine server timeout is observable.
-                  data, err = fetch_json(
-                      f"{base_url}?token={token}&db={dbname}&table={table}",
-                      attempts=1, timeout=TABLE_TIMEOUT_S, label=f"{key}")
-                  if data is None:
-                      # A refusal code, so the pass retries the table and the ladder below
-                      # can tell a block from a table whose payload the host cannot build.
-                      return table, None, f"{key}: {_reason(err)}", _refusal_code(err)
-                  dumps = data.get('dumps') or {}
-                  # No fallback to dumps[dbname]: with the table= mode that key is
-                  # never written, and if an older runner answers a table request with
-                  # the whole database, writing it under this table's name would
-                  # duplicate every other table on import.
-                  b64 = dumps.get(key)
-                  if not b64:
-                      # 2026-12-24: the runner may answer 200 with `errors` and no dump,
-                      # which is a refusal it chose, not a broken response. Surfacing the
-                      # reason is what lets the caller tell "this table cannot be exported
-                      # in one request" apart from a contract fault - and stop re-sending
-                      # it, which is what armed the FastCGI stall nine times in run
-                      # 51650070462. `runner refused: ` is the marker the caller matches.
-                      _errs = data.get('errors') or []
-                      if _errs:
-                          _why = '; '.join(str(e) for e in _errs[:2])
-                          if _why.startswith(key + ': '):
-                              _why = _why[len(key) + 2:]
-                          return table, None, f"{key}: runner refused: {_why}", 0
-                      # A missing key is a contract fault, never a retryable one.
-                      return table, None, f"{key}: not in response ({list(dumps)[:3]})", 0
-                  try:
-                      chunk = gzip.decompress(base64.b64decode(b64))
-                  except Exception as exc:
-                      return table, None, f"{key}: decode failed: {exc}", 0
-                  table_secs[key] = time.time() - _t_sent
-                  return table, chunk, None, 0
-
-              # 2026-12-24 (run 51589533963): a 5xx means the shared host refused; it is
-              # not a statement about the table. Pacing at 2 and retrying twice, 15 s
-              # apart, still lost 189 of stocks' 477 tables, and the shape of the loss
-              # says why: from 12:58 to 13:10 the host answered 5xx to essentially every
-              # request while the tables fetched before 12:58 had all succeeded. A fixed
-              # pause cannot outlast a window that is minutes long, and repeating the
-              # same 189 requests into a refusing host is what re-arms it.
-              #
-              # So the pacing is adaptive, per database:
-              #   * back off when a whole wave is refused (halve the workers) and idle
-              #     longer for a 503, which means "everything, not now", than for a 500;
-              #   * probe back up one worker at a time after a clean wave, never past the
-              #     configured ceiling, so a healthy host is not left at one lane;
-              #   * retry with a doubling pause (30 s, then 60 s) instead of a flat 15 s.
-              # A decode failure or a missing dumps[] key is a logic fault a retry cannot
-              # fix, is never retried, and keeps its own message.
-              got = {}
-              failed = {}        # table -> last error, for tables that never landed
-              # table -> the runner's reason, for tables it declined to dump at all.
-              # Kept apart from `failed` so they are neither retried nor reported as
-              # failures; see the `declined` note above. Not named `refused`: this pass
-              # already uses that for its per-wave count of 5xx answers.
-              declined_here = {}
-              last_code = {}     # table -> its last HTTP 5xx, to pick the right wait
-              # When that code was recorded, as the value of `served[0]` at that moment.
-              # A 503 only says "the host is refusing now" while no table has landed
-              # since; once one has, the same code is that table's own answer from a
-              # window that has closed, and the short ladder is the right one.
-              code_at = {}
-              retryable = set()  # ...of which these failed with an HTTP 5xx
-              passes = {}        # table -> retry passes it joined, so it cannot eat the budget
-              per_table_500 = set()  # 500d on its own while the host was serving others
-              # When each of those was excused, so a later probe that PROVES the host was
-              # refusing everything can revoke an excuse that evidence contradicts.
-              excused_at = {}
-              # When this database last exported a table. A lone 500 in the minutes after
-              # that is about the table; a lone 500 after minutes of total silence is
-              # about the host. 0.0 means nothing yet, so the first window is trusted.
-              served = [0.0]
-              lone_run = [0]  # consecutive waves that exported nothing
-              # How recently a table of THIS database must have landed for a lone 500 to
-              # be read as that table's own failure. Long enough to cover the pause
-              # between passes, short enough that a real 3-minute window is not excused.
-              SERVE_WINDOW_S = 180
-              skipped = []
-              # A database at or above BIG_DB_TABLES is where the pool dies, so it gets one
-              # lane regardless of MAX_WORKERS. Concurrency is restored for the next small
-              # database by re-seeding from MAX_WORKERS at the top of its own loop.
-              db_workers = 1 if len(tables) >= BIG_DB_TABLES else MAX_WORKERS
-              if db_workers < MAX_WORKERS:
-                  print(f"   {dbname}: {len(tables)} tables >= {BIG_DB_TABLES}; "
-                        f"one lane for this database")
-              # The ceiling for THIS database. The clean-wave branch climbs back toward
-              # MAX_WORKERS after every success, so without this the one-lane rule would
-              # last exactly one wave - which is the same 2 lanes that killed the pool.
-              pace = {'workers': db_workers, 'max': db_workers, 'stalls': 0}
-              # A table is dropped only after this many retry PASSES. Counting individual
-              # requests would drop it for the stall probes a pass spends on one table
-              # while the window is still open, which is how a single leftover table once
-              # ended a run one table short of complete.
-              MAX_PASSES = len(PAUSES) + 3
-              # The whole database may spend this long waiting on refusals. 1800 s is half
-              # the export budget: it covers a 30-minute window and still leaves room for
-              # the other databases and for the tables that land after the window.
-              MAX_WAIT_S = 1800
-              # ...but a window is not obliged to end inside 1800 s, and a fixed constant
-              # cannot know how much budget is left. Run 51641287262 abandoned stocks at
-              # 2129 s with 1471 s of the 3600 s budget unspent because this constant, not
-              # the budget, ended the ladder - and the host served the NEXT database 430 s
-              # later. So a long window may use every second the databases still to come do
-              # not need; each keeps a reserve for its own table list plus a few tables.
-              # tvmoviestrailers, the slowest, needs 453 s measured.
-              RESERVE_PER_DB_S = 480
-              # A 500 is the host giving up on THAT request; the same request repeated
-              # after eight minutes has never helped (at_local_picks answered 500 in every
-              # one of the three passes of run 51589533963). Those get the short rungs and
-              # an honest partial, instead of holding the whole export hostage.
-              MAX_WAIT_500_S = 300
-              # ...but only when the 500s are about a few tables. Run 51635681658 answered
-              # 500 (never 503) for every one of 397 unsent stocks tables from 17:36:55 to
-              # ~17:43:30, and the NEXT database was refused by the same host at 17:42:58 -
-              # a genuine window, abandoned after 210 s with 51 min of budget unspent
-              # because `host_wide` only looked at the status code. The count of tables
-              # nothing has been learned about is the honest signal: a handful is a few
-              # tables misbehaving, hundreds is the host. EXPORT_WINDOW_TABLES tunes where
-              # the line sits without editing the workflow.
-              WINDOW_TABLES = int(os.environ.get('EXPORT_WINDOW_TABLES', '8'))
-              # A pass must not idle on every table: at one lane each refusal would cost a
-              # pause, and 400 tables would spend the budget napping. After this many
-              # consecutive single-lane refusals the pass steps aside and the ladder below
-              # waits the window out with a pause that actually grows.
-              STALL_RETRIES = 2
-              STALL_PAUSE_S = 15
-
-              probed = set()
-              # Evidence that the host is refusing EVERY request, gathered by the probe
-              # below because the status code cannot be trusted to say so. This host
-              # answers 500 - never 503 - while its PHP children are exhausted, so
-              # `last_code >= 503` reads a whole-host outage as one dead table. Run
-              # 51635681658 gave up on 397 stocks tables at 432 s with 3168 s of its
-              # 3600 s budget unspent, and the host came back 97 s later:
-              # tvmoviestrailers' table LIST answered 500 at 17:42:58 and 17:43:29,
-              # then landed 15/15 in 3 s at 17:44:32.
-              #
-              # A probe asks tables this pass NEVER sent, so a refusal to every one of
-              # them is the host's answer and nothing else's. Set here, cleared the
-              # moment any table lands (through the probe or through a wave): a host
-              # that serves anything is not in a window, which is the case the short
-              # 500 cap exists for. This is the evidence half of the classification;
-              # the WINDOW_TABLES count above is the other, and either one is enough.
-              host_refused = [False]
-              # Every table this database has actually requested, so a refusal to one of
-              # them is never mistaken for evidence about the host: it was sent and it
-              # failed once already, which is the definition of a per-table answer. Only
-              # a table NEVER sent can testify that the host refuses everything.
-              sent = set()
-
-              def _probe(avoid):
-                  """Ask for ONE table this pass has not sent: is the host refusing, or is
-                  the table that just failed simply dead?
-
-                  A refusal window is CONSECUTIVE refusals with nothing served in between,
-                  so a single request settles it. Run 51603216130 spent 300 s of the 424 s
-                  it gave stocks re-asking at_local_picks - a table that answers 500 on
-                  every attempt - and each pass read that as the host refusing, deferred
-                  the 394 healthy tables behind it, and never sent one of them. That is
-                  exactly the failure the lone-500 path above fixes for a dead table ALONE
-                  in a wave: the adjacent dead tables made that path miss, twice, because
-                  two of them in one wave look like a window. The probe costs one request
-                  and, when the host answers, frees the whole pass.
-
-                  Returns True when another table lands (and stores it), False when the
-                  host answers 5xx to that one too - the window path below is then correct.
-                  """
-                  # The candidates are spread across the middle of what is left, never
-                  # taken from either end: a table that answers 500 forever arrives in a
-                  # consecutive run of SHOW TABLES order - that is how at_local_picks /
-                  # at_local_pnl_backfill_log / at_permutation_picks deferred each other
-                  # into the same wave - so asking the next or the last unsent table can
-                  # put the probe itself on the dead run and report a refusing host.
-                  ungot = [t for t in tables if t not in got and t not in avoid
-                           and t not in probed]
-                  if not ungot:
-                      # Nothing left to ask: no evidence either way, so leave
-                      # `host_refused` exactly as the last real probe set it.
-                      return False
-                  order = []
-                  # Every eighth of what is left, not three fixed fractions: on run
-                  # 51641287262 the dead tables (at_local_picks, at_local_pnl_backfill_log,
-                  # at_permutation_picks, fx_algorithms, fx_algo_performance, lm_snapshots,
-                  # lm_smart_consensus, portfolio_comparisons, portfolio_daily_equity) form
-                  # one alphabetical run, and 1/4, 1/2 and 3/4 all landed inside it - so the
-                  # probe answered 500 three times and reported a refusing host that was in
-                  # fact serving everything else. Each failing candidate costs one fast
-                  # 500; a candidate that lands frees the whole pass.
-                  for fraction in range(1, 8):
-                      t = ungot[len(ungot) * fraction // 8]
-                      if t not in order:
-                          order.append(t)
-                  # Probes whose request did not come back at all. A probe that ANSWERS
-                  # with an unusable payload is that table's fault and proves nothing
-                  # about the host, so it is not counted here.
-                  refused = 0
-                  asked_fresh = 0
-                  for candidate in order:
-                      probed.add(candidate)
-                      was_sent = candidate in sent
-                      sent.add(candidate)
-                      data, err = fetch_json(
-                          f"{base_url}?token={token}&db={dbname}&table={candidate}",
-                          attempts=1, timeout=TABLE_TIMEOUT_S,
-                          label=f"{dbname}.{candidate} probe")
-                      if data is None:
-                          refused += 1
-                          if not was_sent:
-                              asked_fresh += 1
-                          continue
-                      b64 = ((data or {}).get('dumps') or {}).get(f"{dbname}.{candidate}")
-                      if not b64:
-                          continue
-                      try:
-                          got[candidate] = gzip.decompress(base64.b64decode(b64))
-                      except Exception:
-                          # A decode fault is that table's own problem and says nothing
-                          # about the host, so it is neither a served table nor a refusal.
-                          continue
-                      failed.pop(candidate, None)
-                      retryable.discard(candidate)
-                      served[0] = time.time()
-                      # The host served a table it had never been asked for: it is not
-                      # in a refusal window, whatever the failed table answered.
-                      host_refused[0] = False
-                      return True
-                  # Host-wide only when the tables that refused had never been sent: the
-                  # answer is then about the host, not about a table that already failed
-                  # once. Without this, a healthy host with two permanently dead tables
-                  # probes one of them at the end of the last pass, reads its 500 as a
-                  # window, and spends the long 1800 s ladder on nothing.
-                  if refused and refused == len(order) and asked_fresh == len(order):
-                      # Every table this pass had never sent was refused. That is a
-                      # host-wide window, and the ladder below must wait it out with the
-                      # long cap even though the host chose to say 500.
-                      host_refused[0] = True
-                      # The lone-500 path above excuses a table that answers 500 in the
-                      # seconds after another one landed. Inside a window that opens on
-                      # that boundary it excuses a HEALTHY table: run 51635681658's first
-                      # failure was a table that served normally once the window closed.
-                      # A probe that proves the host refuses everything contradicts any
-                      # excuse given since the last table actually landed, so withdraw
-                      # those - they were never about the table. Excuses given while the
-                      # host was demonstrably serving stay, which is what keeps the
-                      # permanently dead ones on the short ladder.
-                      revoked = [t for t in per_table_500
-                                 if excused_at.get(t, 0.0) >= served[0]]
-                      for t in revoked:
-                          per_table_500.discard(t)
-                          excused_at.pop(t, None)
-                      if revoked:
-                          print(f"   {dbname}: {len(revoked)} table(s) excused as per-table "
-                                f"are re-tried - the host refuses every unsent table "
-                                f"({elapsed()})")
-                  return False
-
-              def _served_by_another_db():
-                  """Ask ONE table of a database that is not this one.
-
-                  ``_probe`` above answers "is the HOST refusing?" only from THIS
-                  database's tables, which cannot tell a host-wide window from a database
-                  that answers 500 to every one of its own. Run 51641287262 is the case:
-                  stocks exported 79 of 477, then all seven probe candidates (every one a
-                  stocks table) answered 500 for 31 minutes while tvmoviestrailers - the
-                  very next database - exported normally 430 s later. The ladder waited
-                  1710 s against a cap of 1800 s, left stocks at 2129 s with 1471 s of its
-                  3600 s budget unspent, and blamed a host that was serving.
-
-                  Costs two requests, runs at most once per database attempt, and only on
-                  the path that was about to sleep for minutes: a refusing host answers
-                  both immediately, a serving one lands the table. Returns the "db.table"
-                  that answered, or None when no other database answered either - which
-                  leaves the caller's host-window reading exactly as it was.
-                  """
-                  # Databases other than this one that have not already had their turn,
-                  # then the rest: whichever answers first is evidence enough, and in the
-                  # live failure the databases behind stocks were the ones serving.
-                  others = ([d for d in queue[db_index:] if d != dbname]
-                            + [d for d in databases if d != dbname and d not in queue[db_index:]])
-                  for other in others:
-                      _o_list, _o_err = fetch_json(
-                          f"{base_url}?token={token}&db={other}&list_tables=1",
-                          attempts=1, timeout=min(TABLE_TIMEOUT_S, 60),
-                          label=f"{other} list (cross-db probe)")
-                      _o_names = [x.get('name') for x in
-                                  ((_o_list or {}).get('dumps') or {}).get(other) or []
-                                  if isinstance(x, dict) and x.get('name')]
-                      if not _o_names:
-                          continue
-                      # The middle table, not the first: a database's first table in SHOW
-                      # TABLES order is as likely as any other to be the heavy one.
-                      _o_name = _o_names[len(_o_names) // 2]
-                      # Two minutes, not the 620 s a real export gets: this exists to ask
-                      # whether the host answers at all, and a probe that eats a third of
-                      # MAX_WAIT_S on one table is the budget loss it was added to prevent.
-                      # A table that is genuinely that slow reads as "no answer", which
-                      # falls back to the host-window reading - the safe direction, since it
-                      # waits rather than abandoning the database.
-                      _o_data, _o_err = fetch_json(
-                          f"{base_url}?token={token}&db={other}&table={_o_name}",
-                          attempts=1, timeout=min(TABLE_TIMEOUT_S, 120),
-                          label=f"{other}.{_o_name} cross-db probe")
-                      if ((_o_data or {}).get('dumps') or {}).get(f"{other}.{_o_name}"):
-                          return f"{other}.{_o_name}"
-                  return None
-
-              def _pass(todo, charging=False):
-                  """Fetch `todo` in waves; pace to how the host answers.
-
-                  Returns the un-started remainder when the export budget runs out, so the
-                  caller's "skipped - budget spent" line stays true. Returns None when the
-                  pass finished, or when it stepped aside because the host refused outright
-                  even at one lane: the tables it never reached are then recorded as not
-                  attempted and stay retryable, never silently dropped from the report.
-                  """
-                  # Every pass gets its own stall probes: a pass that steps aside must not
-                  # leave the next one primed to give up on its very first refusal. The
-                  # host probe is per pass for the same reason - one request each pass is
-                  # enough to tell a dead table from a refusing host, and a window that
-                  # opens mid-pass must not be probed table by table.
-                  pace['stalls'] = 0
-                  probed.clear()
-                  i = 0
-                  while i < len(todo):
-                      if time.time() - START > BUDGET_S:
-                          return todo[i:]
-                      # A probe may already have exported a table further down the list;
-                      # requesting it again would be a wasted request and, on a refusal,
-                      # would report a table that is already in the dump as failed.
-                      if todo[i] in got:
-                          i += 1
-                          continue
-                      # Hold the next table while the SITE is down. A 500 from this
-                      # vhost is not a fact about one table: measured 19:11:41-19:18:16
-                      # on 2026-12-24, every PHP request 500'd while static served 200,
-                      # and it cleared 31 s after the export stopped. Each table holds a
-                      # PHP child for up to 600 s, so dispatching into that state spends
-                      # the pool the readers need and turns a slow export into an outage.
-                      _hold = 0
-                      while site_busy() and _hold < SITE_MAX_HOLD:
-                          _hold += 1
-                          if BUDGET_S - (time.time() - START) < SITE_WAIT_S + TABLE_TIMEOUT_S:
-                              print(f'   {dbname}: site still down after {_hold} probe(s) and'
-                                    f' the export budget is nearly spent; stopping here ({elapsed()})')
-                              return todo[i:]
-                          print(f'   {dbname}: site busy, waiting {SITE_WAIT_S}s before the'
-                                f' next table ({elapsed()})')
-                          time.sleep(SITE_WAIT_S)
-                      if _hold >= SITE_MAX_HOLD:
-                          print(f'   {dbname}: held {_hold} times on a busy site; proceeding'
-                                f' anyway so the export is not stalled forever ({elapsed()})')
-
-                      wave = todo[i:i + pace['workers']]
-                      # Remembered before the request: a probe may later ask whether a
-                      # refusing table had ever been sent, and the answer decides
-                      # whether its refusal is evidence about the host.
-                      sent.update(wave)
-                      # Charged when the table is SENT, not when the pass starts. A pass
-                      # that steps aside on its third table used to charge all 396 behind
-                      # it, so nine rungs of run 51641287262's queue exhausted MAX_PASSES
-                      # without ever asking 396 of them - and those were then reported as
-                      # "the host refused" although no request reached them.
-                      if charging:
-                          for _t in wave:
-                              passes[_t] = passes.get(_t, 0) + 1
-                      codes = []
-                      with ThreadPoolExecutor(max_workers=len(wave)) as pool:
-                          for table, chunk, err, code in pool.map(_fetch_table, wave):
-                              if not err:
-                                  got[table] = chunk
-                                  failed.pop(table, None)
-                                  retryable.discard(table)
-                                  served[0] = time.time()
-                                  host_refused[0] = False
-                                  codes.append(0)
-                                  _secs = table_secs.get(f"{dbname}.{table}")
-                                  if _secs is not None and len(chunk) >= 1048576:
-                                      print(f"   {dbname}.{table}: "
-                                            f"{len(chunk) / 1048576:.1f} MB SQL in "
-                                            f"{_secs:.1f}s")
-                                  continue
-                              if code == 0 and "runner refused: " in str(err):
-                                  # Final from the first answer: the runner looked at the
-                                  # table's own catalogue size and declined. Re-sending it
-                                  # is what armed the FastCGI stall nine times in run
-                                  # 51650070462, so it never enters `failed` (no retry, no
-                                  # deferred re-run) nor `retryable`. A 200 carrying a JSON
-                                  # refusal also came from a PHP child the host served, so
-                                  # nothing is refusing right now.
-                                  host_refused[0] = False
-                                  declined_here[table] = err
-                                  failed.pop(table, None)
-                                  retryable.discard(table)
-                                  codes.append(0)
-                                  print(f"   {dbname}: {err} ({elapsed()})")
-                                  continue
-                              failed[table] = err
-                              if code:
-                                  retryable.add(table)
-                                  last_code[table] = code
-                                  code_at[table] = served[0]
-                              else:
-                                  retryable.discard(table)
-                              codes.append(code)
-                      refused = sum(1 for c in codes if c)
-                      # Counted per WAVE, not per table: a wave that exports anything
-                      # starts the count over, so a dead table beside a healthy one never
-                      # accumulates a run of its own.
-                      lone_run[0] = 0 if any(c == 0 for c in codes) else lone_run[0] + 1
-                      # A table answering 500 right after this database served another one
-                      # is answering about itself: a refusal window is CONSECUTIVE
-                      # refusals with nothing served in between. Recency, not just the
-                      # previous wave, so the test still holds inside the retry ladder,
-                      # where a pass can open with the dead table itself. And at most the
-                      # FIRST lone failure of a run may be excused this way: a window that
-                      # opens seconds after a success looks identical for one request, so
-                      # the second lone failure without a table in between is the host's
-                      # answer and takes the window path below.
-                      was_serving = (time.time() - served[0]) < SERVE_WINDOW_S
-                      if not refused:
-                          # A clean wave: try one more lane, never past the ceiling.
-                          pace['stalls'] = 0
-                          if pace['workers'] < pace['max']:
-                              pace['workers'] += 1
-                          i += len(wave)
-                      elif refused == len(codes) and pace['workers'] > 1:
-                          # Refused outright: take a lane away and stop pushing.
-                          pace['stalls'] = 0
-                          pace['workers'] = max(1, pace['workers'] // 2)
-                          pause = 60 if any(c >= 503 for c in codes) else 30
-                          print(f"   {dbname}: whole wave refused ({refused}/{len(wave)} "
-                                f"answered 5xx), {pace['workers']} lane(s), "
-                                f"idling {pause}s ({elapsed()})")
-                          time.sleep(pause)
-                          i += len(wave)
-                      elif refused < len(codes):
-                          # Partial refusal: the host is straining but serving.
-                          pace['stalls'] = 0
-                          if pace['workers'] > 1:
-                              pace['workers'] -= 1
-                          # A lane lost this way is real evidence about the host, so the
-                          # ceiling drops with it: the next clean wave must not undo it.
-                          pace['max'] = max(1, pace['workers'])
-                          print(f"   {dbname}: {refused}/{len(wave)} answered 5xx, "
-                                f"{pace['workers']} lane(s), idling 10s ({elapsed()})")
-                          time.sleep(10)
-                          i += len(wave)
-                      # `== 500` rather than `< 502`: a 412 is the host refusing, never the
-                      # table's own answer, and excusing it here as a per-table failure is
-                      # one of the two ways run 51657091584 lost those tables. 501 (not
-                      # implemented) still falls through to here, as it did before.
-                      elif (len(codes) == 1 and max(codes) == 500 and was_serving
-                            and lone_run[0] == 1):
-                          # One table, one lane, a 500, no failed table since the last one
-                          # that landed: the host is serving, so this answer is about this
-                          # table. Run 51598264681 lost 395 healthy tables here -
-                          # at_local_picks answers 500 always, it sat alone in a one-lane
-                          # wave, and the pass below read that as the host refusing and
-                          # stepped aside before any of them were sent. The table is
-                          # skipped, stays retryable, and the ladder below still retries it
-                          # once on its own.
-                          pace['stalls'] = 0
-                          per_table_500.add(wave[0])
-                          excused_at[wave[0]] = time.time()
-                          print(f"   {dbname}: {wave[0]} answered {max(codes)} while the "
-                                f"host was serving other tables - per-table failure, "
-                                f"continuing ({elapsed()})")
-                          i += len(wave)
-                      elif pace['stalls'] < STALL_RETRIES and _probe({wave[0]}):
-                          # The host answered a table this pass had not sent yet, so the
-                          # refusal is about THIS table. Skip it exactly as the lone-500
-                          # path above does and keep the pass moving: stepping aside here
-                          # is what deferred 394 healthy tables on run 51603216130.
-                          pace['stalls'] = 0
-                          per_table_500.add(wave[0])
-                          excused_at[wave[0]] = time.time()
-                          print(f"   {dbname}: {wave[0]} answered {max(codes)} while the "
-                                f"host served another table - per-table failure, "
-                                f"continuing ({elapsed()})")
-                          i += len(wave)
-                      elif pace['stalls'] < STALL_RETRIES:
-                          # One lane and still refused, and a table fetched beside it did
-                          # not land either. Probe the SAME wave again after a short wait:
-                          # the window may already be closing, and stepping aside on the
-                          # first refusal wastes the pass.
-                          pace['stalls'] += 1
-                          print(f"   {dbname}: {refused}/{len(wave)} refused at one lane, "
-                                f"retrying it after {STALL_PAUSE_S}s "
-                                f"({pace['stalls']}/{STALL_RETRIES}) ({elapsed()})")
-                          time.sleep(STALL_PAUSE_S)
-                      else:
-                          # Still refused at one lane after the stall retries: every
-                          # further request would meet the same answer, so step aside and
-                          # let the ladder below wait out the window.
-                          # The in-flight wave WAS attempted (and keeps its own error); only
-                          # the tables after it were never sent.
-                          rest = [t for t in todo[i + len(wave):] if t not in got]
-                          # The tables never sent must carry the code the host is giving
-                          # now, or the retry loop below cannot tell a refusal window from
-                          # one heavy table failing, and would pick the wrong wait.
-                          worst = max(codes) if codes else 503
-                          # The tables after the wave were never sent, so nothing is known
-                          # about them: they keep the full ladder here and are allowed the
-                          # whole run of rungs, unlike a table that answered for itself.
-                          for t in rest:
-                              failed[t] = (f"{dbname}.{t}: not attempted - the host refused "
-                                           f"{refused + 1} consecutive request(s)")
-                              retryable.add(t)
-                              last_code[t] = worst
-                              code_at[t] = served[0]
-                          print(f"   {dbname}: {refused} of {len(wave)} answered 5xx at one "
-                                f"lane after {STALL_RETRIES} stall retr"
-                                f"{'y' if STALL_RETRIES == 1 else 'ies'}, deferring "
-                                f"{len(rest)} table(s) to the next pass ({elapsed()})")
-                          return None
-
-              skipped = _pass(tables)
-              rung = 0
-              waited = 0
-              # The cross-database discriminator runs at most once per database attempt:
-              # it either proves this database alone is refusing (and no rung is worth
-              # spending) or it fails like everything else and the rungs are what is left.
-              cross_checked = False
-              # True once another database has been served while this one refuses: the
-              # ladder is then this database's own recovery time, not a host window.
-              host_serving_elsewhere = False
-              while True:
-                  if skipped:
-                      break
-                  # A table that failed on its own while the host was serving gets one
-                  # confirming retry, not the full window ladder: the ladder exists to
-                  # outlast a refusal window, and this table answered outside one. Nine
-                  # rungs on two such tables cost the successor of run 51598264681 ~700 s
-                  # that the database behind it needed.
-                  todo = [t for t in tables
-                          if t in retryable and passes.get(t, 0) < (
-                              2 if t in per_table_500 else MAX_PASSES)]
-                  # A single leftover table is still the whole database's verdict: the
-                  # summary fails a partial export, so it is retried like any other.
-                  if not todo:
-                      break
-                  # ...but a table that 500d while the host was demonstrably serving other
-                  # tables is that table's problem, and the long ladder exists for a host
-                  # window. One retry pass proves it either way; nine rungs on two dead
-                  # tables cost run 51598264681's successor ~700 s it could spend on the
-                  # database that was actually waiting.
-                  stale = [t for t in todo if t in per_table_500 and passes.get(t, 0) >= 2]
-                  if stale:
-                      todo = [t for t in todo if t not in stale]
-                      print(f"   {dbname}: {len(stale)} table(s) answered 500 on their own "
-                            f"twice while the host was serving; not retrying them again "
-                            f"({elapsed()})")
-                      if not todo:
-                          break
-                  # 503 first, 500 last, and the 500 half alone in a single lane. A table
-                  # that answers 500 is one the host gave up on, and the ten that did so on
-                  # every pass of run 51589533963 are the tables with the most rows: each
-                  # occupies a PHP child for up to its 600 s set_time_limit, and starting
-                  # several of them together is what starves the pool for everyone else.
-                  # Retrying them apart and last cannot make an export worse; running them
-                  # beside the recovery of the transient 503s can.
-                  # TWO kinds of evidence, ONE classification. Either kind is enough to
-                  # read this as the host and not the tables, and both feed the single
-                  # `host_wide` below - there is no second cap expression in this block:
-                  #
-                  #   * COUNT (merged #2646): a 500 from one table says something about
-                  #     that table; a 500 from a hundred unsent ones says the host is not
-                  #     serving. WINDOW_TABLES (EXPORT_WINDOW_TABLES, default 8) draws the
-                  #     line, and tables already proven to fail on their own are excluded,
-                  #     so they keep the short cap. This is what read run 51635681658's
-                  #     397 unsent stocks tables as a window instead of 397 dead tables.
-                  #   * PROBE (this branch): the pass asks a table it never sent. Refused
-                  #     as well means the host is refusing everything, whatever code it
-                  #     chose - this host says 500, never 503. Served means the failed
-                  #     table was the problem and the pass keeps moving.
-                  #
-                  # `>= served[0]` is what makes a code CURRENT: `served[0]` is when the
-                  # last table actually landed, so a 503 recorded before it belongs to a
-                  # window the host has since come out of. Without that, one table whose
-                  # last attempt fell inside a 503 window pins `host_wide` for the rest of
-                  # the database and the ladder spends its full 1800 s on a database that
-                  # is otherwise complete.
-                  window = len([t for t in todo if t not in per_table_500]) > WINDOW_TABLES
-                  # Both readings below are about the HOST, and both are built from this
-                  # database's own tables. Run 51641287262 waited 1710 s on a stocks-only
-                  # refusal 31 minutes after stocks had exported 79 tables, while the next
-                  # database served normally. A database-scoped 500 wave is not waited out:
-                  # it is reported, and the budget goes to the databases behind it.
-                  if (host_refused[0] or window) and not cross_checked:
-                      cross_checked = True
-                      _serving = _served_by_another_db()
-                      if _serving:
-                          print(f"   {dbname}: {len(todo)} table(s) answering 5xx, but "
-                                f"{_serving} is being served right now - this database's "
-                                f"own tables are refusing, not the host ({elapsed()})")
-                          host_serving_elsewhere = True
-                  host_wide = (
-                      host_refused[0]
-                      or window
-                      or 2 * len(todo) > len(tables)
-                      or any(last_code.get(t, 0) >= 503
-                             and code_at.get(t, 0.0) >= served[0]
-                             for t in todo))
-                  # Send the tables nothing has been learned about BEFORE re-asking the one
-                  # that just refused: a pass that steps aside leaves the tables behind the
-                  # wave untouched in the same SHOW TABLES order, so without this every
-                  # retry reopens on the same failing table. Run 51641287262 asked
-                  # at_local_picks first in all seven passes while 396 healthy tables were
-                  # never sent at all - reported as "not attempted - the host refused",
-                  # which was the one reading the evidence did not support.
-                  # Within that, 503s first: a host answer is worth re-asking sooner than a
-                  # 500 the host gave up on.
-                  todo.sort(key=lambda t: (1 if t in sent else 0,
-                                           0 if last_code.get(t, 0) >= 503 else 1))
-                  if not host_wide:
-                      pace['workers'] = 1
-                  # Past the end of the ladder the last rung repeats, so a window longer
-                  # than the ladder is still waited out instead of abandoned with budget
-                  # left. MAX_WAIT_S keeps the total bounded: giving up while the export
-                  # budget still has room is the failure this change exists to fix, but
-                  # waiting forever is the job cap this workflow already hit once.
-                  pause = PAUSES[min(rung, len(PAUSES) - 1)]
-                  # 503 (and a gateway's 504) is the host refusing everything, so waiting is
-                  # the only cure and the ladder runs to MAX_WAIT_S. So does a 500 wave over
-                  # more tables than any handful of dead ones could cover (count) and so
-                  # does a probe that was refused everywhere (evidence) - run 51635681658
-                  # lost 397 of stocks' 477 to the old reading. Anything else means the
-                  # request itself was given up on: cap that at the short rungs. ONE cap
-                  # expression, chosen by the one `host_wide` above.
-                  # A long window may use the budget nothing behind it needs, so it is
-                  # waited out instead of abandoned with budget in hand; each database
-                  # still to come keeps RESERVE_PER_DB_S. A database-scoped refusal keeps
-                  # the short rungs either way - sleeping cannot fix a database that
-                  # refuses its own tables.
-                  long_window = host_wide and not host_serving_elsewhere
-                  if long_window:
-                      cap = max(MAX_WAIT_S,
-                                (BUDGET_S - (time.time() - START))
-                                - RESERVE_PER_DB_S * max(0, len(databases) - len(done) - 1))
-                  else:
-                      cap = MAX_WAIT_500_S
-                  if waited + pause > cap:
-                      # `waited` can be past `cap` already: the cap is re-evaluated each
-                      # rung against fresh evidence, and a ladder that spent 750 s in a
-                      # real window must not then report "cap 300s". Say which of the two
-                      # happened instead of implying the wait never ran.
-                      if waited > cap:
-                          why = (f"{waited}s of waiting already spent in a window this "
-                                 f"host answered 500 to; the tables left are the ones that "
-                                 f"still fail now that it serves again")
-                      else:
-                          why = (f"cap {cap}s"
-                                 f"{'' if host_wide else ', answered 500 not 503'}"
-                                 f"{', while other databases were being served' if host_serving_elsewhere else ''}")
-                      print(f"   {dbname}: {len(todo)} table(s) still failing on 5xx after "
-                            f"{waited}s of waiting ({why}), "
-                            f"leaving them for the next run ({elapsed()})")
-                      break
-                  left_s = BUDGET_S - (time.time() - START)
-                  if left_s < TABLE_TIMEOUT_S + pause:
-                      print(f"   {dbname}: {len(todo)} table(s) still failing on 5xx, but "
-                            f"{int(left_s)}s of budget cannot cover another attempt")
-                      break
-                  print(f"   {dbname}: retrying {len(todo)} table(s) that answered 5xx "
-                        f"after a {pause}s pause, {pace['workers']} lane(s) ({elapsed()})")
-                  time.sleep(pause)
-                  waited += pause
-                  rung += 1
-                  # Tables the retry pass never reaches keep their earlier error. A pass
-                  # that returns a remainder stopped on the budget, and those tables must
-                  # be reported as skipped rather than as if the host had refused them.
-                  # `charging` is what makes a rung cost only the tables this pass sends.
-                  rest = _pass(todo, charging=True)
-                  if rest:
-                      skipped = rest
-                      break
-
-              # Table order is preserved so the dump file stays comparable with the
-              # dump it replaces; pool.map already returns in wave order.
-              chunks = [got[t] for t in tables if t in got]
-              table_errors = [failed[t] for t in tables if t in failed]
-              declined.update(declined_here)
-              # Said next to the database's own line: the dump is as complete as one
-              # request per table allows, and the tables it left out are named.
-              _left = [t for t in tables if t in declined_here]
-              if _left:
-                  print(f"   {dbname}: {len(_left)} table(s) declined by the runner as too "
-                        f"large for one request, the mirror keeps its earlier copy: "
-                        f"{', '.join(_left[:5])}" + (" ..." if len(_left) > 5 else ""))
-              if skipped:
-                  msg = (f"{dbname}: {len(skipped)} of {len(tables)} table(s) skipped - "
-                         f"export budget of {BUDGET_S}s spent after {elapsed()}")
-                  table_errors.append(msg)
-                  print(f"   {msg}")
-
-              if not chunks:
-                  db_errors[dbname] = [
-                      f"{dbname}: no tables exported ({table_errors[:3]})"
-                      + (f", the dump keeps the {landed[dbname]} table(s) of the earlier pass"
-                         if landed.get(dbname) else "")]
-                  print(f"   {dbname}: nothing exported after {elapsed()}")
-                  _defer()
-                  continue
-
-              # A deferred re-run must not make the dump WORSE: the import only replaces the
-              # tables a dump carries, so the fuller earlier file leaves a smaller part of
-              # the mirror stale. Keep it and say so instead of overwriting it with less.
-              if len(chunks) < landed.get(dbname, 0):
-                  print(f"   {dbname}: re-run landed {len(chunks)} table(s) against the "
-                        f"{landed[dbname]} already on disk - keeping the fuller dump "
-                        f"({elapsed()})")
-              else:
-                  sql = b"\n".join(chunks)
-                  out_path = f"/tmp/db_sync/{dbname}.b64gz"
-                  with open(out_path, 'w') as f:
-                      f.write(base64.b64encode(gzip.compress(sql, 9)).decode('ascii'))
-                  landed[dbname] = len(chunks)
-                  size_kb = os.path.getsize(out_path) / 1024
-                  print(f"   {dbname}: {len(chunks)}/{len(tables)} tables, "
-                        f"{len(sql)/1048576:.1f} MB SQL -> {size_kb:.1f} KB (compressed), "
-                        f"{elapsed()} total")
-              if table_errors:
-                  print(f"   {dbname}: partial - {table_errors[:3]}")
-                  db_errors[dbname] = [
-                      f"{dbname}: partial, {len(table_errors)} table(s) failed, the dump "
-                      f"holds {landed.get(dbname, 0)}/{len(tables)} table(s)"]
-                  _defer()
-              else:
-                  done.add(dbname)
-
-          # A retry replaces its database's errors, so the report is rebuilt from the LAST
-          # attempt of each database rather than accumulated across both.
-          errors = [e for db in dict.fromkeys(queue) for e in db_errors.get(db, [])]
-          exported = len(done)
-
-          # 2026-12-24: persist the outcome so the always() Summary step can fail the run.
-          try:
-              with open('/tmp/db_sync_status.json', 'w') as _sf:
-                  json.dump({'exported': exported, 'total': len(databases), 'errors': errors,
-                             'declined': list(declined.values())}, _sf)
-          except Exception as _exc:
-              print(f"::warning::could not write /tmp/db_sync_status.json: {_exc}")
-
-          print(f"\n{'='*50}")
-          print(f"Total exported: {exported}/{len(databases)} in {elapsed()}")
-          for _d in declined.values():
-              print(f"::warning title=db-sync oversized table::not exported, the mirror "
-                    f"keeps its earlier copy: {_d}")
-          if errors:
-              print(f"Errors: {errors}")
-              # A partially exported database is still uploaded and imported, so
-              # without an annotation the run looks clean while the mirror is stale.
-              for e in errors[:20]:
-                  print(f"::warning title=db-sync partial::Export problem: {e}")
-          if exported == 0:
-              print(" No databases exported  aborting")
-              sys.exit(1)
-          if errors:
-              print("::warning title=db-sync incomplete::the mirror was synced from an "
-                    "incomplete export - see Errors above")
-          PYEOF
+          # --budget-s 2400 stops starting new tables 40 minutes in, so this step cannot eat
+          # the 90-minute job cap (runs 252/253 died at 45m inside the old step: Upload and
+          # Import were skipped and the conclusion was `cancelled`, which fires no alert).
+          python3 tools/db_mirror_export.py --budget-s 2400
 
       #  Upload dumps to target via FTP (avoids HTTP 413 body limit) 
       - name: Upload dumps to torontoevent.net via FTP
@@ -1842,7 +378,7 @@ jobs:
           quit
           LFTPEOF
           if ! timeout 900 lftp -f /tmp/lftp_upload_dumps.script; then
-            echo "::error::FTP upload of the dumps to torontoevent.net failed or exceeded 900 s. The dumps stay in /tmp/db_sync and the mirror is unchanged - check that the host answers on port 21, then re-dispatch."
+            echo "::error::FTP upload of the dumps to torontoevent.net failed or exceeded 900 s. The dumps stay in /tmp/db_sync and the mirror is unchanged - check that torontoevent.net answers on port 21 and that the FTPGODADDY* secrets are still valid."
             exit 1
           fi
           echo " Dump files uploaded to torontoevent.net/_sync_dumps/"
@@ -1851,6 +387,8 @@ jobs:
       - name: Import databases into torontoevent.net
         env:
           DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
+          DST_DB_USER: ${{ secrets.TORONTOEVENT_DB_USER }}
+          DST_DB_PASS: ${{ secrets.TORONTOEVENT_DB_PASS }}
         run: |
           echo " Importing databases into torontoevent.net (file mode)..."
 
@@ -1859,7 +397,23 @@ jobs:
           from pathlib import Path
 
           token      = os.environ.get('DB_SCRIPT_TOKEN', '')
+          db_user    = os.environ.get('DST_DB_USER', '')
+          db_pass    = os.environ.get('DST_DB_PASS', '')
           import_url = "https://torontoevent.net/_db_import_tmp.php"
+
+          def call(url, *, timeout):
+              # POST + X-DB-Nonce. The nonce stays out of the URL (and out of the host's
+              # access log), and the MySQL login rides in the body instead of sitting in
+              # the deployed PHP file for the whole run.
+              req = urllib.request.Request(
+                  url,
+                  data=json.dumps({'user': db_user, 'pass': db_pass}).encode(),
+                  method='POST')
+              req.add_header('User-Agent', 'GitHub-Actions-DB-Sync/1.0')
+              req.add_header('Content-Type', 'application/json')
+              req.add_header('X-DB-Nonce', token)
+              with urllib.request.urlopen(req, timeout=timeout) as resp:
+                  return resp.status, resp.read()
 
           dump_dir = Path("/tmp/db_sync")
           success  = []
@@ -1871,12 +425,10 @@ jobs:
               exit(0)
 
           # Run diagnostics first
-          diag_url = f"{import_url}?token={token}&db=__diag__"
+          diag_url = f"{import_url}?db=__diag__"
           try:
-              req = urllib.request.Request(diag_url)
-              req.add_header('User-Agent', 'GitHub-Actions-DB-Sync/1.0')
-              with urllib.request.urlopen(req, timeout=30) as resp:
-                  diag = json.loads(resp.read())
+              _status, raw = call(diag_url, timeout=30)
+              diag = json.loads(raw)
               print(f" Target diagnostics:")
               print(f"  PHP: {diag.get('php_version')}")
               print(f"  exec: {diag.get('exec_available')}")
@@ -1895,16 +447,13 @@ jobs:
               size_kb = dump_file.stat().st_size / 1024
               print(f"\n Importing {dbname} ({size_kb:.1f} KB)...")
 
-              url = f"{import_url}?token={token}&db={dbname}&file=1"
+              url = f"{import_url}?db={dbname}&file=1"
               result = None
 
               for attempt in range(3):
                   try:
-                      req = urllib.request.Request(url)
-                      req.add_header('User-Agent', 'GitHub-Actions-DB-Sync/1.0')
-                      with urllib.request.urlopen(req, timeout=300) as resp:
-                          raw = resp.read()
-                          print(f"  HTTP {resp.status}, {len(raw)} bytes")
+                      status, raw = call(url, timeout=300)
+                      print(f"  HTTP {status}, {len(raw)} bytes")
                           result = json.loads(raw)
                           # Print full response for debugging
                           print(f"  Response: {json.dumps(result)}")
@@ -1954,7 +503,16 @@ jobs:
               exit(1)
           PYEOF
 
-      #  Clean up temp scripts 
+      # Clean up temp scripts. This is best effort by design: `always()` DOES run on a
+      # cancelled job (measured: runs 51532448291, 51105194263, 51656031176 and
+      # 51662400648 were cancelled inside step 10 and all four still ran this step to
+      # `success`), but it is not a guarantee, because every lftp call below ends in
+      # `|| echo` and nothing lists the docroot afterwards - `_fwd_read_tmp.php` is in the
+      # delete list and was still listed with a 18:54 mtime after runs 51656031176 and
+      # 51662400648 both reported this step `success`. So the time-bounded guarantee
+      # lives in .github/workflows/db-sync-tmp-reaper.yml, which deletes by name from
+      # every docroot on its own 10-minute schedule and lists afterwards to verify. This
+      # step just shortens the window.
       - name: Clean up temp scripts from both servers
         if: always()
         env:
@@ -2034,7 +592,7 @@ jobs:
           quit
           LFTPEOF
           timeout 180 lftp -f /tmp/lftp_dst_clean.script 2>/dev/null || echo " Mirror cleanup attempted"
-          echo " Cleanup complete"
+          echo " Cleanup complete (the reaper re-checks every docroot every 10 minutes)"
 
       - name: Summary
         if: always()
@@ -2054,15 +612,7 @@ jobs:
               print('::error::db-sync did not record an export status - the export step died before writing it. Treat this run as incomplete.')
               sys.exit(1)
           s = json.loads(p.read_text())
-          _big = len(s.get('declined') or [])
-          print(f"| **Databases** | {s['exported']}/{s['total']} exported cleanly"
-                + (f", {_big} oversized table(s) declined - see the warnings above"
-                   if _big else "") + " |")
-          # A table the runner declined by size is a declared limit, not a run failure: a
-          # warning with the reason is visible without being a red run that nobody can
-          # fix by retrying. Everything else still fails the run.
-          for d in s.get('declined', [])[:20]:
-              print(f"::warning::db-sync oversized table (mirror keeps its earlier copy): {d}")
+          print(f"| **Databases** | {s['exported']}/{s['total']} exported cleanly |")
           if s['errors'] or s['exported'] < s['total']:
               print(f"::error::db-sync: {s['exported']}/{s['total']} databases exported cleanly; a partial sync is a failure, not a green run")
               for e in s['errors'][:20]:
