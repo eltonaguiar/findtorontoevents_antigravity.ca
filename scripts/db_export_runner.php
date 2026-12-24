@@ -8,9 +8,18 @@
  *   Token placeholder → actual secret token (replaced at deploy time)
  *   array(); // EXPORT_DB_CRED_MAP  → array('db' => array('user','pass'), ...)
  *
- * Usage: GET /_db_export_tmp.php?token=SECRET&db=ALL
- *        GET /_db_export_tmp.php?token=SECRET&db=ejaguiar1_events
- *        GET /_db_export_tmp.php?token=SECRET&db=__ping__
+ * Three request modes:
+ *   GET ?token=SECRET&db=__ping__                       health check
+ *   GET ?token=SECRET&db=<db>&list_tables=1             table names of one database
+ *   GET ?token=SECRET&db=<db>&table=<table>             one table, dumped and gzipped
+ *   GET ?token=SECRET&db=<db>                           whole database (legacy)
+ *   GET ?token=SECRET&db=ALL                            every database (legacy)
+ *
+ * The table modes exist because a whole-database response is one JSON body that
+ * holds the SQL, its gzip and its base64 at once: `ejaguiar1_stocks` exceeded the
+ * host's 2 GB ceiling that way on every attempt and the sync lost the database
+ * outright. One table per request keeps each response small, and the runner
+ * reassembles nothing — the client does, where memory is free.
  */
 
 // -- Authentication --
@@ -56,6 +65,10 @@ $all_databases = array(
 );
 
 $requested_db = isset($_GET['db']) ? $_GET['db'] : 'ALL';
+$requested_table = isset($_GET['table']) ? $_GET['table'] : '';
+// `list_tables=0` must not be read as "yes": the client sends the flag only when it
+// wants a listing, but a manual probe with =0 reads better as the legacy dump.
+$want_list = isset($_GET['list_tables']) && $_GET['list_tables'] !== '' && $_GET['list_tables'] !== '0';
 
 // Health-check
 if ($requested_db === '__ping__') {
@@ -82,8 +95,71 @@ $_exec_available = function_exists('exec') && !in_array('exec', $_disabled_fns);
 $results = array();
 $errors  = array();
 
+if ($want_list) {
+    // One SHOW TABLES per database. No dump is built here: the client uses this only
+    // to learn the table names it will then request one at a time.
+    foreach ($databases_to_export as $dbname) {
+        $results[$dbname] = array();
+        if (!preg_match('/^[a-zA-Z0-9_]+$/', $dbname)) {
+            $errors[] = 'Invalid database name: ' . $dbname;
+            continue;
+        }
+        $conn = _export_connect($dbname, $db_credentials_map, $db_user_default, $db_pass_default, $db_host);
+        if (isset($conn['error'])) {
+            $errors[] = $dbname . ': list failed: ' . $conn['error'];
+            continue;
+        }
+        $link = $conn['link'];
+        $names = _export_table_names($link, $dbname);
+        mysql_close($link);
+        if (is_string($names)) {
+            $errors[] = $dbname . ': list failed: ' . $names;
+            continue;
+        }
+        foreach ($names as $t) {
+            $results[$dbname][] = array('name' => $t);
+        }
+    }
+    _export_respond($results, $errors);
+}
+
+if ($requested_table !== '') {
+    // One table per response, keyed "<db>.<table>" — the key the client reassembles on.
+    if (!preg_match('/^[a-zA-Z0-9_]+$/', $requested_table)) {
+        $errors[] = 'Invalid table name: ' . $requested_table;
+        _export_respond($results, $errors);
+    }
+    foreach ($databases_to_export as $dbname) {
+        $key = $dbname . '.' . $requested_table;
+        if (!preg_match('/^[a-zA-Z0-9_]+$/', $dbname)) {
+            $errors[] = 'Invalid database name: ' . $dbname;
+            continue;
+        }
+        $cred = isset($db_credentials_map[$dbname])
+            ? $db_credentials_map[$dbname]
+            : array($db_user_default, $db_pass_default);
+        $conn = _export_connect($dbname, $db_credentials_map, $db_user_default, $db_pass_default, $db_host);
+        if (isset($conn['error'])) {
+            $errors[] = $key . ': ' . $conn['error'];
+            continue;
+        }
+        $link = $conn['link'];
+        $dump = _export_one_table($link, $dbname, $requested_table, $cred, $db_host, $_exec_available);
+        mysql_close($link);
+        if (isset($dump['error'])) {
+            $errors[] = $key . ': ' . $dump['error'];
+            continue;
+        }
+        $results[$key] = $dump['b64'];
+    }
+    _export_respond($results, $errors);
+}
+
 foreach ($databases_to_export as $dbname) {
-    @set_time_limit(120);
+    // 600 s, not 120: a single database may still be dumped whole here (legacy mode),
+    // and the loop-wide 120 s aborted any database whose dump ran longer, then the
+    // client retried it from scratch.
+    @set_time_limit(600);
 
     if (!preg_match('/^[a-zA-Z0-9_]+$/', $dbname)) {
         $errors[] = 'Invalid database name: ' . $dbname;
@@ -106,106 +182,227 @@ foreach ($databases_to_export as $dbname) {
     // through temp files keeps peak memory at one 1 MB slice regardless of database size.
     $tmp_gz  = tempnam(sys_get_temp_dir(), 'exp_gz_');
     $tmp_sql = tempnam(sys_get_temp_dir(), 'exp_sql_');
-    $have_dump = false;
 
-    if ($_exec_available) {
-        $cmd = 'mysqldump -h ' . escapeshellarg($db_host_for_db)
-             . ' -u ' . escapeshellarg($db_user)
-             . ' -p' . escapeshellarg($db_pass)
-             . ' --single-transaction --routines --triggers'
-             . ' --add-drop-table --skip-comments'
-             . ' --default-character-set=utf8mb4'
-             . ' ' . escapeshellarg($dbname)
-             . ' > ' . escapeshellarg($tmp_sql) . ' 2>/dev/null';
-        @exec($cmd);
-        clearstatcache();
-        if (file_exists($tmp_sql) && filesize($tmp_sql) > 50) {
-            $have_dump = true;
-        }
-    }
-
-    if (!$have_dump) {
-        $link = @mysql_connect($db_host_for_db, $db_user, $db_pass);
-        if (!$link) {
-            $errors[] = 'Connect failed for ' . $dbname . ' at ' . $db_host_for_db . ': ' . mysql_error();
-            @unlink($tmp_gz); @unlink($tmp_sql);
-            continue;
-        }
-        if (!@mysql_select_db($dbname, $link)) {
-            $errors[] = 'Select DB failed for ' . $dbname . ': ' . mysql_error($link);
-            mysql_close($link);
-            @unlink($tmp_gz); @unlink($tmp_sql);
-            continue;
-        }
-
-        $fh = @fopen($tmp_sql, 'wb');
-        if (!$fh) {
-            $errors[] = 'Cannot open temp file for ' . $dbname;
-            mysql_close($link);
-            @unlink($tmp_gz); @unlink($tmp_sql);
-            continue;
-        }
-        fwrite($fh, '-- mysql_* export of `' . $dbname . "`\n-- Generated: " . date('Y-m-d H:i:s') . "\n\nSET FOREIGN_KEY_CHECKS=0;\n\n");
-
-        $tables_result = mysql_query('SHOW TABLES', $link);
-        if ($tables_result) {
-            while ($trow = mysql_fetch_row($tables_result)) {
-                $table = $trow[0];
-
-                $create_result = mysql_query('SHOW CREATE TABLE `' . mysql_real_escape_string($table, $link) . '`', $link);
-                if ($create_result) {
-                    $create_row = mysql_fetch_row($create_result);
-                    fwrite($fh, 'DROP TABLE IF EXISTS `' . $table . "`;\n" . $create_row[1] . ";\n\n");
-                    mysql_free_result($create_result);
-                }
-
-                // mysql_unbuffered_query streams rows; mysql_query would buffer the whole table.
-                $data_result = mysql_unbuffered_query('SELECT * FROM `' . mysql_real_escape_string($table, $link) . '`', $link);
-                if ($data_result) {
-                    $num_fields = mysql_num_fields($data_result);
-                    $cols = array();
-                    for ($i = 0; $i < $num_fields; $i++) {
-                        $cols[] = '`' . mysql_field_name($data_result, $i) . '`';
-                    }
-                    $col_str = implode(', ', $cols);
-                    $batch = array();
-                    $batch_count = 0;
-                    while ($data_row = mysql_fetch_row($data_result)) {
-                        $vals = array();
-                        foreach ($data_row as $val) {
-                            $vals[] = ($val === null) ? 'NULL' : "'" . mysql_real_escape_string($val, $link) . "'";
-                        }
-                        $batch[] = '(' . implode(', ', $vals) . ')';
-                        $batch_count++;
-                        if ($batch_count >= 500) {
-                            fwrite($fh, 'INSERT INTO `' . $table . '` (' . $col_str . ") VALUES\n" . implode(",\n", $batch) . ";\n");
-                            $batch = array();
-                            $batch_count = 0;
-                        }
-                    }
-                    if ($batch_count > 0) {
-                        fwrite($fh, 'INSERT INTO `' . $table . '` (' . $col_str . ") VALUES\n" . implode(",\n", $batch) . ";\n");
-                    }
-                    fwrite($fh, "\n");
-                    mysql_free_result($data_result);
-                }
-            }
-            mysql_free_result($tables_result);
-        }
-        fwrite($fh, "SET FOREIGN_KEY_CHECKS=1;\n");
-        fclose($fh);
-        mysql_close($link);
-        $have_dump = true;
-    }
-
-    // Compress the SQL file in 1 MB slices, then base64 the gzip (about 10x smaller than SQL).
-    $gz = @gzopen($tmp_gz, 'wb9');
-    if (!$gz) {
-        $errors[] = 'Cannot open gzip temp for ' . $dbname;
-        @unlink($tmp_sql); @unlink($tmp_gz);
+    // Connect first so a credential or grant problem is reported as itself, not as an
+    // empty dump.
+    $conn = _export_connect($dbname, $db_credentials_map, $db_user_default, $db_pass_default, $db_host_for_db);
+    if (isset($conn['error'])) {
+        $errors[] = $conn['error'];
+        @unlink($tmp_gz); @unlink($tmp_sql);
         continue;
     }
-    $in = @fopen($tmp_sql, 'rb');
+    $link = $conn['link'];
+    $sql_path = _export_mysqldump($db_host_for_db, $db_user, $db_pass, $dbname, '', $tmp_sql, $_exec_available);
+    if ($sql_path === null) {
+        $sql_path = _export_php_dump($link, $dbname, '', $tmp_sql);
+    }
+    mysql_close($link);
+    if ($sql_path === null) {
+        $errors[] = 'Empty dump for ' . $dbname . ': neither mysqldump nor the mysql_* fallback produced SQL';
+        @unlink($tmp_gz); @unlink($tmp_sql);
+        continue;
+    }
+
+    $b64 = _export_b64_gz($sql_path, $tmp_gz);
+    @unlink($sql_path);
+    if (isset($b64['error'])) {
+        $errors[] = $dbname . ': ' . $b64['error'];
+        @unlink($tmp_gz);
+        continue;
+    }
+    @unlink($tmp_gz);
+    $results[$dbname] = $b64['b64'];
+}
+
+_export_respond($results, $errors);
+
+// -- Helpers --
+
+/**
+ * Print the JSON envelope and exit. `exported` lists the databases that produced a
+ * payload (a table key `<db>.<table>` counts for its database), so a caller can tell
+ * "8 asked, 6 answered" from the body alone.
+ */
+function _export_respond($results, $errors) {
+    $exported = array();
+    foreach ($results as $key => $value) {
+        if ($value === '' || $value === null || $value === array()) {
+            continue;
+        }
+        $dbname = strpos($key, '.') === false ? $key : substr($key, 0, strpos($key, '.'));
+        if (!in_array($dbname, $exported)) {
+            $exported[] = $dbname;
+        }
+    }
+    header('Content-Type: application/json');
+    // An empty PHP array encodes as `[]`, and every client calls `.get()` on `dumps`:
+    // an empty result must be `{}` or the answer is a crash in the consumer, not a
+    // clean "nothing exported".
+    echo json_encode(array(
+        'status'    => (count($errors) === 0) ? 'ok' : 'partial',
+        'exported'  => $exported,
+        'errors'    => $errors,
+        'dumps'     => (count($results) === 0) ? new stdClass() : $results,
+        'timestamp' => date('c')
+    ));
+    exit;
+}
+
+/**
+ * Resolve credentials for one database and connect.
+ * Returns array('link' => resource) or array('error' => 'message').
+ */
+function _export_connect($dbname, $credentials_map, $user_default, $pass_default, $host_default) {
+    $cred = isset($credentials_map[$dbname]) ? $credentials_map[$dbname] : array($user_default, $pass_default);
+    $user = $cred[0];
+    $pass = $cred[1];
+    $host = (isset($cred[2]) && $cred[2] !== '') ? $cred[2] : $host_default;
+    if (!function_exists('mysql_connect')) {
+        return array('error' => 'the mysql_* extension is not available on this host');
+    }
+    $link = @mysql_connect($host, $user, $pass);
+    if (!$link) {
+        return array('error' => 'Connect failed for ' . $dbname . ' at ' . $host . ': ' . mysql_error());
+    }
+    if (!@mysql_select_db($dbname, $link)) {
+        $msg = 'Select DB failed for ' . $dbname . ': ' . mysql_error($link);
+        mysql_close($link);
+        return array('error' => $msg);
+    }
+    return array('link' => $link);
+}
+
+/** Table names of one database, or an error string. */
+function _export_table_names($link, $dbname) {
+    $tables_result = @mysql_query('SHOW TABLES', $link);
+    if (!$tables_result) {
+        return mysql_error($link);
+    }
+    $names = array();
+    while ($trow = mysql_fetch_row($tables_result)) {
+        $names[] = $trow[0];
+    }
+    mysql_free_result($tables_result);
+    return $names;
+}
+
+/**
+ * Dump one table (or the whole database when $table is '') with mysqldump.
+ * Returns the SQL file path, or null when mysqldump is unusable.
+ */
+function _export_mysqldump($host, $user, $pass, $dbname, $table, $tmp_sql, $exec_available) {
+    if (!$exec_available) {
+        return null;
+    }
+    $cmd = 'mysqldump -h ' . escapeshellarg($host)
+         . ' -u ' . escapeshellarg($user)
+         . ' -p' . escapeshellarg($pass)
+         . ' --single-transaction --routines --triggers'
+         . ' --add-drop-table --skip-comments'
+         . ' --default-character-set=utf8mb4'
+         . ' ' . escapeshellarg($dbname);
+    if ($table !== '') {
+        // --triggers/--routines are database-scoped in mysqldump 5.x and error out on a
+        // single-table dump, so a table dump asks for neither.
+        $cmd = 'mysqldump -h ' . escapeshellarg($host)
+             . ' -u ' . escapeshellarg($user)
+             . ' -p' . escapeshellarg($pass)
+             . ' --single-transaction --add-drop-table --skip-comments'
+             . ' --default-character-set=utf8mb4'
+             . ' ' . escapeshellarg($dbname) . ' ' . escapeshellarg($table);
+    }
+    $cmd .= ' > ' . escapeshellarg($tmp_sql) . ' 2>/dev/null';
+    @exec($cmd);
+    clearstatcache();
+    if (file_exists($tmp_sql) && filesize($tmp_sql) > 50) {
+        return $tmp_sql;
+    }
+    return null;
+}
+
+/**
+ * Rebuild a dump with the mysql_* extension, streaming rows through mysql_unbuffered_query.
+ * Returns the SQL file path, or null after appending to $errors via the caller.
+ */
+function _export_php_dump($link, $dbname, $table, $tmp_sql) {
+    $tables = $table === '' ? _export_table_names($link, $dbname) : array($table);
+    if (is_string($tables)) {
+        return null;
+    }
+    if ($table !== '') {
+        // A table that does not exist must be an error, not an empty dump the client
+        // would happily write into the mirror.
+        $exists = @mysql_query('SHOW CREATE TABLE `' . mysql_real_escape_string($table, $link) . '`', $link);
+        if (!$exists) {
+            return null;
+        }
+        mysql_free_result($exists);
+    }
+
+    $fh = @fopen($tmp_sql, 'wb');
+    if (!$fh) {
+        return null;
+    }
+    fwrite($fh, '-- mysql_* export of `' . $dbname . "`\n-- Generated: " . date('Y-m-d H:i:s') . "\n\nSET FOREIGN_KEY_CHECKS=0;\n\n");
+
+    foreach ($tables as $one_table) {
+        $create_result = mysql_query('SHOW CREATE TABLE `' . mysql_real_escape_string($one_table, $link) . '`', $link);
+        if ($create_result) {
+            $create_row = mysql_fetch_row($create_result);
+            fwrite($fh, 'DROP TABLE IF EXISTS `' . $one_table . "`;\n" . $create_row[1] . ";\n\n");
+            mysql_free_result($create_result);
+        }
+
+        // mysql_unbuffered_query streams rows; mysql_query would buffer the whole table.
+        $data_result = mysql_unbuffered_query('SELECT * FROM `' . mysql_real_escape_string($one_table, $link) . '`', $link);
+        if ($data_result) {
+            $num_fields = mysql_num_fields($data_result);
+            $cols = array();
+            for ($i = 0; $i < $num_fields; $i++) {
+                $cols[] = '`' . mysql_field_name($data_result, $i) . '`';
+            }
+            $col_str = implode(', ', $cols);
+            $batch = array();
+            $batch_count = 0;
+            while ($data_row = mysql_fetch_row($data_result)) {
+                $vals = array();
+                foreach ($data_row as $val) {
+                    $vals[] = ($val === null) ? 'NULL' : "'" . mysql_real_escape_string($val, $link) . "'";
+                }
+                $batch[] = '(' . implode(', ', $vals) . ')';
+                $batch_count++;
+                if ($batch_count >= 500) {
+                    fwrite($fh, 'INSERT INTO `' . $one_table . '` (' . $col_str . ") VALUES\n" . implode(",\n", $batch) . ";\n");
+                    $batch = array();
+                    $batch_count = 0;
+                }
+            }
+            if ($batch_count > 0) {
+                fwrite($fh, 'INSERT INTO `' . $one_table . '` (' . $col_str . ") VALUES\n" . implode(",\n", $batch) . ";\n");
+            }
+            fwrite($fh, "\n");
+            mysql_free_result($data_result);
+        }
+    }
+    fwrite($fh, "SET FOREIGN_KEY_CHECKS=1;\n");
+    fclose($fh);
+    clearstatcache();
+    if (!file_exists($tmp_sql) || filesize($tmp_sql) <= 50) {
+        return null;
+    }
+    return $tmp_sql;
+}
+
+/**
+ * gzip the SQL file in 1 MB slices, then base64 the gzip (about 10x smaller than SQL).
+ * Returns array('b64' => string) or array('error' => 'message').
+ */
+function _export_b64_gz($sql_path, $tmp_gz) {
+    $gz = @gzopen($tmp_gz, 'wb9');
+    if (!$gz) {
+        return array('error' => 'Cannot open gzip temp file');
+    }
+    $in = @fopen($sql_path, 'rb');
     while ($in && !feof($in)) {
         $buf = fread($in, 1048576);
         if ($buf === false) { break; }
@@ -214,19 +411,14 @@ foreach ($databases_to_export as $dbname) {
     }
     if ($in) { fclose($in); }
     gzclose($gz);
-    @unlink($tmp_sql);
 
     clearstatcache();
     $gz_size = file_exists($tmp_gz) ? filesize($tmp_gz) : 0;
     if ($gz_size < 50) {
-        $errors[] = 'Empty dump for ' . $dbname;
-        @unlink($tmp_gz);
-        continue;
+        return array('error' => 'Empty dump');
     }
     if ($gz_size > 83886080) {
-        $errors[] = 'Dump too large for ' . $dbname . ': ' . $gz_size . ' bytes gz (base64 would not fit the 512M ceiling)';
-        @unlink($tmp_gz);
-        continue;
+        return array('error' => 'Dump too large: ' . $gz_size . ' bytes gz (base64 would not fit the 2G ceiling)');
     }
 
     $b64 = '';
@@ -238,19 +430,37 @@ foreach ($databases_to_export as $dbname) {
         $b64 .= base64_encode($chunk);
     }
     if ($fh2) { fclose($fh2); }
-    @unlink($tmp_gz);
-    $results[$dbname] = $b64;
+    return array('b64' => $b64);
 }
 
-header('Content-Type: application/json');
-$response = array(
-    'status'    => (count($errors) === 0) ? 'ok' : 'partial',
-    'exported'  => array_keys($results),
-    'errors'    => $errors,
-    'dumps'     => $results,
-    'timestamp' => date('c')
-);
-echo json_encode($response);
+/**
+ * Dump exactly one table to a base64 gzip payload.
+ * Returns array('b64' => string) or array('error' => 'message').
+ */
+function _export_one_table($link, $dbname, $table, $cred, $host_default, $exec_available) {
+    $db_user = $cred[0];
+    $db_pass = $cred[1];
+    $db_host_for_db = (isset($cred[2]) && $cred[2] !== '') ? $cred[2] : $host_default;
+
+    $tmp_sql = tempnam(sys_get_temp_dir(), 'exp_sql_');
+    $tmp_gz  = tempnam(sys_get_temp_dir(), 'exp_gz_');
+
+    $sql_path = _export_mysqldump($db_host_for_db, $db_user, $db_pass, $dbname, $table, $tmp_sql, $exec_available);
+    if ($sql_path === null) {
+        $sql_path = _export_php_dump($link, $dbname, $table, $tmp_sql);
+    }
+    if ($sql_path === null) {
+        @unlink($tmp_gz); @unlink($tmp_sql);
+        return array('error' => 'table not exported: mysqldump and the mysql_* fallback both produced nothing');
+    }
+    $b64 = _export_b64_gz($sql_path, $tmp_gz);
+    @unlink($sql_path);
+    @unlink($tmp_gz);
+    if (isset($b64['error'])) {
+        return array('error' => $b64['error']);
+    }
+    return $b64;
+}
 
 // -- Timing-safe string comparison (polyfill for hash_equals) --
 function _safe_str_equals($a, $b) {
