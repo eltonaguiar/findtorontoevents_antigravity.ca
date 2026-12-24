@@ -58,8 +58,8 @@ foreach ($creators as $c) {
 }
 $creators = $deduped;
 
-// LOG: What's being saved
-$log_file = '/tmp/favcreators_save_log.txt';
+// Server-side debug log removed: the /tmp file grew without limit and the same facts
+// are already recorded in sync_changelog.
 $log_entry = date('Y-m-d H:i:s') . " | User $user_id | Saving " . count($creators) . " creators\n";
 
 // Get current DB state before overwriting
@@ -105,7 +105,6 @@ if ($current_count > 10 && $new_count > 0 && ($current_count - $new_count) > 5 &
         $conn->query("DELETE FROM user_lists_backup WHERE user_id = $user_id AND id NOT IN ($keep_str)");
     }
     $log_entry .= "  Backup saved. Write refused.\n";
-    file_put_contents($log_file, $log_entry, FILE_APPEND);
     header('HTTP/1.1 409 Conflict');
     echo json_encode(array(
         'error'         => 'Refusing to shrink list',
@@ -121,7 +120,6 @@ if ($current_count > 10 && $new_count > 0 && ($current_count - $new_count) > 5 &
 // Block completely empty saves for users who had a real list (likely a bug)
 if ($new_count === 0 && $current_count > 5) {
     $log_entry .= "  BLOCKED: Refusing to save empty list (DB has $current_count). Likely a frontend bug.\n";
-    file_put_contents($log_file, $log_entry, FILE_APPEND);
     echo json_encode(array('error' => 'Refusing to save empty list', 'current_count' => $current_count));
     $conn->close();
     exit;
@@ -131,6 +129,17 @@ if ($new_count === 0 && $current_count > 5) {
 // isLive / checkLive onto every creator every ~26 s, which changes the array identity but not the
 // list: comparing everything else first means a poll-only save becomes a no-op instead of a new
 // user_lists version plus a full-size sync_changelog row (user 2 alone wrote 56 rows in 24 min).
+// A TikTok CDN avatar URL is re-signed on every live check: the host (p16/p19-common-sign),
+// refresh_token, x-signature and x-expires change while the image path stays the same.
+// Comparing the raw string turns an idle tab into a full 175 KB write per poll. For the
+// comparison only, drop the query string and the pNN- sign-host prefix.
+function fc_avatar_compare_key($s) {
+    if (!is_string($s) || strpos($s, '://') === false || strpos($s, 'tiktokcdn') === false) return $s;
+    $q = strpos($s, '?');
+    if ($q !== false) $s = substr($s, 0, $q);
+    return preg_replace('~^(https?://)p\\d+-common-sign\\.~', '$1common-sign.', $s);
+}
+
 function fc_strip_volatile($value) {
     // Everything the live-status poller rewrites on its own tick. Measured from
     // three consecutive saves 7 s apart (sync_version 848/849/850, 174 KB each):
@@ -157,20 +166,59 @@ function fc_strip_volatile($value) {
         ksort($out);
         return $out;
     }
+    if (is_string($value)) return fc_avatar_compare_key($value);
     return $value;
+}
+
+// Keep a fresh signature available: a signed TikTok CDN avatar URL expires ~42 h after
+// capture. While the stored one is valid for more than 12 h, a re-signed URL of the same
+// image is treated as unchanged (fc_avatar_compare_key). Inside the last 12 h the next
+// poll's fresh signature is allowed to write, so stored avatars never expire.
+// Map: canonical avatar key => earliest stored x-expires for that image.
+function fc_collect_avatar_expiry($value, &$map) {
+    if (is_string($value)) {
+        if (strpos($value, 'tiktokcdn') !== false && strpos($value, 'x-expires=') !== false) {
+            if (preg_match('~[?&]x-expires=(\\d+)~', $value, $m)) {
+                $k = fc_avatar_compare_key($value);
+                $e = (int) $m[1];
+                if (!isset($map[$k]) || $e < $map[$k]) $map[$k] = $e;
+            }
+        }
+        return;
+    }
+    if (is_array($value)) {
+        foreach ($value as $v) {
+            fc_collect_avatar_expiry($v, $map);
+        }
+    }
 }
 
 if ($current_count > 0 && is_array($current_creators) && $current_count === $new_count) {
     if (json_encode(fc_strip_volatile($creators)) === json_encode(fc_strip_volatile($current_creators))) {
-        $log_entry .= "  UNCHANGED (only live status differs). No write.\n";
-        file_put_contents($log_file, $log_entry, FILE_APPEND);
-        echo json_encode(array('success' => true, 'unchanged' => true, 'count' => $new_count));
-        $conn->close();
-        exit;
+        // Re-signed CDN avatar URLs compare equal above. Allow the write only when a
+        // stored signature for one of these images is within 12 h of expiry and the
+        // incoming payload carries a newer one, so stored avatars never expire.
+        $refresh_avatar = false;
+        $stored_exp = array();
+        $incoming_exp = array();
+        fc_collect_avatar_expiry($current_creators, $stored_exp);
+        fc_collect_avatar_expiry($creators, $incoming_exp);
+        $soon = time() + 43200;
+        foreach ($incoming_exp as $ak => $ae) {
+            if (isset($stored_exp[$ak]) && $stored_exp[$ak] < $soon && $ae > $stored_exp[$ak]) {
+                $refresh_avatar = true;
+                break;
+            }
+        }
+        if (!$refresh_avatar) {
+            $log_entry .= "  UNCHANGED (only live status differs). No write.\n";
+            echo json_encode(array('success' => true, 'unchanged' => true, 'count' => $new_count));
+            $conn->close();
+            exit;
+        }
     }
 }
 
-file_put_contents($log_file, $log_entry, FILE_APPEND);
 
 $creators_json = json_encode($creators);
 $creators_escaped = $conn->real_escape_string($creators_json);

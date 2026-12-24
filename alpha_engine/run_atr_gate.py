@@ -9,6 +9,7 @@ Wire-Up Rule: wired — production_scanner.py imports and calls this directly.
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from typing import Any
 
 import pandas as pd
@@ -80,5 +81,8 @@ def scan_atr_gate(fear_greed: int | None = None) -> list[dict[str, Any]]:
     for s in signals:
         s["forward_test_only"] = True
         s["forward_validated"] = False
+        # Stamp at emission (2026-12-24 guard): the backfill only copies a pick's
+        # own created_at, so a fresh row must carry the gate's signal clock itself.
+        s["timestamp"] = datetime.now(timezone.utc).isoformat()
     logger.info("ATR gate: %d signals from %d symbols loaded (forward_test_only)", len(signals), len(data))
     return signals

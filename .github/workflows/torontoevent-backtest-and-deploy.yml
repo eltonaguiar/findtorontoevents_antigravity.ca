@@ -225,6 +225,9 @@ jobs:
           cp -r KIMI_RISEOFTHECLAW/css/* deploy_riseoftheclaw/riseoftheclaw/css/
           cp -r KIMI_RISEOFTHECLAW/js/* deploy_riseoftheclaw/riseoftheclaw/js/
           cp -r KIMI_RISEOFTHECLAW/data/* deploy_riseoftheclaw/riseoftheclaw/data/
+          # rf_model.pkl (16 MB, gitignored) has no HTTP consumer; the glob above would
+          # otherwise put a copy of it in every docroot this workflow deploys to.
+          find deploy_riseoftheclaw/riseoftheclaw/data -name '*.pkl' -delete
 
           python - <<'PYEOF'
           import ftplib, os

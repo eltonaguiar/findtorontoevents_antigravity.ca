@@ -428,13 +428,21 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
         # older than the tip this tree is built on. Keep origin's copy for those paths
         # instead of overlaying a stale hub - the same reversion that moved main's hub
         # backwards on 2026-12-09 (commit e61c7985).
+        # Generalised to every caller-supplied file: a whole-file JSON publisher whose
+        # on-disk copy is older than origin's blob for the same path is skipped too
+        # (2026-12-24: copy-trader-intelligence overlaid a 36-minute-stale
+        # alpha_engine/data/active_picks.json and reverted 19 rows / resurrected 26).
         _stale_hub_paths=""
         if [ -f tools/hub_vintage_guard.py ]; then
             _hg_py=$( _hub_guard_python || true )
             if [ -n "$_hg_py" ]; then
-                _stale_hub_paths=$( "$_hg_py" tools/hub_vintage_guard.py --stale-paths --ref "$_base" 2>/dev/null || true )
+                _guard_args=()
+                for _f in "${files_to_add[@]}"; do
+                    _guard_args+=(--json-file "$_f")
+                done
+                _stale_hub_paths=$( "$_hg_py" tools/hub_vintage_guard.py --stale-paths --ref "$_base" "${_guard_args[@]}" 2>/dev/null || true )
                 if [ -n "$_stale_hub_paths" ]; then
-                    echo "hub vintage guard: working copy is older than $_base; keeping origin's copy of:"
+                    echo "hub vintage guard: working copy is older than $_base; skipping (keeping origin's copy of):"
                     printf '%s\n' "$_stale_hub_paths" | sed 's/^/  /'
                 fi
             fi
@@ -448,7 +456,7 @@ if [ "${SAFE_COMMIT_INDEX_ONLY:-0}" = "1" ]; then
                 continue
             fi
             if [ -n "$_stale_hub_paths" ] && printf '%s\n' "$_stale_hub_paths" | grep -qxF -- "$f"; then
-                echo "  keeping origin's copy of $f (hub vintage guard)"
+                echo "  skipped $f: working copy is older than $_base; keeping origin's copy of $f (hub vintage guard)"
                 continue
             fi
             timeout -k 10 "$GIT_LOCAL_TIMEOUT" env GIT_INDEX_FILE="$_idx_file" git add -f -- "$f" 2>/dev/null || \
