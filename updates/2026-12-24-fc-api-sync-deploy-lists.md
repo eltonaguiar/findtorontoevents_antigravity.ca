@@ -114,3 +114,43 @@ files served 200 and `tdotevent.ca` — same server, account, database — serve
 export running; it recovered at 19:18:47, 31 s after the export step ended, and failed again at
 19:21:06. That is export starvation (`mod_fcgid: error reading data from FastCGI server`), not
 a deploy fault, and no code change in this PR addresses it.
+
+## Production verdict (run `51661828054`, step 8)
+
+The probe was run from `.github/workflows/db-sync-bidirectional.yml` at
+`e577c0ca4419` with `dry_run=false`; the run concluded SUCCESS, which means the step
+raised neither "no fold marker" nor "three rows survived".
+
+Deployed file on both hosts is `md5 b2f60b521620676762febe8043b43482`, 7196 B,
+byte-identical to the repo blob at `HEAD:favcreators/docs/api/sync_log.php`, with the
+fold marker present and `save_creators.php` carrying the `UNCHANGED` short-circuit:
+
+```
+findtorontoevents.ca serves /home/www/findtorontoevents.ca/fc/api/sync_log.php
+***                  serves /home/od9pbhr321dt/public_html/fc/api/sync_log.php
+```
+
+Three saves of one row key, three different bodies:
+
+| host | rows after each save | distinct ids | versions | queued body | `changed_at` | `fold_ok` |
+|---|---|---|---|---|---|---|
+| `findtorontoevents.ca` | 0→1→1→1 | `[1506]` | 1→2→3 | rev1, rev2, rev3 | 20:31:28, :29, :30 | true |
+| `torontoevent.net` | 0→1→1→1 | `[1460]` | 1→2→3 | rev1, rev2, rev3 | 20:31:32, :33, :34 | true |
+
+`body_matches_latest_revision=true`, `changed_at_advanced=true`, `cleaned_up.rows=0` on
+both. The `queued body` column is the decisive one: the pending row was rewritten with
+rev1, then rev2, then rev3, so the fold republishes the newest list rather than merely
+bumping a version counter. Bodies were 70 813 B each, so pre-fix this was 3 rows and
+~212 KB.
+
+Corroboration on real traffic in the same run: `findtorontoevents.ca` user 2 went
+`row_sv=901 pending=0` (20:10:59Z) → `row_sv=903 pending=1` (20:31:27Z) — two version
+increments, one pending row.
+
+The same run drained the queue: `Exported: 3 entries`, `Applied: 3, Skipped: 0,
+Conflicts: 0, Errors: 0`, `Marked 3 entries as synced`, then a follow-up export
+returned 0 entries. The earlier 55-row whole-DB backlog is empty.
+
+The `md5 60ce4eabad45e92ed914a66b68846cc5` quoted for `sync_log.php` earlier in this
+repo's notes is the **CRLF checkout** of the same file (7366 B, 170 CRLF pairs); the
+blob/LF form — what the servers hold — is `b2f60b5216…`. Not a version drift.
