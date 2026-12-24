@@ -51,7 +51,7 @@ one that every job now fails to reach is not.
 
 | step | database user | verify before continuing |
 |---|---|---|
-| 0 | — | `DB_PASSWORD_CANDIDATES='[...]' python tools/probe_db_password_liveness.py` exits **1** today (1 of 10 authenticates). Record the number; it must reach 0 of 10. |
+| 0 | — | `DB_PASSWORD_CANDIDATES='[...]' python tools/probe_db_password_liveness.py` exits **1** today. Re-measured against `main` on 2026-12-24: **10 of 10** accounts still accept a published-family value - nine of them have their own literal committed in the repo's prose, and `sportsbet` accepts the `<service>1234560` pattern although no literal for it is committed, so a tree scan alone can never show this family dead. Record the number; it must reach 0 of 10. |
 | 1 | `ejaguiar1_backups` | cron `58 6 * * *` (`db-sync-to-mirror`) still green on its next fire |
 | 2 | `ejaguiar1_backtests` | `forward-observations-ingest` (`41 */6 * * *`) green |
 | 3 | `ejaguiar1_news` | — |
@@ -81,9 +81,11 @@ rotation is one panel `ALTER` back rather than a rebuild.
    deployed PHP) and `gh workflow run deploy-fc-api-hotfix.yml` (it writes `FC_DIAG_TOKEN`).
    `deploy-fc-api-hotfix` also runs on every push to `main`, so an unrelated merge propagates a
    stale token — that is why the token step belongs in the same window.
-5. Registry: set `confirmed_at` on each entry in `docs/secret_rotation_registry.json` in the same
-   commit as the verification, so `tools/check_secret_rotation.py` stops reporting an unconfirmed
-   rotation.
+5. Registry: move `expiry` on the `DB_PASS_*` entry past today plus its `warn_days`, in the same
+   commit as the verification. `confirmed_at` alone does **not** clear the gate: `evaluate()` in
+   `tools/check_secret_rotation.py` copies it onto the row and never reads it, so the row keeps
+   reporting `expired` until `expiry` itself moves. Record `confirmed_at` as provenance, not as the
+   switch.
 
 ## Verification (all cheap, all off-server)
 

@@ -8,8 +8,10 @@ running `tools/check_secret_rotation.py`. It is meant to exit 1 while a
 registered credential is inside its `warn_days` window or past `expiry`, open
 exactly one sticky `[security]` issue, and close that issue by itself on the
 first green run. Three things were wrong with it once `DB_PASS_*` was added to
-the registry (that entry is in PR #2677 only; `origin/main` registers `GH_PAT`
-alone, which is why all 17 scheduled runs so far are green).
+the registry (that entry landed with PR #2677 as `6500b37bb94`; every scheduled
+run before that merge carried `GH_PAT` alone and was green, which is why the
+first scheduled run to exercise this path is the `13 7 * * *` fire after the
+merge).
 
 Measured on a real dispatched run, `51657293471`, ref `fix/db-password-rotation`
 at `eec40d36cd0f`, 2026-12-24T19:58:33Z, conclusion `failure`.
