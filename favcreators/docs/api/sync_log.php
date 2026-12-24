@@ -63,15 +63,73 @@ if (!function_exists('sync_log_write')) {
 
         $now = gmdate('Y-m-d H:i:s');
 
+        $esc_table  = $conn->real_escape_string($table);
+        $esc_op     = $conn->real_escape_string($operation);
+        $esc_key    = $conn->real_escape_string($row_key);
+        $esc_email  = $conn->real_escape_string($user_email);
+        $esc_origin = $conn->real_escape_string($origin);
+
+        // ── Coalesce a never-exported entry for the same row ────────────────
+        // A row body is large (user_lists carries the whole creator list, ~175 KB
+        // per save) and a destination consumes a row_key once, resolving it by
+        // its newest operation: db_sync_apply.php takes an INSERT as an UPDATE
+        // when the row exists and returns 'skipped' for a DELETE of a missing
+        // row. So an entry that no destination has exported yet can be folded
+        // into: the destination ends in the identical state from less data.
+        // Only this origin's own pending entries are folded - another site's
+        // queued row is that site's write, and its body must reach us intact.
+        // Entries already exported somewhere (synced_to set) are never touched:
+        // rewriting one would change what a site has applied without
+        // re-queueing that site.
+        // Field-wise merged tables (scripts/sync/sync_config.php
+        // sync_get_aggregate_rules(), e.g. user_visit_days.first_visit_at MIN)
+        // need every body: a fold would drop a value the merge still reads.
+        $field_merged = array('user_visit_days' => true);
+
+        $pending = null;
+        $pending_row = null;
+        if (!isset($field_merged[$table])) {
+            $pending = @$conn->query(
+                "SELECT id, sync_version FROM sync_changelog"
+                . " WHERE table_name = '" . $esc_table . "'"
+                . " AND row_key = '" . $esc_key . "'"
+                . " AND origin_site = '" . $esc_origin . "'"
+                . " AND (synced_to IS NULL OR synced_to = '')"
+                . " ORDER BY id DESC LIMIT 1");
+        }
+        if ($pending && $pending->num_rows > 0) {
+            $pending_row = $pending->fetch_assoc();
+        }
+        // Fold only a body whose version is not lower than the queued one. A
+        // lower version is an entry db_sync_apply.php would SKIP against a
+        // higher local version, so folding it would also erase the queued
+        // write it was going to skip past - that body has to reach the
+        // destination first.
+        if ($pending_row !== null && (int) $sv >= (int) $pending_row['sync_version']) {
+            $upd = @$conn->query(
+                "UPDATE sync_changelog SET"
+                . " operation = '" . $esc_op . "',"
+                . " row_data = " . $row_data_sql . ","
+                . " user_email = '" . $esc_email . "',"
+                . " sync_version = " . (int) $sv . ","
+                . " changed_at = '" . $now . "'"
+                . " WHERE id = " . (int) $pending_row['id']);
+            if ($upd) {
+                return;
+            }
+            // Could not fold it in: fall through to the INSERT so the change
+            // is never lost.
+        }
+
         $sql = "INSERT INTO sync_changelog "
              . "(table_name, operation, row_key, row_data, user_email, origin_site, sync_version, changed_at) "
              . "VALUES ("
-             . "'" . $conn->real_escape_string($table) . "', "
-             . "'" . $conn->real_escape_string($operation) . "', "
-             . "'" . $conn->real_escape_string($row_key) . "', "
+             . "'" . $esc_table . "', "
+             . "'" . $esc_op . "', "
+             . "'" . $esc_key . "', "
              . $row_data_sql . ", "
-             . "'" . $conn->real_escape_string($user_email) . "', "
-             . "'" . $conn->real_escape_string($origin) . "', "
+             . "'" . $esc_email . "', "
+             . "'" . $esc_origin . "', "
              . $sv . ", "
              . "'" . $now . "'"
              . ")";
