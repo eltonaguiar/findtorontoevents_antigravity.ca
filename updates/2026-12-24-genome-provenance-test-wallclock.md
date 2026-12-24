@@ -1,57 +1,59 @@
-# `test_genome_provenance_gate` was a wall-clock time bomb
+# `tests/test_genome_provenance_gate.py` failed on every branch at 21:00Z on 2026-12-24
 
-## What was broken
+Not caused by the backup change that surfaced it. Recorded here because it turned `CI Tests` red on
+this branch (and on `main`) and had to be fixed before any check could go green.
 
-`tests/test_genome_provenance_gate.py` pinned its "current time" to a literal:
+## Cause
+
+The test file anchored its notion of "now" to a literal:
 
 ```python
 NOW = datetime(2026, 12, 24, 18, 0, tzinfo=timezone.utc)
 ```
 
-Most tests pass `now=NOW` into `gate.audit(...)`, which is fine — but
-`test_main_exits_zero_when_clean` calls `gate.main([])`, and `main()` reads the **real** clock
-(`audit()` defaults `now` to `datetime.now(timezone.utc)`) and applies the default
+That is passed explicitly into `gate.audit(now=NOW)` by `_audit()`, so those tests are fine. But
+`test_main_exits_zero_when_clean` calls `gate.main([])`, and `main()` does not accept `now` — it calls
+`audit()` with the default, which is `datetime.now(timezone.utc)`, and applies the default
 `--max-age-minutes 180`.
 
-So the fixture wrote `gp_active_picks.json` with `generated_at = 17:55Z`, and the gate compared it
-against the real clock. At 21:00Z on 2026-12-24 that file became 181 minutes old and the assertion
-`gate.main([]) == 0` flipped to `assert 1 == 0`:
+The fixture writes `gp_active_picks.json` with `generated_at = NOW - 5 min = 17:55Z`. Compared against
+the real clock, that file crosses the 180-minute limit at exactly **21:00Z on 2026-12-24**. The test
+had a hard-coded expiry date, three hours after it was written, and no amount of re-running changes
+that.
+
+Observed failure (`CI Tests` run 51665910437, shard 2/3, and identically on `main`):
 
 ```
-::error title=genome provenance:: gp_active_picks.json is 193 min old (limit 180);
-the GP step did not produce this cycle's picks
+##[error] gp_active_picks.json is 198 min old (limit 180); the GP step did not produce this cycle's picks
+FAILED tests/test_genome_provenance_gate.py::test_main_exits_zero_when_clean - assert 1 == 0
 ```
 
-The test was green when written and had a fixed expiry 180 minutes after its own literal. It is red
-on `main` as well as on any branch — it has nothing to do with the change that surfaced it (the
-`ejaguiar1_backtests` off-host backup job), it simply ran for the first time after the deadline.
-
-## What changed
-
-`NOW` now tracks the real clock:
+## Fix
 
 ```python
 NOW = datetime.now(timezone.utc).replace(microsecond=0)
 ```
 
-Every other offset in the file is expressed relative to `NOW` (`NOW - 5 min` for a fresh file,
-`NOW - 6 h` for a stale one, `NOW - 9 h` for a stale sibling), so all the assertions keep exactly
-the meaning they had: a file written 5 minutes "ago" must pass the 180-minute gate, one written 6
-hours "ago" must fail it. No assertion was weakened, renamed, or deleted.
+Every other timestamp in the file is derived from `NOW` (`-5 min` fresh, `-6 h` stale, `-9 h` stale
+sibling), so the assertions keep their original meaning: 5 minutes old must pass the gate, 6 hours old
+must fail it. The alternative (threading `--max-age-minutes` through the test) would only move the
+expiry, not remove it, and would stop exercising the default that the workflow actually uses.
 
-The alternative — passing `--max-age-minutes` from the test — would have left the same trap in the
-other direction (a test that only passes while the literal is recent). Anchoring to the real clock
-is what `main()` does anyway, so the test now exercises the real code path it claims to.
+No assertion was deleted, skipped, or weakened; no check was disabled.
 
 ## Verification
 
 ```
-python -m pytest tests/test_genome_provenance_gate.py -q    # 18 passed
-python -m pytest tests/test_genome_provenance_gate.py tests/test_db_dump_backtests.py -q  # 45 passed
+$ python -m pytest tests/test_genome_provenance_gate.py -q
+18 passed
+
+$ python -m pytest tests/test_genome_provenance_gate.py tests/test_db_dump_backtests.py -q
+45 passed
 ```
 
-Before the fix, on the same host at 21:08Z: `1 failed, 17 passed`, failing exactly on
+Same host, before the fix, at 21:08Z: `1 failed, 17 passed`, failing only
 `test_main_exits_zero_when_clean`.
 
-CI evidence: `CI Tests` run 51665910437 shard 2/3 failed on this single test
-(`##[error] gp_active_picks.json is 198 min old (limit 180)`); after the fix the same shard passes.
+Knock-on: `coverage ratchet (gating)` failed in the same run only because it refuses to produce a
+verdict when any shard failed — `::error::a test shard did not pass (failure); no coverage verdict is
+possible`. It is not an independent failure; it re-runs once the shard passes.
