@@ -217,6 +217,69 @@ jobs:
               print("::warning title=Sync table setup failed::" + "; ".join(failed))
           PYEOF
 
+      #  Diagnostic: what each host actually holds for a user list 
+      - name: Diagnose synced user lists (read-only)
+        env:
+          DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
+          DIAG_USER_ID: '2'
+        run: |
+          echo " Reading user_lists counts from both hosts..."
+
+          python3 - <<'PYEOF' || echo " Diagnostic call failed (non-fatal)"
+          import urllib.request, json, os, time
+
+          token = os.environ.get('DB_SCRIPT_TOKEN', '')
+          uid = os.environ.get('DIAG_USER_ID', '2')
+
+          sites = [
+              ('findtorontoevents.ca', 'https://findtorontoevents.ca/_sync_tmp'),
+              ('torontoevent.net', 'https://torontoevent.net/_sync_tmp'),
+          ]
+
+          lines = []
+          for name, base in sites:
+              url = (f'{base}/db_diag_user_lists.php?token={token}'
+                     f'&db=ejaguiar1_favcreators&user_id={uid}')
+              data = None
+              for attempt in range(3):
+                  try:
+                      req = urllib.request.Request(url)
+                      req.add_header('User-Agent', 'GitHub-Actions-BiSync/1.0')
+                      with urllib.request.urlopen(req, timeout=60) as resp:
+                          data = json.loads(resp.read())
+                      break
+                  except Exception as e:
+                      print(f"  {name}: attempt {attempt + 1} failed: {e}")
+                      if attempt < 2:
+                          time.sleep(5)
+              if data is None:
+                  print(f"  {name}: diagnostic unavailable")
+                  continue
+
+              for r in data.get('results', []):
+                  lists = r.get('user_lists') or []
+                  if r.get('error'):
+                      print(f"  {name}/{r.get('database')}: {r.get('error')}")
+                      lines.append(f"| {name} | {r.get('database')} | error: {r.get('error')} | | |")
+                      continue
+                  for row in lists:
+                      print(f"  {name}/{r.get('database')} user {row.get('user_id')}: "
+                            f"creators={row.get('creators')} bytes={row.get('creators_bytes')} "
+                            f"row_sv={row.get('row_sync_version')} pending={row.get('pending_changelog')} "
+                            f"last_queued={row.get('last_queued_at')}")
+                      lines.append(
+                          f"| {name} | {r.get('database')} | {row.get('user_id')} | "
+                          f"{row.get('creators')} | {row.get('row_sync_version')} | "
+                          f"{row.get('pending_changelog')} |")
+
+          if lines:
+              with open(os.environ.get('GITHUB_STEP_SUMMARY', os.devnull), 'a') as f:
+                  f.write("\n### user_lists diagnostic\n\n")
+                  f.write("| host | db | user | creators | row sync_version | pending changelog |\n")
+                  f.write("|---|---|---|---|---|---|\n")
+                  f.write("\n".join(lines) + "\n")
+          PYEOF
+
       #  Bi-directional sync: A  B 
       - name: Sync findtorontoevents.ca  torontoevent.net
         env:
