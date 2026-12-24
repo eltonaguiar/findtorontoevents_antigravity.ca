@@ -115,18 +115,49 @@ def connect():
     return pymysql.connect(**creds)
 
 
+# An identical-close sample has no dispersion, so every ratio that divides by
+# sd must short-circuit instead of dividing by rounding noise. "No dispersion"
+# is decided by this tolerance, never by `sd == 0`, because the residual of an
+# identical-close sample is not zero and its size is interpreter-dependent:
+# CPython 3.12 made sum() use Neumaier compensated summation, which lands on an
+# exact mean and an exact 0.0 sd, while 3.11 accumulates ~5e-18. Gating on
+# `sd <= 0.0` therefore made the identical-close bleed score 1.2e16-2.0e16
+# sigma units on 3.11 and inf on 3.12 - the same input, two gates, depending on
+# the interpreter. 1e-12 sits far above any accumulated rounding residual and
+# far below any real dispersion (stored pnl_pct is percent-scale, so the
+# smallest meaningful per-trade move is ~1e-3 of notional, sd ~1e-3+).
+SD_ZERO_TOL = 1e-12
+
+
 def _mean(returns: list[float]) -> float:
     return sum(returns) / len(returns)
 
 
 def _stdev(returns: list[float]) -> float:
-    """Sample standard deviation (n-1). 0.0 when every close is identical."""
+    """Sample standard deviation (n-1). Exactly 0.0 when every close is identical.
+
+    Returns exactly 0.0 for any sample whose dispersion is below SD_ZERO_TOL, so
+    callers can keep testing `sd <= 0.0` and get the same answer on every Python
+    version. See SD_ZERO_TOL for why the tolerance is required.
+    """
     n = len(returns)
     mean = _mean(returns)
-    return math.sqrt(sum((x - mean) ** 2 for x in returns) / (n - 1))
+    sd = math.sqrt(sum((x - mean) ** 2 for x in returns) / (n - 1))
+    return 0.0 if sd <= SD_ZERO_TOL else sd
 
 
 def rolling_sharpe(returns: list[float], window: int = 30) -> float:
+    """Annualised rolling Sharpe over the last `window` closes.
+
+    Deliberately keeps its own inline kernel rather than calling _stdev: for an
+    all-identical window this returns a huge *signed* value, and the dead-source
+    verdict in test_dead_live_source_still_hard_stops pins `rolling_sharpe < 0`.
+    Routing it through _stdev's tolerance would return 0.0 for a constant bleed
+    and turn "certainly losing" into "no skill", which is a semantics change to
+    the RETIRED/HARD_STOP reasoning and not part of this fix. Both 3.11 and 3.12
+    leave the same nonzero residual here, so the two interpreters already agree
+    on this path.
+    """
     if len(returns) < window:
         return float("inf")  # not enough data
     recent = returns[-window:]
