@@ -43,6 +43,37 @@ if ($expected_token === '' || substr($expected_token, 0, 7) === 'EXPORT_' || !_s
 // the host caps it if it disagrees, and the per-DB error message says so either way.
 @ini_set('memory_limit', '2048M');
 
+// 2026-12-24: one table is not obliged to be dumpable inside one request. The measured
+// failure (run 51650070462): `at_local_picks` is ~76M rows, so its dump runs for many
+// minutes against a 600 s set_time_limit, mod_fcgid's own IO/busy timeout kills the
+// child, and Apache answers 1035 bytes of "mod_fcgid: error reading data from FastCGI
+// server" to EVERY PHP request on the vhost until the pool reaps it. The client then
+// re-sent the same table in the next pass and armed the stall again: 9 attempts in one
+// run, 367.4 MB of SQL dumped per attempt, 79 of 477 stocks tables exported, and the
+// vhost refused every PHP request for minutes at a time. Volume was never the trigger -
+// the same runner served 177 table requests in 20 s (~9 req/s) with zero 500s right
+// before that table, and the refused interval ran at <1 req/s. So refuse an oversized
+// table up front, from its own catalogue size, BEFORE any temp file, mysqldump process
+// or PHP child is held. The client reports it as a per-table error and does not retry
+// it, the rest of the database keeps exporting at full speed, and the loss is visible
+// in the run instead of looking like an outage. Unknown size (no SHOW TABLE STATUS
+// privilege, or nothing answered) falls through to the normal path rather than guessing.
+//
+// The ceiling is compared against the CATALOGUE size (Data_length + Index_length) but
+// the timeout is spent dumping TEXT, which runs ~1.2-1.5x that (at_filter_log: 131.3 MB
+// catalogue, 196.9 MB of dump text, 1.2M rows). Measured 2026-12-24 over all 477 stocks
+// tables: 2 giants at 24.9 GB / 31.5 GB, then 407.5 MB, 293.9 MB, then a 64-256 MB band
+// of 7 tables whose largest is 222.9 MB. The only per-table TOLERANCE evidence is
+// positive - at_filter_log (131.3 MB catalogue) lands in every run - because no run has
+// ever got past at_local_picks, so nothing in the 199-223 MB band has been tested in a
+// healthy pool. That makes any ceiling below 131.4 MB falsified by observation. 256 MB
+// refuses 4 of 477 tables (both giants plus the 407 MB and 294 MB ones) and leaves two
+// untested ones admitted; 160 MB (167772160) would refuse those two as well and keep
+// every proven-good table. The value below is the conservative choice pending that call.
+if (!defined('EXPORT_MAX_TABLE_BYTES')) {
+    define('EXPORT_MAX_TABLE_BYTES', 268435456); // 256 MB, provisional - see the note above
+}
+
 // -- Config --
 $db_host = 'localhost';
 
@@ -442,6 +473,12 @@ function _export_one_table($link, $dbname, $table, $cred, $host_default, $exec_a
     $db_pass = $cred[1];
     $db_host_for_db = (isset($cred[2]) && $cred[2] !== '') ? $cred[2] : $host_default;
 
+    // Refuse an oversized table before it holds a child (see EXPORT_MAX_TABLE_BYTES).
+    $too_big = _export_too_large($link, $table);
+    if ($too_big !== '') {
+        return array('error' => $too_big);
+    }
+
     $tmp_sql = tempnam(sys_get_temp_dir(), 'exp_sql_');
     $tmp_gz  = tempnam(sys_get_temp_dir(), 'exp_gz_');
 
@@ -460,6 +497,49 @@ function _export_one_table($link, $dbname, $table, $cred, $host_default, $exec_a
         return array('error' => $b64['error']);
     }
     return $b64;
+}
+
+/**
+ * Why a table cannot be dumped in one request, or '' when it can (or is unknown).
+ *
+ * The size comes from the server's own catalogue (SHOW TABLE STATUS), never from
+ * dumping the table: knowing the size must not cost the minutes the dump would.
+ * Columns are located BY NAME because MySQL decides their order - `Data_length`
+ * and `Index_length` are the on-disk footprint, `Rows` is an InnoDB estimate and is
+ * only quoted in the message. Any failure to read them returns '' so an unknown
+ * size never blocks an export that would have worked.
+ */
+function _export_too_large($link, $table) {
+    $limit = EXPORT_MAX_TABLE_BYTES;
+    if ($limit <= 0) {
+        return '';
+    }
+    $res = @mysql_query("SHOW TABLE STATUS LIKE '" . mysql_real_escape_string($table, $link) . "'", $link);
+    if (!$res) {
+        return '';
+    }
+    $cols = array();
+    $n = @mysql_num_fields($res);
+    for ($i = 0; $i < $n; $i++) {
+        $cols[strtolower(@mysql_field_name($res, $i))] = $i;
+    }
+    $row = @mysql_fetch_row($res);
+    @mysql_free_result($res);
+    if (!is_array($row) || !isset($cols['data_length'])) {
+        return '';
+    }
+    $data = (float) $row[$cols['data_length']];
+    $index = isset($cols['index_length']) ? (float) $row[$cols['index_length']] : 0.0;
+    $bytes = $data + $index;
+    if ($bytes <= $limit) {
+        return '';
+    }
+    $rows = isset($cols['rows']) ? (int) $row[$cols['rows']] : 0;
+    return 'table too large for one request: ' . sprintf('%.0f', $bytes / 1048576) . ' MB'
+        . ($rows > 0 ? ' (~' . $rows . ' rows)' : '')
+        . ' against the ' . sprintf('%.0f', $limit / 1048576) . ' MB per-request limit'
+        . ' (EXPORT_MAX_TABLE_BYTES) - dumping it outlives the host FastCGI timeout and'
+        . ' stalls every PHP request on the vhost, so it is skipped rather than retried';
 }
 
 // -- Timing-safe string comparison (polyfill for hash_equals) --
