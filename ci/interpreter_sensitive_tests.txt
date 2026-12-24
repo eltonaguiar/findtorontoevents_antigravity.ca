@@ -1,0 +1,41 @@
+# Tests whose verdict depends on the CPython interpreter, not only on this repo's code.
+#
+# Why this file exists: PR CI runs Python 3.12 only, while push/schedule runs test
+# 3.11 AND 3.12, so an interpreter-specific defect is structurally invisible before
+# merge (#2619). 2026-12-24 is the proof: #2610 shipped `sd <= 0.0` and main's 3.11
+# shard went red for 80 minutes because CPython 3.12 made sum() use Neumaier
+# compensated summation. `_mean([-0.01] * 50)` is exactly -0.01 on 3.12 (sd exactly
+# 0.0 -> the gate fires -> inf) but -0.010000000000000004 on 3.11 (sd ~3.5e-18 ->
+# the gate does NOT fire -> 2.0e16 sigma units). Both interpreters run the same
+# assertions; only one of them fails. PR CI could not see it. #2612 then fixed the
+# code, but nothing stopped the next one.
+#
+# The `interpreter-sentinel` job in ci-tests.yml runs exactly these files under 3.11
+# on every pull_request. Keep this list SHORT and justified: the job installs only
+# pytest + pymysql (+ numpy where listed), so every entry must be runnable with the
+# stdlib and those wheels - no pandas, no network, no live DB. The full 3.11 suite
+# still runs on push/schedule; this is a cheap pre-merge tripwire, not a replacement.
+#
+# Admission rule for a new line: the file must contain an assertion on a float
+# result whose value is not bit-identical between 3.11 and 3.12 (inf/nan/== 0.0
+# boundaries, sums of many identical floats, division by a near-zero sd), and it
+# must pass on BOTH interpreters with the current code. Verify locally with:
+#   docker run --rm -v "$PWD:/w" -w /w python:3.11-slim \
+#     sh -c 'pip -q install pytest pymysql numpy && python -m pytest $(cat ci/interpreter_sensitive_tests.txt)'
+#
+# One path per line. Blank lines and lines starting with '#' are ignored.
+
+# The #2612 defect itself: identical-close samples must short-circuit to inf, and
+# the pre-3.12 summation path is forced explicitly with a _naive_sum monkeypatch.
+tests/test_auto_shutdown_monitor_drawdown.py
+
+# Same module family, other ratio kernels that divide by a stdev which can be 0.0.
+tests/test_rolling_sharpe_drawdown.py
+
+# Statistics kernels: deflated Sharpe and the normal CDF are pure-float and sit on
+# the same inf/0.0 boundaries the 3.11 shard exercises.
+tests/test_deflated_sharpe_ratio.py
+
+# Return/aggregation maths over long float series - the shape that changed under
+# compensated summation.
+tests/test_value_backtest.py
