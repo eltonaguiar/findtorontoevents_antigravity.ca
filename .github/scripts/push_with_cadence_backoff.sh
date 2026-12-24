@@ -374,8 +374,19 @@ _report_failure() {
 # A depth-1 fetch never walks history, so it needs no missing object. Merging
 # FETCH_HEAD still records the live tip as a parent, so the push stays a
 # fast-forward; blobs for files we touch are already in the working tree.
+#
+# 2026-12-24 (audit-dashboard run 51544217504, 08:19Z): depth 1 is not always
+# enough. The fetch writes a shallow boundary at the tip, so `git merge-base
+# HEAD FETCH_HEAD` is searched only within that single commit and finds nothing
+# even though HEAD's own history is complete and shares ancestors with main —
+# the log showed `depth-1 fallback: no common ancestor found`, the next attempt
+# then classified the same condition as `unrelated-histories` and failed fast,
+# so the payload was never published. Deepening walks the tip's parents (commit
+# objects only, no blobs, so the filter=blob:none clone stays small) until a
+# real merge base appears. The fail-closed rule is unchanged: no merge base,
+# no merge.
 _shallow_merge_fallback() {
-  local out rc
+  local out rc depth
   echo "promisor gap: retrying the merge with a depth-1 fetch (no history walk)"
   out=$(_run_git_with_timeout "$GIT_NET_TIMEOUT" fetch --quiet --no-tags \
     --no-recurse-submodules --depth=1 origin "$BRANCH" 2>&1)
@@ -388,7 +399,25 @@ _shallow_merge_fallback() {
   # Same refusal as the retry loop: with no common ancestor, -X ours would keep
   # this job's old copies of every shared file. (Review of #2565, 2026-12-22.)
   if ! git merge-base HEAD FETCH_HEAD >/dev/null 2>&1; then
-    echo "::warning::depth-1 fallback: no common ancestor found between HEAD and FETCH_HEAD; not merging"
+    # The shallow boundary hides the ancestor. Deepen the tip's side only.
+    for depth in 50 250 1000; do
+      echo "   no merge base within the depth-1 boundary; deepening origin/${BRANCH} by ${depth} commits"
+      out=$(_run_git_with_timeout "$GIT_NET_TIMEOUT" fetch --quiet --no-tags \
+        --no-recurse-submodules --deepen="$depth" origin "$BRANCH" 2>&1)
+      rc=$?
+      if [ "$rc" -ne 0 ]; then
+        printf '%s\n' "$out" | _sanitize
+        echo "::warning::deepen=${depth} fetch failed; this promisor gap is not recoverable in this clone"
+        return 1
+      fi
+      if git merge-base HEAD FETCH_HEAD >/dev/null 2>&1; then
+        echo "   merge base found after deepening by ${depth} commits"
+        break
+      fi
+    done
+  fi
+  if ! git merge-base HEAD FETCH_HEAD >/dev/null 2>&1; then
+    echo "::warning::fallback: no common ancestor found between HEAD and FETCH_HEAD after deepening; not merging"
     return 1
   fi
   out=$(_run_git_with_timeout "$GIT_PULL_TIMEOUT" merge --no-edit -X ours FETCH_HEAD 2>&1)

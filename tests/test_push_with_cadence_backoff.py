@@ -635,3 +635,58 @@ def test_unrelated_histories_fail_closed_instead_of_overwriting_main(race_env):
 
     remote_base = git_run(race_env["remote"], "show", "main:base.txt").stdout
     assert remote_base == "newer on main\n", remote_base  # main was not overwritten
+
+
+def test_promisor_gap_behind_a_shallow_boundary_deepens_to_find_the_base(race_env, tmp_path):
+    """The 2026-12-24 audit-dashboard failure (run 51544217504, 08:19Z).
+
+    A depth-1 fetch writes a shallow boundary at the live tip, so `git merge-base
+    HEAD FETCH_HEAD` searches inside that one commit and finds nothing even
+    though HEAD's own history is complete — the log said "depth-1 fallback: no
+    common ancestor found", the next attempt re-classified it as
+    unrelated-histories and failed fast, and the payload was never published.
+    The fallback must deepen until a real merge base appears. Fail-closed stays:
+    a genuinely unrelated checkout is still refused (the test below).
+    """
+    worker = race_env["worker"]
+    git_run(
+        worker,
+        "remote",
+        "set-url",
+        "origin",
+        "file://" + race_env["remote"].as_posix(),
+        env=race_env["env"],
+    )
+    # Two more commits land on main after the worker's checkout, then the worker
+    # rewinds to an older main commit — the shape of a job that checked out
+    # before the competing writers landed.
+    competitor = race_env["competitor"]
+    for n in (1, 2):
+        (competitor / f"main{n}.txt").write_text(f"main {n}\n", encoding="utf-8")
+        git_run(competitor, "add", f"main{n}.txt", env=race_env["env"])
+        git_run(competitor, "commit", "-m", f"main commit {n} [skip ci]", env=race_env["env"])
+    git_run(competitor, "push", "origin", "main", env=race_env["env"])
+
+    worker_head_old = git_run(worker, "rev-parse", "HEAD~1", env=race_env["env"]).stdout.strip()
+    git_run(worker, "reset", "--hard", worker_head_old, env=race_env["env"])
+    git_run(worker, "checkout", "-B", "main", env=race_env["env"])
+    (worker / "pipeline.txt").write_text("rewound payload\n", encoding="utf-8")
+    git_run(worker, "add", "pipeline.txt", env=race_env["env"])
+    git_run(worker, "commit", "-m", "rewound payload [skip ci]", env=race_env["env"])
+
+    bindir = _install_pull_shim(tmp_path)
+    result = run_helper(
+        race_env,
+        RACE_EVERY_PUSH_FOR="0",
+        PATH=str(bindir) + os.pathsep + os.environ.get("PATH", ""),
+    )
+    output = result.stdout + result.stderr
+
+    assert result.returncode == 0, output
+    assert "Recovered from the promisor gap on attempt 1" in output, output
+    assert "merge base found after deepening" in output, output
+    stats = parse_stats(output)
+    assert stats["outcome"] == "success", stats
+    # The payload landed and main kept its newer commits.
+    assert git_run(race_env["remote"], "show", "main:pipeline.txt").stdout == "rewound payload\n"
+    assert git_run(race_env["remote"], "show", "main:main2.txt").stdout == "main 2\n"
