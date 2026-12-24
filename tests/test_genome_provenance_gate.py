@@ -21,6 +21,17 @@ import genome_provenance_gate as gate  # noqa: E402
 NOW = datetime(2026, 12, 24, 18, 0, tzinfo=timezone.utc)
 
 
+@pytest.fixture(autouse=True)
+def frozen_clock(monkeypatch):
+    """main() reads the clock itself, so freeze it for the whole module.
+
+    Every fixture payload is stamped relative to NOW; without this the
+    fixtures age in real time and the suite turns red ~3 h after NOW.
+    """
+    monkeypatch.setattr(gate, "_now", lambda: NOW)
+    return NOW
+
+
 def _picks(**over):
     payload = {
         "generated_at": (NOW - timedelta(minutes=5)).isoformat(),
@@ -171,8 +182,39 @@ def test_main_exits_nonzero_on_refusal(files, capsys):
 
 
 def test_main_exits_zero_when_clean(files):
+    # The payload is stamped NOW - 5 min from the fixed module constant, not
+    # from the real clock, so this stays honest: it only passes while the gate
+    # reads the clock through _now() (frozen to NOW above). Restamping with
+    # datetime.now() would have made it pass even with the age check disabled.
     files()
     assert gate.main([]) == 0
+
+
+def test_main_refuses_a_stale_payload_on_the_frozen_clock(files, capsys):
+    """The clock seam must not disarm the age check it was added for."""
+    files(picks=_picks(generated_at=(NOW - timedelta(hours=4)).isoformat()))
+    assert gate.main(["--no-price-check"]) == 1
+    out = capsys.readouterr().out
+    assert "min old (limit 180)" in out
+    assert "::error" in out
+
+
+def test_a_clock_four_hours_ahead_still_refuses_the_fresh_payload(files, monkeypatch, capsys):
+    """The seam only redirects the clock; it cannot buy a fresh file a pass."""
+    files()
+    monkeypatch.setattr(gate, "_now", lambda: NOW + timedelta(hours=4))
+    assert gate.main([]) != 0
+    assert "min old (limit 180)" in capsys.readouterr().out
+
+
+def test_181_minutes_old_is_refused_on_the_frozen_clock(files, capsys):
+    """The assertion the freeze exists for: 181 min trips, 179 min does not."""
+    files(picks=_picks(generated_at=(NOW - timedelta(minutes=181)).isoformat()))
+    assert gate.main([]) != 0
+    assert "min old (limit 180)" in capsys.readouterr().out
+
+    files(picks=_picks(generated_at=(NOW - timedelta(minutes=179)).isoformat()))
+    assert gate.main(["--no-price-check"]) == 0
 
 
 def test_workflow_runs_the_gate_before_the_commit():
