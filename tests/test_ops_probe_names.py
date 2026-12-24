@@ -25,6 +25,17 @@ so a substring scan over the file would be red on a correct file.
 Nothing here parses shell in general: the two files are small, fixed, and the patterns are
 the ones they actually use. A probe written in a shape these regexes do not see would pass
 silently, which is why the probe-name rule is also asserted as a prefix on every name found.
+
+What `if: always()` does NOT cover, stated because it bounds the guarantee these tests pin:
+GitHub does not run `always()` steps when a run is cancelled by `cancel-in-progress`, when the
+job is killed by `timeout-minutes`, or when the runner dies. Neither workflow sets
+`concurrency`, so the first cannot apply here; the second can, after the 10-minute
+`timeout-minutes` kill. A stub abandoned that way stays served until something else sweeps it
+(that sweep is a different card). `always()` therefore makes the ordinary failure paths safe -
+a failed probe step, a failed delete, a red job - which is exactly what a plant-then-delete
+step could never do: a single step is one unit for `always()`, so it cannot be skipped
+independently of the plant it follows. Hence the last test: plant and delete must live in
+different steps.
 """
 from __future__ import annotations
 
@@ -49,7 +60,7 @@ SYNC_SCRIPT_DIR = REPO_ROOT / "scripts" / "sync"
 PROBE_PREFIX = "_opsprobe_"
 
 _PUT_RE = re.compile(r"^\s*put\s+(\S+)\s+-o\s+(\S+)\s*$", re.MULTILINE)
-_FOR_IN_RE = re.compile(r"^\s*for\s+\w+\s+in\s+(.+?)\s*;?\s*do\s*$", re.MULTILINE)
+_FOR_IN_RE = re.compile(r"^\s*for\s+(\w+)\s+in\s+(.+?)\s*;?\s*do\s*$", re.MULTILINE)
 _RM_RE = re.compile(r"^\s*rm\s+(?:-[A-Za-z]+\s+)*(.+)$", re.MULTILINE)
 
 
@@ -61,14 +72,21 @@ def _steps(workflow: dict):
 
 
 def _upload_names(run: str) -> set[str]:
-    """Docroot names this run block creates.
+    """Names this run block plants on the docroot.
 
-    `put <src> -o <name>` is the actual upload destination; the `for <var> in <list>` line is
-    how the files those puts read are created, so its bare-name tokens are uploads as well
-    (URLs are skipped - one workflow loops over fetch URLs the same way).
+    `put <src> -o <name>` is the actual upload destination. The `for <var> in <list>` line is
+    how the local sources those puts read are created, so its bare-name tokens count too - but
+    ONLY when the loop body writes `/tmp/<var>`. The same loop shape also appears in a delete
+    step, looping over names to fetch over HTTP, and that plants nothing: reading it as an
+    upload would report the cleanup step as planting the very stubs it removes.
     """
     names = {dst for _src, dst in _PUT_RE.findall(run)}
-    for token_list in _FOR_IN_RE.findall(run):
+    for var, token_list in _FOR_IN_RE.findall(run):
+        writes_tmp = re.search(
+            r">\s*[\"']?/tmp/[\"']?\$\{?" + re.escape(var) + r"\b", run
+        )
+        if not writes_tmp:
+            continue
         names.update(
             token
             for token in token_list.split()
@@ -200,3 +218,44 @@ def test_deletion_is_a_separate_step_that_always_runs():
         f"found one in {checked}"
     )
     assert not problems, "probe cleanup is not fail-safe: " + "; ".join(problems)
+
+
+def test_no_step_both_plants_and_deletes_a_stub():
+    """`if: always()` is per step, so a step that plants and deletes in one body cannot skip
+    its delete independently of its plant.
+
+    Within a single step the shell runs top to bottom, and `always()` gates the whole step,
+    never the `rm` at the end of it: a step that uploads a stub and then removes it leaves the
+    stub served whenever anything between the two fails - the upload, the fetch loop, the
+    `set +e` probe table. Splitting them is what makes cleanup reachable on those paths, so
+    this asserts the split directly instead of inferring it from "the delete step is a
+    different index": it reads every step's own body and rejects one that both puts a name it
+    also removes and removes a name it also puts.
+    """
+    problems = []
+    checked = 0
+    for workflow_name, doc in _load(PROBE_WORKFLOWS):
+        for job_id, job in (doc.get("jobs") or {}).items():
+            for index, step in enumerate(job.get("steps") or []):
+                run = step.get("run") or ""
+                plants = _upload_names(run)
+                deletes = _deleted_names(run)
+                if not plants and not deletes:
+                    continue
+                checked += 1
+                both = plants & deletes
+                if both:
+                    problems.append(
+                        f"{workflow_name} job {job_id} step {index} "
+                        f"({step.get('name')!r}) plants and deletes {sorted(both)} in "
+                        "the same step"
+                    )
+
+    assert checked, (
+        "no probing step found in any of "
+        f"{', '.join(PROBE_WORKFLOWS)} - the parse stopped matching the files"
+    )
+    assert not problems, (
+        "a stub planted and deleted inside one step cannot be cleaned up when that step "
+        "fails, and `if: always()` does not reach into a step body: " + "; ".join(problems)
+    )

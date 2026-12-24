@@ -62,33 +62,58 @@ Renamed stub names (all now carry the `_opsprobe_` prefix; nothing else writes t
    `scripts/sync/*.php` basename (read from the tree, not hardcoded);
 2. every probe upload name starts with `_opsprobe_`;
 3. each workflow's delete step carries `if: always()`, sits after the upload step, and removes
-   every name that step uploaded.
+   every name that step uploaded;
+4. **no single step both plants and deletes a stub.** `if: always()` is per step: a step that
+   uploads and then `rm`s in one body cannot skip its delete independently of its plant, which
+   is why the original inline cleanup was skipped whenever the probe step failed. This one
+   fails on the parent commit's files (both worked that way) and pins the split from the
+   direction that matters.
 
-Only `put ... -o <name>`, `for <var> in <names>` and `rm -f <names>` are inspected — free text
-is ignored, because both workflows document the collisions in comments and a substring scan
-would be red on a correct file. A "no probed upload found" guard fails loudly if the parse
-stops matching, so the test cannot silently pass by checking nothing.
+What `if: always()` still does not cover, stated in the test module so the bound is explicit:
+a run cancelled by `cancel-in-progress`, a job killed by `timeout-minutes`, or a dead runner
+runs no `always()` steps. Neither workflow sets `concurrency`, so the first does not apply;
+the 10-minute `timeout-minutes` kill can, and a stub abandoned that way stays served until a
+sweep removes it (Home-89 owns that reaper, not this change). `always()` makes the ordinary
+failure paths safe, which is the improvement over the inline `rm`.
+
+Only `put ... -o <name>`, a `for <var> in <names>` loop whose body writes `/tmp/<var>`, and
+`rm -f <names>` are inspected — free text is ignored, because both workflows document the
+collisions in comments and a substring scan would be red on a correct file. ("No probed
+upload found" guards fail loudly if the parse stops matching, so a test cannot silently pass
+by checking nothing. The `/tmp/<var>` condition matters: the delete step's own residue loop
+iterates names too, and reading that as an upload would report the cleanup step as planting
+what it deletes.)
+
+The bound on `if: always()`, stated in the module docstring so nobody mistakes it for a
+guarantee: it does not run when a run is cancelled by `cancel-in-progress`, when the job is
+killed by `timeout-minutes`, or when the runner dies. Neither workflow sets `concurrency`;
+the 10-minute `timeout-minutes` kill can still abandon a stub, and sweeping that residue is a
+different card (Home-89).
 
 ## Verification
 
-Pre-change (files stashed, test added):
+Pre-change (`git checkout HEAD~1 -- <the two workflows>`, test in place):
 
 ```
 $ python -m pytest tests/test_ops_probe_names.py -q
-3 failed in 2.71s
+4 failed in 2.35s
 FAILED test_no_probe_uploads_a_name_a_sync_run_owns
 FAILED test_every_probe_name_carries_the_non_colliding_prefix
 FAILED test_deletion_is_a_separate_step_that_always_runs
+FAILED test_no_step_both_plants_and_deletes_a_stub
 ```
 
 Post-change:
 
 ```
 $ python -m pytest tests/test_ops_probe_names.py -q
-3 passed in 1.89s
+4 passed in 2.48s
 
 $ actionlint .github/workflows/ops-ftp-names.yml .github/workflows/ops-ftp-php-test.yml
 rc=0
+
+$ ruff check tests/test_ops_probe_names.py
+All checks passed!
 ```
 
 Both workflows use no `concurrency` key, so the `.github/actionlint.yaml` `queue` exemption is
