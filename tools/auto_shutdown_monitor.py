@@ -317,6 +317,22 @@ STRATEGY_SQL = ("SELECT strategy, COUNT(*) AS n, AVG(pnl_pct) AS avg_pnl_pct, "
                 "ORDER BY closed_at DESC LIMIT %s) AS gate_window "
                 "GROUP BY strategy HAVING COUNT(*) >= %s ORDER BY n DESC")
 
+# A win rate says how many closes came out positive, never what kind of close
+# they were. On 2026-12-24 non_crypto_consensus read WR=1% over 100 closes
+# whose worst was only -2.0%, while the WON/LOST-only view of the same strategy
+# read 52.9% over 223: the two surfaces differ by which statuses they count, not
+# by the trades. Without the mix in the report a reader cannot tell a resolved
+# bleed from a resolver writing the wrong status on a live signal, and the fix
+# for those is not the same fix. Over the same window as the verdict, like the
+# strategy breakdown.
+STATUS_SQL = ("SELECT status, COUNT(*) AS n, AVG(pnl_pct) AS avg_pnl_pct, "
+              "SUM(CASE WHEN pnl_pct > 0 THEN 1 ELSE 0 END) AS wins "
+              "FROM (SELECT status, pnl_pct FROM trading_picks "
+              "WHERE source_system=%s AND pnl_pct IS NOT NULL "
+              "AND status IN (" + _CLOSED_IN + ") "
+              "ORDER BY closed_at DESC LIMIT %s) AS gate_window "
+              "GROUP BY status ORDER BY n DESC")
+
 
 def load_open_exposure(cursor) -> dict[str, int]:
     """Map source_system -> picks it still holds. Empty on any failure.
@@ -534,6 +550,19 @@ def diagnose_source(cursor, source: str, now=None, recent_days: int = 14,
         print("WARNING: strategy breakdown unavailable for %s (%s: %s)"
               % (source, type(exc).__name__, exc), file=sys.stderr)
         strategies = []
+    statuses = []
+    try:
+        cursor.execute(STATUS_SQL, (source, DIAGNOSIS_WINDOWS[0][1]))
+        for row in cursor.fetchall() or []:
+            n_row = int(row["n"])
+            avg = row.get("avg_pnl_pct")
+            statuses.append({"status": str(row.get("status") or "—"), "n": n_row,
+                             "wr": round(int(row["wins"] or 0) / n_row, 3) if n_row else 0.0,
+                             "net_pct": round(float(avg), 3) if avg is not None else 0.0})
+    except Exception as exc:  # noqa: BLE001 - additive evidence, never fail the run for it
+        print("WARNING: status mix unavailable for %s (%s: %s)"
+              % (source, type(exc).__name__, exc), file=sys.stderr)
+        statuses = []
     return {
         "source": source,
         "windows": windows,
@@ -545,6 +574,7 @@ def diagnose_source(cursor, source: str, now=None, recent_days: int = 14,
         "worst_closes": [{"pnl_pct": round(r * 100.0, 2),
                           "date": None if c is None else c.date().isoformat()}
                          for r, c in worst],
+        "statuses": statuses,
         "strategies": strategies,
     }
 
@@ -593,6 +623,11 @@ def print_diagnosis(reports) -> None:
             print("  worst closes: %s" % ", ".join(
                 "%+.1f%% on %s" % (c["pnl_pct"], c["date"] or "undated")
                 for c in rep["worst_closes"]))
+        if rep["statuses"]:
+            print("  by status: %s" % ", ".join(
+                "%s n=%d WR=%.0f%% net=%+.2f%%" % (s["status"], s["n"], s["wr"] * 100,
+                                                   s["net_pct"])
+                for s in rep["statuses"]))
         if len(rep["strategies"]) > 1:
             print("  by strategy: %s" % ", ".join(
                 "%s n=%d WR=%.0f%% net=%+.2f%%" % (s["strategy"], s["n"], s["wr"] * 100,
