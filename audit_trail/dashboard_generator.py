@@ -4878,6 +4878,49 @@ def _is_historical_blocked_pick(pick: dict) -> bool:
     return False
 
 
+def _stamp_auto_expired(pick: dict, age_h: int, expired_at: str | None = None) -> None:
+    """Stamp an over-age pick without destroying a real outcome.
+
+    Two stages consume this stamp and disagree about what STALE means:
+    ``_is_auto_expired_pick`` keeps a stale-stamped row that carries a non-zero
+    ``pnl_pct`` as a REAL outcome, while ``_is_valid_resolved_pick`` rejects any
+    ``exit_reason`` starting with ``STALE``. Writing STALE unconditionally dropped
+    every priced long-hold row out of ``recent_closed`` and out of every metric:
+    on the 2026-12-03 payload that was 105 of 105 priced ``EXPIRED`` rows across
+    12 CRYPTO strategies, none of which reached the ledger.
+
+    Merely not writing STALE is not enough. These rows are produced by this same
+    function on an earlier run, and the original reason was overwritten in place
+    with no ``exit_reason_raw`` copy, so an already-stamped priced row still
+    begins with ``STALE`` and is still rejected. A priced row therefore has its
+    stale reason REWRITTEN to ``PRICED_AT_EXPIRY`` and its status settled from
+    the sign of the PnL, so it counts as a win or a loss rather than adding to
+    the denominator and to neither column. The replacement name contains none of
+    the ``_AUTO_EXPIRED_PATTERNS`` substrings, so no later pass can re-classify
+    the row as a no-outcome expiry.
+
+    A row with no PnL at all keeps the STALE reason and the ``expired_no_pnl``
+    marker, which is what the 2026-11-16 ghost-row exclusion depends on.
+    """
+    try:
+        pnl_val = float(pick.get("pnl_pct", 0) or 0)
+    except (TypeError, ValueError):
+        pnl_val = 0.0
+
+    if pnl_val == 0:
+        pick["status"] = "EXPIRED"
+        pick["exit_reason"] = f"STALE (auto-expired >{age_h}h)"
+        pick["expired_no_pnl"] = True
+        return
+
+    pick["status"] = "WON" if pnl_val > 0 else "LOST"
+    prior = str(pick.get("exit_reason") or "").strip().upper()
+    if prior.startswith("STALE") or prior in ("", "UNKNOWN"):
+        pick["exit_reason"] = "PRICED_AT_EXPIRY"
+    if not pick.get("closed_at"):
+        pick["closed_at"] = expired_at or pick.get("timestamp") or pick.get("entry_time")
+
+
 def _is_auto_expired_pick(pick: dict) -> bool:
     """Check if a closed pick is an auto-expired stale pick with no real outcome.
 
@@ -10155,13 +10198,7 @@ def collect_all_picks():
                     dt = dt.replace(tzinfo=timezone.utc)
                 age_h = int((now - dt).total_seconds() / 3600)
                 if now - dt > max_age:
-                    p["status"] = "EXPIRED"
-                    p["exit_reason"] = f"STALE (auto-expired >{age_h}h)"
-                    # Mark expired picks with no PnL data so stats excludes them
-                    # from win/loss calculations (they aren't real resolved trades)
-                    pnl_val = _float(float(p.get("pnl_pct", 0) or 0))
-                    if pnl_val == 0:
-                        p["expired_no_pnl"] = True
+                    _stamp_auto_expired(p, age_h, (dt + max_age).isoformat())
                     closed.append(p)
                     expired_count += 1
                     continue
