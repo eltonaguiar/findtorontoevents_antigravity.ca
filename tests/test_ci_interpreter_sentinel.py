@@ -187,38 +187,76 @@ def test_manifest_is_small_enough_to_stay_cheap():
 # The runner idiom itself: fail closed on an empty or stale list
 # --------------------------------------------------------------------------
 
-_SELECT_IDIOM = r"""
-set -u
-MANIFEST="ci/interpreter_sensitive_tests.txt"
-mapfile -t FILES < <(sed -e 's/\r$//' "$MANIFEST" \
-  | grep -vE '^[[:space:]]*(#|$)' \
-  | sed -e 's/[[:space:]]*$//')
-if [ "${#FILES[@]}" -eq 0 ]; then
-  echo "::error title=interpreter-sentinel::ci/interpreter_sensitive_tests.txt selects no test files; the 3.11 tripwire would pass while testing nothing"
-  exit 1
-fi
-missing=0
-for f in "${FILES[@]}"; do
-  [ -f "$f" ] || { echo "::error title=interpreter-sentinel::manifest names a missing file: $f"; missing=1; }
-done
-[ "$missing" -eq 0 ] || exit 1
-echo "sentinel files: ${#FILES[@]}"
-"""
+_SELECT_STEP = "Select the interpreter-sensitive files"
 
 
-def _run_idiom(tmp_path: Path, manifest_body: str, files: list[str]) -> subprocess.CompletedProcess:
-    (tmp_path / "ci").mkdir()
-    (tmp_path / "ci" / "interpreter_sensitive_tests.txt").write_text(manifest_body, encoding="utf-8")
+def _select_step_body() -> str:
+    """The `run:` body of the sentinel's select step, read from ci-tests.yml.
+
+    #2636: these tests used to execute a hand-copied `_SELECT_IDIOM`, and the copy
+    had already drifted from the program CI runs - no manifest-presence check,
+    `sentinel files: N` instead of the deployed `interpreter sentinel: N file(s)`,
+    and no `/tmp/sentinel_files` handoff. A copy means an edit to the workflow
+    (say, dropping the trailing-space strip) keeps the suite green while changing
+    which files the 3.11 leg selects. There is now exactly one writer: the YAML.
+    """
+    block = _job_block("interpreter-sentinel")
+    assert block, "no interpreter-sentinel job in ci-tests.yml"
+    lines = block.splitlines()
+    step_at = [
+        n for n, line in enumerate(lines)
+        if line.strip().lstrip("- ").strip() == f"name: {_SELECT_STEP}"
+    ]
+    assert step_at, f"the sentinel has no step named {_SELECT_STEP!r}"
+    run_at = next(
+        (n for n in range(step_at[0] + 1, len(lines)) if lines[n].strip().startswith("run:")),
+        None,
+    )
+    assert run_at is not None, f"step {_SELECT_STEP!r} has no run: body"
+    header = lines[run_at].strip()
+    assert re.fullmatch(r"run:\s*\|[+-]?", header), (
+        f"step {_SELECT_STEP!r} no longer uses a `run: |` block scalar ({header!r}); "
+        "update this extractor rather than falling back to a copy"
+    )
+    indent = len(lines[run_at]) - len(lines[run_at].lstrip())
+    body: list[str] = []
+    for line in lines[run_at + 1:]:
+        if line.strip() and (len(line) - len(line.lstrip())) <= indent:
+            break
+        body.append(line[indent + 2:] if len(line) > indent + 2 else "")
+    text = "\n".join(body).rstrip()
+    assert "mapfile" in text and "MANIFEST" in text, (
+        "the extracted step body does not look like the selector; refusing to test an empty body"
+    )
+    return text + "\n"
+
+
+def _bash_step(body: str, cwd: Path) -> subprocess.CompletedProcess:
+    """Run a step body the way Actions does: `bash -e` over the script, in workdir.
+
+    The body goes on stdin, not argv: MSYS (Git-bash on Windows) hands a native
+    caller's argv through its path converter, so `bash -e -c <body>` receives an
+    empty script from Python there and an assignment such as MANIFEST="ci/..."
+    reads back empty - a dev-host artifact the Linux runner never sees.
+    """
+    cmd = ["bash", "-e", "-s"]
+    done = subprocess.run(cmd, input=body.encode("utf-8"), cwd=cwd, capture_output=True)
+    return subprocess.CompletedProcess(
+        cmd, done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
+    )
+
+
+def _run_idiom(
+    tmp_path: Path, manifest_body: str, files: list[str], body: str | None = None
+) -> subprocess.CompletedProcess:
+    if body is None:
+        (tmp_path / "ci").mkdir()
+        (tmp_path / "ci" / "interpreter_sensitive_tests.txt").write_text(manifest_body, encoding="utf-8")
     for rel in files:
         p = tmp_path / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("def test_ok():\n    assert True\n", encoding="utf-8")
-    return subprocess.run(
-        ["bash", "-e", "-c", _SELECT_IDIOM],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-    )
+    return _bash_step(_select_step_body() if body is None else body, tmp_path)
 
 
 def test_empty_manifest_fails_the_job(tmp_path):
@@ -245,29 +283,59 @@ def test_a_valid_manifest_selects_every_non_comment_line(tmp_path):
         ["tests/test_a.py", "tests/test_b.py"],
     )
     assert res.returncode == 0, res.stdout + res.stderr
-    assert "sentinel files: 2" in res.stdout
+    assert "interpreter sentinel: 2 file(s)" in res.stdout
 
 
 def test_the_committed_manifest_passes_the_same_idiom():
-    """The idiom above must accept the real manifest verbatim, not just fixtures."""
-    body = MANIFEST.read_text(encoding="utf-8")
+    """The deployed step must accept the real manifest verbatim, not just fixtures."""
     files = _manifest_entries()
-    proc = subprocess.run(
-        ["bash", "-e", "-c", _SELECT_IDIOM],
-        cwd=REPO,
-        capture_output=True,
-        text=True,
-    )
+    proc = _bash_step(_select_step_body(), REPO)
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    # The `or files` this line used to carry made the assertion unfailable: the
-    # right operand only evaluates when the left is false, and by then returncode
-    # == 0 already guarantees a non-empty selection. Compare the bash idiom's
-    # count against the Python count instead - two readers of the same file that
-    # can disagree, which is the only thing this line can honestly test.
-    assert f"sentinel files: {len(files)}" in proc.stdout, (
-        f"the runner selected a different number of files than the manifest lists "
-        f"({len(files)}); manifest head:\n{body[:200]}\n--- runner stdout ---\n{proc.stdout}"
+    # Compare the deployed step's own count against the Python count - two readers
+    # of the same file that can disagree, which is the only thing this line can
+    # honestly test. (The `or files` this line once carried only evaluated when the
+    # left operand was false, and by then returncode == 0 already proved a selection.)
+    assert f"interpreter sentinel: {len(files)} file(s)" in proc.stdout, (
+        f"the deployed step selected a different number of files than the manifest lists "
+        f"({len(files)}); runner stdout:\n{proc.stdout}"
     )
+    handoff = subprocess.run(["bash", "-c", "cat /tmp/sentinel_files"], capture_output=True)
+    selected = [x for x in handoff.stdout.decode("utf-8").split("\0") if x]
+    assert selected == files, (
+        f"the step's /tmp/sentinel_files handoff does not match the manifest: {selected}"
+    )
+
+
+def test_the_missing_manifest_guard_is_covered(tmp_path):
+    """Divergence #1 in #2636: the `-f "$MANIFEST"` guard was never executed by a test."""
+    res = _bash_step(_select_step_body(), tmp_path)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert "is missing, so the 3.11 tripwire cannot run" in res.stdout
+
+
+def test_the_suite_executes_the_deployed_step_not_a_private_copy(tmp_path):
+    """Negative control: mutate the deployed body and the tests must notice.
+
+    Removing the trailing-space strip is exactly the edit #2636 says could ship
+    green: with it, "tests/test_b.py  " is a path; without it, it resolves as a
+    different (missing) file. If this test passes with the mutated body too, the
+    suite is not reading what CI runs.
+    """
+    body = _select_step_body()
+    strip = "| sed -e 's/[[:space:]]*$//')"
+    assert strip in body, "the trailing-space strip moved; update this mutation"
+    mutated = body.replace(strip, ")", 1)
+    assert mutated != body
+    files = ["tests/test_a.py", "tests/test_b.py"]
+    ok = _run_idiom(tmp_path, "tests/test_a.py\ntests/test_b.py  \n", files)
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    bad = _run_idiom(tmp_path, "tests/test_a.py\ntests/test_b.py  \n", files, body=mutated)
+    assert bad.returncode == 1, "a body without the trailing-space strip still passed"
+
+
+def test_no_second_copy_of_the_selector_is_kept_in_this_file():
+    """The #2636 defect was a private copy in this module; keep it gone."""
+    assert "_SELECT_IDIOM" not in globals(), "the private copy is back; read the YAML instead"
 
 
 # --------------------------------------------------------------------------
