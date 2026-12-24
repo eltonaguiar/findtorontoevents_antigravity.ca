@@ -102,10 +102,47 @@ pytest tests/test_diag_endpoints_gated.py             → 8 passed
 yaml.safe_load on both touched workflows              → OK
 ```
 
-## Deployed-state follow-up, not done here
+Re-run on the merged tree (`85b9c18f2c4c`), after `origin/main` was merged in and the fleet pin floor
+fix `#2671` landed:
 
-Merging this makes the next `deploy-fc-api-hotfix.yml` run (push to `main` under
-`favcreators/docs/api/**`, or `workflow_dispatch`) overwrite the ungated live files. **No deploy and no
-live request with the token was performed in this change.** Confirming the token end-to-end needs the
-secret present and a run finished; if `DB_SCRIPT_TOKEN` is empty in the repo the endpoint 403s by
-construction, which is the safe direction but leaves `Home-68` unproven live.
+```
+pytest tests/test_action_pin_baseline.py                              → 9 passed
+pytest tests/test_diag_endpoints_gated.py tests/test_workflow_lint_gate.py → 21 passed
+actionlint 1.7.7 -no-color -shellcheck= .github/workflows/*.yml (431 files) → rc 0, no output
+```
+
+## Deployed state, measured after merge
+
+#2669 squash-merged as `85b9c18f2c4c` (2026-12-24T19:52:43Z); `deploy-fc-api-hotfix.yml` run
+`51658321527` (push to `main`, 20:05Z) finished success and uploaded all three files.
+
+`secrets.DB_SCRIPT_TOKEN` was present, so the gate is live rather than 403-by-construction.
+`https://torontoevent.net/fc/api/diag_list_state.php?user_id=2` with `X-Diag-Token`, no cookie:
+
+```json
+{"ok":true,"site":"torontoevent.net","user_id":2,"database":"ejaguiar1_favcreators",
+ "found":true,"creator_count":118,"parse_error":false,"creators_bytes":156098,
+ "updated_at":"2026-12-24 12:48:08","sync_version":901,
+ "email":"zerounderscore@gmail.com","changelog_unsynced_rows":40,
+ "changelog_unsynced_bytes":7064520,"changelog_total_unsynced_rows":97,
+ "changelog_total_unsynced_bytes":7073868}
+```
+
+No header and a wrong token both return `403 {"error":"Forbidden"}`.
+
+The disclosure is closed on every served directory that answers: `db_test.php` without the token now
+returns only `{"ok":true,"php":"…"}` — `user`, `db`, `pass_len` and `pass_first3` are gone —
+`debug_paths.php` returns `404`, `diag_list_state.php` returns `403`.
+
+### Host faults found while verifying (pre-existing, not from this change)
+
+- **`torontoevent.net/favcreators/api` (GoDaddy) 500s on every path**, including `vite.svg` and the
+  `/favcreators/` parent. The deploy step succeeded, so this is the host tree, not the upload. The
+  three diag files are on that tree but unverifiable until it serves again.
+- **`tdotevent.ca/fc/api/diag_list_state.php` now returns `412 denied by modsecurity`** on 5/5 tries,
+  ~6 minutes after the same URL returned 200 there. The WAF learned the URL; the sibling
+  `tdotevent.ca/favcreators/api` path still returns the full payload, so the capability is intact.
+- **`findtorontoevents.ca/fc/api` is intermittently 500 on PHP** (`mod_fcgid: error reading data from
+  FastCGI server`) and intermittently `412` from modsecurity, while static files serve 200. This
+  flakiness is also why deploy run `51656484521` attempt 1 failed `Verify endpoints` on two
+  `status.php` / `google_client_id.php` checks; a re-run at 20:05 passed the same checks.
