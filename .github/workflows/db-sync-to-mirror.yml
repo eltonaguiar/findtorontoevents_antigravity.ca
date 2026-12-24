@@ -454,11 +454,16 @@ jobs:
               exit(1)
           PYEOF
 
-      # Clean up temp scripts. This is best effort by design: `always()` does NOT run when a
-      # job is CANCELLED (runs 252/253 were cancelled at the 45-minute cap and run
-      # 51641287262 died mid-export), so the time-bounded guarantee lives in
-      # .github/workflows/db-sync-tmp-reaper.yml, which deletes all five names from every
-      # docroot on its own 10-minute schedule. This step just shortens the window.
+      # Clean up temp scripts. This is best effort by design: `always()` DOES run on a
+      # cancelled job (measured: runs 51532448291, 51105194263, 51656031176 and
+      # 51662400648 were cancelled inside step 10 and all four still ran this step to
+      # `success`), but it is not a guarantee, because every lftp call below ends in
+      # `|| echo` and nothing lists the docroot afterwards - `_fwd_read_tmp.php` is in the
+      # delete list and was still listed with a 18:54 mtime after runs 51656031176 and
+      # 51662400648 both reported this step `success`. So the time-bounded guarantee
+      # lives in .github/workflows/db-sync-tmp-reaper.yml, which deletes by name from
+      # every docroot on its own 10-minute schedule and lists afterwards to verify. This
+      # step just shortens the window.
       - name: Clean up temp scripts from both servers
         if: always()
         env:

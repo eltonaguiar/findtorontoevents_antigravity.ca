@@ -2,26 +2,38 @@
 #
 # WHY ITS OWN WORKFLOW
 # --------------------
-# Every deployer cleans up after itself in an `always()` step, and that is not enough:
-# GitHub skips `always()` when a job is CANCELLED or killed at its timeout. Runs
-# 252/253 (2026-12-23/24) were killed at the sync's cap inside "Export databases", and
-# run 51641287262 (2026-12-24) died mid-export and left `db_export_tmp.php` serving
-# from /tdotevent.ca for hours. A cleanup that shares the deployer's lifecycle cannot
-# outlive the deployer. Same for `ops-ftp-names.yml`, whose only cleanup is an `rm -f`
-# at the end of the same step.
+# NOT because `always()` gets skipped. It does not, and this comment previously claimed
+# it did. Measured on this repo 2026-12-24: runs 51532448291, 51105194263, 51656031176
+# and 51662400648 were each cancelled inside "Export databases" (step 10 `cancelled`)
+# and every one still ran step 13 "Clean up temp scripts from both servers" to
+# `completed/success`. A purpose-built probe force-killed at its own `timeout-minutes`
+# behaved the same way: job `completed/cancelled`, the `if: always()` cleanup step
+# `completed/success`, and its log line printed from inside the killed job.
 #
-# So: a separate workflow, its own cron, its own concurrency group, sweeping by NAME.
-# Names, not "whatever the last run wrote" - a killed job tells you nothing about what
-# it left.
+# The weak link is the DELETE, not the schedule. Step 13 ends every lftp call with
+# `2>/dev/null || echo " cleanup attempted"` and never lists afterwards, so it reports
+# `success` whether or not a name went away. Measured 2026-12-24: `_fwd_read_tmp.php`
+# is in that step's delete list, run 51656031176 and run 51662400648 both reported step
+# 13 `completed/success`, and a docroot listing at 20:58:47Z - after both - still showed
+# `_fwd_read_tmp.php` with its 18:54 mtime on /findtorontoevents.ca and 12:44 on
+# /tdotevent.ca, untouched. So a cleanup that shares the deployer's lifecycle can report
+# success and leave a file that no later step will ever look at. It also cannot run at
+# all when the runner itself dies (self-hosted `gx10` eviction or host reboot), when the
+# FTP delete fails, or when something outside CI writes the name (the `zz_probe*`
+# residue on /tdotevent.ca matches no workflow in this repo).
+#
+# So: a separate workflow, its own cron, its own concurrency group, sweeping by NAME
+# and VERIFYING BY LIST after the delete. Names, not "whatever the last run wrote" - a
+# dead job tells you nothing about what it left.
 #
 # WHAT IT SWEEPS (measured from origin/main)
 # -----------------------------------------
 #   db_export_tmp.php, _db_export_tmp.php, _export_tmp.php, _db_import_tmp.php
 #     - db-sync-to-mirror.yml (50webs /findtorontoevents.ca + /tdotevent.ca, GoDaddy root)
 #     - ops-ftp-names.yml / ops-ftp-php-test.yml write UNAUTHENTICATED `<?php echo "ok"; ?>`
-#       stubs under two of those names, so a cancelled probe leaves an open echo page that
-#       SHADOWS the production runner. A listing is indifferent to the contents, which is
-#       exactly why it is the signal.
+#       stubs under two of those names, so a probe whose delete failed, or whose runner
+#       died before cleanup, leaves an open echo page that SHADOWS the production runner.
+#       A listing is indifferent to the contents, which is exactly why it is the signal.
 #   _probe.php, _dbprobe.php   - ops-ftp-names.yml only
 #   zz_probe2.txt              - ops-ftp-php-test.yml
 #   _sync_tmp/*.php            - db-sync-bidirectional.yml `mput -O _sync_tmp *.php`

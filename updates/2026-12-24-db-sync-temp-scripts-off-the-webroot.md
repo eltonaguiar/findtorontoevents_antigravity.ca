@@ -15,11 +15,16 @@ answered `403` with a 21-byte `{"error":"Forbidden"}` body to anyone, from anywh
 2. **`scripts/db_import_runner.php` carried its MySQL login inline.** It authenticated with
    `X-Script-Token`, then read `$db_user`/`$db_pass` from constants that the deploy step substituted
    into the file it uploaded to the GoDaddy root. The nonce only hid the login, it did not remove it.
-3. **Temp PHP scripts were left behind.** Cleanup lived in `if: always()` steps, and `always()`
-   never runs when a job is cancelled or killed at its timeout. Runs 252/253 died at the job cap and
-   run 51641287262 left `db_export_tmp.php` in `/findtorontoevents.ca` (19,443 bytes, MDTM
-   `20261224203443`, still listed at 20:55:02Z). `ops-ftp-names.yml` and `ops-ftp-php-test.yml` also
-   write `<?php echo "ok"; ?>` stubs under the same names with no `always()` cleanup at all.
+3. **Temp PHP scripts were left behind.** Not because `always()` was skipped — it is not. Measured
+   on 2026-12-24: db-sync runs 51532448291, 51105194263, 51656031176 and 51662400648 were each
+   cancelled inside "Export databases", and every one still ran its `if: always()` cleanup step to
+   `completed/success` (a purpose-built probe force-killed at its own `timeout-minutes` did the
+   same). They were left behind because the cleanup step cannot prove it worked: every lftp call in
+   it ends in `|| echo` and nothing lists the docroot afterwards. `_fwd_read_tmp.php` is in that
+   step's delete list, runs 51656031176 and 51662400648 both reported it `success`, and a listing at
+   20:58:47Z still showed the file at its 18:54 mtime. Run 51641287262 also left
+   `db_export_tmp.php` in `/findtorontoevents.ca` (19,443 bytes, MDTM `20261224203443`, still listed
+   at 20:55:02Z).
 
 ## What changed
 
@@ -43,8 +48,10 @@ answered `403` with a 21-byte `{"error":"Forbidden"}` body to anyone, from anywh
   keep-list: never deleted, reported with their age on every tick. `_sync_tmp/` is swept of `*.php`
   and removed when empty.
 - **`.github/workflows/db-sync-tmp-reaper.yml`** (new) runs the reaper every 10 minutes in its own
-  literal concurrency group `db-sync-tmp-reaper`, so it cannot be cancelled by a sync. `always()`
-  cleanup inside the sync was not enough; a cancelled job never reaches it.
+  literal concurrency group `db-sync-tmp-reaper`, so it cannot be cancelled by a sync. The sync's
+  own `always()` cleanup was not enough — not because a cancelled job skips it (it does not), but
+  because that step reports success without listing afterwards, so a failed delete is invisible,
+  and it cannot run at all if the runner dies mid-job.
 - **`db-sync-to-mirror.yml`**: 1,797 → 500 lines. It exports on the runner, deploys the import
   runner with only the nonce substituted, and its cleanup step now covers both 50webs docroots.
 

@@ -3,18 +3,27 @@
 
 Why a separate workflow
 -----------------------
-Cleanup inside the deploying job is what failed. ``if: always()`` does NOT run when a
-job is cancelled or killed at its timeout, and that is exactly how the orphan appeared:
-run 51641287262 (2026-12-24) died mid-export, so ``_db_export_tmp.php`` and
-``db_export_tmp.php`` kept serving from ``/findtorontoevents.ca`` and ``/tdotevent.ca``
-until the host's own security audit removed one of them hours later. A file left in a
-docroot is reachable from the public internet no matter what token it wants: a 403 is
-proof of existence just as much as a 200 is.
+Not because ``if: always()`` is skipped. It is not, and this docstring used to say it
+was. Measured on this repo 2026-12-24: db-sync runs 51532448291, 51105194263,
+51656031176 and 51662400648 were each cancelled inside the "Export databases" step, and
+every one still ran its ``if: always()`` cleanup step to ``completed/success``. A
+purpose-built probe force-killed at its own ``timeout-minutes`` behaved the same way:
+the job concluded ``cancelled`` and the ``always()`` cleanup step still ran ``success``.
 
-So this runs on its own cron, in its own concurrency group, sweeping by NAME. Names,
-not "whatever the last run wrote": a killed job tells you nothing about what it left,
-and ``ops-ftp-names.yml`` proves the same names are also written by hand-dispatched
-probes whose only cleanup is an ``rm -f`` at the end of the same step.
+What actually fails is the DELETE and the verification, not the scheduling. The sync's
+cleanup step ends each lftp call in ``|| echo`` and never lists afterwards, so it reports
+``success`` regardless: ``_fwd_read_tmp.php`` is in its delete list, runs 51656031176 and
+51662400648 both reported that step ``success``, and a docroot listing taken at
+20:58:47Z still showed the file with its 18:54 mtime. A file left in a docroot is
+reachable from the public internet no matter what token it wants: a 403 is proof of
+existence just as much as a 200 is.
+
+So this runs on its own cron, in its own concurrency group, sweeping by NAME and listing
+afterwards to confirm the name is gone. Names, not "whatever the last run wrote": a job
+that died, or whose delete silently failed, tells you nothing about what it left. The
+same names are also written by hand-dispatched probes, and by something outside CI that
+this repo does not contain (``zz_probe1.php``, ``zz_probe2.php5``, ``zz_probe3.phtml``,
+``zz_probe5.txt`` on /tdotevent.ca match no workflow here).
 
 Why the existence signal is an FTP LIST and never an HTTP status
 ----------------------------------------------------------------
