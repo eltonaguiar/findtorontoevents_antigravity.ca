@@ -146,7 +146,7 @@ class Target:
                  timeout=30):
         self.host = host
         self.user = user
-        self.password = password
+        self.password = password  # noqa: SC-001 - a parameter, not a literal
         self.dirs = [d for d in (dirs or []) if d]
         self.names = tuple(names)
         self.subtrees = tuple(subtrees)
