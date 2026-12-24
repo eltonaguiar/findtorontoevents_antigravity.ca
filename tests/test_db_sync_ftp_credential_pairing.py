@@ -124,7 +124,9 @@ def test_ftp_uploads_fail_loudly_and_name_a_refused_login(
     for step_name in (SOURCE_DEPLOY_STEP, MIRROR_DEPLOY_STEP):
         run = _step(workflow, step_name)["run"]
         assert "set cmd:fail-exit yes" in run, f"{step_name}: lftp must stop at the failing command"
-        assert "if ! lftp -f" in run, f"{step_name}: lftp failure must be caught explicitly"
+        assert re.search(r"if ! (?:timeout \d+ )?lftp -f", run), (
+            f"{step_name}: lftp failure must be caught explicitly"
+        )
         assert "530 Login authentication failed" in run, (
             f"{step_name}: the failure message must name the 530/credential-pair cause"
         )
