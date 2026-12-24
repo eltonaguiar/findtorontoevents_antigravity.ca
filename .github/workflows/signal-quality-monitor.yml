@@ -11,6 +11,8 @@ env:
 
 permissions:
   contents: write
+  # Needed to pull the forward-tracking-db artifact from forward-tracking-v2.
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -29,6 +31,26 @@ jobs:
         with:
           filter: blob:none
           token: ${{ secrets.GH_PAT || github.token }}
+
+      # 2026-12-24: `forward_tracking.db` is gitignored (`.gitignore: **/*.db`) and is
+      # never committed, so this job has never had its input. forward-tracking-v2.yml
+      # uploads it hourly as the `forward-tracking-db` artifact; pull the newest
+      # successful one, same step proven in ml-model-autotraining.yml.
+      - name: Download forward tracking database
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
+        run: |
+          RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" \
+            --workflow=forward-tracking-v2.yml --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)
+          if [ -n "$RUN_ID" ]; then
+            gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
+              -n forward-tracking-db -D . 2>/dev/null \
+              || echo "::warning::Could not download forward-tracking-db artifact"
+          else
+            echo "::warning::No successful forward-tracking-v2 run found"
+          fi
+          ls -la forward_tracking.db 2>/dev/null || echo "No forward_tracking.db after download"
 
       - name: Setup Python
         uses: actions/setup-python@v7
@@ -69,8 +91,8 @@ jobs:
               # this workflow reported success on every run while never once producing
               # a report - `reports/quality` has 0 commits in repo history. The input
               # is not optional: forward-tracking-v2.yml builds forward_tracking.db and
-              # uploads it as an artifact, but nothing ever commits it to the repo or
-              # downloads it here, so the consumer can never see the producer's output.
+              # uploads it as an artifact; the 'Download forward tracking database' step
+              # above pulls it. If it is still missing here, the producer is failing.
               # Fail loudly so the missing wiring is visible instead of green.
               print("::error::forward_tracking.db is absent: signal-quality-monitor has no input, so no report can be produced. Wire the forward-tracking-v2 artifact in or retire this workflow.")
               sys.exit(1)
@@ -85,11 +107,11 @@ jobs:
                   COUNT(*) as count,
                   AVG(pnl_pct) as avg_pnl,
                   AVG(CASE WHEN resolved_at IS NOT NULL 
-                      THEN julianday(resolved_at) - julianday(timestamp) 
+                      THEN julianday(resolved_at) - julianday(created_at) 
                       END) as avg_duration_days
               FROM signals
               WHERE status IN ('tp_hit', 'sl_hit', 'expired')
-              AND timestamp >= datetime('now', '-7 days')
+              AND created_at >= datetime('now', '-7 days')
               GROUP BY status
           """)
           
@@ -147,7 +169,7 @@ jobs:
                   status,
                   COUNT(*) as count
               FROM signals
-              WHERE timestamp >= datetime('now', '-7 days')
+              WHERE created_at >= datetime('now', '-7 days')
               GROUP BY system, status
           """)
           
