@@ -16,6 +16,12 @@ HOSTS = ("https://findtorontoevents.ca", "https://torontoevent.net")
 # 5xx from these endpoints is a PHP-side error during the TMDB sync (long-running
 # request, remote API hiccup, DB write contention). It has been intermittent rather
 # than permanent, so retry before failing the whole job.
+#
+# Transport failures (URLError, TimeoutError, OSError) get the same budget. They were
+# previously terminal on attempt 1, which lost the 2026-12-24 09:03Z fetch-movies-v3
+# run: "connection failed or timed out on /MOVIESHOWS3/fetch_new_content.php" while
+# the identical endpoint answered 200 in 0.2s a minute later. A dropped socket is no
+# more a permanent verdict than a 502 is, so retry it the same way.
 SERVER_ERROR_ATTEMPTS = 3
 
 
@@ -142,10 +148,26 @@ def request_json(url, timeout):
                 time.sleep(wait)
                 continue
             raise RefreshError(reason) from None
-        except urllib.error.URLError:
-            raise RefreshError(f"transport failure contacting {label}") from None
-        except (TimeoutError, OSError):
-            raise RefreshError(f"connection failed or timed out on {label}") from None
+        except urllib.error.URLError as error:
+            reason = f"transport failure contacting {label}"
+            if attempt < SERVER_ERROR_ATTEMPTS:
+                last_error = reason
+                wait = 10 * attempt
+                print(f"WARN: {last_error} ({error.reason}) (attempt {attempt}/{SERVER_ERROR_ATTEMPTS}), retrying in {wait}s",
+                      file=sys.stderr, flush=True)
+                time.sleep(wait)
+                continue
+            raise RefreshError(reason) from None
+        except (TimeoutError, OSError) as error:
+            reason = f"connection failed or timed out on {label}"
+            if attempt < SERVER_ERROR_ATTEMPTS:
+                last_error = reason
+                wait = 10 * attempt
+                print(f"WARN: {last_error} ({error}) (attempt {attempt}/{SERVER_ERROR_ATTEMPTS}), retrying in {wait}s",
+                      file=sys.stderr, flush=True)
+                time.sleep(wait)
+                continue
+            raise RefreshError(reason) from None
         except (ValueError, UnicodeError):
             raise RefreshError(f"{label} did not return valid JSON") from None
     raise RefreshError(last_error or f"{label} failed")
