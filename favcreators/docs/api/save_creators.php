@@ -132,10 +132,16 @@ if ($new_count === 0 && $current_count > 5) {
 // list: comparing everything else first means a poll-only save becomes a no-op instead of a new
 // user_lists version plus a full-size sync_changelog row (user 2 alone wrote 56 rows in 24 min).
 function fc_strip_volatile($value) {
+    // Everything the live-status poller rewrites on its own tick. Measured from
+    // three consecutive saves 7 s apart (sync_version 848/849/850, 174 KB each):
+    // the only differing leaves were lastChecked, statusLastChecked, isLive and
+    // accountStatus. A key missing from this list costs a full 175 KB changelog
+    // row per poll, so the list is the whole fix.
     $volatile = array(
         'lastChecked' => true, 'isLive' => true, 'checkLive' => true,
         'lastSeen' => true, 'last_seen' => true, 'lastUpdated' => true,
         'liveStatus' => true, 'isChecking' => true,
+        'statusLastChecked' => true, 'accountStatus' => true,
     );
     if (is_array($value)) {
         $out = array();
@@ -143,6 +149,12 @@ function fc_strip_volatile($value) {
             if (is_string($k) && isset($volatile[$k])) continue;
             $out[$k] = fc_strip_volatile($v);
         }
+        // Compare by content, not by the order the client happened to serialise
+        // its keys in; PHP's json_encode preserves insertion order, so a client
+        // that rebuilt an object with the same fields in another order would
+        // otherwise look like a real change. Sorting a numeric list is a no-op,
+        // so a genuine reorder of creators is still detected.
+        ksort($out);
         return $out;
     }
     return $value;
