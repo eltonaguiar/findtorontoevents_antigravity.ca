@@ -173,3 +173,33 @@ tree deploys to `/findtorontoevents.ca/_sync_tmp` and executes on the 5.2 host.
 
 The same self-describing gap as #2641 (a gate whose own file could not retrigger it), one
 level down: a root whose own files could not retrigger the scan.
+
+## Merge result: #2685 and #2697 added the same five files twice
+
+#2685 (`deploy(fc-api): upload sync_log.php to /fc/api/…`) landed first and added the same
+dependency closure this PR added — the same five `(local, remote)` tuples, in the same three
+lists. Each PR was correct alone; merged into `dbca65fc97d9`, `deploy-fc-api-hotfix.yml`
+carried **15 duplicate tuples** (five per list × three lists) and uploaded every one of those
+files twice per run. GoDaddy's duplicate was worse: one entry shipped `fc/api/*` twice around
+the `favcreators/api/*` half of the list.
+
+Fixed by keeping #2685's blocks (they landed first, they document the closure, and their
+comments explain the `/fc/api/` path rather than this probe) and deleting this PR's three
+duplicate blocks. Each list keeps exactly one tuple per file.
+
+Guard added: `tests/test_deploy_fc_api_lists_unique.py` (5 tests, stdlib, no network) parses
+the workflow's tuple lists and fails on
+
+- the same `(local, remote)` pair appearing twice — the merged-main defect, proven red on
+  `dbca65fc97d9` before the fix;
+- one remote path fed by two different local sources (upload-order coin flip);
+- `sync_log.php` or `save_creators.php` missing from any `/fc/api/` target — the fold is only
+  live if the folded `sync_log.php` is the copy `save_creators.php` includes.
+
+Verified after the edit: 5 tests pass, 130 tuples, 0 duplicates, YAML loads, and all five
+closure files are present in all three `/fc/api/` lists.
+
+**Worktree hazard noticed while doing this:** another session is editing
+`.github/workflows/db-sync-to-mirror.yml` in the *same* checkout (`C:/Users/zerou/tmp/h66-deploy`).
+That edit reverted this one mid-flight once. Commits here therefore touch only the two files
+this fix owns — never `git add -A`, and never a stash pop in this directory.
