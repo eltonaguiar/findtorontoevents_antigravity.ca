@@ -42,14 +42,31 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || inputs.apply != 'true'
         env:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
-        run: python3 tools/strategy_kill_tribunal.py --stdout | head -80
+        # `python ... | head -80` reports head's status, so a tribunal crash that prints
+        # fewer than 80 lines exited 0 and the weekly kill report was green on failure.
+        # Redirect to a file, print the first 80 lines, then propagate the tribunal's own
+        # exit code -- adding `set -o pipefail` alone would SIGPIPE the writer once the
+        # report exceeds 80 lines and turn a healthy run red instead.
+        run: |
+          set +e
+          python3 tools/strategy_kill_tribunal.py --stdout > /tmp/tribunal.out 2>&1
+          rc=$?
+          head -80 /tmp/tribunal.out
+          echo "tribunal exit code: $rc"
+          exit $rc
 
       - name: Run tribunal (apply)
         if: github.event_name == 'workflow_dispatch' && inputs.apply == 'true'
         env:
           DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
           TRIBUNAL_APPLY: ${{ secrets.TRIBUNAL_APPLY }}
-        run: python3 tools/strategy_kill_tribunal.py --apply --stdout | head -80
+        run: |
+          set +e
+          python3 tools/strategy_kill_tribunal.py --apply --stdout > /tmp/tribunal.out 2>&1
+          rc=$?
+          head -80 /tmp/tribunal.out
+          echo "tribunal (apply) exit code: $rc"
+          exit $rc
 
       - name: Commit report
         run: |
