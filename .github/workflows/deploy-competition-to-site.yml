@@ -13,15 +13,13 @@ on:
       - 'cross_aggregation/data/**'
       - 'cross_aggregation/consensus_dashboard.html'
       - 'audit_dashboard/**'
-      # Self-match (#2641): an edit to this file must be able to trigger it.
-      - '.github/workflows/deploy-competition-to-site.yml'
   workflow_dispatch:
   workflow_run:
     workflows: ["Algorithm Competition Refresh", "Forward Test Daily", "Cross-System Signal Aggregator", "Conviction Picks Ultra-Selective Discord Alert", "Contested Pick Checker (Claude vs Antigravity)", "Audit Hourly Update", "Unified Audit Dashboard", "Fast Trading Variants  Master Scheduler"]
     types: [completed]
 
 # 2026-11-16: three trigger sources had no concurrency group — concurrent runs
-# interleaved lftp puts into /audit + /audit_dashboard (mixed-generation file sets).
+# interleaved lftp puts into /audit (mixed-generation file sets).
 concurrency:
   group: ftp-deploy-audit-dashboard-${{ github.ref }}
   cancel-in-progress: false
@@ -82,7 +80,7 @@ jobs:
           SENTINELS = [
               ("STOCKS/competition/competition-slim.json", "/STOCKS/competition/competition-slim.json", "json"),
               ("STOCKS/competition/forward_picks.json", "/STOCKS/competition/forward_picks.json", "json"),
-              ("audit_dashboard/data/claudes_test_dashboard.json", "/audit_dashboard/data/claudes_test_dashboard.json", "json"),
+              ("audit_dashboard/data/claudes_test_dashboard.json", "/audit/data/claudes_test_dashboard.json", "json"),
               ("cross_aggregation/data/super_signals.json", "/cross_aggregation/data/super_signals.json", "json"),
               ("cross_aggregation/data/contested_picks_tracker.json", "/cross_aggregation/data/contested_picks_tracker.json", "json"),
               ("STOCKS/competition/index.html", "/STOCKS/competition/index.html", "raw"),
@@ -189,17 +187,16 @@ jobs:
           cd $REMOTE_BASE/audit
           put audit_dashboard/index.html
 
-          # Upload Portfolio Challenge files to /audit_dashboard/
-          mkdir -fp $REMOTE_BASE/audit_dashboard
-          mkdir -fp $REMOTE_BASE/audit_dashboard/data
-          cd $REMOTE_BASE/audit_dashboard
+          # Portfolio Challenge pages are served from /audit/ only. The /audit_dashboard/
+          # mirror was retired 2026-12-24: it re-created a stale second copy of every page
+          # on every host, and BLUEPRINT.md/LEARNINGS.md are repo docs with no HTTP consumer.
+          mkdir -fp $REMOTE_BASE/audit/data
+          cd $REMOTE_BASE/audit
           put audit_dashboard/claudes_test.html
           put audit_dashboard/portfolio_history.html
-          put audit_dashboard/BLUEPRINT.md
-          put audit_dashboard/LEARNINGS.md
           put audit_dashboard/trading_blueprint.html
           put audit_dashboard/funds.html
-          cd $REMOTE_BASE/audit_dashboard/data
+          cd $REMOTE_BASE/audit/data
           put audit_dashboard/data/claudes_test_dashboard.json
 
           # Upload consensus dashboard + data
@@ -280,15 +277,16 @@ jobs:
           # /findtorontoevents.ca/STOCKS/competition/.
           set cmd:fail-exit yes
 
-          # Audit dashboard files
-          mkdir -fp $REMOTE_BASE/audit_dashboard
-          mkdir -fp $REMOTE_BASE/audit_dashboard/data
-          cd $REMOTE_BASE/audit_dashboard
+          # Audit dashboard files (served from /audit/ only; the /audit_dashboard/ mirror
+          # was retired 2026-12-24 and now redirects here)
+          mkdir -fp $REMOTE_BASE/audit
+          mkdir -fp $REMOTE_BASE/audit/data
+          cd $REMOTE_BASE/audit
           put audit_dashboard/claudes_test.html
           put audit_dashboard/portfolio_history.html
           put audit_dashboard/trading_blueprint.html
           put audit_dashboard/funds.html
-          cd $REMOTE_BASE/audit_dashboard/data
+          cd $REMOTE_BASE/audit/data
           put audit_dashboard/data/claudes_test_state.json
           put audit_dashboard/data/claudes_test_dashboard.json
 
