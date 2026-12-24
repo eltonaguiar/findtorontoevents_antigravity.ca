@@ -507,10 +507,27 @@ jobs:
         # HTTP 200 is liveness, not freshness (#2196). Fail only when the
         # primary stamp does not match this run. A mirror FTP timeout is
         # reported separately and no longer reds a healthy primary.
+        #
+        # 2026-12-24 (card Home-120): partial stays green, total does not.
+        # `continue-on-error: true` on the mirror leg means this step is the only
+        # place a failed FTP deploy can become a red run, and it used to look at
+        # nothing but HTTP liveness - so two dead FTP legs still concluded SUCCESS
+        # with one `::warning title=mirror partially live` line. The outcome pair
+        # below is the deploy's own verdict, independent of the 200s this step
+        # curls (those are the PREVIOUS build while a new one fails to land).
+        # The flag is raised here and honoured at the end of the step so every
+        # diagnostic line below, including the partial warning, still prints.
         run: |
           echo " Checking deployments..."
           echo "primary_deployed=${PRIMARY_OUTCOME}"
           echo "mirror_deployed=${MIRROR_OUTCOME}"
+
+          not_deployed=0
+          if [ "${PRIMARY_OUTCOME:-failure}" != "success" ] && [ "${MIRROR_OUTCOME:-failure}" != "success" ]; then
+            not_deployed=1
+            echo "::error title=riseoftheclaw not deployed::primary_deployed=${PRIMARY_OUTCOME} mirror_deployed=${MIRROR_OUTCOME} - neither FTP host accepted this run's files"
+          fi
+
           sleep 10
 
           status=$(curl -o /dev/null -s -w "%{http_code}" --max-time 15 "https://torontoevent.net/riseoftheclaw.html?_=${GITHUB_RUN_NUMBER}" || echo "000")
@@ -554,6 +571,11 @@ jobs:
           fi
           if [ "${mirror_ok:-0}" -lt 5 ]; then
             echo "::warning title=mirror partially live::mirror_deployed=${MIRROR_OUTCOME} mirror_live=$mirror_ok/5"
+          fi
+
+          # Nothing deployed at all: red, after every line above has printed.
+          if [ "$not_deployed" -eq 1 ]; then
+            exit 1
           fi
 
       - name: Summary
