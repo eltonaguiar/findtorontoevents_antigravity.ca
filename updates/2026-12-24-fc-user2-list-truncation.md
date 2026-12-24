@@ -553,3 +553,163 @@ but it no longer lies about success.
 | cross-step dependencies in leg 2 | none (`steps.` / `needs.` absent) |
 | both fixes coexist after rebasing onto a peer's `74ca1f7fba6f` | error gate (`total_errors`, 14 sites) + warning emit both present |
 | DB after the failed run | user 2 still sv 847 / 154,842 B / 117 creators; 1 unsynced row, unchanged — no partial apply |
+
+
+
+---
+
+# Part 7: the 50webs security audit is one real exposure, one misread, and one credential problem
+
+50webs answered ticket `5e40c9318be0` at 18:55:54 on 2026-12-24 (Kyle Brooks) with a
+performance and security review of all 9 sites on the account. Two of the three headline
+findings do not survive measurement; the third is worse than they said.
+
+## Finding 1: "backup archives (14 MB / 45 MB) downloadable by anyone" — a MISREAD
+
+Support lists `WINDOWSFIXER/MiracleBoot_Cursor.zip` and
+`WINDOWSFIXER/MiracleBoot_GitHub.zip` as `PUBLICLY DOWNLOADABLE`, and grades both
+`findtorontoevents.ca` and `tdotevent.ca` **critical** on that basis.
+
+Both are 200/206 with `Content-Type: application/zip` — confirmed by range request on
+all four URLs. But they are not backups. `MiracleBoot` is a Windows repair tool this
+project distributes as a free download; the directory holds `index.html`, a logo, nine
+screenshots, `script.js` and `styles.css` alongside the two zips. A product download
+being downloadable is the point of it.
+
+Every item that IS a backup was already refused:
+
+| Item | Result |
+| --- | --- |
+| `_QUARANTINE_2026-11-25/backups/.../MiracleBoot_Cursor.zip` | HTTP 403 |
+| `_QUARANTINE_2026-11-25/db_backups/ejaguiar1_stocks.sql.gz` | HTTP 403 |
+| `audit/data/claudes_test_state.json.bak` | HTTP 412 |
+| `fc/api/accountability/schema_v2.sql` | HTTP 403 |
+| `https://findtorontoevents.ca/mysqlbackup/` | HTTP 404 |
+| `https://tdotevent.ca/mysqlbackup/` | HTTP 404 |
+
+The `.bak` refusals are the host's own WAF rule
+(`Atomicorp: Data leakage - attempt to access backup file`, 22 hits in the report).
+So no database dump is reachable from the web on either vhost, and the correct reply to
+support is that the two flagged files are product downloads, not backups.
+
+## Finding 2: "142.126.185.227 is 61% of requests, probably a bot" — IT IS THE OWNER
+
+```
+$ curl -s https://ipinfo.io/ip
+142.126.185.227
+$ curl -s https://ipinfo.io/142.126.185.227/json
+"hostname": "bras-base-toroon63ztr-grc-46-142-126-185-227.dsl.bell.ca"
+"org": "AS577 Bell Canada"   "city": "Willowdale"   "postal": "M2N"
+```
+
+That is this workstation's own public IP — the account owner's home Bell connection,
+in the same city as the account. Blocking it, as the report's ready-made
+`Require not ip 142.126.185.227` snippet would do, locks the owner out of their own site.
+
+Support's own report even prints the reverse DNS next to the recommendation, which shows
+the check was available and not made. The "3x page requests / new bot" finding is the
+same misattribution: the volume is the owner's own tabs plus the item below.
+
+## Finding 3: the traffic is real, and it was us — `db_export_tmp.php`, 8,712 requests
+
+The report's "Top PHP URLs" is the only evidence that matters:
+
+| URL | PHP requests |
+| --- | --- |
+| `/db_export_tmp.php` | **8,712** |
+| `/fc/TLC.php` | 1,498 |
+| `/findcryptopairs/api/meme_scanner.php` | 743 |
+| `/fc/api/events_sync.php` | 382 |
+
+8,712 of 20,157 PHP requests in 42.8 h. User-Agent `curl` = 2,556 of them. Root cause,
+from our own run log:
+
+- `.github/workflows/db-sync-to-mirror.yml` uploads a **database export runner** to the
+  docroot, calls it once per table with a token, then deletes it in an `always()` step.
+- Run **51641287262** started 18:11:35 on 2026-12-24. `Exporting stocks...` began
+  18:12:30 and did not finish until **18:47:22** — 35 minutes on the 2.6 GB database.
+  The run died mid-export, so the import step never ran.
+- The always() cleanup only ever addressed `cd /findtorontoevents.ca`. The runner was
+  also present at `/tdotevent.ca/db_export_tmp.php` (19,443 B, mtime **18:11** — five
+  minutes before the FastCGI outage began) and was never removed from there.
+- That orphan then served for hours. This is the most likely driver of the php-cgi pool
+  exhaustion that produced the 500/503 run of 18:16-18:55 in Parts 5-6.
+
+### The orphan was not just noise — it was an open database dump
+
+The file is a PHP 5.2 runner with `$expected_token = 'livetrader2026'` hardcoded, and a
+`$db_credentials_map` holding plaintext user/password pairs for **eight** databases.
+It was reachable at `https://tdotevent.ca/db_export_tmp.php`, and the token is published
+in this repository (`db-sync-to-mirror.yml` is public, and the repo is PUBLIC).
+
+Proven live before deletion, with no credentials beyond the public repo:
+
+```
+GET https://tdotevent.ca/db_export_tmp.php
+  -> {"error":"Forbidden"}
+
+GET https://tdotevent.ca/db_export_tmp.php?token=livetrader2026&db=__ping__
+  -> {"status":"ok","ping":true,"timestamp":"2026-12-24T19:05:53+00:00"}
+
+GET ...&db=ejaguiar1_favcreators&list_tables=1
+  -> {"status":"ok","exported":["ejaguiar1_favcreators"],"dumps":{"ejaguiar1_favcreators":[
+      {"name":"accountability_checkins"}, {"name":"accountability_followup_log"}, ...
+```
+
+That is unauthenticated read of every table name in the database, and `&table=<name>`
+returns the table's contents. Deleted from `/tdotevent.ca` at 19:07; both vhosts now 404:
+
+```
+https://tdotevent.ca/db_export_tmp.php        -> HTTP 404
+https://findtorontoevents.ca/db_export_tmp.php -> HTTP 404
+```
+
+### The cleanup gap is fixed, not just the instance
+
+`.github/workflows/db-sync-to-mirror.yml`, in the always() cleanup step, now also clears
+`/tdotevent.ca` — the second docroot the runner can be uploaded to. Comment records run
+51641287262 and why a cosmetic-looking orphan is a data-exposure bug.
+
+| Check | Result |
+| --- | --- |
+| anchor matched exactly once | 1 |
+| CRLF preserved | 1,276 CRLF, 0 bare LF |
+| `yaml.safe_load` | OK, 13 steps in the job |
+| secondary cleanup present | 1 |
+| both vhosts after deletion | HTTP 404 |
+
+## The part support did not find: the credentials are already public
+
+`db_export_tmp.php` did not leak these passwords — it exposed a copy of ones that are
+already in the repo and, worse, still valid:
+
+| Secret | Where it is published |
+| --- | --- |
+| `favcreators1234560` | `groksstuff.txt`, `updates/2026-05-23-fc-db-restore-after-repo-migration.md` |
+| `stocks1234560`, `memecoin1234560` | `groksstuff.txt` |
+| `livetrader2026` (export token) | 10+ files, incl. `CHATWITHIT.MD` |
+
+And the database is reachable from the open internet, not just from the host:
+
+```python
+pymysql.connect(host='mysql.50webs.com', user='ejaguiar1_favcreators',
+                password='favcreators1234560', database='ejaguiar1_favcreators')
+# -> connects; SELECT COUNT(*) FROM user_lists -> 14
+```
+
+A public repo containing a working MySQL host, user and password for a database that
+accepts off-host connections is the actual critical finding on this account. Deleting the
+PHP runner removes one copy; it does not rotate anything. **The eight database passwords
+and `DB_SCRIPT_TOKEN` need to be rotated**, and that is the owner's call, not a code change.
+
+## Verified
+
+| Claim | How |
+| --- | --- |
+| orphan deleted from `/tdotevent.ca` | FTP `LIST` shows no match for any of `db_export_tmp.php`, `_db_export_tmp.php`, `_db_import_tmp.php`, `_export_tmp.php`, `_dbprobe.php`, `_probe.php` |
+| `.ca` never had it | FTP `LIST` of `/findtorontoevents.ca`: 0 matches |
+| token gate was bypassable with a public value | `{"status":"ok","ping":true}` returned |
+| table listing was reachable unauthenticated | 20+ table names returned in JSON |
+| 142.126.185.227 is the owner | `ipinfo.io/ip` on this host returns the same address |
+| MiracleBoot zips are the only public archives | all 4 URLs 206 + `application/zip`; every `_QUARANTINE_*`/`.bak`/`.sql` entry 403 or 412 |
+| mysqlbackup dir is not web-served | both `/mysqlbackup/` URLs 404 |

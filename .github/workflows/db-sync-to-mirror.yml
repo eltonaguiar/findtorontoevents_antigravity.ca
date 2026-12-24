@@ -1333,6 +1333,25 @@ jobs:
           LFTPEOF
           lftp -f /tmp/lftp_src_clean.script 2>/dev/null || echo " Source cleanup attempted"
 
+          # The export runner lands on the SECOND 50webs docroot too, and leaving it
+          # there is not cosmetic. Run 51641287262 (2026-12-24) died mid-export
+          # (stocks, 18:12-18:47) so the import step never ran, but the always()
+          # cleanup below only ever addressed /findtorontoevents.ca. The orphan kept
+          # serving a token-gated whole-database dump from /tdotevent.ca until it was
+          # found by the host's own security audit hours later. Clean every docroot
+          # the runner can be uploaded to, not just the one this job deploys into.
+          echo " Cleaning secondary 50webs docroot (tdotevent.ca)..."
+          cat > /tmp/lftp_src_clean_alt.script << LFTPEOF
+          set ftp:ssl-force true
+          set ssl:verify-certificate no
+          open -u "$FTP_USER","$FTP_PASS" "$FTP_HOST"
+          cd /tdotevent.ca
+          put /tmp/stub.php -o $EXPORT_SCRIPT_PATH
+          rm $EXPORT_SCRIPT_PATH
+          quit
+          LFTPEOF
+          lftp -f /tmp/lftp_src_clean_alt.script 2>/dev/null || echo " Secondary docroot cleanup attempted"
+
           echo " Cleaning mirror server (import script + dump files)..."
           cat > /tmp/lftp_dst_clean.script << LFTPEOF
           set ftp:ssl-force true
