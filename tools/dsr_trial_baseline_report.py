@@ -51,8 +51,25 @@ whose recorded high-water covers a temporarily thinner live book reads ``ok``,
 never ``SHRUNK`` or ``UNDER``. The high-water fixes the COUNT for gating only;
 cell identity churn remains a separate task.
 
-``--record-highwater`` raises the sidecar's per-class value wherever a live
-measurement exceeds it (writes only; never lowers).
+The gap between the baseline and the tested space (2026-12-24). The only
+comparison ``audit()`` makes is ``mapped > effective``, so a baseline FAR
+BELOW the space that was actually searched reads ``ok`` - and that is the
+direction that matters, because the baseline is the denominator of the
+multiple-testing correction: a baseline of 2 against 18 tested cells deflates
+the DSR as if only 2 trials had been run, and the gate stays green. On the
+shipped artifacts every canonical class sits in that state (BOND 2 vs 18,
+COMMODITY 3 vs 17, CRYPTO 14 vs 894, EQUITY 19 vs 81, ETF 12 vs 48,
+FOREX 6 vs 37, FUTURES 3 vs 10).
+
+That gap is reported, INFORMATIONALLY, as a ``gap`` column and a
+``gap_state`` field per class (``BASELINE_BELOW_SPACE`` when the baseline
+understates the tested space). It is deliberately NON-GATING: ``gap_state``
+is not part of ``GATING_STATES``, so ``--strict`` exit codes and every live
+verdict are unchanged. The gate keeps its teeth in the other direction: a
+genuine OVER (baseline above the tested space) or MISSING (tested cells but
+no baseline) still exits 1. Making the gap itself gate would require
+changing ``NB_TRIALS_BY_CLASS``, which is a verdict-affecting input and is
+out of scope here.
 
 Usage:
     python3 tools/dsr_trial_baseline_report.py
@@ -85,6 +102,12 @@ HIGHWATER = REPO / "audit_dashboard" / "data" / "dsr_cell_highwater.json"
 BOOK_KEY = "by_asset_class_strategy"
 LEDGER_KEY = "cells"
 MIN_N = 20
+
+# The states that make --strict exit 1. The informational gap state
+# (BASELINE_BELOW_SPACE) is deliberately NOT in this tuple: it reports a
+# baseline that understates the space actually searched and must never change
+# an exit code or a live verdict. See the module docstring.
+GATING_STATES = ("MISSING", "UNDER", "OVER")
 
 
 def _norm(name: object) -> str:
@@ -243,6 +266,21 @@ def measure(registry: dict, ledger: dict | None = None,
 
 
 def audit(measured: dict[str, dict]) -> list[dict]:
+    """Per-class gate rows.
+
+    ``state`` is the GATING verdict and is unchanged by the gap report: one of
+    ``ok``, ``MISSING``, ``UNDER``, ``OVER`` or
+    ``unmeasured (nothing to deflate)``.
+
+    ``gap`` and ``gap_state`` are the INFORMATIONAL report of a baseline that
+    understates the space actually searched: ``gap = effective - mapped`` is
+    the number of tested cells the baseline does not count, and ``gap_state``
+    is ``BASELINE_BELOW_SPACE`` when that gap is positive.
+
+    ``gap_state`` is NOT part of ``GATING_STATES``: it never changes a
+    ``--strict`` exit code and never moves a live verdict. It exists so the
+    understated denominator is visible instead of silently reading ``ok``.
+    """
     rows: list[dict] = []
     for cls in sorted(set(CANONICAL_ASSET_CLASSES) | set(measured)
                       | set(NB_TRIALS_BY_CLASS)):
@@ -269,12 +307,18 @@ def audit(measured: dict[str, dict]) -> list[dict]:
             state = "OVER"
         else:
             state = "ok"
+        # Informational only, computed AFTER the gating verdict: the gate
+        # decides on `effective` and the baseline that should count the trials
+        # in it is `mapped`.
+        gap = effective - mapped if mapped is not None else None
+        gap_state = "BASELINE_BELOW_SPACE" if (gap is not None and gap > 0) else None
         rows.append({"class": cls, "mapped": mapped, "cells": cells,
                      "highwater": hw, "effective": effective,
                      "cells_ge_20": int(m.get("cells_ge_20", 0)),
                      "book_cells": int(m.get("book_cells", 0)),
                      "ledger_cells": int(m.get("ledger_cells", 0)),
-                     "state": state, "problems": problems})
+                     "state": state, "problems": problems,
+                     "gap": gap, "gap_state": gap_state})
     return rows
 
 
@@ -308,14 +352,17 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(rows, indent=1))
     else:
         print(f"{'class':<14}{'mapped':>7}{'cells':>7}{'hw':>5}{'eff':>6}{'book':>6}{'ledger':>7}"
-              f"{'>=20':>6}  state")
+              f"{'>=20':>6}{'gap':>7}  state")
         for r in rows:
+            gap = r["gap"]
+            gap_txt = "-" if gap is None else str(gap)
             print(f"{r['class']:<14}{str(r['mapped']):>7}{r['cells']:>7}"
                   f"{r['highwater']:>5}{r['effective']:>6}"
                   f"{r['book_cells']:>6}{r['ledger_cells']:>7}"
-                  f"{r['cells_ge_20']:>6}  {r['state']}"
-                  + (f" -- {'; '.join(r['problems'])}" if r["problems"] else ""))
-    bad = [r for r in rows if r["state"] in ("MISSING", "UNDER", "OVER")]
+                  f"{r['cells_ge_20']:>6}{gap_txt:>7}  {r['state']}"
+                  + (f" -- {'; '.join(r['problems'])}" if r["problems"] else "")
+                  + (f" [gap: {r['gap_state']}]" if r["gap_state"] else ""))
+    bad = [r for r in rows if r["state"] in GATING_STATES]
     if args.strict and bad:
         return 1
     return 0
