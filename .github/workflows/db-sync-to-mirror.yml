@@ -524,6 +524,48 @@ jobs:
                           time.sleep(10)
               return None, last
 
+          # The site's OWN health, not a table's. Measured 2026-12-24 (run 51650070462):
+          # with MAX_WORKERS=2 the vhost answered 500 on every PHP request from 19:11:41
+          # to 19:18:16 - static files served 200 throughout, and tdotevent.ca on the
+          # same server, account and database served 200 with no export running - then
+          # recovered at 19:18:47, within 31 s of the export step ending. A second sample
+          # at 19:21:06 caught it failing again. Each export table pins a PHP child for
+          # up to its 600 s set_time_limit, so starting the next table while the site
+          # cannot answer a trivial request is what starves it. The earlier reading
+          # (4 workers too many, so use 2) had the cause right and the threshold wrong:
+          # 2 still saturates it. Waiting is the only cure, and an export that finishes
+          # slower is worth more than a site that answers 500 to its own users.
+          SITE_PROBE_URL = os.environ.get('EXPORT_SITE_PROBE_URL',
+                                          'https://findtorontoevents.ca/fc/api/ping.php')
+          SITE_PROBE_TTL_S = int(os.environ.get('EXPORT_SITE_PROBE_TTL_S', '20'))
+          SITE_WAIT_S = int(os.environ.get('EXPORT_SITE_WAIT_S', '30'))
+          # Bounded on purpose: a probe broken for its own reasons must not stall the
+          # export forever, so after this many consecutive holds the export proceeds
+          # and says so in the log.
+          SITE_MAX_HOLD = int(os.environ.get('EXPORT_SITE_MAX_HOLD', '20'))
+          _site = {'at': 0.0, 'busy': False}
+
+          def site_busy() -> bool:
+              """True when this vhost cannot serve a trivial PHP request right now."""
+              now = time.time()
+              if now - _site['at'] < SITE_PROBE_TTL_S:
+                  return _site['busy']
+              busy = False
+              try:
+                  req = urllib.request.Request(SITE_PROBE_URL)
+                  req.add_header('User-Agent', 'GitHub-Actions-DB-Sync/1.0')
+                  with urllib.request.urlopen(req, timeout=15) as resp:
+                      busy = resp.status >= 500
+              except urllib.error.HTTPError as exc:
+                  busy = 500 <= exc.code < 600
+              except Exception:
+                  # No answer is not proof the site is unhealthy; reading it as healthy
+                  # keeps a network blip from stalling an export that is fine.
+                  busy = False
+              _site['at'] = now
+              _site['busy'] = busy
+              return busy
+
           def _server_code(exc) -> int:
               """The host's 5xx status, or 0 when this failure is not the host refusing.
 
@@ -930,6 +972,26 @@ jobs:
                       if todo[i] in got:
                           i += 1
                           continue
+                      # Hold the next table while the SITE is down. A 500 from this
+                      # vhost is not a fact about one table: measured 19:11:41-19:18:16
+                      # on 2026-12-24, every PHP request 500'd while static served 200,
+                      # and it cleared 31 s after the export stopped. Each table holds a
+                      # PHP child for up to 600 s, so dispatching into that state spends
+                      # the pool the readers need and turns a slow export into an outage.
+                      _hold = 0
+                      while site_busy() and _hold < SITE_MAX_HOLD:
+                          _hold += 1
+                          if BUDGET_S - (time.time() - START) < SITE_WAIT_S + TABLE_TIMEOUT_S:
+                              print(f'   {dbname}: site still down after {_hold} probe(s) and'
+                                    f' the export budget is nearly spent; stopping here ({elapsed()})')
+                              return todo[i:]
+                          print(f'   {dbname}: site busy, waiting {SITE_WAIT_S}s before the'
+                                f' next table ({elapsed()})')
+                          time.sleep(SITE_WAIT_S)
+                      if _hold >= SITE_MAX_HOLD:
+                          print(f'   {dbname}: held {_hold} times on a busy site; proceeding'
+                                f' anyway so the export is not stalled forever ({elapsed()})')
+
                       wave = todo[i:i + pace['workers']]
                       # Remembered before the request: a probe may later ask whether a
                       # refusing table had ever been sent, and the answer decides
