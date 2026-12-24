@@ -104,11 +104,11 @@ jobs:
   backup-backtests-50webs:
     name: "Backup ejaguiar1_backtests (50webs → artifacts)"
     runs-on: [self-hosted, gx10]
-    # Measured 2026-12-24 on gx10: bt_backtest_trades (34,619,507 rows, 27.2 GB of data)
-    # compresses to ~188 MB per 2M rows, i.e. ~3.2 GB gz, and mysql.connector writes it at
-    # ~1 MB/s (CPU-bound string formatting), so ~50 min for that table, ~2 min for the 17 small
-    # tables, ~2 min to restore-verify, then the artifact upload. 150 min is the ceiling for a
-    # heavily loaded runner, not the expectation.
+    # Measured 2026-12-24 on gx10: bt_backtest_trades (38,585,709 rows) dumped as 20 shards of
+    # 2M rows in 3215 s (54 min) to 2912 MB of gzip, i.e. ~0.9 MB/s and ~145 MB per 2M rows.
+    # The table is appended to continuously (+4.0M rows in the 4.5 h before that measurement),
+    # so treat these as a floor: budget 150 min for ~2.8x the measured dump time, and 6 GB of
+    # scratch for ~2x the measured output, so ordinary growth does not turn the job red.
     timeout-minutes: 150
 
     steps:
@@ -122,7 +122,7 @@ jobs:
 
       - name: Preflight — pick the scratch filesystem, check space, scratch MySQL image
         run: |
-          # Measured need is ~3.2 GB of gzipped output. RUNNER_TEMP on gx10 is on /, which sits
+          # Measured need is ~2.9 GB of gzipped output. RUNNER_TEMP on gx10 is on /, which sits
           # at 99% full (2.5 GB free on 2026-12-24) because of shared agent scratch; writing there
           # would either fail the floor or evict another job's data. /dev/shm is a 61 GB tmpfs on
           # the same host and is empty, so prefer whichever candidate actually has the room and
@@ -178,18 +178,18 @@ jobs:
             --per-table --exclude-tables bt_backtest_trades \
             2>&1 | tee "$RUNNER_TEMP/dump_backtests_small.log"
 
-      - name: Dump bt_backtest_trades in 2M-row shards (34.6M rows, ~3.2 GB gz)
+      - name: Dump bt_backtest_trades in 2M-row shards (~39M rows, ~2.9 GB gz)
         env:
           BACKTESTS_DB_PASS: ${{ secrets.BACKTESTS_DB_PASS || secrets.DB_PASS_BACKTESTS }}
         run: |
           set -o pipefail
           OUTDIR="$BIG_DIR"
           rm -rf "$OUTDIR"; mkdir -p "$OUTDIR"
-          # Measured on gx10: 34,619,507 rows compress to ~188 MB per 2M rows, i.e. ~3.2 GB for
-          # the whole table, on a runner whose / sits at 99% full. Written as primary-key shards
-          # because a single write that dies at the halfway mark leaves an unusable truncated
-          # file, while a set of complete shards is still a usable partial backup. Shards do not
-          # reduce the total footprint; the 2M granularity is about failure cost, not peak size.
+          # Measured on gx10: 38,585,709 rows compressed to 2912 MB in 20 shards (19 x 2M + a
+          # 585,709-row tail), on a runner whose / sits at 99% full. Written as primary-key
+          # shards because a single write that dies at the halfway mark leaves an unusable
+          # truncated file, while a set of complete shards is still a usable partial backup.
+          # Shards do not reduce the total footprint; the 2M granularity is about failure cost.
           python3 tools/godaddy_db_dump.py \
             --outdir "$OUTDIR" \
             --host mysql.50webs.com \
