@@ -53,6 +53,12 @@ def files(tmp_path, monkeypatch):
         monkeypatch.setattr(gate, "PICKS", p)
         monkeypatch.setattr(gate, "PORTFOLIOS", q)
         monkeypatch.setattr(gate, "SIBLINGS", [])
+        # Freeze the gate's clock at NOW. Without this, a fixture stamped NOW-5min
+        # is audited against the real wall clock, so from NOW + 175 minutes on the
+        # age check refuses a "clean" payload and this file goes permanently red on
+        # every branch. Patching the module-level _now() covers audit() and main()
+        # in one place and survives a refactor that stops passing `now` explicitly.
+        monkeypatch.setattr(gate, "_now", lambda: NOW)
     return write
 
 
@@ -171,8 +177,25 @@ def test_main_exits_nonzero_on_refusal(files, capsys):
 
 
 def test_main_exits_zero_when_clean(files):
+    # The fixture freezes gate._now() at NOW, so main() no longer reads the wall
+    # clock and this stays green whenever CI runs. Before that, it inverted for
+    # good once the real clock passed 20:55Z on 2026-12-24.
     files()
     assert gate.main([]) == 0
+
+
+def test_main_still_refuses_a_stale_payload(files, capsys):
+    """The age gate must keep biting; freezing the clock is not a way to hide it.
+
+    This is the counterweight to the frozen fixture: if _now() were patched to
+    something the age check never looks at, or the age check were relaxed, this
+    fails while test_main_exits_zero_when_clean still passes.
+    """
+    files(picks=_picks(generated_at=(NOW - timedelta(hours=6)).isoformat()))
+    assert gate.main([]) != 0
+    out = capsys.readouterr().out
+    assert "did not produce this cycle" in out
+    assert "min old (limit 180)" in out
 
 
 def test_workflow_runs_the_gate_before_the_commit():

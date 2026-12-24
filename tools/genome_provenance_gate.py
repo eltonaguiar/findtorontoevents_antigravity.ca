@@ -127,10 +127,22 @@ def _dedupe(lines: list[str], limit: int = 12) -> list[str]:
     return seen
 
 
+def _now() -> datetime:
+    """The gate's only clock.
+
+    Kept behind a function so tests can freeze it instead of building fixtures
+    around a real timestamp. A fixture stamped NOW-5min and audited against the
+    real clock is a time bomb: it passes until the wall clock walks past
+    NOW + max_age_minutes, then inverts forever. Both audit() and main() read
+    the clock through here so one patch covers both paths.
+    """
+    return datetime.now(timezone.utc)
+
+
 def audit(now: Optional[datetime] = None, max_age_minutes: int = 180,
           price_check: bool = True, max_deviation_pct: float = 50.0,
           price_lookup=None) -> dict:
-    now = now or datetime.now(timezone.utc)
+    now = now or _now()
     errors: list[str] = []
     warnings: list[str] = []
 
