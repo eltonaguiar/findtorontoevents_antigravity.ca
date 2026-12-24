@@ -9,14 +9,12 @@ header("Access-Control-Allow-Credentials: true");
 header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
 header("Pragma: no-cache");
 
-$log_file = '/tmp/get_my_creators_log.txt';
 $log = "=== " . date('Y-m-d H:i:s') . " ===\n";
 
 require_once dirname(__FILE__) . '/session_auth.php';
 require_once dirname(__FILE__) . '/db_connect.php';
 if (!isset($conn) || !$conn) {
     $log .= "ERROR: Database not available\n";
-    file_put_contents($log_file, $log, FILE_APPEND);
     echo json_encode(array('error' => 'Database not available'));
     exit;
 }
@@ -144,7 +142,6 @@ if ($query && $query->num_rows > 0) {
         }
     }
 
-    file_put_contents($log_file, $log, FILE_APPEND);
 
     header("X-Source: user_lists");
     header("X-User-Id: $user_id");
@@ -177,7 +174,6 @@ if ($user_id > 0) {
                 }
                 $creators = $deduped;
                 $log .= "Initialized user $user_id from default list (" . count($creators) . " creators)\n";
-                file_put_contents($log_file, $log, FILE_APPEND);
                 header("X-Source: user_lists");
                 header("X-User-Id: $user_id");
                 header("X-Creator-Count: " . count($creators));
@@ -236,7 +232,6 @@ if ($guest_query) {
 }
 
 $log .= "Loaded " . count($creators) . " creators from creators table\n";
-file_put_contents($log_file, $log, FILE_APPEND);
 
 header("X-Source: creators_table");
 header("X-User-Id: $user_id");
