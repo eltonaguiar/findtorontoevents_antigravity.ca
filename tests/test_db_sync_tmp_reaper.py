@@ -20,6 +20,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import tools.gha_stagger_minute_zero as stagger  # noqa: E402
 import tools.reap_web_tmp_scripts as reap  # noqa: E402
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/db-sync-tmp-reaper.yml"
@@ -244,7 +245,15 @@ def test_the_workflow_has_its_own_cron_and_concurrency_group():
     doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     # PyYAML parses the bare `on:` key as True on YAML 1.1; accept either spelling.
     triggers = doc.get("on") or doc.get(True)
-    assert triggers["schedule"][0]["cron"] == "*/10 * * * *"
+    cron = triggers["schedule"][0]["cron"]
+    # 2026-12-24: `*/10 * * * *` still fires at minute 0 -- the busiest dispatch slot
+    # of every hour -- and the schedule-guards check fails on it. 3-59/10 is the same
+    # cadence, phase-shifted off :00. Asserted through the policy tool so the test and
+    # the lint gate cannot disagree about what "can fire at minute 0" means.
+    assert cron == "3-59/10 * * * *", cron
+    assert not stagger.needs_move(cron.split()[0]), (
+        f"{cron!r} can still fire at minute 0; the lint gate would refuse it"
+    )
     group = doc["concurrency"]["group"]
     assert group == "db-sync-tmp-reaper"
     assert "${{" not in group, "a shared group would queue this behind the 90-minute sync"

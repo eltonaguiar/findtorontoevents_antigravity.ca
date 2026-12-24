@@ -59,7 +59,11 @@ name: "DB sync: reap temp PHP scripts"
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    # 3-59/10, not */10: `*/10` fires at minute 0, the busiest dispatch slot of every
+    # hour, and .github/workflows/workflow-lint.yml fails the build on any cron that
+    # can still land there (tools/gha_stagger_minute_zero.py --verify). Same cadence,
+    # phase-shifted off :00.
+    - cron: '3-59/10 * * * *'
   workflow_dispatch:
 
 permissions:
