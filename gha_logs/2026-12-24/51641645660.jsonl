@@ -1,0 +1,136 @@
+{"job": "0_scan-and-track.txt", "line": "﻿2026-12-24T18:13:59.4717105Z Current runner version: '2.338.2'"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4741765Z ##[group]Runner Image Provisioner"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4742784Z Hosted Compute Agent"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4743440Z Version: 20261207.648"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4744110Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4744931Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4745728Z Worker ID: {b078c75c-516b-48a8-8173-59a7bc4bf0a8}"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4746701Z Region: westus3"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4747330Z Cloud: Azure"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4747896Z ##[endgroup]"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4749466Z ##[group]Operating System"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4750192Z Ubuntu"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4750853Z 26.04.1"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4751420Z LTS"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4752005Z ##[endgroup]"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4752654Z ##[group]Runner Image"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4753321Z Image: ubuntu-26.04"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4753919Z Version: 20261214.36.1"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4755277Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4757059Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4758150Z ##[endgroup]"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4759340Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4761585Z Contents: read"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4762300Z Metadata: read"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4762994Z ##[endgroup]"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4765070Z Secret source: Actions"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4766160Z Cache mode: write"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.4767068Z Prepare workflow directory"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.5163987Z Prepare all required actions"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.5281564Z Complete job name: scan-and-track"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6559379Z ##[group]Run set -o pipefail"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6560363Z \u001b[36;1mset -o pipefail\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6561147Z \u001b[36;1mecho \"=== Scanning Crypto.com for momentum winners ===\"\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6562743Z \u001b[36;1mRESULT=$(curl -s --max-time 90 \"https://findtorontoevents.ca/findcryptopairs/api/crypto_winners.php?action=scan&key=<redacted>\") || true\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6564238Z \u001b[36;1mecho \"$RESULT\" | python3 -c \"\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6564925Z \u001b[36;1mimport sys, json\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6565580Z \u001b[36;1mtry:\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6566146Z \u001b[36;1m    d = json.load(sys.stdin)\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6567132Z \u001b[36;1m    if d.get('ok'):\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6567994Z \u001b[36;1m        print(f'Pairs scanned: {d.get(\\\"total_pairs\\\",0)}')\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6568990Z \u001b[36;1m        print(f'Candidates after filter: {d.get(\\\"candidates_filtered\\\",0)}')\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6570041Z \u001b[36;1m        print(f'Deep analyzed: {d.get(\\\"deep_analyzed\\\",0)}')\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6571062Z \u001b[36;1m        print(f'Winners found: {d.get(\\\"winners_found\\\",0)}')\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6571982Z \u001b[36;1m        print(f'Elapsed: {d.get(\\\"elapsed_sec\\\",0)}s')\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6572771Z \u001b[36;1m        for w in d.get('winners', [])[:10]:\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6573635Z \u001b[36;1m            pair = w.get('pair','?').replace('_USDT','/USDT')\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6574909Z \u001b[36;1m            print(f'  {pair:12s} score={w.get(\\\"score\\\",0):3d} {w.get(\\\"verdict\\\",\\\"?\\\")} +{w.get(\\\"chg_24h\\\",0):.1f}% 24h  vol=\\${w.get(\\\"vol_usd\\\",0)/1000:.0f}K')\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6576080Z \u001b[36;1m    else:\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6576919Z \u001b[36;1m        print(f'Error: {d.get(\\\"error\\\",\\\"unknown\\\")}')\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6577703Z \u001b[36;1m        sys.exit(1)\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6578389Z \u001b[36;1mexcept SystemExit:\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6579009Z \u001b[36;1m    raise\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6579612Z \u001b[36;1mexcept Exception:\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6580433Z \u001b[36;1m    print('Parse error: scan endpoint returned no/invalid JSON')\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6581262Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.6581902Z \u001b[36;1m\"\u001b[0m"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.7013214Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.7014349Z env:"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.7015359Z   CRYPTO_SCAN_KEY: ***"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.7016089Z ##[endgroup]"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:13:59.7288190Z === Scanning Crypto.com for momentum winners ==="}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:14:00.2235224Z Parse error: scan endpoint returned no/invalid JSON"}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:14:00.2290411Z ##[error]Process completed with exit code 1."}
+{"job": "0_scan-and-track.txt", "line": "2026-12-24T18:14:00.2466185Z Cleaning up orphan processes"}
+{"job": "scan-and-track", "line": "﻿2026-12-24T18:13:59.4716259Z Current runner version: '2.338.2'"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4741741Z ##[group]Runner Image Provisioner"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4742778Z Hosted Compute Agent"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4743436Z Version: 20261207.648"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4744106Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4744927Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4745724Z Worker ID: {b078c75c-516b-48a8-8173-59a7bc4bf0a8}"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4746696Z Region: westus3"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4747327Z Cloud: Azure"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4747893Z ##[endgroup]"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4749453Z ##[group]Operating System"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4750189Z Ubuntu"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4750849Z 26.04.1"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4751417Z LTS"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4752002Z ##[endgroup]"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4752650Z ##[group]Runner Image"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4753317Z Image: ubuntu-26.04"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4753916Z Version: 20261214.36.1"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4755110Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4757052Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4758147Z ##[endgroup]"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4759335Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4761566Z Contents: read"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4762296Z Metadata: read"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4762991Z ##[endgroup]"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4765053Z Secret source: Actions"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4766155Z Cache mode: write"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.4767063Z Prepare workflow directory"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.5163958Z Prepare all required actions"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.5281545Z Complete job name: scan-and-track"}
+{"job": "scan-and-track", "line": "﻿2026-12-24T18:13:59.6559350Z ##[group]Run set -o pipefail"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6560358Z \u001b[36;1mset -o pipefail\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6561142Z \u001b[36;1mecho \"=== Scanning Crypto.com for momentum winners ===\"\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6562738Z \u001b[36;1mRESULT=$(curl -s --max-time 90 \"https://findtorontoevents.ca/findcryptopairs/api/crypto_winners.php?action=scan&key=<redacted>\") || true\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6564233Z \u001b[36;1mecho \"$RESULT\" | python3 -c \"\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6564921Z \u001b[36;1mimport sys, json\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6565577Z \u001b[36;1mtry:\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6566142Z \u001b[36;1m    d = json.load(sys.stdin)\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6567128Z \u001b[36;1m    if d.get('ok'):\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6567954Z \u001b[36;1m        print(f'Pairs scanned: {d.get(\\\"total_pairs\\\",0)}')\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6568987Z \u001b[36;1m        print(f'Candidates after filter: {d.get(\\\"candidates_filtered\\\",0)}')\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6570037Z \u001b[36;1m        print(f'Deep analyzed: {d.get(\\\"deep_analyzed\\\",0)}')\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6570935Z \u001b[36;1m        print(f'Winners found: {d.get(\\\"winners_found\\\",0)}')\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6571978Z \u001b[36;1m        print(f'Elapsed: {d.get(\\\"elapsed_sec\\\",0)}s')\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6572767Z \u001b[36;1m        for w in d.get('winners', [])[:10]:\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6573631Z \u001b[36;1m            pair = w.get('pair','?').replace('_USDT','/USDT')\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6574904Z \u001b[36;1m            print(f'  {pair:12s} score={w.get(\\\"score\\\",0):3d} {w.get(\\\"verdict\\\",\\\"?\\\")} +{w.get(\\\"chg_24h\\\",0):.1f}% 24h  vol=\\${w.get(\\\"vol_usd\\\",0)/1000:.0f}K')\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6576076Z \u001b[36;1m    else:\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6576915Z \u001b[36;1m        print(f'Error: {d.get(\\\"error\\\",\\\"unknown\\\")}')\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6577700Z \u001b[36;1m        sys.exit(1)\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6578385Z \u001b[36;1mexcept SystemExit:\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6579006Z \u001b[36;1m    raise\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6579609Z \u001b[36;1mexcept Exception:\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6580423Z \u001b[36;1m    print('Parse error: scan endpoint returned no/invalid JSON')\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6581258Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.6581821Z \u001b[36;1m\"\u001b[0m"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.7013191Z shell: /usr/bin/bash -e {0}"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.7014336Z env:"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.7015354Z   CRYPTO_SCAN_KEY: ***"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.7016071Z ##[endgroup]"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:59.7288157Z === Scanning Crypto.com for momentum winners ==="}
+{"job": "scan-and-track", "line": "2026-12-24T18:14:00.2235174Z Parse error: scan endpoint returned no/invalid JSON"}
+{"job": "scan-and-track", "line": "2026-12-24T18:14:00.2290386Z ##[error]Process completed with exit code 1."}
+{"job": "scan-and-track", "line": "﻿2026-12-24T18:14:00.2466168Z Cleaning up orphan processes"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:51.8640000Z Evaluating scan-and-track.if"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:51.8640000Z Evaluating: success()"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:51.8640000Z Result: true"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:51.8690000Z Requested labels: ubuntu-latest"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:51.8690000Z Job defined at: eltonaguiar/findtorontoevents_antigravity.ca/.github/workflows/crypto-winner-scan.yml@refs/heads/main"}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:51.8690000Z Waiting for a runner to pick up this job..."}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:52.0400000Z Job is waiting for a hosted runner to come online."}
+{"job": "scan-and-track", "line": "2026-12-24T18:13:52.2210000Z Job is about to start running on the hosted runner: GitHub Actions 1001283916"}
