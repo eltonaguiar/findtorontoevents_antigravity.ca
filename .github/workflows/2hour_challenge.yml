@@ -27,7 +27,11 @@ jobs:
     # real_2hour_challenge.py runs a genuine 120-minute loop (duration_minutes=120,
     # polling every 60s), so a 30m cap guaranteed a kill at 30m - run #141 died exactly
     # there. 150m covers the 2h challenge plus setup/commit.
-    timeout-minutes: 150
+    # 2026-12-24: 150 -> 175. The challenge step now carries its own 140m wall-clock
+    # guard so a hang is reported as a named warning at 140m instead of running into
+    # this job cap; the extra 25m keeps setup (checkout + pip) and the commit/push
+    # backoff inside the job even when that guard fires.
+    timeout-minutes: 175
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -48,6 +52,16 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run 2-hour trading challenge
+        # 2026-12-24 wall-clock guard: the script loops for a real 120 minutes
+        # (run_challenge(duration_minutes=120), time.sleep(60) per iteration). Any
+        # single unresponsive API or a data-starvation break (the Binance 451 case
+        # named below) can hold the step past the job cap, and GitHub records a job
+        # that reaches its own timeout-minutes as `cancelled`, NOT `failure` - so no
+        # alert fires and, before this change, `Commit results` was skipped and the
+        # two hours of results already written to disk were discarded.
+        # 124 is timeout(1)'s own code, so a stop is a named warning and whatever the
+        # script wrote is still committed; any other non-zero exit still fails the step.
+        timeout-minutes: 140
         env:
           PAPER_BROKER_API_KEY: ${{ secrets.PAPER_BROKER_API_KEY }}
           PAPER_BROKER_SECRET: ${{ secrets.PAPER_BROKER_SECRET }}
@@ -56,9 +70,21 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           EJ_AGU_IAR_API_KEY: ${{ secrets.EJ_AGU_IAR_API_KEY }}
         run: |
-          python real_2hour_challenge.py
+          set +e
+          timeout 8400s python real_2hour_challenge.py
+          rc=$?
+          if [ "$rc" -eq 124 ]; then
+            echo "::warning title=2hour-challenge-timeout::stopped after 8400s (timeout exit 124) - the challenge did not finish its 120 min loop; the job continues so whatever was written is still committed"
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error title=2hour-challenge::real_2hour_challenge.py exited $rc"
+            exit "$rc"
+          fi
 
       - name: Commit results
+        # 2026-12-24: if: always() so a challenge that timed out or errored no longer
+        # discards the results it already wrote (the step used to be skipped on any
+        # upstream failure, throwing away up to 120 minutes of paper trading).
+        if: always()
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
         run: |
@@ -68,11 +94,21 @@ jobs:
           # (save_results, line ~328) and REAL_CHALLENGE_FINAL.md (final report)
           # to the repo root — the old audit_trail/data/ path was never written,
           # so `git add` died with "fatal: pathspec ... did not match any files"
-          # (exit 128) every run. `|| true` guards: the script may crash before
-          # writing (e.g. Binance 451 data starvation) and a missing file should
-          # not fail the commit step.
-          git add REAL_CHALLENGE_RESULTS.json || true
-          git add REAL_CHALLENGE_FINAL.md || true
+          # (exit 128) every run. Individual `|| true` guards: the script may crash
+          # before writing (e.g. Binance 451 data starvation) and a missing file
+          # should not fail the commit step.
+          # 2026-12-24: but a run that wrote NOTHING should say so out loud rather
+          # than publish a green job with no results - warn when neither file exists.
+          staged=0
+          for f in REAL_CHALLENGE_RESULTS.json REAL_CHALLENGE_FINAL.md; do
+            if [ -f "$f" ]; then
+              git add "$f"
+              staged=$((staged + 1))
+            fi
+          done
+          if [ "$staged" -eq 0 ]; then
+            echo "::warning title=2hour-challenge::neither REAL_CHALLENGE_RESULTS.json nor REAL_CHALLENGE_FINAL.md exists - nothing to commit (the challenge produced no results this run)"
+          fi
           git diff --cached --quiet || git commit -m "Update 2-hour challenge results [skip ci]" || echo "No changes to commit"
           bash .github/scripts/safe_push.sh
 
