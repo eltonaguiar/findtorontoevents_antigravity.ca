@@ -142,7 +142,7 @@ class _Resp(io.BytesIO):
 def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
                 budget_s=None, workers=4, whole_dump=False, table_timeout_s=None,
                 stale_dumps=(), dead_tables=(), refuse_first_requests=0,
-                refuse_window_db=None):
+                refuse_window_db=None, refuse_after=None, refuse_for=0.0):
     """Execute the workflow's real export block against a fake export endpoint.
 
     ``whole_dump=True`` makes the endpoint behave like the real
@@ -161,20 +161,38 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
     which is what 2026-12-24's host met for ~7 minutes. Counting requests rather
     than seconds is what makes it testable - the ladder's own pauses are
     neutralized above, so a wall clock would never advance.
+
+    ``refuse_after`` / ``refuse_for`` model the same window opening LATE: once
+    ``refuse_after`` tables have been served, everything answers HTTP 500 for
+    ``refuse_for`` seconds of the caller's (normally virtual) clock, then the host
+    serves again. This is the shape a count cannot see - the tables left are too
+    few to be a wave - so only the probe can tell it from a batch of dead tables.
     """
     calls: list[tuple[str, str]] = []
     timeouts: list[object] = []
     refused_so_far: dict[str, int] = {}
+    served_tables = 0
+    window_close: list[float | None] = [None]
 
     def fake_urlopen(req, timeout=None):
         url = req.full_url if hasattr(req, "full_url") else req
         q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
         db = q["db"][0]
         table = q.get("table", ["<list>"])[0]
+        nonlocal served_tables
         calls.append((db, table))
         timeouts.append(timeout)
         if table in dead_tables:
             raise urllib.error.HTTPError(url, 500, "Internal Server Error", {}, None)
+        if table != "<list>":
+            # The window opens only once the host has proved it can serve, which is
+            # what run 51635681658 looked like: a healthy start, then 500 on all.
+            if window_close[0] is None and refuse_after is not None \
+                    and served_tables >= refuse_after:
+                window_close[0] = time.time() + refuse_for
+            if window_close[0] is not None and time.time() < window_close[0]:
+                raise urllib.error.HTTPError(url, 500, "Internal Server Error", {}, None)
+            served_tables += 1
         if db == refuse_window_db and table != "<list>":
             seen = refused_so_far.get(db, 0)
             if seen < refuse_first_requests:
@@ -493,3 +511,42 @@ def test_a_host_window_that_closes_is_waited_out(tmp_path, monkeypatch):
     for table in TABLES["ejaguiar1_stocks"]:
         assert f"INSERT INTO {table} " in sql, f"{table} was never exported: {text}"
 
+
+
+def test_a_late_500_window_too_small_to_count_is_proved_by_a_probe(tmp_path, monkeypatch):
+    """The count cannot see a window that opens once most of the database landed.
+
+    #2646 reads a 500 wave as the host when the number of tables nothing has been
+    learned about exceeds ``WINDOW_TABLES`` (8). That is right for run 51635681658,
+    where 397 of 477 tables were still unsent, but it is blind to the same window
+    opening late: 40 tables, 35 served, then the host answers 500 to everything for
+    400 s. Five tables is not a wave by count, is not a majority of the database, and
+    carries no 503 - so the count rule picks the 300 s per-table cap and abandons five
+    healthy tables that the host will serve once it comes back.
+
+    Only the probe distinguishes this from five dead tables: it asks tables this pass
+    NEVER sent (here ``h36..h40``). All of them refused means the host, whatever code
+    it chose; any of them served means the tables. Virtual clock: 400 s of waiting.
+    """
+    clock = [1_000.0]
+    monkeypatch.setitem(TABLES, "ejaguiar1_stocks", [f"h{i}" for i in range(1, 41)])
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+    monkeypatch.setattr(time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=1, refuse_after=35, refuse_for=400.0)
+    assert exit_code == 0, text
+    # Nothing is abandoned: the five tables the window caught are exported after it.
+    assert "8/8" in text, text
+    assert "cap 300s" not in text, (
+        "the count rule saw only five tables and applied the per-table cap to a "
+        "host window; the probe was ignored: " + text
+    )
+    sql = gzip.decompress(
+        base64.b64decode((tmp_path / "db_sync" / "ejaguiar1_stocks.b64gz").read_text())
+    ).decode()
+    for table in TABLES["ejaguiar1_stocks"]:
+        assert f"INSERT INTO {table} " in sql, f"{table} was never exported: {text}"
+    # The stale per-table excuse the window handed a HEALTHY table is withdrawn.
+    assert "excused as per-table are re-tried" in text, (
+        "a table excused as per-table inside the window was never re-tried: " + text
+    )
