@@ -1,0 +1,197 @@
+{"job": "0_probe.txt", "line": "﻿2026-12-24T21:06:04.9416504Z Current runner version: '2.338.2'"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:04.9419784Z Runner name: 'gx10-arm64-linux-2'"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:04.9420266Z Runner group name: 'Default'"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:04.9420853Z Machine name: 'gx10-c9b9'"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:04.9422339Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:04.9423831Z Contents: read"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:04.9424197Z Metadata: read"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:04.9424559Z ##[endgroup]"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:04.9425671Z Secret source: Actions"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:04.9426223Z Cache mode: write"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:04.9426660Z Prepare workflow directory"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:04.9710857Z Prepare all required actions"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:04.9774615Z Complete job name: probe"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0611552Z ##[group]Run set +e"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0611942Z \u001b[36;1mset +e\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0612339Z \u001b[36;1mmask() { sed -E 's#://[^@/]*@#://[redacted]@#g'; }\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0612837Z \u001b[36;1mprintf '<?php echo \"cancel-p<redacted> > /tmp/_opscancelprobe_stub.php\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0613363Z \u001b[36;1mprintf 'cancel-p<redacted> > /tmp/_opscancelprobe_stub.txt\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0613796Z \u001b[36;1mHOST=\"\"\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0614082Z \u001b[36;1mfor H in \"$H1\" \"$H2\"; do\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0614416Z \u001b[36;1m  [ -z \"$H\" ] && continue\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0614752Z \u001b[36;1m  cat > /tmp/u.script <<LFTPEOF\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0615101Z \u001b[36;1mset ftp:ssl-force true\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0615435Z \u001b[36;1mset ssl:verify-certificate no\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0615783Z \u001b[36;1mset net:timeout 20\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0616101Z \u001b[36;1mset net:max-retries 1\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0616426Z \u001b[36;1mopen -u \"$U\",\"$P\" \"$H\"\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0616769Z \u001b[36;1mcd /findtorontoevents.ca\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0617191Z \u001b[36;1mput /tmp/_opscancelprobe_stub.php -o _opscancelprobe_stub.php\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0617706Z \u001b[36;1mput /tmp/_opscancelprobe_stub.txt -o _opscancelprobe_stub.txt\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0618136Z \u001b[36;1mls _opscancelprobe_stub.php\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0618479Z \u001b[36;1mls _opscancelprobe_stub.txt\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0618808Z \u001b[36;1mbye\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0619123Z \u001b[36;1mLFTPEOF\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0619450Z \u001b[36;1m  OUT=$(lftp -f /tmp/u.script 2>&1 | mask | tail -4)\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0619846Z \u001b[36;1m  echo \"host-attempt [$H] -> $OUT\"\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0620305Z \u001b[36;1m  if printf '%s' \"$OUT\" | grep -q '_opscancelprobe_stub'; then HOST=\"$H\"; break; fi\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0620748Z \u001b[36;1mdone\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0621098Z \u001b[36;1m[ -z \"$HOST\" ] && { echo \"::error::no host accepted the put\"; exit 1; }\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0621546Z \u001b[36;1mecho \"PLANTED_ON=$HOST at=$(date -u +%FT%TZ)\"\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0621944Z \u001b[36;1mecho \"plant-mark-$(date -u +%FT%TZ)\"\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0622416Z \u001b[36;1m# Hold: this is the cancellation window. 72 x 5 s = 6 min.\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0622814Z \u001b[36;1mfor i in $(seq 1 72); do\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0623157Z \u001b[36;1m  echo \"holding $i/72 $(date -u +%FT%TZ)\"\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0623506Z \u001b[36;1m  sleep 5\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0623779Z \u001b[36;1mdone\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0658237Z \u001b[36;1mecho \"plant step ran to completion at $(date -u +%FT%TZ)\"\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0681739Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0682201Z env:"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0682568Z   H1: ***"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0682832Z   H2: ***"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0683090Z   U: ***"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0683359Z   P: ***"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.0683615Z ##[endgroup]"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.9745112Z host-attempt [***] -> -rw-r--r--    1 1001731297 vusers             29 Dec 24 21:06 _opscancelprobe_stub.php"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.9747894Z -rw-r--r--    1 1001731297 vusers             15 Dec 24 21:06 _opscancelprobe_stub.txt"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.9751291Z PLANTED_ON=*** at=2026-12-24T21:06:05Z"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.9758928Z plant-mark-2026-12-24T21:06:05Z"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:05.9774859Z holding 1/72 2026-12-24T21:06:05Z"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:10.9801526Z holding 2/72 2026-12-24T21:06:10Z"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:15.9988430Z ##[error]The operation was canceled."}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0073450Z ##[group]Run set +e"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0074154Z \u001b[36;1mset +e\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0074488Z \u001b[36;1mmask() { sed -E 's#://[^@/]*@#://[redacted]@#g'; }\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0074958Z \u001b[36;1mecho \"cleanup step ENTERED at $(date -u +%FT%TZ)\"\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0075356Z \u001b[36;1mfor H in \"$H1\" \"$H2\"; do\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0075679Z \u001b[36;1m  [ -z \"$H\" ] && continue\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0076014Z \u001b[36;1m  cat > /tmp/c.script <<LFTPEOF\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0076358Z \u001b[36;1mset ftp:ssl-force true\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0076697Z \u001b[36;1mset ssl:verify-certificate no\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0077038Z \u001b[36;1mset net:timeout 20\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0077339Z \u001b[36;1mopen -u \"$U\",\"$P\" \"$H\"\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0077661Z \u001b[36;1mcd /findtorontoevents.ca\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0078014Z \u001b[36;1mrm -f _opscancelprobe_stub.php\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0078366Z \u001b[36;1mrm -f _opscancelprobe_stub.txt\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0078715Z \u001b[36;1mls _opscancelprobe_stub.php\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0079094Z \u001b[36;1mls _opscancelprobe_stub.txt\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0079418Z \u001b[36;1mbye\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0079664Z \u001b[36;1mLFTPEOF\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0079998Z \u001b[36;1m  echo \"delete-attempt [$H] at $(date -u +%FT%TZ)\"\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0080437Z \u001b[36;1m  lftp -f /tmp/c.script 2>&1 | mask | tail -5\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0080797Z \u001b[36;1mdone\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0081122Z \u001b[36;1mecho \"cleanup step EXITED at $(date -u +%FT%TZ)\"\u001b[0m"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0101430Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0101792Z env:"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0102296Z   H1: ***"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0102575Z   H2: ***"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0102822Z   U: ***"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0103118Z   P: ***"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0103370Z ##[endgroup]"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0152020Z cleanup step ENTERED at 2026-12-24T21:06:16Z"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.0174861Z delete-attempt [***] at 2026-12-24T21:06:16Z"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:16.6563980Z delete-attempt [***] at 2026-12-24T21:06:16Z"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:17.2689516Z cleanup step EXITED at 2026-12-24T21:06:17Z"}
+{"job": "0_probe.txt", "line": "2026-12-24T21:06:17.2785900Z Cleaning up orphan processes"}
+{"job": "probe", "line": "﻿2026-12-24T21:06:04.9416187Z Current runner version: '2.338.2'"}
+{"job": "probe", "line": "2026-12-24T21:06:04.9419779Z Runner name: 'gx10-arm64-linux-2'"}
+{"job": "probe", "line": "2026-12-24T21:06:04.9420264Z Runner group name: 'Default'"}
+{"job": "probe", "line": "2026-12-24T21:06:04.9420851Z Machine name: 'gx10-c9b9'"}
+{"job": "probe", "line": "2026-12-24T21:06:04.9422337Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "probe", "line": "2026-12-24T21:06:04.9423828Z Contents: read"}
+{"job": "probe", "line": "2026-12-24T21:06:04.9424195Z Metadata: read"}
+{"job": "probe", "line": "2026-12-24T21:06:04.9424557Z ##[endgroup]"}
+{"job": "probe", "line": "2026-12-24T21:06:04.9425669Z Secret source: Actions"}
+{"job": "probe", "line": "2026-12-24T21:06:04.9426221Z Cache mode: write"}
+{"job": "probe", "line": "2026-12-24T21:06:04.9426658Z Prepare workflow directory"}
+{"job": "probe", "line": "2026-12-24T21:06:04.9710815Z Prepare all required actions"}
+{"job": "probe", "line": "2026-12-24T21:06:04.9774593Z Complete job name: probe"}
+{"job": "probe", "line": "﻿2026-12-24T21:06:05.0611524Z ##[group]Run set +e"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0611940Z \u001b[36;1mset +e\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0612337Z \u001b[36;1mmask() { sed -E 's#://[^@/]*@#://[redacted]@#g'; }\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0612834Z \u001b[36;1mprintf '<?php echo \"cancel-p<redacted> > /tmp/_opscancelprobe_stub.php\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0613360Z \u001b[36;1mprintf 'cancel-p<redacted> > /tmp/_opscancelprobe_stub.txt\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0613793Z \u001b[36;1mHOST=\"\"\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0614080Z \u001b[36;1mfor H in \"$H1\" \"$H2\"; do\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0614411Z \u001b[36;1m  [ -z \"$H\" ] && continue\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0614750Z \u001b[36;1m  cat > /tmp/u.script <<LFTPEOF\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0615099Z \u001b[36;1mset ftp:ssl-force true\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0615434Z \u001b[36;1mset ssl:verify-certificate no\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0615781Z \u001b[36;1mset net:timeout 20\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0616099Z \u001b[36;1mset net:max-retries 1\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0616423Z \u001b[36;1mopen -u \"$U\",\"$P\" \"$H\"\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0616759Z \u001b[36;1mcd /findtorontoevents.ca\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0617189Z \u001b[36;1mput /tmp/_opscancelprobe_stub.php -o _opscancelprobe_stub.php\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0617704Z \u001b[36;1mput /tmp/_opscancelprobe_stub.txt -o _opscancelprobe_stub.txt\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0618134Z \u001b[36;1mls _opscancelprobe_stub.php\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0618477Z \u001b[36;1mls _opscancelprobe_stub.txt\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0618806Z \u001b[36;1mbye\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0619121Z \u001b[36;1mLFTPEOF\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0619448Z \u001b[36;1m  OUT=$(lftp -f /tmp/u.script 2>&1 | mask | tail -4)\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0619844Z \u001b[36;1m  echo \"host-attempt [$H] -> $OUT\"\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0620302Z \u001b[36;1m  if printf '%s' \"$OUT\" | grep -q '_opscancelprobe_stub'; then HOST=\"$H\"; break; fi\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0620746Z \u001b[36;1mdone\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0621096Z \u001b[36;1m[ -z \"$HOST\" ] && { echo \"::error::no host accepted the put\"; exit 1; }\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0621544Z \u001b[36;1mecho \"PLANTED_ON=$HOST at=$(date -u +%FT%TZ)\"\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0621940Z \u001b[36;1mecho \"plant-mark-$(date -u +%FT%TZ)\"\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0622414Z \u001b[36;1m# Hold: this is the cancellation window. 72 x 5 s = 6 min.\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0622812Z \u001b[36;1mfor i in $(seq 1 72); do\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0623155Z \u001b[36;1m  echo \"holding $i/72 $(date -u +%FT%TZ)\"\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0623505Z \u001b[36;1m  sleep 5\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0623777Z \u001b[36;1mdone\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0658223Z \u001b[36;1mecho \"plant step ran to completion at $(date -u +%FT%TZ)\"\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0681729Z shell: /usr/bin/bash -e {0}"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0682198Z env:"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0682566Z   H1: ***"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0682830Z   H2: ***"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0683088Z   U: ***"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0683358Z   P: ***"}
+{"job": "probe", "line": "2026-12-24T21:06:05.0683613Z ##[endgroup]"}
+{"job": "probe", "line": "2026-12-24T21:06:05.9745028Z host-attempt [***] -> -rw-r--r--    1 1001731297 vusers             29 Dec 24 21:06 _opscancelprobe_stub.php"}
+{"job": "probe", "line": "2026-12-24T21:06:05.9747878Z -rw-r--r--    1 1001731297 vusers             15 Dec 24 21:06 _opscancelprobe_stub.txt"}
+{"job": "probe", "line": "2026-12-24T21:06:05.9751125Z PLANTED_ON=*** at=2026-12-24T21:06:05Z"}
+{"job": "probe", "line": "2026-12-24T21:06:05.9758894Z plant-mark-2026-12-24T21:06:05Z"}
+{"job": "probe", "line": "2026-12-24T21:06:05.9774849Z holding 1/72 2026-12-24T21:06:05Z"}
+{"job": "probe", "line": "2026-12-24T21:06:10.9801441Z holding 2/72 2026-12-24T21:06:10Z"}
+{"job": "probe", "line": "2026-12-24T21:06:15.9988391Z ##[error]The operation was canceled."}
+{"job": "probe", "line": "﻿2026-12-24T21:06:16.0073419Z ##[group]Run set +e"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0074149Z \u001b[36;1mset +e\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0074483Z \u001b[36;1mmask() { sed -E 's#://[^@/]*@#://[redacted]@#g'; }\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0074955Z \u001b[36;1mecho \"cleanup step ENTERED at $(date -u +%FT%TZ)\"\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0075353Z \u001b[36;1mfor H in \"$H1\" \"$H2\"; do\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0075671Z \u001b[36;1m  [ -z \"$H\" ] && continue\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0076010Z \u001b[36;1m  cat > /tmp/c.script <<LFTPEOF\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0076352Z \u001b[36;1mset ftp:ssl-force true\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0076692Z \u001b[36;1mset ssl:verify-certificate no\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0077035Z \u001b[36;1mset net:timeout 20\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0077336Z \u001b[36;1mopen -u \"$U\",\"$P\" \"$H\"\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0077658Z \u001b[36;1mcd /findtorontoevents.ca\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0078010Z \u001b[36;1mrm -f _opscancelprobe_stub.php\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0078364Z \u001b[36;1mrm -f _opscancelprobe_stub.txt\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0078711Z \u001b[36;1mls _opscancelprobe_stub.php\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0079054Z \u001b[36;1mls _opscancelprobe_stub.txt\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0079414Z \u001b[36;1mbye\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0079660Z \u001b[36;1mLFTPEOF\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0079995Z \u001b[36;1m  echo \"delete-attempt [$H] at $(date -u +%FT%TZ)\"\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0080434Z \u001b[36;1m  lftp -f /tmp/c.script 2>&1 | mask | tail -5\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0080793Z \u001b[36;1mdone\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0081118Z \u001b[36;1mecho \"cleanup step EXITED at $(date -u +%FT%TZ)\"\u001b[0m"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0101411Z shell: /usr/bin/bash -e {0}"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0101787Z env:"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0102289Z   H1: ***"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0102571Z   H2: ***"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0102818Z   U: ***"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0103109Z   P: ***"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0103367Z ##[endgroup]"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0151994Z cleanup step ENTERED at 2026-12-24T21:06:16Z"}
+{"job": "probe", "line": "2026-12-24T21:06:16.0174839Z delete-attempt [***] at 2026-12-24T21:06:16Z"}
+{"job": "probe", "line": "2026-12-24T21:06:16.6563943Z delete-attempt [***] at 2026-12-24T21:06:16Z"}
+{"job": "probe", "line": "2026-12-24T21:06:17.2689387Z cleanup step EXITED at 2026-12-24T21:06:17Z"}
+{"job": "probe", "line": "﻿2026-12-24T21:06:17.2785880Z Cleaning up orphan processes"}
+{"job": "probe", "line": "2026-12-24T21:03:34.3660000Z Evaluating probe.if"}
+{"job": "probe", "line": "2026-12-24T21:03:34.3660000Z Evaluating: success()"}
+{"job": "probe", "line": "2026-12-24T21:03:34.3660000Z Result: true"}
+{"job": "probe", "line": "2026-12-24T21:03:34.3670000Z Requested labels: self-hosted, gx10"}
+{"job": "probe", "line": "2026-12-24T21:03:34.3670000Z Job defined at: eltonaguiar/findtorontoevents_antigravity.ca/.github/workflows/zz-always-cancel-p<redacted>"}
+{"job": "probe", "line": "2026-12-24T21:03:34.3670000Z Waiting for a runner to pick up this job..."}
+{"job": "probe", "line": "2026-12-24T21:06:04.0040000Z Job is about to start running on the runner: gx10-arm64-linux-2"}
