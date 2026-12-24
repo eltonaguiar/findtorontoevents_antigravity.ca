@@ -56,28 +56,12 @@ jobs:
         update-environment: true
         python-version: '3.11'
 
-    # Step 0: Deploy PHP file to server (ensures server has latest version)
-    - name: Deploy meme_scanner_fixed.php to server
-      if: github.event.schedule == '29 * * * *' || inputs.action == 'full'
-      continue-on-error: true
-      env:
-        FTP_SERVER: ${{ secrets.FTP_SERVER }}
-        FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
-        FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
-      run: |
-        if [ -z "$FTP_SERVER" ] || [ -z "$FTP_USER" ]; then
-          echo "::warning::FTP credentials not configured. Skipping FTP deploy."
-          exit 0
-        fi
-        sudo apt-get update -qq && sudo apt-get install -y -qq lftp > /dev/null 2>&1
-        lftp -u "$FTP_USER,$FTP_PASS" "$FTP_SERVER" << FTPEOF
-        set ssl:verify-certificate yes
-        cd /findtorontoevents.ca/findcryptopairs/api/
-        put findcryptopairs/api/meme_scanner_fixed.php
-        quit
-        FTPEOF
-        echo " Deployed meme_scanner_fixed.php to server"
-
+    # Step 0: REMOVED 2026-12-24. This step re-deployed meme_scanner_fixed.php to
+    # the server on the 29-minute schedule. That file is no longer referenced by
+    # any step (see the ENDPOINTS note below): its schema was never provisioned, so
+    # every run pushed a fresh copy of an endpoint nothing could use. Removing the
+    # push keeps the server state honest -- the file on the host is now whatever the
+    # owner last deployed deliberately, not whatever this workflow overwrote.
     # Step 1: Health Check (runs on hourly schedule)
     - name: Health Check
       if: github.event.schedule == '29 * * * *' || inputs.action == 'health_check' || inputs.action == 'full'
@@ -128,9 +112,19 @@ jobs:
         # "Unknown column 'status'" and its scan reports db_recorded:false, i.e. it
         # writes nothing. meme_scanner.php works (113 USDT pairs, 12 deep-analysed)
         # and writes the mc_* tables that the stats step already reads.
+        # 2026-12-24: meme_scanner_fixed.php REMOVED from this list. Its tables
+        # (meme_signals / meme_scanner_log) were never provisioned in
+        # ejaguiar1_stocks, so action=stats still answers "Unknown column
+        # 'status'" and a scan reports db_recorded:false -- it writes nothing.
+        # A branch that cannot satisfy the ok:true test below is not a fallback:
+        # it only delays a real failure and turns a transient primary blip into a
+        # red scheduled run (51592479819 13:14Z, 51612500385 15:15Z both logged
+        # "trying fallback..." then "Parse error ... Raw:" empty). Every other step
+        # in this workflow (resolve L188, snapshot L227, stats L245/L371, scan_log
+        # L335) already uses meme_scanner.php alone; this makes the scan step match
+        # them, so a primary outage is reported as an outage instead of being masked.
         ENDPOINTS=(
           "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner.php"
-          "https://findtorontoevents.ca/findcryptopairs/api/meme_scanner_fixed.php"
         )
 
         # `curl -s` exits 0 even on an error body, so the old `&& break` never fell
