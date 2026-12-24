@@ -280,6 +280,129 @@ jobs:
                   f.write("\n".join(lines) + "\n")
           PYEOF
 
+      #  Diagnostic: does sync_log_write() still COALESCE on the deployed host?
+      #  Counting rows from outside cannot answer this: save_creators.php now
+      #  short-circuits a list that only differs in volatile fields before it ever
+      #  reaches sync_log_write(), so "no new row" is the same observation for
+      #  "folded" and "no save happened".
+      #  db_diag_fold_probe.php calls the DEPLOYED sync_log_write() three times with
+      #  three DIFFERENT bodies for one synthetic row key: one row whose
+      #  sync_version and body advance = folded; three rows = the 175 KB-per-save
+      #  append is back. It deletes its own row before it exits, and DRY_RUN only
+      #  downgrades it to a read-only report.
+      #
+      #  Failure policy: a host that cannot be reached is UNKNOWN (a warning --
+      #  findtorontoevents.ca answers 500 whenever a mirror export is running, see
+      #  db-sync-to-mirror.yml), while a host that answers "no fold" or leaves three
+      #  rows is a definitive regression and fails the job.
+      - name: Probe the sync_changelog fold (does 3 saves stay 1 row?)
+        env:
+          DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
+        run: |
+          python3 - <<'PYEOF'
+          import hashlib, json, os, time, urllib.request
+
+          token = os.environ.get('DB_SCRIPT_TOKEN', '')
+          go = '0' if os.environ.get('DRY_RUN', 'false') == 'true' else '1'
+
+          repo_file = 'favcreators/docs/api/sync_log.php'
+          with open(repo_file, 'rb') as f:
+              repo_src = f.read()
+          repo_md5 = hashlib.md5(repo_src).hexdigest()
+          repo_fold = b'Coalesce a never-exported entry' in repo_src
+          print(f"repo {repo_file}: md5={repo_md5} bytes={len(repo_src)} "
+                f"fold={'fold' if repo_fold else 'NO-FOLD'}")
+
+          sites = [
+              ('findtorontoevents.ca', 'https://findtorontoevents.ca/_sync_tmp'),
+              ('torontoevent.net', 'https://torontoevent.net/_sync_tmp'),
+          ]
+
+          lines, failures, warnings = [], [], []
+          for name, base in sites:
+              url = (f'{base}/db_diag_fold_probe.php?token={token}'
+                     f'&db=ejaguiar1_favcreators&go={go}')
+              data, last_err = None, ''
+              for attempt in range(3):
+                  try:
+                      req = urllib.request.Request(url)
+                      req.add_header('User-Agent', 'GitHub-Actions-BiSync/1.0')
+                      with urllib.request.urlopen(req, timeout=90) as resp:
+                          data = json.loads(resp.read())
+                      break
+                  except Exception as e:
+                      last_err = str(e)
+                      print(f"  {name}: attempt {attempt + 1} failed: {e}")
+                      if attempt < 2:
+                          time.sleep(10)
+              if data is None:
+                  warnings.append(f"{name}: fold probe unreachable ({last_err}) -- unknown, not failed")
+                  lines.append(f"| {name} | unreachable | unknown | | | |")
+                  continue
+              if not isinstance(data, dict):
+                  failures.append(f"{name}: probe returned {type(data).__name__}, not a JSON object")
+                  lines.append(f"| {name} | bad response | | | | |")
+                  continue
+              if data.get('fatal') or data.get('error'):
+                  msg = f"{name}: {data.get('fatal') or data.get('error')}"
+                  failures.append(msg)
+                  lines.append(f"| {name} | {msg} | | | | |")
+                  continue
+
+              same = 'same' if data.get('require_md5') == repo_md5 else 'DIFFERS'
+              print(f"  {name}: serves {data.get('require_path')} "
+                    f"md5={data.get('require_md5')} ({same} as repo) "
+                    f"bytes={data.get('require_bytes')} "
+                    f"fold_marker={data.get('require_has_fold_marker')} "
+                    f"unchanged_marker={data.get('save_creators_has_unchanged')}")
+
+              if not data.get('require_has_fold_marker'):
+                  failures.append(
+                      f"{name}: deployed sync_log.php has NO fold marker "
+                      f"(md5={data.get('require_md5')}, repo md5={repo_md5}) -- "
+                      f"production is not running the folded file")
+
+              v = data.get('verdict') or {}
+              if go == '1':
+                  print(f"  {name}: 3 saves -> rows={v.get('rows_after_three_saves')} "
+                        f"ids={v.get('distinct_ids')} fold_ok={v.get('fold_ok')} "
+                        f"changed_at_advanced={v.get('changed_at_advanced')} "
+                        f"body_matches_latest={v.get('body_matches_latest_revision')} "
+                        f"reason={v.get('reason')}")
+                  for s in data.get('saves') or []:
+                      print(f"    rev {s.get('revision')}: list={s.get('list_bytes')} B "
+                            f"rows {s.get('rows_before')}->{s.get('rows_after')} "
+                            f"ids={s.get('ids_after')} sv={s.get('changelog_sync_version_after')} "
+                            f"queued_rev={s.get('queued_body_rev_after')} "
+                            f"changed_at={s.get('changed_at_after')}")
+                  if not v.get('fold_ok'):
+                      failures.append(
+                          f"{name}: three saves left {v.get('rows_after_three_saves')} "
+                          f"sync_changelog rows (folding gives 1) -- {v.get('reason')}")
+                  lines.append(
+                      f"| {name} | {data.get('require_md5')} ({same}) | "
+                      f"{v.get('rows_after_three_saves')} | {v.get('distinct_ids')} | "
+                      f"{v.get('fold_ok')} | {v.get('changed_at_advanced')} |")
+              else:
+                  lines.append(f"| {name} | {data.get('require_md5')} ({same}) | dry-run | | | |")
+
+              print(f"  {name}: cleaned_up rows={(data.get('cleaned_up') or {}).get('rows')}")
+
+          with open(os.environ.get('GITHUB_STEP_SUMMARY', os.devnull), 'a') as f:
+              f.write("\n### sync_changelog fold probe (3 saves, one row key)\n\n")
+              f.write(f"repo sync_log.php md5 `{repo_md5}`\n\n")
+              f.write("| host | deployed md5 | rows after 3 saves | distinct ids | fold_ok | changed_at advanced |\n")
+              f.write("|---|---|---|---|---|---|\n")
+              f.write("\n".join(lines) + "\n")
+
+          for msg in warnings:
+              print(f"::warning title=sync_changelog fold::{msg}")
+          for msg in failures:
+              print(f"::error title=sync_changelog fold::{msg}")
+          if failures:
+              raise SystemExit(1)
+          PYEOF
+
       #  Bi-directional sync: A  B 
       - name: Sync findtorontoevents.ca  torontoevent.net
         env:
