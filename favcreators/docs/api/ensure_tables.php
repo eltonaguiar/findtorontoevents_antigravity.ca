@@ -3,6 +3,15 @@
  * Ensure creators and user_lists tables exist and guest list is seeded if empty.
  * Included by get_my_creators.php, save_creators.php, sync_creators_table.php.
  * No output — runs automatically so no user action is required.
+ *
+ * This file is included from the includer's own variable scope, so every local here
+ * is a local of the caller. Eight includers (login.php, save_creators.php,
+ * save_events.php and the ft_* family) hold their decoded request body in `$data`;
+ * assigning `$data` here silently replaced it. login.php then read `$data['email']`,
+ * got '', and queried `WHERE email = ''` -> "User not found" for every real account,
+ * while login_email.php found the same row. Fixed once before in c56f1af9ee and
+ * regressed, so never assign $data here — use $guest_list (see tools check in
+ * tests/test_fc_api_include_scope.py).
  */
 if (!isset($conn) || !$conn) return;
 
@@ -176,8 +185,9 @@ if (!$r || $r->num_rows === 0) {
     $need_seed = true;
 } else {
     $row = $r->fetch_assoc();
-    $data = json_decode($row['creators'], true);
-    if (!is_array($data) || count($data) === 0) $need_seed = true;
+    // $guest_list, not $data: $data is the caller's request body.
+    $guest_list = json_decode($row['creators'], true);
+    if (!is_array($guest_list) || count($guest_list) === 0) $need_seed = true;
 }
 
 if ($need_seed) {
