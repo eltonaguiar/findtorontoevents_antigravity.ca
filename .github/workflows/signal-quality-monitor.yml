@@ -61,11 +61,19 @@ jobs:
           import sqlite3
           import json
           import os
+          import sys
           from datetime import datetime, timedelta
           
           if not os.path.exists('forward_tracking.db'):
-              print("No forward tracking database found")
-              exit(0)
+              # 2026-12-24: this used to be a bare exit(0), which is the whole reason
+              # this workflow reported success on every run while never once producing
+              # a report - `reports/quality` has 0 commits in repo history. The input
+              # is not optional: forward-tracking-v2.yml builds forward_tracking.db and
+              # uploads it as an artifact, but nothing ever commits it to the repo or
+              # downloads it here, so the consumer can never see the producer's output.
+              # Fail loudly so the missing wiring is visible instead of green.
+              print("::error::forward_tracking.db is absent: signal-quality-monitor has no input, so no report can be produced. Wire the forward-tracking-v2 artifact in or retire this workflow.")
+              sys.exit(1)
           
           conn = sqlite3.connect('forward_tracking.db')
           cursor = conn.cursor()
