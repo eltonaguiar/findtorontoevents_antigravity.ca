@@ -429,12 +429,19 @@ def diagnose_source(cursor, source: str, now=None, recent_days: int = 14) -> dic
     cutoff = now.timestamp() - recent_days * 86400
     young = [r for r, c in zip(returns, closed) if c is not None and c.timestamp() >= cutoff]
     old = [r for r, c in zip(returns, closed) if c is None or c.timestamp() < cutoff]
+    # `worst trade=-50% of notional` is the whole HARD_STOP reason for two of the
+    # seven sources, and one number does not say whether that was one trade or a
+    # repeated shape. Pair each of the three worst closes with its date.
+    worst = sorted(zip(returns, closed), key=lambda pair: pair[0])[:3]
     return {
         "source": source,
         "windows": windows,
         "recent_days": recent_days,
         "recent": _window(young, []),
         "older": _window(old, []),
+        "worst_closes": [{"pnl_pct": round(r * 100.0, 2),
+                          "date": None if c is None else c.date().isoformat()}
+                         for r, c in worst],
     }
 
 
@@ -469,6 +476,10 @@ def print_diagnosis(reports) -> None:
         r, o = rep["recent"], rep["older"]
         print("  split at last %d days: recent n=%d net=%+.3f%%/trade, older n=%d net=%+.3f%%/trade"
               % (rep["recent_days"], r["n"], r["net_pct"], o["n"], o["net_pct"]))
+        if rep["worst_closes"]:
+            print("  worst closes: %s" % ", ".join(
+                "%+.1f%% on %s" % (c["pnl_pct"], c["date"] or "undated")
+                for c in rep["worst_closes"]))
 
 
 def main():

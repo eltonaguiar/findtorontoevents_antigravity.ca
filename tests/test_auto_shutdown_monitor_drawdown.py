@@ -494,3 +494,22 @@ def test_degenerate_sigma_prints_as_inf(capsys):
     out = capsys.readouterr().out
     assert "path_sigma=  inf" in out
     assert "e+" not in out
+
+
+def test_worst_closes_carry_dates(capsys):
+    """`worst trade=-50%` alone cannot separate one trade from a repeated shape."""
+    now = datetime(2026, 12, 24, tzinfo=timezone.utc)
+    returns = [0.01] * 27 + [-0.50, -0.02, -0.30]
+    dates = [_days_ago(30 - i, now) for i in range(30)]   # oldest first
+    rep = mon.diagnose_source(FakeDB({"s": returns}, closed_at={"s": dates}).cursor(),
+                              "s", now=now)
+    assert [c["pnl_pct"] for c in rep["worst_closes"]] == [-50.0, -30.0, -2.0]
+    assert [c["date"] for c in rep["worst_closes"]] == ["2026-12-21", "2026-12-23", "2026-12-22"]
+    mon.print_diagnosis([rep])
+    assert ("worst closes: -50.0% on 2026-12-21, -30.0% on 2026-12-23, "
+            "-2.0% on 2026-12-22") in capsys.readouterr().out
+
+
+def test_worst_closes_survive_a_null_date():
+    rep = mon.diagnose_source(FakeDB({"s": [-0.4]}).cursor(), "s")
+    assert rep["worst_closes"] == [{"pnl_pct": -40.0, "date": None}]
