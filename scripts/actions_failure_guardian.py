@@ -679,6 +679,24 @@ def main() -> int:
 
     runs = load_runs(repo, token, pages=pages, per_page=per_page)
     workflows = load_workflows(repo, token, pages=workflow_pages, per_page=100)
+    # 2026-12-24: load_runs()/load_workflows() return [] when GitHub answers 403
+    # "rate limit", so a blind scan fell straight through and published -- and the
+    # next step committed -- a clean bill of health. reports/actions_failure_guardian.json
+    # at commit 16724e81 (12-24 07:24Z) has runs_scanned: 0, workflows_scanned: 0 and
+    # every bucket empty, 30 min after a cycle that scanned 600 runs / 447 workflows.
+    # An all-zero scan means "I could not see", never "all clear": fail loudly and
+    # skip the commit so the last good report survives.
+    if not runs:
+        print(
+            "::error::guardian: 0 workflow runs scanned (GitHub REST rate limit or "
+            "API outage) -- refusing to publish a clean report"
+        )
+        return 1
+    if not workflows:
+        print(
+            "::warning::guardian: 0 workflows scanned -- workflow-health buckets "
+            "are blind this cycle"
+        )
     unresolved = find_unresolved_latest_failures(runs, target_branch=branch)
     disabled_workflows, stale_workflows = evaluate_workflow_health(
         workflows=workflows,
