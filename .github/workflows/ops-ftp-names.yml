@@ -4,7 +4,17 @@ name: Ops - filename block test (write probes, delete probes)
 # Proven so far: in /findtorontoevents.ca a file named zz_probe.php is served (200), but a
 # file named _db_export_tmp.php returns 404 with an XML error body even though the FTP put
 # reports success. So the host rejects that specific name, not the docroot, the credentials
-# or PHP itself. This isolates which part of the name triggers it, then removes all probes.
+# or PHP itself.
+#
+# 2026-12-24: every probe carries an `_opsprobe_` prefix, so no probe name can collide with a
+# file a db-sync run writes (db-sync-to-mirror publishes db_export_tmp.php; db-sync-bidirectional
+# mputs scripts/sync/*.php). A stub left behind by a failed cleanup under a production name
+# shadows the real runner on the served docroot and answers 200 "ok", which reads as health.
+# For that reason db_export_tmp.php and _db_export_tmp.php are no longer probed at all: a name
+# a sync run also writes cannot be evidence about the host. The `export_tmp` shape they were
+# testing survives as `_opsprobe_export_tmp.php`.
+# Cleanup is its own step with `if: always()`: inline, it was skipped whenever the probe step
+# failed - exactly the run that leaves a stub behind.
 on:
   workflow_dispatch:
 
@@ -24,7 +34,7 @@ jobs:
         run: |
           set +e
           mask() { sed -E 's#://[^@/]*@#://[redacted]@#g'; }
-          for n in _probe.php _dbprobe.php db_export_tmp.php _db_export_tmp.php _export_tmp.php; do
+          for n in _opsprobe_probe.php _opsprobe_dbprobe.php _opsprobe_export_tmp.php; do
             printf '<?php echo "ok";' > /tmp/$n
           done
           cat > /tmp/u.script <<LFTPEOF
@@ -34,26 +44,54 @@ jobs:
           set net:max-retries 1
           open -u "$U","$P" "$H"
           cd /findtorontoevents.ca
-          put /tmp/_probe.php -o _probe.php
-          put /tmp/_dbprobe.php -o _dbprobe.php
-          put /tmp/db_export_tmp.php -o db_export_tmp.php
-          put /tmp/_db_export_tmp.php -o _db_export_tmp.php
-          put /tmp/_export_tmp.php -o _export_tmp.php
+          put /tmp/_opsprobe_probe.php -o _opsprobe_probe.php
+          put /tmp/_opsprobe_dbprobe.php -o _opsprobe_dbprobe.php
+          put /tmp/_opsprobe_export_tmp.php -o _opsprobe_export_tmp.php
           bye
           LFTPEOF
           lftp -f /tmp/u.script 2>&1 | mask | tail -3
-          for n in _probe.php _dbprobe.php db_export_tmp.php _db_export_tmp.php _export_tmp.php; do
+          for n in _opsprobe_probe.php _opsprobe_dbprobe.php _opsprobe_export_tmp.php; do
             code=$(curl -s -o /tmp/b -m 20 -w '%{http_code}' "https://findtorontoevents.ca/$n")
-            printf '%-24s http=%s  %s\n' "$n" "$code" "$(head -c 45 /tmp/b | tr -d '\n')"
+            printf '%-30s http=%s  %s\n' "$n" "$code" "$(head -c 45 /tmp/b | tr -d '\n')"
           done
+
+      # Runs even when the probe step above fails, which is the only path that leaves a stub
+      # on the served docroot. The legacy unprefixed probe names are removed here too: a run
+      # of the previous version of this workflow that failed mid-step never reached its own
+      # inline cleanup. db_export_tmp.php and _db_export_tmp.php are deliberately absent -
+      # rm on a live runner name could delete the real export script mid-sync.
+      - name: Delete probes
+        if: always()
+        env:
+          H: ${{ secrets.FTP_SERVER_50WEBS }}
+          U: ${{ secrets.FTP_USERNAME_50WEBS }}
+          P: ${{ secrets.FTP_PASSWORD_50WEBS }}
+        run: |
+          set +e
+          mask() { sed -E 's#://[^@/]*@#://[redacted]@#g'; }
           cat > /tmp/c.script <<LFTPEOF
           set ftp:ssl-force true
           set ssl:verify-certificate no
           set net:timeout 20
           open -u "$U","$P" "$H"
           cd /findtorontoevents.ca
-          rm -f _probe.php _dbprobe.php db_export_tmp.php _db_export_tmp.php _export_tmp.php
+          rm -f _opsprobe_probe.php _opsprobe_dbprobe.php _opsprobe_export_tmp.php
+          rm -f _probe.php _dbprobe.php _export_tmp.php
           bye
           LFTPEOF
           lftp -f /tmp/c.script 2>&1 | mask | tail -2
-          echo cleanup-done
+          # A delete that reports success is not proof it happened on this host, so confirm
+          # over HTTP: a stub still answering 200 is the shadowing condition this workflow
+          # exists to avoid. 404 is the only accepted answer.
+          left=0
+          for n in _opsprobe_probe.php _opsprobe_dbprobe.php _opsprobe_export_tmp.php; do
+            code=$(curl -s -o /dev/null -m 20 -H 'Cache-Control: no-cache' \
+              -w '%{http_code}' "https://findtorontoevents.ca/$n")
+            if [ "$code" = "200" ]; then
+              echo "::error::$n still serves HTTP 200 after cleanup"
+              left=1
+            else
+              echo "residue check $n http=$code (not 200)"
+            fi
+          done
+          exit $left
