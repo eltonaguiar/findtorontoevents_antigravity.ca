@@ -42,25 +42,49 @@ def rolling_sharpe(returns: list[float], window: int = 30) -> float:
     return (mean / std) * math.sqrt(252)
 
 
-def max_drawdown_pct_of_profits(returns: list[float]) -> float:
-    """MDD as % of total cumulative profits given back from peak.
-    E.g. 0.80 = gave back 80% of cumulative PnL from peak.
-    Invariant to scale/compounding; meaningful for both small-pct FX and high-pct CRYPTO.
+# 2026-12-24: HARD_STOP fired on 28 of 47 sources (60%) because the drawdown
+# ratio had a peak-cumulative-profit denominator, which goes to zero whenever a
+# source's best cumulative PnL is small. Run 51543867993 printed
+# "drawdown=50338% of cumulative profits" for alpha_engine_fast and 23 of 28
+# flagged values exceeded 100% - a quantity with no upper bound cannot rank
+# risk or support a 20% threshold. It was also backwards: alpha_engine scored
+# 0.00 (no drawdown at all) while its compounded equity had fallen 81% from its
+# peak, because a cumulative *sum* of returns can sit below its starting point
+# for the whole sample without ever registering a peak-to-trough.
+# The metric is now the standard peak-to-trough drawdown on the compounded
+# equity curve: bounded to [0, 1], directly comparable across sources of any
+# volatility, and what "drawdown > 20%" is normally taken to mean.
+MIN_TRADES_FOR_HARD_STOP = 10
+
+
+def max_drawdown_pct_of_equity(returns: list[float]) -> float:
+    """Peak-to-trough drawdown of the compounded equity curve, as a fraction.
+
+    E.g. 0.20 = equity fell 20% from its highest point. Bounded to [0, 1]:
+    a total wipeout returns 1.0, never more. A trade returning <= -100% ends
+    the curve (equity cannot go negative) and is treated as a full drawdown.
     """
     if not returns:
         return 0.0
-    cum = 0.0
-    peak = 0.0
-    max_dd_frac = 0.0
+    equity = 1.0
+    peak = 1.0
+    max_dd = 0.0
     for r in returns:
-        cum += r
-        if cum > peak:
-            peak = cum
-        if peak > 0:
-            dd_frac = (cum - peak) / peak  # negative when below peak
-            if dd_frac < max_dd_frac:
-                max_dd_frac = dd_frac
-    return abs(max_dd_frac)
+        equity *= (1.0 + r)
+        if equity <= 0.0:
+            return 1.0
+        if equity > peak:
+            peak = equity
+        dd = (peak - equity) / peak
+        if dd > max_dd:
+            max_dd = dd
+    return min(max_dd, 1.0)
+
+
+# Deprecated alias kept for callers importing the old name. It now returns the
+# bounded equity-curve drawdown, so the old name is a misnomer - use
+# max_drawdown_pct_of_equity.
+max_drawdown_pct_of_profits = max_drawdown_pct_of_equity
 
 
 def check_source(cursor, source: str, last_n: int = 100) -> dict:
@@ -86,7 +110,7 @@ def check_source(cursor, source: str, last_n: int = 100) -> dict:
     last10 = returns[-10:] if len(returns) >= 10 else returns
     last10_wr = sum(1 for r in last10 if r > 0) / len(last10)
 
-    mdd = max_drawdown_pct_of_profits(returns)
+    mdd = max_drawdown_pct_of_equity(returns)
 
     verdict = "OK"
     reasons = []
@@ -95,9 +119,13 @@ def check_source(cursor, source: str, last_n: int = 100) -> dict:
     # check_source() could only return OK / DEMOTE_TO_PAPER / ALERT / NO_DATA.
     # The workflow's "Fail CI if any HARD_STOP sources detected" grep therefore
     # could never fire - the strongest gate in this file was dead code.
-    if mdd > 0.20:
+    # 2026-12-24: also require MIN_TRADES_FOR_HARD_STOP closes. A 3-5 trade
+    # sample can drop 20% from peak on noise alone (leveraged_etf_decay, n=3,
+    # academic_tsmom_volscaled, n=5); failing CI on that is a false alarm, not
+    # a risk signal.
+    if mdd > 0.20 and n >= MIN_TRADES_FOR_HARD_STOP:
         verdict = "HARD_STOP"
-        reasons.append(f"drawdown={mdd:.0%} of cumulative profits>20%")
+        reasons.append(f"drawdown={mdd:.0%} of peak equity>20% (n={n})")
     if sharpe < 0.5 and n >= 30 and verdict != "HARD_STOP":
         verdict = "DEMOTE_TO_PAPER"
         reasons.append(f"rolling_sharpe={sharpe:.2f}<0.5")
@@ -113,6 +141,9 @@ def check_source(cursor, source: str, last_n: int = 100) -> dict:
         "wr": round(wr, 3),
         "last10_wr": round(last10_wr, 3),
         "rolling_sharpe": round(sharpe, 3),
+        "max_drawdown_pct": round(mdd, 3),
+        # Deprecated key, retained so existing JSON consumers keep working. It
+        # carries the same bounded equity-curve drawdown as max_drawdown_pct.
         "mdd_pct_of_profits": round(mdd, 3),
         "reasons": reasons,
     }
