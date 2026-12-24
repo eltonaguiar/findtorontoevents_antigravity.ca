@@ -190,6 +190,12 @@ jobs:
               ('torontoevent.net', f'https://torontoevent.net/_sync_tmp/ensure_sync_tables.php?token={token}&db=ALL&dry_run={dry}'),
           ]
 
+          # This step is a convenience, not a gate: the tables already exist in
+          # practice and each sync leg creates what it needs. But it used to exit 0
+          # while printing "Could not set up tables", so a completely unreachable
+          # site showed a green check here and the failure only surfaced in the
+          # sync step. Emit a workflow warning so the run page tells the truth.
+          failed = []
           for name, url in sites:
               print(f"\n {name}:")
               for attempt in range(3):
@@ -204,8 +210,11 @@ jobs:
                       print(f"  Attempt {attempt+1} failed: {e}")
                       if attempt == 2:
                           print(f"   Could not set up tables on {name}")
+                          failed.append(f"{name}: {e}")
                       else:
                           time.sleep(5)
+          if failed:
+              print("::warning title=Sync table setup failed::" + "; ".join(failed))
           PYEOF
 
       #  Bi-directional sync: A  B 
@@ -413,6 +422,14 @@ jobs:
 
       #  Bi-directional sync: B  A 
       - name: Sync torontoevent.net  findtorontoevents.ca
+        # A failure in the other direction must not skip this one. The two
+        # directions are independent reconciliations: each needs its own source
+        # reachable and its own target writable, and neither needs the other to
+        # succeed. Without this, a .net->.ca outage on the first leg silently
+        # skipped this leg entirely, which is why this direction had never run.
+        # !cancelled() rather than always(): still run after a failure, but do not
+        # start a long sync on a run that is being cancelled.
+        if: ${{ !cancelled() }}
         env:
           DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
         run: |
