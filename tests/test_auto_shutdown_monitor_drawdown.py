@@ -469,3 +469,28 @@ def test_diagnose_json_stays_parseable(monkeypatch, capsys):
     assert payload["sources"][0]["status"] == "HARD_STOP"
     assert payload["diagnosis"][0]["source"] == "bond_scanner"
     assert err == ""
+
+
+def test_diagnosis_counts_distinct_close_days(capsys):
+    """A window stamped in one backfill pass is not a chronological series, so
+    its path_sigma is row order, not a drawdown path. The count says so."""
+    flat = [0.01] * 100                       # 100 closes, all one day
+    spaced = [_days_ago(100 - i) for i in range(100)]   # one per day
+    day = mon.datetime(2026, 12, 24, tzinfo=mon.timezone.utc)
+    same = mon.diagnose_source(FakeDB({"s": flat}, closed_at={"s": [day] * 100}).cursor(), "s")
+    spread = mon.diagnose_source(FakeDB({"s": flat}, closed_at={"s": spaced}).cursor(), "s")
+    assert same["windows"][0]["dates"] == 1
+    assert spread["windows"][0]["dates"] == 100
+    mon.print_diagnosis([same, spread])
+    out = capsys.readouterr().out
+    assert "(1 day)" in out and "(100 days)" not in out
+
+
+def test_degenerate_sigma_prints_as_inf(capsys):
+    """Identical losing closes divide by zero: print `inf`, not a 17-digit number."""
+    day = mon.datetime(2026, 12, 24, tzinfo=mon.timezone.utc)
+    mon.print_diagnosis([mon.diagnose_source(
+        FakeDB({"s": [-0.01] * 30}, closed_at={"s": [day] * 30}).cursor(), "s")])
+    out = capsys.readouterr().out
+    assert "path_sigma=  inf" in out
+    assert "e+" not in out

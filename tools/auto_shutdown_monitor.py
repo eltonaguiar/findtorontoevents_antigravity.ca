@@ -383,10 +383,18 @@ def _as_utc(value):
 
 
 def _window(returns, closed):
-    """One line of diagnosis: size, drift, worst close, and the closes' date span."""
+    """One line of diagnosis: size, drift, worst close, and when the closes happened.
+
+    `dates` counts distinct calendar days among the closes. A 100-close window
+    that spans one day is not a chronological series, so its path_sigma is an
+    artifact of row order rather than a drawdown path - which is exactly what
+    the 2026-12-24 `closed_at = updated_at` backfill can leave behind on rows it
+    stamped in a single pass. Printing the count lets a reader see that without
+    having to trust the span.
+    """
     if not returns:
         return {"n": 0, "net_pct": 0.0, "wr": 0.0, "path_sigma": 0.0,
-                "worst_pct": 0.0, "newest": None, "oldest": None}
+                "worst_pct": 0.0, "newest": None, "oldest": None, "dates": 0}
     return {
         "n": len(returns),
         "net_pct": round(_mean(returns) * 100.0, 3),
@@ -395,6 +403,7 @@ def _window(returns, closed):
         "worst_pct": round(min(returns) * 100.0, 1),
         "newest": max(closed) if closed else None,
         "oldest": min(closed) if closed else None,
+        "dates": len({c.date() for c in closed}),
     }
 
 
@@ -429,6 +438,19 @@ def diagnose_source(cursor, source: str, now=None, recent_days: int = 14) -> dic
     }
 
 
+def _fmt_sigma(value) -> str:
+    """`path_sigma` is a drawdown divided by the sample's sigma.
+
+    A window of identical closes has no sigma, and float noise then turns the
+    ratio into anything from `inf` to 4.6e16. Nothing above the 3.0 threshold is
+    distinguishable, so print the degenerate case as `inf` rather than a
+    seventeen-digit number that reads like a measurement.
+    """
+    if value != value or value in (float("inf"), float("-inf")) or value >= 100:
+        return "inf"
+    return "%.2f" % value
+
+
 def print_diagnosis(reports) -> None:
     for rep in reports:
         print("\n%s" % rep["source"])
@@ -439,9 +461,11 @@ def print_diagnosis(reports) -> None:
             span = ""
             if w["newest"] is not None:
                 span = " %s..%s" % (w["oldest"].date(), w["newest"].date())
-            print("  %-9s n=%3d net=%+.3f%%/trade WR=%3.0f%% path_sigma=%.2f worst=%+.0f%%%s"
-                  % (w["label"], w["n"], w["net_pct"], w["wr"] * 100, w["path_sigma"],
-                     w["worst_pct"], span))
+                if w["dates"] < w["n"]:
+                    span += " (%d day%s)" % (w["dates"], "" if w["dates"] == 1 else "s")
+            print("  %-9s n=%3d net=%+.3f%%/trade WR=%3.0f%% path_sigma=%5s worst=%+.0f%%%s"
+                  % (w["label"], w["n"], w["net_pct"], w["wr"] * 100,
+                     _fmt_sigma(w["path_sigma"]), w["worst_pct"], span))
         r, o = rep["recent"], rep["older"]
         print("  split at last %d days: recent n=%d net=%+.3f%%/trade, older n=%d net=%+.3f%%/trade"
               % (rep["recent_days"], r["n"], r["net_pct"], o["n"], o["net_pct"]))
