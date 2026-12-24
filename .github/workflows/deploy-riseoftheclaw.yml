@@ -71,7 +71,7 @@ jobs:
     environment:
       name: github-pages
       # attempt 2 is skipped when attempt 1 succeeded, so fall back to its URL.
-      url: ${{ steps.deployment.outputs.page_url || steps.deploy_attempt1.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deploy_attempt2.outputs.page_url || steps.deploy_attempt1.outputs.page_url }}
 
     steps:
       - name: Checkout repository
@@ -761,21 +761,45 @@ jobs:
           echo "::error::no 'github-pages' artifact visible after ~5min; not calling deploy-pages"
           exit 1
 
-      # Two attempts, first one non-fatal. deploy-pages' Twirp artifact lookup is
-      # single-shot (error_count/timeout only govern deployment polling, not the
-      # metadata read), so the only way to survive a lagging Twirp index is to
-      # call it again. A second attempt is safe: the dedupe block above leaves
-      # exactly one 'github-pages' artifact, and a failed metadata read never
-      # creates a deployment, so attempt 2 cannot collide on the environment.
+      # Three attempts: 1 and 2 non-fatal, 3 fatal. deploy-pages' Twirp artifact
+      # lookup is single-shot (error_count/timeout only govern deployment polling,
+      # not the metadata read), so the only way to survive a lagging Twirp index is
+      # to call it again LATER.
+      #
+      # Measured 2026-12-19 (run 50507557158): the artifact was finalized at
+      # 15:56:59.34Z; attempt 1 read the Twirp index at 15:57:00.37Z and attempt 2
+      # read it 0.55 s later at 15:57:00.92Z - both logged 'Found 0 artifact(s)'
+      # while the REST artifact list showed 1 the whole time. Because the two
+      # attempts were back-to-back they sampled the SAME stale index and the retry
+      # bought nothing. Each retry is now preceded by a real back-off (60 s, then
+      # 150 s) long enough to outlive the observed index lag.
       - name: Deploy to GitHub Pages (attempt 1)
         id: deploy_attempt1
         if: steps.artifact.outcome == 'success'
-        continue-on-error: true  # silent-ok: retried by attempt 2 below, which is fatal; a persistent failure still reddens the run
+        continue-on-error: true  # silent-ok: retried by attempts 2 and 3 below; attempt 3 is fatal
         uses: actions/deploy-pages@v5
 
-      - name: Deploy to GitHub Pages (attempt 2 - retry after artifact-index lag)
-        id: deployment
+      - name: Back off before the second Pages deploy attempt
         if: steps.artifact.outcome == 'success' && steps.deploy_attempt1.outcome == 'failure'
+        run: |
+          echo "attempt 1 could not read the 'github-pages' artifact from the Twirp index; waiting 60s so the retry samples a fresh index"
+          sleep 60
+
+      - name: Deploy to GitHub Pages (attempt 2 - retry after artifact-index lag)
+        id: deploy_attempt2
+        if: steps.artifact.outcome == 'success' && steps.deploy_attempt1.outcome == 'failure'
+        continue-on-error: true  # silent-ok: retried by attempt 3 below, which is fatal
+        uses: actions/deploy-pages@v5
+
+      - name: Back off before the final Pages deploy attempt
+        if: steps.artifact.outcome == 'success' && steps.deploy_attempt1.outcome == 'failure' && steps.deploy_attempt2.outcome == 'failure'
+        run: |
+          echo "attempt 2 still saw no 'github-pages' artifact in the Twirp index; waiting 150s before the final attempt"
+          sleep 150
+
+      - name: Deploy to GitHub Pages (attempt 3 - final, fatal on failure)
+        id: deployment
+        if: steps.artifact.outcome == 'success' && steps.deploy_attempt1.outcome == 'failure' && steps.deploy_attempt2.outcome == 'failure'
         uses: actions/deploy-pages@v5
 
       - name: Verify deployment
