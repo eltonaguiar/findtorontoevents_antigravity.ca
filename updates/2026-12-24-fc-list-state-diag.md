@@ -138,7 +138,12 @@ returns only `{"ok":true,"php":"…"}` — `user`, `db`, `pass_len` and `pass_fi
 
 - **`torontoevent.net/favcreators/api` (GoDaddy) 500s on every path**, including `vite.svg` and the
   `/favcreators/` parent. The deploy step succeeded, so this is the host tree, not the upload. The
-  three diag files are on that tree but unverifiable until it serves again.
+  three diag files are on that tree but unverifiable until it serves again. Fifteen minutes after
+  that measurement the host stopped answering at all from this IP — DNS still resolved to
+  `132.148.176.163`, TCP 443 and 80 both timed out at 15-20 s over repeated tries, while
+  `findtorontoevents.ca` and `tdotevent.ca` answered 200 from the same machine, and a public proxy
+  got Cloudflare `521` for the apex. Treat `torontoevent.net` as unverifiable until it is back; this
+  says nothing about the three files, which uploaded fine in run `51658321527`.
 - **`tdotevent.ca/fc/api/diag_list_state.php` now returns `412 denied by modsecurity`** on 5/5 tries,
   ~6 minutes after the same URL returned 200 there. The WAF learned the URL; the sibling
   `tdotevent.ca/favcreators/api` path still returns the full payload, so the capability is intact.
