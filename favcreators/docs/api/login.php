@@ -43,6 +43,15 @@ if (isset($data['email']) && $data['email'] === 'admin' && isset($data['password
 require_once dirname(__FILE__) . '/db_connect.php';
 require_once dirname(__FILE__) . '/ensure_tables.php';
 
+// Check the body survived the includes before building the query. Without this,
+// an absent key becomes '' and the SELECT silently matches no row, which used to
+// be reported as "User not found" and hid the real cause.
+if (!isset($data['email']) || !isset($data['password'])) {
+    echo json_encode(array('error' => 'Email and password required'));
+    $conn->close();
+    exit;
+}
+
 $email = $conn->real_escape_string($data['email']);
 $password = $data['password'];
 
@@ -52,8 +61,12 @@ $result = $conn->query($query);
 
 if ($result && $result->num_rows > 0) {
     $user = $result->fetch_assoc();
-    // Simple password verification
-    if ($password === $user['password']) {
+    // ft_register.php and login_email.php store md5($password); ensure_tables.php
+    // seeds 'bob' and 'johndoe' with the plaintext itself. Accept either form, so
+    // accounts created either way can log in here as they already can via
+    // login_email.php. (No hash_equals: it is PHP 5.6+ and the host is 5.2.17.)
+    $password_ok = ($user['password'] === md5($password)) || ($user['password'] === $password);
+    if ($password_ok) {
         $userObj = array(
             'id' => (int) $user['id'],
             'email' => $user['email'],
