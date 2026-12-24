@@ -424,6 +424,7 @@ jobs:
 
           python3 - <<'PYEOF'
           import urllib.request, urllib.error, json, os, time, sys, gzip, base64
+          import urllib.parse
           from concurrent.futures import ThreadPoolExecutor
 
           # 2026-12-24: this step fetched every table of every database strictly one
@@ -470,6 +471,35 @@ jobs:
               'ejaguiar1_tvmoviestrailers',
           ]
 
+          def _reason(exc) -> str:
+              """The exception plus, for an HTTP error, what the host actually said.
+
+              "HTTP Error 500: Internal Server Error" is the status line every PHP fatal
+              shares, so a run that fails on ten tables cannot tell a memory exhaustion
+              from a missing extension from a proxy rejecting one query. The body is where
+              the host says which. It is scrubbed of the token and cut short, because this
+              text goes into a public Actions log.
+              """
+              cached = getattr(exc, '_omp_reason', None)
+              if cached:
+                  return cached
+              text = str(exc)
+              if getattr(exc, 'code', None) is None:
+                  return text
+              try:
+                  # The body can be read once; every later caller needs the same text.
+                  body = exc.read(2000).decode('utf-8', 'replace')
+              except Exception:
+                  return text
+              body = ' '.join(body.split())
+              for secret in (token, urllib.parse.quote(token, safe='')):
+                  if secret:
+                      body = body.replace(secret, '***')
+              if body:
+                  text = f"{text} <- {body[:300]}"
+              exc._omp_reason = text
+              return text
+
           def fetch_json(url, attempts=3, label="", timeout=300):
               """GET a JSON endpoint with a few retries; returns (data, err)."""
               last = None
@@ -484,15 +514,31 @@ jobs:
                       return json.loads(body), None
                   except Exception as exc:
                       last = exc
-                      print(f"    {label} attempt {attempt + 1} failed: {exc}")
+                      print(f"    {label} attempt {attempt + 1} failed: {_reason(exc)}")
                       if attempt < attempts - 1:
                           time.sleep(10)
               return None, last
 
-          def _server_error(exc) -> bool:
-              """True when the HOST answered 5xx, i.e. the request may simply be repeated."""
+          def _server_code(exc) -> int:
+              """The host's 5xx status, or 0 when this failure is not the host refusing.
+
+              500 and 503 mean different things and deserve different waits: 500 is one
+              request the host gave up on, 503 is the host saying "not now" to everything.
+              """
               code = getattr(exc, 'code', None)
-              return isinstance(code, int) and 500 <= code < 600
+              return code if isinstance(code, int) and 500 <= code < 600 else 0
+
+          # A refusal window on this host is MINUTES long, so one wait has to grow past
+          # it instead of repeating a short one. Run 51589533963 refused every request
+          # from 12:58 to 13:10 - thirteen consecutive minutes - so the ladder starts
+          # short and ends at 480 s. The cumulative wait is the point: a host that is
+          # refusing right now is not helped by asking it again 15 s later, and the
+          # window is host-wide, so the FIRST database to meet it pays the wait and the
+          # databases after it start once the window has closed. The list call walks
+          # the ladder once, then fails that database; the table loop repeats the last
+          # rung until MAX_WAIT_S, because a database that already holds most of its
+          # tables is worth more waiting than one whose table list never arrived.
+          PAUSES = (30, 60, 120, 240, 300, 480)
 
           exported = 0
           errors = []
@@ -517,15 +563,29 @@ jobs:
               # "list" call WAS the whole dump - which is how a 300 s client cap and a
               # failed attempt turned into 3 x 300 s + backoff for one database. Keep
               # the timeout that outlives the server's own 600 s (the response still
-              # carries a dump when the deployed runner predates the listing), and
-              # retry only when there is budget for two full attempts.
+              # carries a dump when the deployed runner predates the listing).
+              #
+              # attempts=1 here, not 3: three attempts 10 s apart cannot outlast a
+              # refusal window and cost 2 x 10 s that the ladder below spends better.
+              # tvmoviestrailers lost its whole database that way on run 51589533963 -
+              # the list call answered 500 on all 3 attempts.
               list_timeout = max(15, min(TABLE_TIMEOUT_S, int(_remaining)))
-              list_attempts = 3 if _remaining >= 2 * TABLE_TIMEOUT_S else 1
-              listing, err = fetch_json(
-                  f"{base_url}?token={token}&db={dbname}&list_tables=1",
-                  attempts=list_attempts, timeout=list_timeout, label=f"{dbname} list")
+              list_url = f"{base_url}?token={token}&db={dbname}&list_tables=1"
+              listing, err = fetch_json(list_url, attempts=1, timeout=list_timeout,
+                                        label=f"{dbname} list")
+              for _wait in PAUSES:
+                  if listing is not None or not _server_code(err):
+                      break
+                  if BUDGET_S - (time.time() - START) < _wait + list_timeout:
+                      print(f"   {dbname}: table list refused ({err}), but the remaining "
+                            f"budget cannot cover another {_wait}s wait")
+                      break
+                  print(f"   {dbname}: table list refused ({err}), idling {_wait}s ({elapsed()})")
+                  time.sleep(_wait)
+                  listing, err = fetch_json(list_url, attempts=1, timeout=list_timeout,
+                                            label=f"{dbname} list")
               if listing is None:
-                  errors.append(f"{dbname}: table list failed: {err}")
+                  errors.append(f"{dbname}: table list failed: {_reason(err) if err else 'unknown'}")
                   continue
 
               _dumps = listing.get('dumps') or {}
@@ -586,7 +646,7 @@ jobs:
                       f"{base_url}?token={token}&db={dbname}&table={table}",
                       attempts=1, timeout=TABLE_TIMEOUT_S, label=f"{key}")
                   if data is None:
-                      return table, None, f"{key}: {err}", _server_error(err)
+                      return table, None, f"{key}: {_reason(err)}", _server_code(err)
                   dumps = data.get('dumps') or {}
                   # No fallback to dumps[dbname]: with the table= mode that key is
                   # never written, and if an older runner answers a table request with
@@ -595,63 +655,204 @@ jobs:
                   b64 = dumps.get(key)
                   if not b64:
                       # A missing key is a contract fault, never a retryable one.
-                      return table, None, f"{key}: not in response ({list(dumps)[:3]})", False
+                      return table, None, f"{key}: not in response ({list(dumps)[:3]})", 0
                   try:
-                      return table, gzip.decompress(base64.b64decode(b64)), None, False
+                      return table, gzip.decompress(base64.b64decode(b64)), None, 0
                   except Exception as exc:
-                      return table, None, f"{key}: decode failed: {exc}", False
+                      return table, None, f"{key}: decode failed: {exc}", 0
 
-              # 2026-12-24 (run 51585584897): a 5xx here means the shared host refused,
-              # not that the table is unexportable - 398 of stocks' 477 tables failed
-              # that way inside one window while the 79 fetched before it all succeeded,
-              # and tvmoviestrailers' list call failed the same way. So retry EXACTLY the
-              # tables whose last error was a 5xx, twice more, 15 s apart. A decode
-              # failure or a missing dumps[] key is a logic fault that a retry cannot
-              # fix and is left alone. The last error per table is what the partial line
-              # below reports, so it names the real cause.
+              # 2026-12-24 (run 51589533963): a 5xx means the shared host refused; it is
+              # not a statement about the table. Pacing at 2 and retrying twice, 15 s
+              # apart, still lost 189 of stocks' 477 tables, and the shape of the loss
+              # says why: from 12:58 to 13:10 the host answered 5xx to essentially every
+              # request while the tables fetched before 12:58 had all succeeded. A fixed
+              # pause cannot outlast a window that is minutes long, and repeating the
+              # same 189 requests into a refusing host is what re-arms it.
+              #
+              # So the pacing is adaptive, per database:
+              #   * back off when a whole wave is refused (halve the workers) and idle
+              #     longer for a 503, which means "everything, not now", than for a 500;
+              #   * probe back up one worker at a time after a clean wave, never past the
+              #     configured ceiling, so a healthy host is not left at one lane;
+              #   * retry with a doubling pause (30 s, then 60 s) instead of a flat 15 s.
+              # A decode failure or a missing dumps[] key is a logic fault a retry cannot
+              # fix, is never retried, and keeps its own message.
               got = {}
               failed = {}        # table -> last error, for tables that never landed
+              last_code = {}     # table -> its last HTTP 5xx, to pick the right wait
               retryable = set()  # ...of which these failed with an HTTP 5xx
+              passes = {}        # table -> retry passes it joined, so it cannot eat the budget
               skipped = []
+              pace = {'workers': MAX_WORKERS, 'stalls': 0}
+              # A table is dropped only after this many retry PASSES. Counting individual
+              # requests would drop it for the stall probes a pass spends on one table
+              # while the window is still open, which is how a single leftover table once
+              # ended a run one table short of complete.
+              MAX_PASSES = len(PAUSES) + 3
+              # The whole database may spend this long waiting on refusals. 1800 s is half
+              # the export budget: it covers a 30-minute window and still leaves room for
+              # the other databases and for the tables that land after the window.
+              MAX_WAIT_S = 1800
+              # A 500 is the host giving up on THAT request; the same request repeated
+              # after eight minutes has never helped (at_local_picks answered 500 in every
+              # one of the three passes of run 51589533963). Those get the short rungs and
+              # an honest partial, instead of holding the whole export hostage.
+              MAX_WAIT_500_S = 300
+              # A pass must not idle on every table: at one lane each refusal would cost a
+              # pause, and 400 tables would spend the budget napping. After this many
+              # consecutive single-lane refusals the pass steps aside and the ladder below
+              # waits the window out with a pause that actually grows.
+              STALL_RETRIES = 2
+              STALL_PAUSE_S = 15
 
               def _pass(todo):
-                  """Fetch `todo` in waves of MAX_WORKERS; stop starting waves on budget."""
-                  for i in range(0, len(todo), MAX_WORKERS):
+                  """Fetch `todo` in waves; pace to how the host answers.
+
+                  Returns the un-started remainder when the export budget runs out, so the
+                  caller's "skipped - budget spent" line stays true. Returns None when the
+                  pass finished, or when it stepped aside because the host refused outright
+                  even at one lane: the tables it never reached are then recorded as not
+                  attempted and stay retryable, never silently dropped from the report.
+                  """
+                  # Every pass gets its own stall probes: a pass that steps aside must not
+                  # leave the next one primed to give up on its very first refusal.
+                  pace['stalls'] = 0
+                  i = 0
+                  while i < len(todo):
                       if time.time() - START > BUDGET_S:
                           return todo[i:]
-                      wave = todo[i:i + MAX_WORKERS]
+                      wave = todo[i:i + pace['workers']]
+                      codes = []
                       with ThreadPoolExecutor(max_workers=len(wave)) as pool:
-                          for table, chunk, err, five_xx in pool.map(_fetch_table, wave):
+                          for table, chunk, err, code in pool.map(_fetch_table, wave):
                               if not err:
                                   got[table] = chunk
                                   failed.pop(table, None)
                                   retryable.discard(table)
+                                  codes.append(0)
+                                  continue
+                              failed[table] = err
+                              if code:
+                                  retryable.add(table)
+                                  last_code[table] = code
                               else:
-                                  failed[table] = err
-                                  if five_xx:
-                                      retryable.add(table)
-                                  else:
-                                      retryable.discard(table)
-                  return []
+                                  retryable.discard(table)
+                              codes.append(code)
+                      refused = sum(1 for c in codes if c)
+                      if not refused:
+                          # A clean wave: try one more lane, never past the ceiling.
+                          pace['stalls'] = 0
+                          if pace['workers'] < MAX_WORKERS:
+                              pace['workers'] += 1
+                          i += len(wave)
+                      elif refused == len(codes) and pace['workers'] > 1:
+                          # Refused outright: take a lane away and stop pushing.
+                          pace['stalls'] = 0
+                          pace['workers'] = max(1, pace['workers'] // 2)
+                          pause = 60 if any(c >= 503 for c in codes) else 30
+                          print(f"   {dbname}: whole wave refused ({refused}/{len(wave)} "
+                                f"answered 5xx), {pace['workers']} lane(s), "
+                                f"idling {pause}s ({elapsed()})")
+                          time.sleep(pause)
+                          i += len(wave)
+                      elif refused < len(codes):
+                          # Partial refusal: the host is straining but serving.
+                          pace['stalls'] = 0
+                          if pace['workers'] > 1:
+                              pace['workers'] -= 1
+                          print(f"   {dbname}: {refused}/{len(wave)} answered 5xx, "
+                                f"{pace['workers']} lane(s), idling 10s ({elapsed()})")
+                          time.sleep(10)
+                          i += len(wave)
+                      elif pace['stalls'] < STALL_RETRIES:
+                          # One lane and still refused. Probe the SAME wave again after a
+                          # short wait first: the window may already be closing, and
+                          # stepping aside on the first refusal wastes the pass.
+                          pace['stalls'] += 1
+                          print(f"   {dbname}: {refused}/{len(wave)} refused at one lane, "
+                                f"retrying it after {STALL_PAUSE_S}s "
+                                f"({pace['stalls']}/{STALL_RETRIES}) ({elapsed()})")
+                          time.sleep(STALL_PAUSE_S)
+                      else:
+                          # Still refused at one lane after the stall retries: every
+                          # further request would meet the same answer, so step aside and
+                          # let the ladder below wait out the window.
+                          # The in-flight wave WAS attempted (and keeps its own error); only
+                          # the tables after it were never sent.
+                          rest = todo[i + len(wave):]
+                          # The tables never sent must carry the code the host is giving
+                          # now, or the retry loop below cannot tell a refusal window from
+                          # one heavy table failing, and would pick the wrong wait.
+                          worst = max(codes) if codes else 503
+                          for t in rest:
+                              failed[t] = (f"{dbname}.{t}: not attempted - the host refused "
+                                           f"{refused + 1} consecutive request(s)")
+                              retryable.add(t)
+                              last_code[t] = worst
+                          print(f"   {dbname}: {refused} of {len(wave)} answered 5xx at one "
+                                f"lane after {STALL_RETRIES} stall retr"
+                                f"{'y' if STALL_RETRIES == 1 else 'ies'}, deferring "
+                                f"{len(rest)} table(s) to the next pass ({elapsed()})")
+                          return None
 
               skipped = _pass(tables)
-              retry_passes = 2
-              while not skipped and retry_passes:
-                  todo = [t for t in tables if t in retryable]
-                  # One more table is not worth a 15 s pause plus a 620 s attempt.
-                  if len(todo) < 2:
+              rung = 0
+              waited = 0
+              while True:
+                  if skipped:
+                      break
+                  todo = [t for t in tables
+                          if t in retryable and passes.get(t, 0) < MAX_PASSES]
+                  # A single leftover table is still the whole database's verdict: the
+                  # summary fails a partial export, so it is retried like any other.
+                  if not todo:
+                      break
+                  # 503 first, 500 last, and the 500 half alone in a single lane. A table
+                  # that answers 500 is one the host gave up on, and the ten that did so on
+                  # every pass of run 51589533963 are the tables with the most rows: each
+                  # occupies a PHP child for up to its 600 s set_time_limit, and starting
+                  # several of them together is what starves the pool for everyone else.
+                  # Retrying them apart and last cannot make an export worse; running them
+                  # beside the recovery of the transient 503s can.
+                  host_wide = any(last_code.get(t, 0) >= 503 for t in todo)
+                  todo.sort(key=lambda t: 0 if last_code.get(t, 0) >= 503 else 1)
+                  if not host_wide:
+                      pace['workers'] = 1
+                  # Past the end of the ladder the last rung repeats, so a window longer
+                  # than the ladder is still waited out instead of abandoned with budget
+                  # left. MAX_WAIT_S keeps the total bounded: giving up while the export
+                  # budget still has room is the failure this change exists to fix, but
+                  # waiting forever is the job cap this workflow already hit once.
+                  pause = PAUSES[min(rung, len(PAUSES) - 1)]
+                  # 503 (and a gateway's 504) is the host refusing everything, so waiting is
+                  # the only cure and the ladder runs to MAX_WAIT_S. Anything else means the
+                  # request itself was given up on: cap that at the short rungs.
+                  cap = MAX_WAIT_S if host_wide else MAX_WAIT_500_S
+                  if waited + pause > cap:
+                      print(f"   {dbname}: {len(todo)} table(s) still failing on 5xx after "
+                            f"{waited}s of waiting (cap {cap}s"
+                            f"{'' if host_wide else ', host answered 500 not 503'}), "
+                            f"leaving them for the next run ({elapsed()})")
                       break
                   left_s = BUDGET_S - (time.time() - START)
-                  if left_s < TABLE_TIMEOUT_S:
+                  if left_s < TABLE_TIMEOUT_S + pause:
                       print(f"   {dbname}: {len(todo)} table(s) still failing on 5xx, but "
                             f"{int(left_s)}s of budget cannot cover another attempt")
                       break
-                  retry_passes -= 1
                   print(f"   {dbname}: retrying {len(todo)} table(s) that answered 5xx "
-                        f"after a 15s pause ({elapsed()})")
-                  time.sleep(15)
-                  # Tables the retry pass never reaches keep their earlier error.
-                  _pass(todo)
+                        f"after a {pause}s pause, {pace['workers']} lane(s) ({elapsed()})")
+                  time.sleep(pause)
+                  waited += pause
+                  rung += 1
+                  for t in todo:
+                      passes[t] = passes.get(t, 0) + 1
+                  # Tables the retry pass never reaches keep their earlier error. A pass
+                  # that returns a remainder stopped on the budget, and those tables must
+                  # be reported as skipped rather than as if the host had refused them.
+                  rest = _pass(todo)
+                  if rest:
+                      skipped = rest
+                      break
 
               # Table order is preserved so the dump file stays comparable with the
               # dump it replaces; pool.map already returns in wave order.
