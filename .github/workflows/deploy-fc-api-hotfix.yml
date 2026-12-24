@@ -151,6 +151,26 @@ jobs:
           # Using list of tuples to avoid Python dict duplicate-key bug
           files = [
               ("favcreators/docs/api/.htaccess", "findtorontoevents.ca/fc/api/.htaccess"),
+              # 2026-12-24 (PR #2699): these six are the FriendTracker auth/read
+              # endpoints that PR fixed (a shadowed `$data` made login.php query for an
+              # empty email, and JSON_PRETTY_PRINT is a PHP 5.4+ constant the 5.2.17 host
+              # does not have, which turned three endpoints into empty 200s). None of them
+              # was in any deploy list, so the merge reached main and never reached the
+              # host: /fc/api/ft_test_db.php still answered 0 bytes after it merged.
+              # A fix this workflow cannot deploy is not a fix.
+              ("favcreators/docs/api/login.php", "findtorontoevents.ca/fc/api/login.php"),
+              ("favcreators/docs/api/login_email.php", "findtorontoevents.ca/fc/api/login_email.php"),
+              ("favcreators/docs/api/ft_register.php", "findtorontoevents.ca/fc/api/ft_register.php"),
+              ("favcreators/docs/api/ft_test_db.php", "findtorontoevents.ca/fc/api/ft_test_db.php"),
+              ("favcreators/docs/api/ft_get_events.php", "findtorontoevents.ca/fc/api/ft_get_events.php"),
+              ("favcreators/docs/api/ft_get_friends.php", "findtorontoevents.ca/fc/api/ft_get_friends.php"),
+              # and the /favcreators/api/ twin of the same six
+              ("favcreators/docs/api/login.php", "findtorontoevents.ca/favcreators/api/login.php"),
+              ("favcreators/docs/api/login_email.php", "findtorontoevents.ca/favcreators/api/login_email.php"),
+              ("favcreators/docs/api/ft_register.php", "findtorontoevents.ca/favcreators/api/ft_register.php"),
+              ("favcreators/docs/api/ft_test_db.php", "findtorontoevents.ca/favcreators/api/ft_test_db.php"),
+              ("favcreators/docs/api/ft_get_events.php", "findtorontoevents.ca/favcreators/api/ft_get_events.php"),
+              ("favcreators/docs/api/ft_get_friends.php", "findtorontoevents.ca/favcreators/api/ft_get_friends.php"),
               # 2026-12-24: /fc/api/ is the path the live frontend calls, and these six
               # files are its dependency closure (save_creators requires session_auth,
               # db_connect, ensure_tables, db_schema and sync_log). Every one of them
@@ -251,6 +271,12 @@ jobs:
           # Also deploy to tdotevent.ca on same host
           tdote_files = [
               ("favcreators/docs/api/.htaccess", "tdotevent.ca/fc/api/.htaccess"),
+              ("favcreators/docs/api/login.php", "tdotevent.ca/fc/api/login.php"),
+              ("favcreators/docs/api/login_email.php", "tdotevent.ca/fc/api/login_email.php"),
+              ("favcreators/docs/api/ft_register.php", "tdotevent.ca/fc/api/ft_register.php"),
+              ("favcreators/docs/api/ft_test_db.php", "tdotevent.ca/fc/api/ft_test_db.php"),
+              ("favcreators/docs/api/ft_get_events.php", "tdotevent.ca/fc/api/ft_get_events.php"),
+              ("favcreators/docs/api/ft_get_friends.php", "tdotevent.ca/fc/api/ft_get_friends.php"),
               ("favcreators/docs/api/db_test.php", "tdotevent.ca/fc/api/db_test.php"),
               ("favcreators/docs/api/debug_paths.php", "tdotevent.ca/fc/api/debug_paths.php"),
               ("favcreators/docs/api/diag_list_state.php", "tdotevent.ca/fc/api/diag_list_state.php"),
@@ -350,6 +376,12 @@ jobs:
           # Use GoDaddy-specific .env (different DB creds than 50webs)
           files = [
               ("favcreators/docs/api/.htaccess", "fc/api/.htaccess"),
+              ("favcreators/docs/api/login.php", "fc/api/login.php"),
+              ("favcreators/docs/api/login_email.php", "fc/api/login_email.php"),
+              ("favcreators/docs/api/ft_register.php", "fc/api/ft_register.php"),
+              ("favcreators/docs/api/ft_test_db.php", "fc/api/ft_test_db.php"),
+              ("favcreators/docs/api/ft_get_events.php", "fc/api/ft_get_events.php"),
+              ("favcreators/docs/api/ft_get_friends.php", "fc/api/ft_get_friends.php"),
               ("favcreators/docs/api/save_creators.php", "fc/api/save_creators.php"),
               ("favcreators/docs/api/sync_log.php", "fc/api/sync_log.php"),
               ("favcreators/docs/api/db_schema.php", "fc/api/db_schema.php"),
@@ -564,6 +596,25 @@ jobs:
                       continue
                   if sorted(pub) != ["ok", "php"]:
                       fails.append(f"{site}/{path} db_test.php exposed {sorted(pub)!r} to an unauthenticated caller; the gated file is not what is live")
+
+                  # ft_test_db.php is the staleness probe for the six endpoints PR #2699
+                  # fixed. It is ungated and unauthenticated, and its stale copy proves
+                  # itself: an undefined JSON_PRETTY_PRINT under error_reporting(0) is a
+                  # fatal that emits an EMPTY 200 on this 5.2.17 host. So a 200 with an
+                  # empty body is not "quiet", it is the old file still being served.
+                  # This is the check that would have caught #2699 merging while the host
+                  # kept answering 0 bytes. Only asserted once db_test.php has proven the
+                  # directory is reachable, so an unreachable site cannot red twice.
+                  status, body, health = probe(f"{base}/ft_test_db.php")
+                  if status != 200:
+                      fails.append(f"{site}/{path} ft_test_db.php answered HTTP {status} ({body[:80]!r}); the FriendTracker endpoints are not deployed here")
+                  elif not body.strip():
+                      fails.append(f"{site}/{path} ft_test_db.php answered 200 with an EMPTY body; that is the pre-#2699 file (JSON_PRETTY_PRINT fatals on PHP 5.2), so the deploy did not land")
+                  elif not isinstance(health, dict) or health.get("database") != "connected":
+                      fails.append(f"{site}/{path} ft_test_db.php did not report a connected database ({body[:120]!r})")
+                  else:
+                      present = sorted(k for k, v in (health.get("tables") or {}).items() if v)
+                      print(f"ft_test_db {site}/{path}: {len(body)}B, database={health.get('database')!r}, tables_present={present}")
 
                   status, body, _ = probe(f"{base}/debug_paths.php")
                   if status not in unreadable:
