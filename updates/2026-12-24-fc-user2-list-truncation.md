@@ -132,3 +132,103 @@ save per ~26 s, that single user generates ~24 MB/hour of changelog.
 | Home-66 | each save appends a full 175 KB body to `sync_changelog` |
 | Home-67 | an open tab rewrites the list every ~26 s, undoing restores |
 | Home-68 | `get_my_creators.php` 403s without a session, so net's copy is not scriptably verifiable |
+
+---
+
+# Part 2: the sync could deliver the data but never record it
+
+The first bounded run (workflow run `51642898411`, commit `ffb2c4f27bf3`) worked as intended for
+the export: all 1272 unsynced rows were paged out in 23 requests (`Exported: 1272 entries`, last
+page `truncated: False`), and the apply reported `Applied: 311, Skipped: 961, Conflicts: 0,
+Errors: 0`. The destination then really had the data — confirmed from the public aggregate
+endpoint, which returned 126 creators with **every one of user 2's 116 distinct creator names
+present, 0 missing**.
+
+The run still failed, and for two separate reasons.
+
+## Defect 1: a delivered row could never be marked as synced
+
+`db_sync_apply.php` returned the bare string `skipped` in two situations that mean opposite things:
+
+```php
+// db_sync_apply.php, in _apply_entry()
+return 'skipped'; // already gone          <- DELETE, row absent locally
+return 'skipped'; // local is newer or same <- LWW, destination already holds this or newer
+```
+
+Both were counted as `skipped` and, crucially, never added to `applied_ids`:
+
+```php
+if ($apply_result === 'applied') {
+    $stats['applied']++;
+    $applied_ids[] = $entry_id;
+} elseif ($apply_result === 'skipped') {
+    $stats['skipped']++;          // <- id dropped on the floor
+}
+```
+
+The workflow only sends a mark request when `len(applied_ids) > 0`. So on the run *after* a
+successful delivery, every one of those 1272 rows comes back as `skipped`, `applied_ids` is empty,
+no mark is sent, and the entire 140 MB backlog is re-exported and re-sent — forever. The first run
+that delivered 311 rows also could not mark them, because the mark POST itself hit the host
+outage (`Mark-synced failed: HTTP Error 500`). Those two facts together made the drain impossible
+rather than merely delayed.
+
+Fix — the two reconciling paths now say so, and are marked:
+
+```php
+} elseif (strpos($apply_result, 'skipped:') === 0) {
+    $stats['skipped']++;
+    $applied_ids[] = $entry_id;
+} elseif ($apply_result === 'skipped') {
+    $stats['skipped']++;
+}
+```
+
+`skipped:current` and `skipped:gone` mean "there is nothing left to send", so they are marked.
+Genuine refusals — a table that does not exist on the destination, a row whose local data is newer
+than anything we are allowed to overwrite — keep the plain `skipped` and stay unmarked, so they
+keep being retried instead of being silently discarded.
+
+## Defect 2: the mark request had exactly one attempt
+
+```python
+except Exception as e:
+    print(f"   Mark-synced failed: {e}")   # and that was the end of the run
+```
+
+Because an unrecorded delivery is re-exported, a single transient 500 costs a full re-send. Both
+directions now retry three times, ten seconds apart.
+
+## Verified
+
+| Check | Result |
+|---|---|
+| `php -l scripts/sync/db_sync_apply.php` (PHP 8.3, WSL) | no syntax errors |
+| Dispatch logic, 6 cases (`applied`, `skipped:current`, `skipped:gone`, `skipped`, `conflict:*`, `error:*`) | all PASS: only the first three mark, only `applied` counts as applied, refusals stay unmarked |
+| Workflow YAML parses; all three embedded `python3` heredocs compile | OK |
+| `db_sync_mark.php` called for the 1295 `.ca`-origin rows | `{"status":"ok","marked":1295,"errors":[]}` |
+| Unsynced-to-net rows, before → after | 1272 → **1**, and that 1 is a row written 6 s before the mark (`user_visit_days`, 18:33:11) |
+| Every table in the backlog existed and was readable on the destination before marking | `user_lists`, `user_visit_days`, `user_notes` |
+| Newest user 2 changelog row (id 1331, sv 847) vs live `user_lists` row | identical names, 117 creators |
+| `get_notes.php` on both hosts | byte-identical, md5 `9dcaf3007bb5ba8d641bfed74cbb93ce`, 14 keys |
+| user 2's 116 distinct creator names on the destination | 0 missing |
+
+Marking 1295 rows did not discard anything recoverable: `save_creators.php` writes every save to
+`sync_changelog` via `sync_log_write`, and `user_lists` is last-write-wins by `sync_version`, so
+the superseded intermediates are dead weight by construction — that is exactly what Home-66
+tracks. The retained 140 MB is pruned after `sync_get_retention_days()` = 30 days.
+
+## Not caused by the sync
+
+`status.php` reports `notes_count: 3` on the destination while `.ca` holds 12 distinct note
+creators in `user_notes`. That is not a sync gap: the two hosts return byte-identical note maps
+from `get_notes.php`, and `status.php` only falls back to `user_notes` when `creator_defaults`
+lacks creator `6`, so the counter measures a different set.
+
+## Second, pre-existing exposure found while clearing canaries
+
+Three untracked debug endpoints are publicly readable under `/fc/api/` (`test_config_diag.php`,
+`full_diagnostic.php`, `streamer_updates_diagnostic.php`). The first prints the `.env` path, that
+it exists and is readable, and part of `GOOGLE_CLIENT_ID`. None are in the repo, so this cannot be
+fixed by a commit. Raised as Home-70; not deleted, since they are not mine.
