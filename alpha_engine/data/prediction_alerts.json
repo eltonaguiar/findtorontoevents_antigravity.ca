@@ -1,11 +1,32 @@
 {
-  "alerts": [],
+  "alerts": [
+    {
+      "type": "MODEL_FLAT",
+      "severity": "WARNING",
+      "message": "Prediction variance 0.0063 < 0.01 -- model not discriminating between good and bad picks",
+      "timestamp": "2026-12-24T10:31:42.674504+00:00"
+    },
+    {
+      "type": "PSI_SHIFT",
+      "severity": "CRITICAL",
+      "message": "PSI = 0.635 (threshold 0.2) -- prediction distribution has shifted significantly, retrain needed",
+      "timestamp": "2026-12-24T10:31:42.674504+00:00"
+    },
+    {
+      "type": "CONSECUTIVE_LOSSES",
+      "severity": "WARNING",
+      "message": "Strategy 'luxalgo_confluence' has 7 consecutive losses -- should be auto-paused for 24h (verify risk_controls.py)",
+      "strategy": "luxalgo_confluence",
+      "streak": 7,
+      "timestamp": "2026-12-24T10:31:42.714698+00:00"
+    }
+  ],
   "summary": {
-    "total_alerts": 0,
-    "critical": 0,
-    "warning": 0,
+    "total_alerts": 3,
+    "critical": 1,
+    "warning": 2,
     "info": 0,
-    "sizing_multiplier": 1.0
+    "sizing_multiplier": 0.5
   },
   "spc": {
     "status": "ERROR",
@@ -13,9 +34,9 @@
     "center_line": null
   },
   "prediction_dist": {
-    "psi": null,
-    "mean_shift": null,
-    "current_var": null
+    "psi": 0.6354,
+    "mean_shift": 0.0233,
+    "current_var": 0.0063
   },
-  "updated_at": "2026-12-24T08:32:41.145912+00:00"
+  "updated_at": "2026-12-24T10:31:42.674504+00:00"
 }
