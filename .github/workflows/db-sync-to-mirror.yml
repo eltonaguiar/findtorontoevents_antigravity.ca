@@ -146,7 +146,17 @@ jobs:
             echo "::warning::no php binary on this runner; skipping lint"
           fi
 
+          # Every lftp call in this workflow is network-bounded. lftp's default TCP
+          # connect has no timeout of its own: against a host that blackholes SYN it
+          # sits in SYN-SENT until the job's own timeout-minutes (90) expires. Run
+          # 51662400648 (2026-12-24 20:34Z) burned the whole budget exactly that way -
+          # torontoevent.net stopped answering on 21/80/443 and the only signal was a
+          # job still IN_PROGRESS 20 minutes later.
           cat > /tmp/lftp_src_deploy.script << LFTPEOF
+          set net:timeout 20
+          set net:max-retries 1
+          set net:reconnect-interval-base 3
+          set net:reconnect-interval-max 10
           set ftp:ssl-force true
           set ssl:verify-certificate no
           set cmd:fail-exit yes
@@ -155,7 +165,7 @@ jobs:
           put /tmp/export_runner.php -o $EXPORT_SCRIPT_PATH
           quit
           LFTPEOF
-          if ! lftp -f /tmp/lftp_src_deploy.script; then
+          if ! timeout 300 lftp -f /tmp/lftp_src_deploy.script; then
             echo "::error::FTP deploy to the 50webs origin failed. If lftp printed '530 Login authentication failed', the credential pair is wrong for this host - the host is reachable (it answered 220) and the login, not the network, was refused. FTP_HOST takes secrets FTP_USERNAME_50WEBS + FTP_PASSWORD_50WEBS; secrets FTP_USER/FTP_PASS belong to FTP_SERVER and are rejected with 530 here."
             exit 1
           fi
@@ -204,6 +214,10 @@ jobs:
           PYEOF
 
           cat > /tmp/lftp_dst_deploy.script << LFTPEOF
+          set net:timeout 20
+          set net:max-retries 1
+          set net:reconnect-interval-base 3
+          set net:reconnect-interval-max 10
           set ftp:ssl-force true
           set ssl:verify-certificate no
           set cmd:fail-exit yes
@@ -211,8 +225,8 @@ jobs:
           put /tmp/import_runner.php -o $IMPORT_SCRIPT_PATH
           quit
           LFTPEOF
-          if ! lftp -f /tmp/lftp_dst_deploy.script; then
-            echo "::error::FTP deploy to the torontoevent.net mirror failed. If lftp printed '530 Login authentication failed', the credential pair is wrong for this host: FTPGODADDYHOST_TE_DOTNET takes secrets FTPGODADDYUSER + FTPGODADDYPASS, never the 50webs pair."
+          if ! timeout 300 lftp -f /tmp/lftp_dst_deploy.script; then
+            echo "::error::FTP deploy to the torontoevent.net mirror failed. If lftp printed '530 Login authentication failed', the credential pair is wrong for this host: FTPGODADDYHOST_TE_DOTNET takes secrets FTPGODADDYUSER + FTPGODADDYPASS, never the 50webs pair. If lftp printed nothing at all ('Could not connect', 'timed out' or an empty transcript), the HOST is unreachable - that is not a credential problem. Check that torontoevent.net answers on port 21 before re-dispatching; nothing was exported."
             exit 1
           fi
           echo " Import runner deployed to torontoevent.net"
@@ -377,6 +391,22 @@ jobs:
               stripped = body.lstrip()
               print(f"  attempt {attempt}/{attempts}: HTTP {status}, {len(body)} bytes")
               if status == 403:
+                  # Two different 403s answer on this host: the script's own token check
+                  # (JSON `{"error":"Forbidden"}`) and mod_security refusing on request
+                  # rate (an HTML page saying `denied by modsecurity`, measured
+                  # 2026-12-24T20:32:48Z). The body separates them. Only the first is a
+                  # credential mismatch that retrying cannot fix; killing the run on the
+                  # firewall page discarded a run that a pause would have completed.
+                  lowered = body.lower()
+                  if any(marker.lower() in lowered for marker in (
+                          'denied by modsecurity', 'mod_security',
+                          'One moment, please', 'blocked by security policy')):
+                      print(f"  attempt {attempt}/{attempts}: HTTP 403 from the host's "
+                            f"firewall (mod_security), not the script's token check - "
+                            f"waiting for the block to lift")
+                      if attempt < attempts - 1:
+                          time.sleep(delay * attempt)
+                      continue
                   print("::error::The deployed export script answered 403: the token in the file does not "
                         "match secrets.DB_SCRIPT_TOKEN, or the placeholder was never substituted. That is a "
                         "credential mismatch, so retrying cannot fix it. Nothing was exported.")
@@ -558,6 +588,21 @@ jobs:
           # asked for, only with the rate that produced it, which is why waiting is the
           # cure and why it belongs with the 5xx family in every "wait and retry" branch.
           REFUSAL_CODES = frozenset((412, 429, 500, 502, 503, 504))
+          # 2026-12-24: a 403 is TWO different facts on this host, and the code alone
+          # cannot tell them apart. scripts/db_export_runner.php answers a wrong token
+          # with `403` + JSON `{"error":"Forbidden"}`; mod_security answers a refused
+          # request with `403` + an HTML page saying `denied by modsecurity`. Observed
+          # together in the same hour (20:32:48Z, a one-database probe on the runner:
+          # `HTTP Error 403: Forbidden <- <!DOCTYPE html><p>denied by modsecurity`),
+          # against 200 for the workflow's own User-Agent on every ping.
+          #
+          # So 403 keeps its fatal meaning only when the body is the script's own
+          # refusal. A firewall page is a REFUSAL: it opens on request rate, says
+          # nothing about the token or the table, and clears by waiting - treating it
+          # as a credential mismatch aborts a run that a pause would have finished
+          # (the Verify step does exactly that today; see below).
+          WAF_BODY_MARKERS = ('denied by modsecurity', 'mod_security',
+                              'One moment, please', 'blocked by security policy')
           _site = {'at': 0.0, 'busy': False}
 
           def site_busy() -> bool:
@@ -575,7 +620,8 @@ jobs:
                   # 412/429 from the site's OWN endpoint is the same fact as a 500: the
                   # vhost will not answer right now. Reading it as healthy is what let a
                   # mod_security block run on to 180+ requests on 2026-12-24.
-                  busy = 500 <= exc.code < 600 or exc.code in REFUSAL_CODES
+                  busy = (500 <= exc.code < 600 or exc.code in REFUSAL_CODES
+                          or _is_waf_block(exc))
               except Exception:
                   # No answer is not proof the site is unhealthy; reading it as healthy
                   # keeps a network blip from stalling an export that is fine.
@@ -593,6 +639,18 @@ jobs:
               code = getattr(exc, 'code', None)
               return code if isinstance(code, int) and 500 <= code < 600 else 0
 
+          def _is_waf_block(exc) -> bool:
+              """True when the host's firewall, not the script, answered 403.
+
+              Reads the body `_reason` caches. A 403 whose body is the export script's
+              own `{"error":"Forbidden"}` is a token mismatch and stays fatal; an HTML
+              page naming the firewall is a rate block and must be waited out.
+              """
+              if getattr(exc, 'code', None) != 403:
+                  return False
+              text = _reason(exc).lower()
+              return any(marker.lower() in text for marker in WAF_BODY_MARKERS)
+
           def _refusal_code(exc) -> int:
               """The status when the HOST refused this request, 5xx or WAF; else 0.
 
@@ -606,11 +664,18 @@ jobs:
               Refusal codes are the ones that clear by waiting: this host's PHP pool
               exhaustion (500/502/503/504) and mod_security's 412 and 429. A block opens
               on request RATE, so it is host-shaped: it must never be read as a fact about
-              one table. 403 stays fatal on purpose - that is the token check, and no wait
-              fixes a wrong secret.
+              one table. A 403 is answered by BOTH the token check and the firewall, so it
+              is resolved by `_is_waf_block` from the body rather than by the code alone:
+              the token check's JSON refusal stays fatal, the firewall's HTML page joins
+              the refusal family.
               """
               code = getattr(exc, 'code', None)
-              return code if isinstance(code, int) and code in REFUSAL_CODES else 0
+              if not isinstance(code, int):
+                  return 0
+              if code == 403:
+                  # Fatal only when the script itself refused the token.
+                  return 403 if _is_waf_block(exc) else 0
+              return code if code in REFUSAL_CODES else 0
 
           # A refusal window on this host is MINUTES long, so one wait has to grow past
           # it instead of repeating a short one. Run 51589533963 refused every request
@@ -688,7 +753,11 @@ jobs:
               script = '/tmp/lftp_src_heal.script'
               try:
                   with open(script, 'w') as fh:
-                      fh.write('set ftp:ssl-force true\n'
+                      fh.write('set net:timeout 20\n'
+                               'set net:max-retries 1\n'
+                               'set net:reconnect-interval-base 3\n'
+                               'set net:reconnect-interval-max 10\n'
+                               'set ftp:ssl-force true\n'
                                'set ssl:verify-certificate no\n'
                                'set cmd:fail-exit yes\n'
                                f'open -u "{user}","{password}" "{host}"\n'
@@ -1629,6 +1698,10 @@ jobs:
           echo " Uploading $DUMP_COUNT dump files to torontoevent.net via FTP..."
 
           cat > /tmp/lftp_upload_dumps.script << LFTPEOF
+          set net:timeout 30
+          set net:max-retries 2
+          set net:reconnect-interval-base 5
+          set net:reconnect-interval-max 20
           set ftp:ssl-force true
           set ssl:verify-certificate no
           open -u "$DST_FTP_USER","$DST_FTP_PASS" "$DST_FTP_HOST"
@@ -1637,7 +1710,10 @@ jobs:
           mput -O _sync_dumps *.b64gz
           quit
           LFTPEOF
-          lftp -f /tmp/lftp_upload_dumps.script
+          if ! timeout 900 lftp -f /tmp/lftp_upload_dumps.script; then
+            echo "::error::FTP upload of the dumps to torontoevent.net failed or exceeded 900 s. The dumps stay in /tmp/db_sync and the mirror is unchanged - check that the host answers on port 21, then re-dispatch."
+            exit 1
+          fi
           echo " Dump files uploaded to torontoevent.net/_sync_dumps/"
 
       #  Trigger import on target (reads from disk, no body limit) 
@@ -1762,6 +1838,10 @@ jobs:
 
           echo " Cleaning source server..."
           cat > /tmp/lftp_src_clean.script << LFTPEOF
+          set net:timeout 20
+          set net:max-retries 1
+          set net:reconnect-interval-base 3
+          set net:reconnect-interval-max 10
           set ftp:ssl-force true
           set ssl:verify-certificate no
           open -u "$FTP_USER","$FTP_PASS" "$FTP_HOST"
@@ -1770,7 +1850,7 @@ jobs:
           rm $EXPORT_SCRIPT_PATH
           quit
           LFTPEOF
-          lftp -f /tmp/lftp_src_clean.script 2>/dev/null || echo " Source cleanup attempted"
+          timeout 180 lftp -f /tmp/lftp_src_clean.script 2>/dev/null || echo " Source cleanup attempted"
 
           # The export runner is reachable from the SECOND 50webs docroot too, and leaving
           # it there is not cosmetic. Run 51641287262 (2026-12-24) died mid-export (stocks,
@@ -1781,6 +1861,10 @@ jobs:
           # one this job deploys into.
           echo " Cleaning secondary 50webs docroot (tdotevent.ca)..."
           cat > /tmp/lftp_src_clean_alt.script << LFTPEOF
+          set net:timeout 20
+          set net:max-retries 1
+          set net:reconnect-interval-base 3
+          set net:reconnect-interval-max 10
           set ftp:ssl-force true
           set ssl:verify-certificate no
           open -u "$FTP_USER","$FTP_PASS" "$FTP_HOST"
@@ -1789,11 +1873,15 @@ jobs:
           rm $EXPORT_SCRIPT_PATH
           quit
           LFTPEOF
-          lftp -f /tmp/lftp_src_clean_alt.script 2>/dev/null || echo " Secondary docroot cleanup attempted"
+          timeout 180 lftp -f /tmp/lftp_src_clean_alt.script 2>/dev/null || echo " Secondary docroot cleanup attempted"
 
 
           echo " Cleaning mirror server (import script + dump files)..."
           cat > /tmp/lftp_dst_clean.script << LFTPEOF
+          set net:timeout 20
+          set net:max-retries 1
+          set net:reconnect-interval-base 3
+          set net:reconnect-interval-max 10
           set ftp:ssl-force true
           set ssl:verify-certificate no
           open -u "$DST_FTP_USER","$DST_FTP_PASS" "$DST_FTP_HOST"
@@ -1802,7 +1890,7 @@ jobs:
           rm -rf _sync_dumps
           quit
           LFTPEOF
-          lftp -f /tmp/lftp_dst_clean.script 2>/dev/null || echo " Mirror cleanup attempted"
+          timeout 180 lftp -f /tmp/lftp_dst_clean.script 2>/dev/null || echo " Mirror cleanup attempted"
           echo " Cleanup complete"
 
       - name: Summary

@@ -144,7 +144,9 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
                 budget_s=None, workers=4, whole_dump=False, table_timeout_s=None,
                 stale_dumps=(), dead_tables=(), refuse_first_requests=0,
                 refuse_window_db=None, refuse_after=None, refuse_for=0.0,
-                waf_at=None, waf_requests=0):
+                waf_at=None, waf_requests=0,
+                waf403_at=None, waf403_requests=0,
+                waf403_body='<!DOCTYPE html><p>denied by modsecurity</p>'):
     """Execute the workflow's real export block against a fake export endpoint.
 
     ``whole_dump=True`` makes the endpoint behave like the real
@@ -175,6 +177,11 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
     list or table, any database - answer HTTP 412 ``denied by modsecurity``, then the
     host serves again. That is run 51657091584 exactly: the block opened on stocks'
     table LIST after ~180 requests in 25 s and lifted by itself minutes later.
+
+    ``waf403_at`` / ``waf403_requests`` / ``waf403_body`` model the OTHER shape the
+    same firewall uses: HTTP 403 with an HTML body. 403 is also what the export
+    script's own token check answers, so the body is the only thing that separates a
+    rate block (wait it out) from a credential mismatch (fatal, no wait).
     """
     calls: list[tuple[str, str]] = []
     timeouts: list[object] = []
@@ -182,6 +189,7 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
     served_tables = 0
     window_close: list[float | None] = [None]
     waf = {'open': False, 'left': 0}
+    waf403 = {'open': False, 'left': 0}
 
     def fake_urlopen(req, timeout=None):
         url = req.full_url if hasattr(req, "full_url") else req
@@ -199,6 +207,13 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
         if waf['left'] > 0:
             waf['left'] -= 1
             raise urllib.error.HTTPError(url, 412, "Precondition Failed", {}, None)
+        if waf403_at is not None and not waf403['open'] and (db, table) == tuple(waf403_at):
+            waf403['open'] = True
+            waf403['left'] = waf403_requests
+        if waf403['left'] > 0:
+            waf403['left'] -= 1
+            raise urllib.error.HTTPError(url, 403, "Forbidden", {},
+                                         io.BytesIO(waf403_body.encode()))
         if table in dead_tables:
             raise urllib.error.HTTPError(url, 500, "Internal Server Error", {}, None)
         if table != "<list>":
@@ -368,6 +383,74 @@ def test_a_waf_block_on_a_table_is_retried_not_recorded_as_a_dead_table(tmp_path
     ).decode()
     for name in TABLES["ejaguiar1_stocks"]:
         assert f"INSERT INTO {name} " in sql, f"{name} was never exported: {text}"
+
+
+def test_a_firewall_403_is_waited_out_like_a_412(tmp_path, monkeypatch):
+    """The same firewall also says 403, and only the BODY separates it from the token check.
+
+    ``scripts/db_export_runner.php`` answers a wrong token with HTTP 403 plus JSON
+    ``{"error":"Forbidden"}``. mod_security answers a refused request with HTTP 403
+    plus an HTML page saying ``denied by modsecurity`` - measured 2026-12-24T20:32:48Z
+    on a one-database probe, while the workflow's own requests were served. Reading
+    every 403 as a credential mismatch abandons a database (and, in the Verify step,
+    the whole run) for a block that lifts by itself. This pins the firewall body.
+    """
+    pauses: list[float] = []
+    monkeypatch.setattr(time, "sleep", lambda s: pauses.append(s))
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=1,
+        waf403_at=("ejaguiar1_stocks", "<list>"), waf403_requests=3)
+    assert "table list failed" not in text, text
+    assert "8/8" in text, text
+    assert exit_code == 0, text
+    asks = [t for db, t in calls if db == "ejaguiar1_stocks" and t == "<list>"]
+    assert len(asks) >= 2, calls
+    assert pauses, "the firewall 403 was not waited out at all"
+    assert (tmp_path / "db_sync" / "ejaguiar1_stocks.b64gz").exists(), text
+
+
+def test_a_firewall_403_on_a_table_is_retried_not_read_as_a_dead_table(tmp_path, monkeypatch):
+    """The table path needs the same body check: a firewall 403 is not that table's fault.
+
+    ``_refusal_code`` answering 0 put the table outside ``retryable``, so the database
+    ended ``partial`` for a block that lifted seconds later - the same shape as the 412
+    case, only with the code the token check also uses.
+    """
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=1,
+        waf403_at=("ejaguiar1_stocks", "h3"), waf403_requests=2)
+    assert "partial" not in text, text
+    assert "8/8" in text, text
+    assert exit_code == 0, text
+    sql = gzip.decompress(
+        base64.b64decode((tmp_path / "db_sync" / "ejaguiar1_stocks.b64gz").read_text())
+    ).decode()
+    for name in TABLES["ejaguiar1_stocks"]:
+        assert f"INSERT INTO {name} " in sql, f"{name} was never exported: {text}"
+
+
+def test_a_token_403_is_still_fatal_and_costs_no_wait(tmp_path, monkeypatch):
+    """A 403 whose body is the script's own refusal is a credential fault, not a block.
+
+    Waiting cannot fix a wrong secret, so the same code must NOT retry this one: the
+    list ladder breaks on its first rung and the database is reported, exactly as
+    before. Without this pair of tests the body check could silently become "never
+    fatal", which would burn the ladder on every run with a bad token.
+    """
+    pauses: list[float] = []
+    monkeypatch.setattr(time, "sleep", lambda s: pauses.append(s))
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=1,
+        waf403_at=("ejaguiar1_stocks", "<list>"), waf403_requests=3,
+        waf403_body='{"error":"Forbidden"}')
+    assert "table list failed: HTTP Error 403" in text, text
+    assert "7/8" in text, text
+    assert exit_code == 0, text
+    # No ladder rung is spent on it: waiting cannot fix a wrong secret. (The second
+    # list call is the deferred re-run every failed database gets, not a retry.)
+    assert sum(pauses) == 0, f"a token 403 was waited out: {pauses}"
+    assert not (tmp_path / "db_sync" / "ejaguiar1_stocks.b64gz").exists(), text
 
 
 def test_a_real_refusal_window_is_still_waited_out(tmp_path, monkeypatch):
