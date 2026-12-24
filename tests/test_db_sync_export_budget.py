@@ -19,8 +19,9 @@ These tests pin the two fixes:
     its own time budget is spent, and still writes a dump for every database it
     got part of - so Upload/Import run instead of the job being cancelled.
 
-They parse the workflow as text (no PyYAML dependency) and execute the real
-embedded Python block against a stubbed ``urllib.request.urlopen``.
+They parse the workflow as text (no PyYAML dependency), run the step's real
+shell preamble in bash, and execute the real embedded Python block against a
+stubbed ``urllib.request.urlopen``.
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ import gzip
 import io
 import json
 import re
+import subprocess
 import textwrap
 import time
 import urllib.parse
@@ -56,6 +58,16 @@ TABLES = {
 def _workflow_text() -> str:
     assert WORKFLOW.exists(), f"missing {WORKFLOW}"
     return WORKFLOW.read_text(encoding="utf-8")
+
+
+def _export_step() -> str:
+    """The export step's shell script, dedented, up to the python heredoc."""
+    text = _workflow_text()
+    start = text.index(EXPORT_STEP)
+    block = text[start:]
+    m = re.search(r"run: \|\n(.*?)\n[ \t]*python3 - <<'PYEOF'", block, re.S)
+    assert m, "the export step no longer runs a <<'PYEOF' python block"
+    return textwrap.dedent(m.group(1))
 
 
 def _export_code() -> str:
@@ -97,12 +109,17 @@ class _Resp(io.BytesIO):
 
 
 def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
-                budget_s=None, workers=4, whole_dump=False, table_timeout_s=None):
+                budget_s=None, workers=4, whole_dump=False, table_timeout_s=None,
+                stale_dumps=()):
     """Execute the workflow's real export block against a fake export endpoint.
 
     ``whole_dump=True`` makes the endpoint behave like the real
     ``scripts/db_export_runner.php``: it accepts no ``table=`` parameter and
     always answers with the whole database under ``dumps[dbname]``.
+
+    ``stale_dumps`` plants files where an earlier run on the same (reused,
+    self-hosted) runner would have left them, before the step's own shell
+    preamble runs.
     """
     calls: list[tuple[str, str]] = []
     timeouts: list[object] = []
@@ -144,10 +161,19 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
         monkeypatch.setenv("EXPORT_TABLE_TIMEOUT_S", str(table_timeout_s))
     else:
         monkeypatch.delenv("EXPORT_TABLE_TIMEOUT_S", raising=False)
-    # The workflow's shell does `mkdir -p /tmp/db_sync`; redirect it into tmp_path
-    # so the test never touches a shared path.
+    # The workflow's shell does `rm -rf /tmp/db_sync` then `mkdir -p`; redirect it
+    # into tmp_path so the test never touches a shared path.
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "db_sync").mkdir()
+    if stale_dumps:
+        (tmp_path / "db_sync").mkdir()
+        for name in stale_dumps:
+            (tmp_path / "db_sync" / name).write_text("STALE")
+
+    # Run the step's real shell preamble rather than a paraphrase of it: the purge
+    # of everything an earlier run left in the dump directory lives there.
+    preamble = _export_step().replace("/tmp/db_sync", str(tmp_path / "db_sync"))
+    subprocess.run(["bash", "-euo", "pipefail", "-c", preamble], check=True,
+                   cwd=tmp_path, capture_output=True, text=True)
 
     code = _export_code().replace("/tmp/db_sync", str(tmp_path / "db_sync"))
     out = io.StringIO()
@@ -265,6 +291,30 @@ def test_whole_database_payload_that_does_not_decode_is_reported(tmp_path, monke
     assert not list((tmp_path / "db_sync").glob("*.b64gz")), text
 
 
+def test_export_step_starts_from_an_empty_dump_directory(tmp_path, monkeypatch):
+    """A self-hosted runner is reused, so an earlier run's dump must not be re-imported.
+
+    Run 51578287291 (2026-12-24 11:46Z) on runner ``gx10-arm64-linux-3`` uploaded
+    seven dumps and printed ``Synced: 7 databases`` even though ``_stocks`` and
+    ``_tvmoviestrailers`` had just failed to export (HTTP 500 on all three
+    attempts): a 118-byte ``_stocks`` dump from a 2026-12-22 run was still in
+    ``/tmp/db_sync``. That stale file was uploaded, imported and counted as a
+    synced database - and because a dump carries ``DROP TABLE IF EXISTS`` +
+    ``CREATE TABLE``, replaying it also rewrites the mirror's schema.
+    """
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, stale_dumps=("ejaguiar1_stocks.b64gz", "ejaguiar1_ghost.b64gz"))
+    directory = tmp_path / "db_sync"
+    assert not (directory / "ejaguiar1_ghost.b64gz").exists(), (
+        "a dump for a database that is not in the export list survived the run and "
+        "would be uploaded and imported as fresh: " + text
+    )
+    assert "STALE" not in (directory / "ejaguiar1_stocks.b64gz").read_text(), (
+        "the stale stocks dump was not replaced before the new one was written: " + text
+    )
+    assert exit_code == 0, text
+
+
 def test_list_call_timeout_outlives_the_server_export_limit(tmp_path, monkeypatch):
     """The list call IS the dump with this runner, so it needs the full window."""
     _run_export(tmp_path, monkeypatch, whole_dump=True, table_timeout_s=620)
@@ -273,3 +323,28 @@ def test_list_call_timeout_outlives_the_server_export_limit(tmp_path, monkeypatc
     assert all(t == 620 for t in timeouts), (
         f"a request was capped below EXPORT_TABLE_TIMEOUT_S: {sorted(set(timeouts))}"
     )
+
+
+def test_export_step_starts_from_an_empty_dump_directory(tmp_path, monkeypatch):
+    """A self-hosted runner is reused, so yesterday's dump must not be re-imported.
+
+    Run 51578287291 (2026-12-24 11:46Z) on runner ``gx10-arm64-linux-3`` uploaded
+    seven dumps and printed ``Synced: 7 databases`` even though ``_stocks`` and
+    ``_tvmoviestrailers`` had just failed to export (HTTP 500 on all three
+    attempts): a 118-byte ``_stocks`` dump from a 2026-12-22 run was still in
+    ``/tmp/db_sync``, because the step only ever ran ``mkdir -p`` there. That
+    stale file was uploaded, imported and counted as a synced database - and
+    because a dump carries ``DROP TABLE IF EXISTS`` + ``CREATE TABLE``, replaying
+    it also rewrites the mirror's schema.
+    """
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, stale_dumps=("ejaguiar1_stocks.b64gz", "ejaguiar1_ghost.b64gz"))
+    directory = tmp_path / "db_sync"
+    assert not (directory / "ejaguiar1_ghost.b64gz").exists(), (
+        "a dump for a database that is not in the export list survived the run and "
+        "would be uploaded and imported as fresh: " + text
+    )
+    assert "STALE" not in (directory / "ejaguiar1_stocks.b64gz").read_text(), (
+        "the stale stocks dump was not replaced before the new one was written"
+    )
+    assert exit_code == 0, text
