@@ -551,6 +551,13 @@ jobs:
           # export forever, so after this many consecutive holds the export proceeds
           # and says so in the log.
           SITE_MAX_HOLD = int(os.environ.get('EXPORT_SITE_MAX_HOLD', '20'))
+          # Statuses that mean "the host will not answer now" and clear on their own:
+          # the PHP pool giving up (500/502/503/504) and mod_security's rate block (412,
+          # measured on 2026-12-24 as `denied by modsecurity` on every request after ~180
+          # in 25 s) or its overload answer (429). A 412 has nothing to do with the table
+          # asked for, only with the rate that produced it, which is why waiting is the
+          # cure and why it belongs with the 5xx family in every "wait and retry" branch.
+          REFUSAL_CODES = frozenset((412, 429, 500, 502, 503, 504))
           _site = {'at': 0.0, 'busy': False}
 
           def site_busy() -> bool:
@@ -565,7 +572,10 @@ jobs:
                   with urllib.request.urlopen(req, timeout=15) as resp:
                       busy = resp.status >= 500
               except urllib.error.HTTPError as exc:
-                  busy = 500 <= exc.code < 600
+                  # 412/429 from the site's OWN endpoint is the same fact as a 500: the
+                  # vhost will not answer right now. Reading it as healthy is what let a
+                  # mod_security block run on to 180+ requests on 2026-12-24.
+                  busy = 500 <= exc.code < 600 or exc.code in REFUSAL_CODES
               except Exception:
                   # No answer is not proof the site is unhealthy; reading it as healthy
                   # keeps a network blip from stalling an export that is fine.
@@ -582,6 +592,25 @@ jobs:
               """
               code = getattr(exc, 'code', None)
               return code if isinstance(code, int) and 500 <= code < 600 else 0
+
+          def _refusal_code(exc) -> int:
+              """The status when the HOST refused this request, 5xx or WAF; else 0.
+
+              `_server_code` answers "which 5xx", and every wait in this step is chosen by
+              comparing those codes. A Web Application Firewall block is not a 5xx, so it
+              was code 0 - "this table's own contract fault" - and run 51657091584 turned
+              one block into two lost databases: the list ladder broke on the first 412
+              (`not _server_code(err)`) and went on to the next database, and every table
+              request that met the block was dropped as unretryable.
+
+              Refusal codes are the ones that clear by waiting: this host's PHP pool
+              exhaustion (500/502/503/504) and mod_security's 412 and 429. A block opens
+              on request RATE, so it is host-shaped: it must never be read as a fact about
+              one table. 403 stays fatal on purpose - that is the token check, and no wait
+              fixes a wrong secret.
+              """
+              code = getattr(exc, 'code', None)
+              return code if isinstance(code, int) and code in REFUSAL_CODES else 0
 
           # A refusal window on this host is MINUTES long, so one wait has to grow past
           # it instead of repeating a short one. Run 51589533963 refused every request
@@ -798,8 +827,10 @@ jobs:
               list_url = f"{base_url}?token={token}&db={dbname}&list_tables=1"
               listing, err = fetch_json(list_url, attempts=1, timeout=list_timeout,
                                         label=f"{dbname} list")
+              # `_refusal_code`, not `_server_code`: a 412 here is a block that lifts by
+              # itself, and breaking on it abandoned the database without one wait.
               for _wait in PAUSES:
-                  if listing is not None or not _server_code(err):
+                  if listing is not None or not _refusal_code(err):
                       break
                   if BUDGET_S - (time.time() - START) < _wait + list_timeout:
                       print(f"   {dbname}: table list refused ({err}), but the remaining "
@@ -891,7 +922,9 @@ jobs:
                       f"{base_url}?token={token}&db={dbname}&table={table}",
                       attempts=1, timeout=TABLE_TIMEOUT_S, label=f"{key}")
                   if data is None:
-                      return table, None, f"{key}: {_reason(err)}", _server_code(err)
+                      # A refusal code, so the pass retries the table and the ladder below
+                      # can tell a block from a table whose payload the host cannot build.
+                      return table, None, f"{key}: {_reason(err)}", _refusal_code(err)
                   dumps = data.get('dumps') or {}
                   # No fallback to dumps[dbname]: with the table= mode that key is
                   # never written, and if an older runner answers a table request with
@@ -1282,7 +1315,11 @@ jobs:
                                 f"{pace['workers']} lane(s), idling 10s ({elapsed()})")
                           time.sleep(10)
                           i += len(wave)
-                      elif (len(codes) == 1 and max(codes) < 502 and was_serving
+                      # `== 500` rather than `< 502`: a 412 is the host refusing, never the
+                      # table's own answer, and excusing it here as a per-table failure is
+                      # one of the two ways run 51657091584 lost those tables. 501 (not
+                      # implemented) still falls through to here, as it did before.
+                      elif (len(codes) == 1 and max(codes) == 500 and was_serving
                             and lone_run[0] == 1):
                           # One table, one lane, a 500, no failed table since the last one
                           # that landed: the host is serving, so this answer is about this

@@ -143,7 +143,8 @@ class _Resp(io.BytesIO):
 def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
                 budget_s=None, workers=4, whole_dump=False, table_timeout_s=None,
                 stale_dumps=(), dead_tables=(), refuse_first_requests=0,
-                refuse_window_db=None, refuse_after=None, refuse_for=0.0):
+                refuse_window_db=None, refuse_after=None, refuse_for=0.0,
+                waf_at=None, waf_requests=0):
     """Execute the workflow's real export block against a fake export endpoint.
 
     ``whole_dump=True`` makes the endpoint behave like the real
@@ -168,12 +169,19 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
     ``refuse_for`` seconds of the caller's (normally virtual) clock, then the host
     serves again. This is the shape a count cannot see - the tables left are too
     few to be a wave - so only the probe can tell it from a batch of dead tables.
+
+    ``waf_at`` / ``waf_requests`` model a Web Application Firewall: when the request
+    ``(db, table)`` is reached, the next ``waf_requests`` requests to this endpoint -
+    list or table, any database - answer HTTP 412 ``denied by modsecurity``, then the
+    host serves again. That is run 51657091584 exactly: the block opened on stocks'
+    table LIST after ~180 requests in 25 s and lifted by itself minutes later.
     """
     calls: list[tuple[str, str]] = []
     timeouts: list[object] = []
     refused_so_far: dict[str, int] = {}
     served_tables = 0
     window_close: list[float | None] = [None]
+    waf = {'open': False, 'left': 0}
 
     def fake_urlopen(req, timeout=None):
         url = req.full_url if hasattr(req, "full_url") else req
@@ -183,6 +191,14 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
         nonlocal served_tables
         calls.append((db, table))
         timeouts.append(timeout)
+        if waf_at is not None and not waf['open'] and (db, table) == tuple(waf_at):
+            # One window, opened once: a block that re-armed on every later request to
+            # the same table would never lift, which is not what a rate block does.
+            waf['open'] = True
+            waf['left'] = waf_requests
+        if waf['left'] > 0:
+            waf['left'] -= 1
+            raise urllib.error.HTTPError(url, 412, "Precondition Failed", {}, None)
         if table in dead_tables:
             raise urllib.error.HTTPError(url, 500, "Internal Server Error", {}, None)
         if table != "<list>":
@@ -303,6 +319,55 @@ def test_a_permanently_dead_table_does_not_cost_the_rest_of_its_database(tmp_pat
     # The second dead table is the one that used to end the pass: the first is caught
     # by the lone-500 path, the second only by asking a different table.
     assert "per-table failure, continuing" in text, text
+
+
+def test_a_waf_block_on_the_table_list_is_waited_out_not_abandoned(tmp_path, monkeypatch):
+    """Run 51657091584: a 412 on the list call dropped two databases with no wait.
+
+    ``_server_code`` answers "which 5xx", so a 412 read as 0 - "not the host" - and the
+    list ladder broke on its first rung: stocks and tvmoviestrailers were recorded as
+    ``table list failed: HTTP Error 412`` and never exported, ending the run 6/8. The
+    block is mod_security refusing on request RATE, opens by itself and clears by
+    itself, so it is the same fact as a 500 here and must be waited out.
+    """
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=1,
+        waf_at=("ejaguiar1_stocks", "<list>"), waf_requests=3)
+    assert "table list failed" not in text, text
+    assert "::error title=db-sync::" not in text, text
+    assert "8/8" in text, text
+    assert exit_code == 0, text
+    # It waited rather than stepping to the next database: a rung of the list ladder
+    # re-asks the list, and the one that lands is what lets the database export.
+    asks = [t for db, t in calls if db == "ejaguiar1_stocks" and t == "<list>"]
+    assert len(asks) >= 2, calls
+    assert (tmp_path / "db_sync" / "ejaguiar1_stocks.b64gz").exists(), text
+    assert (tmp_path / "db_sync" / "ejaguiar1_tvmoviestrailers.b64gz").exists(), text
+    for healthy in TABLES["ejaguiar1_stocks"]:
+        assert f"INSERT INTO {healthy} " in gzip.decompress(
+            base64.b64decode((tmp_path / "db_sync" / "ejaguiar1_stocks.b64gz").read_text())
+        ).decode(), f"{healthy} was never exported: {text}"
+
+
+def test_a_waf_block_on_a_table_is_retried_not_recorded_as_a_dead_table(tmp_path, monkeypatch):
+    """A 412 on a table request is the host refusing, never that table's own fault.
+
+    ``_server_code`` returned 0 for it, so the table was dropped from ``retryable`` and
+    the database ended ``partial`` for a block that lifted seconds later.
+    """
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=1,
+        waf_at=("ejaguiar1_stocks", "h3"), waf_requests=2)
+    assert "partial" not in text, text
+    assert "8/8" in text, text
+    assert exit_code == 0, text
+    sql = gzip.decompress(
+        base64.b64decode((tmp_path / "db_sync" / "ejaguiar1_stocks.b64gz").read_text())
+    ).decode()
+    for name in TABLES["ejaguiar1_stocks"]:
+        assert f"INSERT INTO {name} " in sql, f"{name} was never exported: {text}"
 
 
 def test_a_real_refusal_window_is_still_waited_out(tmp_path, monkeypatch):
