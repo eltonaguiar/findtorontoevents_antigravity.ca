@@ -273,8 +273,7 @@ jobs:
 
           # Stage JSON + model files exclude .db files (kimi_trading.db is >100MB, exceeds GitHub limit)
           git add KIMI_RISEOFTHECLAW/data/*.json riseoftheclaw/data/ 2>/dev/null || true
-          # rf_model.pkl (16 MB, gitignored) is never published: no HTTP consumer fetches
-          # it, and it is stripped from the deploy staging dir before FTP upload.
+          git add KIMI_RISEOFTHECLAW/data/rf_model.pkl 2>/dev/null || true
           git add data/freshpicks_gate_state.json 2>/dev/null || true
           # Note: kimi_trading.db excluded (100MB+ exceeds GitHub file size limit)
           git reset HEAD KIMI_RISEOFTHECLAW/data/*.db 2>/dev/null || true
@@ -332,10 +331,6 @@ jobs:
           cp -r KIMI_RISEOFTHECLAW/css/* _site/riseoftheclaw/css/
           cp -r KIMI_RISEOFTHECLAW/js/* _site/riseoftheclaw/js/
           cp -r KIMI_RISEOFTHECLAW/data/* _site/riseoftheclaw/data/
-
-          # rf_model.pkl is trained in CI (gitignored 16 MB) and has no HTTP consumer;
-          # keep it out of the GH Pages artifact too.
-          find _site/riseoftheclaw/data -name '*.pkl' -delete
 
           # Alpha Engine dashboards
           cp alpha_engine/live_dashboard.html _site/alpha/index.html
@@ -593,14 +588,16 @@ jobs:
           cp genome/data/symbol_predictability.json _site/audit/symbol_predictability.json 2>/dev/null || true
           cp genome/data/tournament_results.json _site/audit/tournament_results.json 2>/dev/null || true
 
-          # Portfolio Challenge pages: /audit/ only. The /audit_dashboard/ mirror was
-          # retired 2026-12-24; BLUEPRINT.md and LEARNINGS.md are repo docs, not pages.
-          cp audit_dashboard/claudes_test.html _site/audit/ 2>/dev/null || true
-          cp audit_dashboard/portfolio_history.html _site/audit/ 2>/dev/null || true
-          cp audit_dashboard/trading_blueprint.html _site/audit/ 2>/dev/null || true
-          cp audit_dashboard/funds.html _site/audit/ 2>/dev/null || true
-          cp audit_dashboard/data/claudes_test_state.json _site/audit/data/ 2>/dev/null || true
-          cp audit_dashboard/data/claudes_test_dashboard.json _site/audit/data/ 2>/dev/null || true
+          # Portfolio Challenge files (deployed to /audit_dashboard/ path too)
+          mkdir -p _site/audit_dashboard/data
+          cp audit_dashboard/claudes_test.html _site/audit_dashboard/ 2>/dev/null || true
+          cp audit_dashboard/portfolio_history.html _site/audit_dashboard/ 2>/dev/null || true
+          cp audit_dashboard/BLUEPRINT.md _site/audit_dashboard/ 2>/dev/null || true
+          cp audit_dashboard/LEARNINGS.md _site/audit_dashboard/ 2>/dev/null || true
+          cp audit_dashboard/trading_blueprint.html _site/audit_dashboard/ 2>/dev/null || true
+          cp audit_dashboard/funds.html _site/audit_dashboard/ 2>/dev/null || true
+          cp audit_dashboard/data/claudes_test_state.json _site/audit_dashboard/data/ 2>/dev/null || true
+          cp audit_dashboard/data/claudes_test_dashboard.json _site/audit_dashboard/data/ 2>/dev/null || true
 
           # FindCryptoPairs pages (pump-watch, now, etc.)
           if [ -d findcryptopairs ]; then

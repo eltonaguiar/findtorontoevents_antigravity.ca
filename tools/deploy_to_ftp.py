@@ -372,14 +372,7 @@ def deploy_live_monitor(ftp: ftplib.FTP, main_remote_base: str = "") -> bool:
 
 
 def deploy_audit_dashboard(ftp: ftplib.FTP, main_remote_base: str) -> int:
-    """Upload audit HTML/JS/data to /audit/.
-
-    `/audit/` is the only live surface. The `/audit_dashboard/` mirror was retired
-    2026-12-24: it put a second copy of every page and payload on each host and nothing
-    kept it fresh, so findtorontoevents.ca served October-2026 payloads there
-    (dashboard_data.json Last-Modified 2026-10-17). Both remote paths now redirect to
-    `/audit/`, and re-uploading to the old path is what re-created the stale tree.
-    """
+    """Upload audit HTML/JS/data to /audit/ and /audit_dashboard/ (live mirrors common URLs)."""
     base = main_remote_base.rstrip("/")
     local_dir = WORKSPACE / "audit_dashboard"
     names = ("index.html", "dashboard_enhancements.js", "template.html", "hc_filter.js",
@@ -394,17 +387,20 @@ def deploy_audit_dashboard(ftp: ftplib.FTP, main_remote_base: str) -> int:
         local_path = local_dir / name
         if not local_path.is_file():
             continue
-        if _upload_file(ftp, local_path, f"{base}/audit/{name}"):
-            n += 1
+        for prefix in ("audit", "audit_dashboard"):
+            remote = f"{base}/{prefix}/{name}"
+            if _upload_file(ftp, local_path, remote):
+                n += 1
     # Also upload data files (dashboard_data.json is critical — JS fetches it separately)
     data_dir = local_dir / "data"
     if data_dir.is_dir():
         for data_file in (
             "dashboard_data.json",
             # pf_registry.json is the CANONICAL policy-clean-net per-class view.
-            # No page fetches it over HTTP (the old `#pf-registry-banner` comment
-            # here was stale); it is published so the numbers cited in the
-            # money-goal banner stay auditable on the live site.
+            # template.html `#pf-registry-banner` fetches it directly so the
+            # honest (deduped, net-of-slippage) PF/WR is always visible even
+            # when asset_class_health is inflated. Without this upload the
+            # banner 404s on the live site. (Issue #1221, 2026-05-19.)
             "pf_registry.json",
             "hyrotrader_picks.json",
             "hyrotrader_journal.json",
@@ -419,27 +415,35 @@ def deploy_audit_dashboard(ftp: ftplib.FTP, main_remote_base: str) -> int:
         ):
             local_path = data_dir / data_file
             if local_path.is_file():
-                _ensure_dir(ftp, f"{base}/audit/data")
-                if _upload_file(ftp, local_path, f"{base}/audit/data/{data_file}"):
-                    n += 1
+                for prefix in ("audit", "audit_dashboard"):
+                    _ensure_dir(ftp, f"{base}/{prefix}/data")
+                    remote = f"{base}/{prefix}/data/{data_file}"
+                    if _upload_file(ftp, local_path, remote):
+                        n += 1
     # HC gate params config (loaded by hc_filter.js at runtime)
     config_dir = WORKSPACE / "config"
     hc_params = config_dir / "hc_gate_params.json"
     if hc_params.is_file():
-        _ensure_dir(ftp, f"{base}/audit/config")
-        if _upload_file(ftp, hc_params, f"{base}/audit/config/hc_gate_params.json"):
-            n += 1
+        for prefix in ("audit", "audit_dashboard"):
+            _ensure_dir(ftp, f"{base}/{prefix}/config")
+            remote = f"{base}/{prefix}/config/hc_gate_params.json"
+            if _upload_file(ftp, hc_params, remote):
+                n += 1
     # HyroTrader static tracker (/audit/hyrotrader/)
     hyro_dir = local_dir / "hyrotrader"
     if hyro_dir.is_dir():
         hyro_index = hyro_dir / "index.html"
         if hyro_index.is_file():
-            if _upload_file(ftp, hyro_index, f"{base}/audit/hyrotrader/index.html"):
-                n += 1
+            for prefix in ("audit", "audit_dashboard"):
+                remote = f"{base}/{prefix}/hyrotrader/index.html"
+                if _upload_file(ftp, hyro_index, remote):
+                    n += 1
         for js in sorted(hyro_dir.glob("*.js")):
-            if _upload_file(ftp, js, f"{base}/audit/hyrotrader/{js.name}"):
-                n += 1
-    print(f"  -> {n} audit file upload(s) under {base}/audit/")
+            for prefix in ("audit", "audit_dashboard"):
+                remote = f"{base}/{prefix}/hyrotrader/{js.name}"
+                if _upload_file(ftp, js, remote):
+                    n += 1
+    print(f"  -> {n} audit file upload(s) under {base}/audit/ and .../audit_dashboard/")
     return n
 
 
@@ -478,7 +482,7 @@ def deploy_audit_only() -> None:
         parent_root = "/".join(remote_path.rstrip("/").split("/")[:-1])
 
     print(f"Audit-only deploy to FTP: {host}")
-    print(f"Remote: {remote_path}/audit/")
+    print(f"Remote: {remote_path}/audit/ (+ audit_dashboard/)")
     if parent_root:
         print(f"Also: {parent_root}/audit/")
     print()
@@ -739,7 +743,7 @@ def main() -> None:
                 deploy_live_monitor(ftp, parent_root)
             print()
 
-            print("Uploading Unified Audit Dashboard to /audit/ ...")
+            print("Uploading Unified Audit Dashboard to /audit/ and /audit_dashboard/ ...")
             deploy_audit_dashboard(ftp, remote_path)
             if parent_root:
                 deploy_audit_dashboard(ftp, parent_root)
