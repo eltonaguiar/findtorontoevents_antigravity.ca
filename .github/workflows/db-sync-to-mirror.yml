@@ -445,6 +445,11 @@ jobs:
           # window were fine, and 5 other databases exported cleanly in the same run.
           # Two tables at a time is still 2x serial and stays under that load.
           MAX_WORKERS = int(os.environ.get('EXPORT_MAX_WORKERS', '2'))
+          # A deferred re-run re-exports the database from its first table, so it needs the
+          # room to make progress: below this much export budget left, leaving the leftovers
+          # to the next scheduled run is the honest choice (the mirror keeps the partial
+          # dump either way, and import only replaces the tables the dump carries).
+          DEFER_MIN_S = int(os.environ.get('EXPORT_DEFER_MIN_S', '600'))
           BUDGET_S = int(os.environ.get('EXPORT_BUDGET_S', str(60 * 60)))
           # scripts/db_export_runner.php sets set_time_limit(600). A client that gives up
           # EARLIER than the server cannot tell "still working" from "dead": the server
@@ -540,22 +545,63 @@ jobs:
           # tables is worth more waiting than one whose table list never arrived.
           PAUSES = (30, 60, 120, 240, 300, 480)
 
-          exported = 0
-          errors = []
+          # A database that ends its pass with tables missing is queued ONCE more, at the
+          # END of the queue, so its leftovers are retried after every other database has
+          # had its turn. The refusal it hit is host-wide, not per-table: a later database
+          # answering is the evidence that window closed, and its turn costs seconds where
+          # waiting inside the failed pass spends the whole budget. Run 51641287262 refused
+          # stocks' at_local_picks from 100s to 2114s, marked 398 tables failed, and the
+          # export ended 7/8 with nothing left to retry: the ladder's cap was spent on one
+          # table instead of on the 397 not yet attempted.
+          queue = list(databases)
+          attempted = set()
+          done = set()        # databases whose dump on disk is complete
+          db_errors = {}      # dbname -> errors of its LAST attempt, so a recovered
+                              # database stops failing the run
+          landed = {}         # dbname -> tables in the dump on disk, newest attempt
+          db_index = 0
 
           # One TABLE per request. Dumping a whole database in a single call is what killed
           # stocks: the export holds the dump, its gzip and its base64 at once inside a 512 MB
           # PHP limit. Per-table requests keep every response small, and the runner
           # reassembles the database locally, where memory is free.
-          for dbname in databases:
-              print(f"\n Exporting {dbname}...")
+          while db_index < len(queue):
+              dbname = queue[db_index]
+              db_index += 1
+              is_retry = dbname in attempted
+              attempted.add(dbname)
+              # The retry REPLACES this database's error list: a run that recovers must not
+              # still be reported as failed, and a run that recovers fewer tables must not
+              # read as one that recovered all of them.
+              db_errors.pop(dbname, None)
+              print(f"\n Exporting {dbname}..." + (" (deferred re-run)" if is_retry else ""))
+
+              def _defer():
+                  """Queue this database for ONE more pass if it is worth another.
+
+                  Called only on the paths that leave tables undumped. A deferred pass
+                  re-lists and re-exports the whole database rather than merging the
+                  missing tables into the dump already on disk: one vintage in the file,
+                  no foreign-key ordering to get wrong, and the pass is capped at one.
+                  """
+                  if is_retry or dbname in queue[db_index:]:
+                      return
+                  left = BUDGET_S - (time.time() - START)
+                  if left < DEFER_MIN_S:
+                      print(f"   {dbname}: not queueing a deferred re-run, {int(left)}s of "
+                            f"budget left (< {DEFER_MIN_S}s) ({elapsed()})")
+                      return
+                  queue.append(dbname)
+                  print(f"   {dbname}: queued for one deferred re-run after the remaining "
+                        f"{len(queue) - db_index - 1} database(s) ({elapsed()})")
 
               # 2026-12-24: this call used to be unguarded. fetch_json allows 300 s x 3
               # attempts + 2 x 10 s sleeps (~920 s), so eight listings alone could
               # exhaust the whole budget and the job cap before a single table moved.
               _remaining = BUDGET_S - (time.time() - START)
               if _remaining <= 0:
-                  errors.append(f"{dbname}: skipped, export budget {BUDGET_S}s spent before the table list")
+                  db_errors[dbname] = [f"{dbname}: skipped, export budget {BUDGET_S}s "
+                                       f"spent before the table list"]
                   print(f"\n::warning::skipping {dbname}: budget exhausted before listing")
                   continue
               # 2026-12-24: list_tables=1 is answered by the runner's SHOW TABLES
@@ -585,7 +631,9 @@ jobs:
                   listing, err = fetch_json(list_url, attempts=1, timeout=list_timeout,
                                             label=f"{dbname} list")
               if listing is None:
-                  errors.append(f"{dbname}: table list failed: {_reason(err) if err else 'unknown'}")
+                  db_errors[dbname] = [
+                      f"{dbname}: table list failed: {_reason(err) if err else 'unknown'}"]
+                  _defer()
                   continue
 
               _dumps = listing.get('dumps') or {}
@@ -603,7 +651,8 @@ jobs:
                   try:
                       _sql = gzip.decompress(base64.b64decode(_payload))
                   except Exception as exc:
-                      errors.append(f"{dbname}: whole-dump payload did not decode: {exc}")
+                      db_errors[dbname] = [
+                          f"{dbname}: whole-dump payload did not decode: {exc}"]
                       print(f"::warning title=db-sync decode::{dbname}: {exc}")
                       continue
                   out_path = f"/tmp/db_sync/{dbname}.b64gz"
@@ -613,7 +662,7 @@ jobs:
                   print(f"   {dbname}: whole-database payload "
                         f"{len(_sql) / 1048576:.1f} MB SQL -> {size_kb:.1f} KB "
                         f"(compressed), {elapsed()} total")
-                  exported += 1
+                  done.add(dbname)
                   continue
 
               tables = _payload or []
@@ -628,9 +677,11 @@ jobs:
                   # a listing that DID report errors keeps the failing path below.
                   if not listing.get('errors'):
                       print(f"   {dbname}: 0 tables (database is empty)")
-                      exported += 1
+                      done.add(dbname)
                       continue
-                  errors.append(f"{dbname}: no tables returned: {listing.get('errors')}")
+                  db_errors[dbname] = [
+                      f"{dbname}: no tables returned: {listing.get('errors')}"]
+                  _defer()
                   continue
               print(f"   {len(tables)} table(s): {', '.join(tables[:6])}"
                     + (" ..." if len(tables) > 6 else ""))
@@ -1139,22 +1190,44 @@ jobs:
                   print(f"   {msg}")
 
               if not chunks:
-                  errors.append(f"{dbname}: no tables exported ({table_errors[:3]})")
+                  db_errors[dbname] = [
+                      f"{dbname}: no tables exported ({table_errors[:3]})"
+                      + (f", the dump keeps the {landed[dbname]} table(s) of the earlier pass"
+                         if landed.get(dbname) else "")]
                   print(f"   {dbname}: nothing exported after {elapsed()}")
+                  _defer()
                   continue
 
-              sql = b"\n".join(chunks)
-              out_path = f"/tmp/db_sync/{dbname}.b64gz"
-              with open(out_path, 'w') as f:
-                  f.write(base64.b64encode(gzip.compress(sql, 9)).decode('ascii'))
-              size_kb = os.path.getsize(out_path) / 1024
-              print(f"   {dbname}: {len(chunks)}/{len(tables)} tables, {len(sql)/1048576:.1f} MB SQL "
-                    f"-> {size_kb:.1f} KB (compressed), {elapsed()} total")
+              # A deferred re-run must not make the dump WORSE: the import only replaces the
+              # tables a dump carries, so the fuller earlier file leaves a smaller part of
+              # the mirror stale. Keep it and say so instead of overwriting it with less.
+              if len(chunks) < landed.get(dbname, 0):
+                  print(f"   {dbname}: re-run landed {len(chunks)} table(s) against the "
+                        f"{landed[dbname]} already on disk - keeping the fuller dump "
+                        f"({elapsed()})")
+              else:
+                  sql = b"\n".join(chunks)
+                  out_path = f"/tmp/db_sync/{dbname}.b64gz"
+                  with open(out_path, 'w') as f:
+                      f.write(base64.b64encode(gzip.compress(sql, 9)).decode('ascii'))
+                  landed[dbname] = len(chunks)
+                  size_kb = os.path.getsize(out_path) / 1024
+                  print(f"   {dbname}: {len(chunks)}/{len(tables)} tables, "
+                        f"{len(sql)/1048576:.1f} MB SQL -> {size_kb:.1f} KB (compressed), "
+                        f"{elapsed()} total")
               if table_errors:
                   print(f"   {dbname}: partial - {table_errors[:3]}")
-                  errors.append(f"{dbname}: partial, {len(table_errors)} table(s) failed")
+                  db_errors[dbname] = [
+                      f"{dbname}: partial, {len(table_errors)} table(s) failed, the dump "
+                      f"holds {landed.get(dbname, 0)}/{len(tables)} table(s)"]
+                  _defer()
               else:
-                  exported += 1
+                  done.add(dbname)
+
+          # A retry replaces its database's errors, so the report is rebuilt from the LAST
+          # attempt of each database rather than accumulated across both.
+          errors = [e for db in dict.fromkeys(queue) for e in db_errors.get(db, [])]
+          exported = len(done)
 
           # 2026-12-24: persist the outcome so the always() Summary step can fail the run.
           try:
