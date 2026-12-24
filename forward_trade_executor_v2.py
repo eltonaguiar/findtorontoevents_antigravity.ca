@@ -13,7 +13,7 @@ Key Fixes:
 import json
 import pandas as pd
 import numpy as np
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Tuple
 import requests
 import sqlite3
@@ -91,12 +91,14 @@ class ActiveSignal:
     pnl_pct: Optional[float] = None
     max_profit_pct: Optional[float] = None
     max_loss_pct: Optional[float] = None
+    signal_ts: Optional[datetime] = None
     
     def to_dict(self):
         data = asdict(self)
         data['status'] = self.status.value
         data['created_at'] = self.created_at.isoformat() if self.created_at else None
         data['resolved_at'] = self.resolved_at.isoformat() if self.resolved_at else None
+        data['signal_ts'] = self.signal_ts.isoformat() if self.signal_ts else None
         return data
 
 
@@ -108,11 +110,15 @@ class ForwardTradeExecutor:
     def __init__(self, 
                  discord_webhook: Optional[str] = None,
                  db_path: str = "forward_tracking.db",
-                 check_interval_minutes: int = 60):
+                 check_interval_minutes: int = 60,
+                 signal_expiry_hours: int = 72):
         
         self.discord_webhook = discord_webhook
         self.db_path = db_path
         self.check_interval = check_interval_minutes
+        # The expiry window, shared by the 72h expiry check and the stale-source
+        # rejection at import. One number, so the two can never disagree.
+        self.signal_expiry_hours = signal_expiry_hours
         
         self._init_database()
         
@@ -139,7 +145,8 @@ class ForwardTradeExecutor:
                 pnl_pct REAL,
                 max_profit_pct REAL,
                 max_loss_pct REAL,
-                resolution_notes TEXT
+                resolution_notes TEXT,
+                signal_ts TIMESTAMP
             )
         ''')
         
@@ -150,6 +157,13 @@ class ForwardTradeExecutor:
         cursor.execute('''
             CREATE INDEX IF NOT EXISTS idx_symbol ON signals(symbol)
         ''')
+        
+        # Ensure signal_ts column exists (for migrations)
+        try:
+            cursor.execute("ALTER TABLE signals ADD COLUMN signal_ts TIMESTAMP")
+        except sqlite3.OperationalError:
+            # column likely already exists
+            pass
         
         conn.commit()
         conn.close()
@@ -286,13 +300,14 @@ class ForwardTradeExecutor:
             cursor.execute('''
                 INSERT OR REPLACE INTO signals 
                 (id, symbol, direction, entry_price, tp_price, sl_price, 
-                 risk_reward, created_at, system, quality_score, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 risk_reward, created_at, system, quality_score, status, signal_ts)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
                 signal.id, signal.symbol, signal.direction, signal.entry_price,
                 signal.tp_price, signal.sl_price, signal.risk_reward,
                 signal.created_at, signal.system, signal.quality_score,
-                signal.status.value
+                signal.status.value,
+                signal.signal_ts.isoformat() if signal.signal_ts else None
             ))
             
             conn.commit()
@@ -316,13 +331,66 @@ class ForwardTradeExecutor:
             logger.error(f"Failed to add signal: {e}")
             return False
     
-    def check_signal_resolution(self, signal: ActiveSignal) -> SignalStatus:
+    @staticmethod
+    def _utcnow() -> datetime:
+        """Naive UTC now, the same clock `signal_ts` is stored on.
+
+        `created_at` stays on the local clock (it is the import clock and the
+        expiry key, unchanged). `signal_ts` is UTC because it is read from the
+        producers' ISO timestamps, so the observation it is compared against has
+        to be on the same clock.
+        """
+        return datetime.now(timezone.utc).replace(tzinfo=None)
+    
+    @staticmethod
+    def _observation_minute(dt: datetime) -> datetime:
+        """The minute bucket a moment belongs to.
+
+        A quote taken in the same minute as the signal may still be a price from
+        before the signal existed (last close, stale cache), so a breach counts
+        only when the observation lands in a LATER minute than the signal.
+        """
+        return dt.replace(second=0, microsecond=0)
+    
+    def check_signal_resolution(self, signal: ActiveSignal,
+                               observed_at: Optional[datetime] = None) -> SignalStatus:
         """
         Check if a signal has hit TP or SL.
+        
+        A breach only counts when the observation is STRICTLY AFTER the signal's
+        own generation time (`signal_ts`). Without that floor a signal can be
+        resolved by a quote that predates it - which is exactly how a signal
+        "hits" its own take-profit within seconds of being imported.
         
         Returns:
             Updated SignalStatus
         """
+        if observed_at is None:
+            # The observation is stamped before the quote is fetched, so the floor
+            # below is conservative: a quote fetched later in the same minute as
+            # the signal still does not resolve it. UTC, because `signal_ts` is
+            # read from the producers' ISO timestamps and is UTC.
+            observed_at = ForwardTradeExecutor._utcnow()
+        
+        # Resolve floor: no known generation time, or an observation that is not
+        # strictly after it, cannot resolve the signal.
+        if signal.signal_ts is None:
+            logger.warning(
+                f"Signal {signal.id} has no known signal timestamp - not resolvable, "
+                f"leaving it open"
+            )
+            return signal.status
+        
+        signal_minute = self._observation_minute(signal.signal_ts)
+        observation_minute = self._observation_minute(observed_at)
+        
+        if observation_minute <= signal_minute:
+            logger.info(
+                f"Signal {signal.id} observation {observed_at.isoformat()} is not strictly "
+                f"after its signal timestamp {signal.signal_ts.isoformat()} - not resolvable"
+            )
+            return signal.status
+        
         current_price = self.fetch_current_price(signal.symbol)
         
         if current_price is None:
@@ -430,7 +498,7 @@ class ForwardTradeExecutor:
         
         cursor.execute('''
             SELECT id, symbol, direction, entry_price, tp_price, sl_price,
-                   risk_reward, created_at, system, quality_score, status
+                   risk_reward, created_at, system, quality_score, status, signal_ts
             FROM signals WHERE status = 'open'
         ''')
         
@@ -454,10 +522,12 @@ class ForwardTradeExecutor:
                 created_at=datetime.fromisoformat(row[7]),
                 system=row[8],
                 quality_score=row[9],
-                status=SignalStatus(row[10])
+                status=SignalStatus(row[10]),
+                signal_ts=datetime.fromisoformat(row[11]) if row[11] else None
             )
             
-            # Check for expiration first
+            # Check for expiration first. Expiry stays keyed on `created_at`
+            # (the import clock) so no signal changes its lifecycle this pass.
             if self.check_expiration(signal):
                 current_price = self.fetch_current_price(signal.symbol)
                 if current_price:
@@ -469,7 +539,9 @@ class ForwardTradeExecutor:
                     expired_count += 1
                 continue
             
-            # Check for TP/SL hit
+            # Check for TP/SL hit. The resolve floor lives in
+            # check_signal_resolution: a signal with no known generation time,
+            # or an observation that is not strictly after it, stays open.
             new_status = self.check_signal_resolution(signal)
             
             if new_status != SignalStatus.OPEN:
@@ -578,6 +650,35 @@ class ForwardTradeExecutor:
         return s
 
     @staticmethod
+    def _parse_timestamp(pick: dict) -> Optional[datetime]:
+        """Extract the signal's own generation time from a pick.
+
+        The producers spell it four different ways and one of them (genome) carries
+        a stale value, so the value is read but never trusted blindly - the importer
+        rejects a source whose newest timestamp is older than the expiry window.
+
+        Returns a naive UTC datetime, matching `created_at` (the import clock).
+        Never falls back to the import time: a missing timestamp means the signal
+        has no known generation time and must not be resolved on a later quote.
+        """
+        for key in ('timestamp', 'created_at', 'entry_time', 'entryDate'):
+            val = pick.get(key)
+            if not isinstance(val, str) or not val.strip():
+                continue
+            text = val.strip()
+            try:
+                # ISO 8601 with Zulu suffix is the shape the producers emit.
+                if text.endswith('Z'):
+                    text = text[:-1] + '+00:00'
+                parsed = datetime.fromisoformat(text)
+            except ValueError:
+                continue
+            if parsed.tzinfo is not None:
+                parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+            return parsed
+        return None
+
+    @staticmethod
     def _normalize_pick(pick: dict, system: str) -> Optional[dict]:
         """Normalize a pick from any system format to a common structure.
 
@@ -618,6 +719,8 @@ class ForwardTradeExecutor:
                 or 0
             )
 
+            signal_ts = ForwardTradeExecutor._parse_timestamp(pick)
+
             return {
                 'id': pick.get('id', f"{system}_{datetime.now().timestamp()}"),
                 'symbol': pick.get('symbol', ''),
@@ -630,6 +733,7 @@ class ForwardTradeExecutor:
                     pick.get('quality_score')
                     or pick.get('confidence', 0.7) * 100
                 ),
+                'signal_ts': signal_ts,
             }
         except (ValueError, TypeError, KeyError):
             return None
@@ -663,10 +767,39 @@ class ForwardTradeExecutor:
                 logger.warning(f"No picks found in {json_path}")
                 return
 
+            # A source whose newest signal timestamp is older than the expiry window
+            # is a stale producer, not a set of live signals. Importing it would either
+            # resolve those signals against quotes that predate them or expire them on
+            # arrival, so the whole source is rejected loudly and nothing is inserted.
+            expiry_cutoff = self._utcnow() - timedelta(hours=self.signal_expiry_hours)
+            newest_ts = None
+            for pick in picks:
+                ts = self._parse_timestamp(pick)
+                if ts is not None and (newest_ts is None or ts > newest_ts):
+                    newest_ts = ts
+            if newest_ts is not None and newest_ts < expiry_cutoff:
+                logger.warning(
+                    f"STALE SOURCE: {json_path} newest signal timestamp {newest_ts.isoformat()} "
+                    f"is older than the {self.signal_expiry_hours}h expiry window "
+                    f"(cutoff {expiry_cutoff.isoformat()}) - rejecting the whole source, "
+                    f"no signals imported"
+                )
+                return
+
             imported = 0
             for pick in picks:
                 norm = self._normalize_pick(pick, system)
                 if norm is None:
+                    continue
+
+                # Same rule per pick: a signal generated before the expiry window is
+                # not a live signal. Never import it as resolvable.
+                if norm['signal_ts'] is not None and norm['signal_ts'] < expiry_cutoff:
+                    logger.warning(
+                        f"STALE SIGNAL: {json_path} pick {norm['id']} generated at "
+                        f"{norm['signal_ts'].isoformat()} is older than the "
+                        f"{self.signal_expiry_hours}h expiry window - not imported"
+                    )
                     continue
 
                 symbol = self._normalize_symbol(norm['symbol'])
@@ -681,6 +814,7 @@ class ForwardTradeExecutor:
                     created_at=datetime.now(),
                     system=system,
                     quality_score=norm['quality_score'],
+                    signal_ts=norm['signal_ts'],
                 )
 
                 if self.add_signal(signal):
