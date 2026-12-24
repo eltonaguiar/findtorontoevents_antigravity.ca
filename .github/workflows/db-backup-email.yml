@@ -17,6 +17,12 @@
 #
 # The email step was removed 2026-12-08 (INCIDENT_OVERALL #36: 50webs SMTP rejects external
 # relay with "550 relay not permitted"). Backups are preserved as GitHub artifacts.
+#
+# 2026-12-24: added the `backup-backtests-50webs` job. `ejaguiar1_backtests` on
+# mysql.50webs.com (~27 GB, bt_backtest_trades alone is 34.6M rows) had NO off-host copy:
+# the 5.0 GB mysqlbackup archive on 50webs is on the same host, so a 50webs disk failure
+# would have destroyed it. This job is separate from `backup` because it targets a different
+# server with a per-database account and needs ~1h, not 45 min.
 name: "FINDTORONTOEVENTS.CA Database Backups"
 
 on:
@@ -94,3 +100,130 @@ jobs:
       - name: Clean up runner scratch
         if: always()
         run: rm -rf "${BACKUP_DIR}" || true
+
+  backup-backtests-50webs:
+    name: "Backup ejaguiar1_backtests (50webs → artifacts)"
+    runs-on: [self-hosted, gx10]
+    # Measured 2026-12-24 on gx10: bt_backtest_trades (34.6M rows, 27.2 GB) compresses ~12.9x,
+    # i.e. ~1.7 GiB gz, at 0.6-1.4 MB/s through mysql.connector (CPU-bound string formatting),
+    # so 20-50 min for that table, ~2 min for the 17 small tables, ~2 min to restore-verify,
+    # then the artifact upload. 150 min is a ceiling for a loaded runner, not the expectation.
+    timeout-minutes: 150
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Verify mysql.connector is available
+        run: |
+          python3 -c "import mysql.connector; print('mysql.connector', mysql.connector.__version__)" \
+            || { echo "::error::mysql.connector missing on this runner (python3 -m pip install mysql-connector-python)"; exit 1; }
+
+      - name: Preflight — disk space and scratch MySQL image
+        run: |
+          # Both dumps are written to the runner's temp dir; on gx10 that is the same filesystem
+          # as /, which sits at 99% full. Measured need is ~1.7 GiB of gzipped output plus the
+          # restore scratch database; 6144 MB is that with headroom for a busy night. Fail here,
+          # with the number, instead of dying mid-dump.
+          AVAIL_MB=$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')
+          echo "Free space on the dump filesystem: $((AVAIL_MB / 1024)) MB"
+          if [ "$AVAIL_MB" -lt 6144 ]; then
+            echo "::error title=Not enough disk for the dump::${AVAIL_MB}MB free, need 6144MB (6GB)"
+            exit 1
+          fi
+          # The restore proof needs a throwaway server; pull it now rather than after the dump.
+          if ! docker image inspect mysql:8.0 >/dev/null 2>&1; then
+            echo "mysql:8.0 not present locally — pulling"
+            docker pull mysql:8.0
+          fi
+          docker image inspect --format 'scratch image {{.RepoTags}} {{.Size}} bytes' mysql:8.0
+          # Exported here, not in the dump steps, so cleanup and artifact upload still resolve
+          # real paths when a dump fails.
+          echo "SMALL_DIR=${RUNNER_TEMP}/backtests_small" >> "$GITHUB_ENV"
+          echo "BIG_DIR=${RUNNER_TEMP}/backtests_big" >> "$GITHUB_ENV"
+
+      - name: Dump the 17 small tables (one file per table)
+        env:
+          BACKTESTS_DB_PASS: ${{ secrets.BACKTESTS_DB_PASS || secrets.DB_PASS_BACKTESTS }}
+        run: |
+          set -o pipefail
+          OUTDIR="$SMALL_DIR"
+          rm -rf "$OUTDIR"; mkdir -p "$OUTDIR"
+          # bt_backtest_trades is excluded so a failure there cannot cost the other 17 tables.
+          python3 tools/godaddy_db_dump.py \
+            --outdir "$OUTDIR" \
+            --host mysql.50webs.com \
+            --databases ejaguiar1_backtests \
+            --user "${{ secrets.BACKTESTS_DB_USER || 'ejaguiar1_backtests' }}" \
+            --password-env BACKTESTS_DB_PASS \
+            --creds-file /nonexistent \
+            --per-table --exclude-tables bt_backtest_trades \
+            2>&1 | tee "$RUNNER_TEMP/dump_backtests_small.log"
+
+      - name: Dump bt_backtest_trades in 5M-row shards (34.6M rows, ~1.7 GB gz)
+        env:
+          BACKTESTS_DB_PASS: ${{ secrets.BACKTESTS_DB_PASS || secrets.DB_PASS_BACKTESTS }}
+        run: |
+          set -o pipefail
+          OUTDIR="$BIG_DIR"
+          rm -rf "$OUTDIR"; mkdir -p "$OUTDIR"
+          # ~1.7 GiB gzipped for the whole table, on a runner whose / sits at 99% full.
+          # Written as primary-key shards of 5M rows (~250 MB each) because a single write that
+          # dies at the halfway mark leaves an unusable truncated file, while a set of complete
+          # shards is still a usable partial backup. Shards do not reduce the total footprint
+          # (~1.7 GiB either way); one-shard granularity is about failure cost, not peak size.
+          python3 tools/godaddy_db_dump.py \
+            --outdir "$OUTDIR" \
+            --host mysql.50webs.com \
+            --databases ejaguiar1_backtests \
+            --user "${{ secrets.BACKTESTS_DB_USER || 'ejaguiar1_backtests' }}" \
+            --password-env BACKTESTS_DB_PASS \
+            --creds-file /nonexistent \
+            --per-table --tables bt_backtest_trades \
+            --shard-tables bt_backtest_trades --shard-rows 5000000 \
+            2>&1 | tee "$RUNNER_TEMP/dump_backtests_big.log"
+
+      - name: Prove the dumps are restorable
+        env:
+          BACKTESTS_DB_PASS: ${{ secrets.BACKTESTS_DB_PASS || secrets.DB_PASS_BACKTESTS }}
+        run: |
+          # Loads the largest small table into a throwaway mysql:8.0 container and compares its
+          # row+column counts with the manifest, then reconciles every dumped table's row count
+          # against the live server (bt_backtest_trades is 27 GB — it is counted, not loaded).
+          python3 tools/db_dump_restore_check.py \
+            --outdir "$SMALL_DIR" "$BIG_DIR" \
+            --image mysql:8.0 \
+            --host mysql.50webs.com \
+            --user "${{ secrets.BACKTESTS_DB_USER || 'ejaguiar1_backtests' }}" \
+            --password-env BACKTESTS_DB_PASS
+
+      - name: Upload the 17 small tables (14-day retention)
+        uses: actions/upload-artifact@v7
+        with:
+          name: "db-backup-backtests-small-${{ github.run_id }}"
+          path: "${{ env.SMALL_DIR }}/*.sql.gz"
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload bt_backtest_trades shards (14-day retention)
+        uses: actions/upload-artifact@v7
+        with:
+          name: "db-backup-backtests-bt_backtest_trades-${{ github.run_id }}"
+          path: "${{ env.BIG_DIR }}/*/*.sql.gz"
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload the dump manifest (proves what was in the run)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: "db-backup-backtests-manifest-${{ github.run_id }}"
+          path: |
+            ${{ env.SMALL_DIR }}/_manifest.json
+            ${{ env.BIG_DIR }}/_manifest.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Clean up runner scratch
+        if: always()
+        run: rm -rf "${SMALL_DIR}" "${BIG_DIR}" || true
