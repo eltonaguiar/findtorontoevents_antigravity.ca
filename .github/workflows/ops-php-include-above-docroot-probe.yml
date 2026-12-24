@@ -1,0 +1,142 @@
+name: Ops - PHP include above docroot probe (write+read, delete)
+
+# Ownership: hermes-desktop. Dispatch-only, gx10 pool.
+#
+# QUESTION
+# --------
+# `_fwd_read_tmp.php` is served from the 50webs docroot and currently carries the
+# stocks MySQL password inline, injected at deploy time from the DB_PASS_STOCKS
+# secret. Moving that value one directory up (the FTP login root, which
+# `ops-ftp-docroot-probe.yml` showed is the PARENT of every vhost docroot) only
+# works if a served PHP script is allowed to `include` a file there. That depends
+# on open_basedir, which nothing in this repo has ever measured.
+#
+# WHAT THIS DOES
+# --------------
+# 1. Writes a marker file at the FTP login root (outside every docroot) — a .txt
+#    for the HTTP-exposure check and a .php for the include test.
+# 2. Writes a positive-control marker inside the docroot (a .txt that must be
+#    served with HTTP 200; proves the same lftp put path works).
+# 3. Uploads a probe .php into the docroot that prints open_basedir, PHP version,
+#    DOCUMENT_ROOT vs dirname(__FILE__), and the result of file_exists /
+#    is_readable / file_get_contents / include for the parent-dir marker, with the
+#    exact warning text. No credential values are touched or printed.
+# 4. Deletes every file it wrote (separate `if: always()` step) and checks that
+#    nothing it wrote is still served.
+#
+# It writes nothing to a name any production workflow owns.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: [self-hosted, gx10]
+    timeout-minutes: 15
+    env:
+      H: ${{ secrets.FTP_SERVER_50WEBS }}
+      U: ${{ secrets.FTP_USERNAME_50WEBS }}
+      P: ${{ secrets.FTP_PASSWORD_50WEBS }}
+    steps:
+      - name: Write markers and probe, upload
+        run: |
+          set +e
+          mask() { sed -E 's#(open -u ).*#\1[redacted]#g'; }
+          echo "host_set=${H:+yes} user_set=${U:+yes} pass_set=${P:+yes}"
+
+          # --- what gets measured -------------------------------------------
+          cat > /tmp/_zzops_root_marker.txt <<'EOF'
+          root-marker
+          EOF
+          cat > /tmp/_zzops_docroot_marker.txt <<'EOF'
+          docroot-marker
+          EOF
+          printf '%s\n' '<?php $zzops_root_loaded = "yes";' > /tmp/_zzops_root_marker.php
+
+          cat > /tmp/_zzops_incl_probe.php <<'PHPEOF'
+          <?php
+          header('Content-Type: text/plain');
+          $here = dirname(__FILE__);
+          $parent = dirname($here);
+          echo 'php_version=' . PHP_VERSION . "\n";
+          echo 'sapi=' . php_sapi_name() . "\n";
+          echo 'open_basedir=' . var_export(ini_get('open_basedir'), true) . "\n";
+          echo 'doc_root_ini=' . var_export(ini_get('doc_root'), true) . "\n";
+          echo 'server_document_root=' . (isset($_SERVER['DOCUMENT_ROOT']) ? $_SERVER['DOCUMENT_ROOT'] : '(unset)') . "\n";
+          echo 'here=' . $here . "\n";
+          echo 'parent=' . $parent . "\n";
+          echo 'parent_is_dir=' . (is_dir($parent) ? 'yes' : 'no') . "\n";
+          $txt = $parent . '/_zzops_root_marker.txt';
+          $php = $parent . '/_zzops_root_marker.php';
+          echo 'txt_file_exists=' . (file_exists($txt) ? 'yes' : 'no') . "\n";
+          echo 'txt_is_readable=' . (is_readable($txt) ? 'yes' : 'no') . "\n";
+          echo 'txt_file_get_contents=' . var_export(@file_get_contents($txt), true) . "\n";
+          $inc = @include $php;
+          $err = error_get_last();
+          echo 'warn=' . (is_array($err) && isset($err['message']) ? $err['message'] : '(none)') . "\n";
+          echo 'php_include_return=' . var_export($inc, true) . "\n";
+          echo 'php_include_side_effect=' . (isset($zzops_root_loaded) ? $zzops_root_loaded : '(unset)') . "\n";
+          PHPEOF
+
+          cat > /tmp/u.script <<LFTPEOF
+          set ftp:ssl-force true
+          set ssl:verify-certificate no
+          set net:timeout 20
+          set net:max-retries 1
+          open -u "$U","$P" "$H"
+          put /tmp/_zzops_root_marker.txt -o _zzops_root_marker.txt
+          put /tmp/_zzops_root_marker.php -o _zzops_root_marker.php
+          ls _zzops_root_marker.txt
+          ls _zzops_root_marker.php
+          cd /findtorontoevents.ca
+          put /tmp/_zzops_docroot_marker.txt -o _zzops_docroot_marker.txt
+          put /tmp/_zzops_incl_probe.php -o _zzops_incl_probe.php
+          ls _zzops_docroot_marker.txt
+          ls _zzops_incl_probe.php
+          bye
+          LFTPEOF
+          echo "--- upload ---"
+          lftp -f /tmp/u.script 2>&1 | mask | tail -20
+
+      - name: Read the probe over HTTP
+        run: |
+          set +e
+          echo "--- probe body ---"
+          curl -s -m 30 -H 'Cache-Control: no-cache' "https://findtorontoevents.ca/_zzops_incl_probe.php" | head -40
+          echo "--- exposure of the root marker (want 404, not 200) ---"
+          for host in findtorontoevents.ca tdotevent.ca torontoeventsvamp.50webs.org surftorontoevents.50webs.org; do
+            for scheme in https http; do
+              code=$(curl -s -o /dev/null -m 20 -H 'Cache-Control: no-cache' -w '%{http_code}' "$scheme://$host/_zzops_root_marker.txt")
+              echo "$code  $scheme://$host/_zzops_root_marker.txt"
+            done
+          done
+          echo "--- positive control: the docroot marker must be 200 ---"
+          curl -s -o /tmp/dc -m 20 -w 'docroot_marker_http=%{http_code} body=' "https://findtorontoevents.ca/_zzops_docroot_marker.txt"; cat /tmp/dc; echo
+
+      - name: Delete every file this probe wrote
+        if: always()
+        run: |
+          set +e
+          mask() { sed -E 's#(open -u ).*#\1[redacted]#g'; }
+          cat > /tmp/c.script <<LFTPEOF
+          set ftp:ssl-force true
+          set ssl:verify-certificate no
+          set net:timeout 20
+          open -u "$U","$P" "$H"
+          rm -f _zzops_root_marker.txt
+          rm -f _zzops_root_marker.php
+          cd /findtorontoevents.ca
+          rm -f _zzops_docroot_marker.txt
+          rm -f _zzops_incl_probe.php
+          bye
+          LFTPEOF
+          lftp -f /tmp/c.script 2>&1 | mask | tail -5
+          left=0
+          for n in _zzops_incl_probe.php _zzops_docroot_marker.txt; do
+            code=$(curl -s -o /dev/null -m 20 -H 'Cache-Control: no-cache' -w '%{http_code}' "https://findtorontoevents.ca/$n")
+            echo "residue check $n http=$code"
+            [ "$code" = "200" ] && left=1
+          done
+          exit $left
