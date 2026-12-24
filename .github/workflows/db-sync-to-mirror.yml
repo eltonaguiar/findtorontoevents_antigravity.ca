@@ -420,10 +420,10 @@ jobs:
           rm -rf /tmp/db_sync
           rm -f /tmp/db_sync_status.json
           mkdir -p /tmp/db_sync
-          echo " Exporting databases from findtorontoevents.ca (one database at a time, ${EXPORT_MAX_WORKERS:-4} tables in parallel, budget ${EXPORT_BUDGET_S:-3600}s)..."
+          echo " Exporting databases from findtorontoevents.ca (one database at a time, ${EXPORT_MAX_WORKERS:-2} tables in parallel, budget ${EXPORT_BUDGET_S:-3600}s)..."
 
           python3 - <<'PYEOF'
-          import urllib.request, json, os, time, sys, gzip, base64
+          import urllib.request, urllib.error, json, os, time, sys, gzip, base64
           from concurrent.futures import ThreadPoolExecutor
 
           # 2026-12-24: this step fetched every table of every database strictly one
@@ -434,7 +434,16 @@ jobs:
           # starting new tables once EXPORT_BUDGET_S is spent so Upload and Import
           # still run on what was exported instead of the whole job being cancelled.
           START = time.time()
-          MAX_WORKERS = int(os.environ.get('EXPORT_MAX_WORKERS', '4'))
+          # 2026-12-24 (run 51585584897): four concurrent dumps were enough to push the
+          # shared host into a refusal window. Same minutes, measured off-box: the static
+          # index.html served 200 / 363268 B throughout, while the PERMANENT
+          # /discord-interactions.php answered 405 (PHP/5.2.17, healthy) and then 500/503
+          # on 12 of 24 sequential requests, failures clustering at 1.55 s vs 0.15-0.25 s
+          # when healthy. So the 398 stocks tables that answered 500 did so because the
+          # host was refusing, not because of their payload - the 79 fetched before that
+          # window were fine, and 5 other databases exported cleanly in the same run.
+          # Two tables at a time is still 2x serial and stays under that load.
+          MAX_WORKERS = int(os.environ.get('EXPORT_MAX_WORKERS', '2'))
           BUDGET_S = int(os.environ.get('EXPORT_BUDGET_S', str(60 * 60)))
           # scripts/db_export_runner.php sets set_time_limit(600). A client that gives up
           # EARLIER than the server cannot tell "still working" from "dead": the server
@@ -479,6 +488,11 @@ jobs:
                       if attempt < attempts - 1:
                           time.sleep(10)
               return None, last
+
+          def _server_error(exc) -> bool:
+              """True when the HOST answered 5xx, i.e. the request may simply be repeated."""
+              code = getattr(exc, 'code', None)
+              return isinstance(code, int) and 500 <= code < 600
 
           exported = 0
           errors = []
@@ -547,6 +561,15 @@ jobs:
                   tables = [x.get('name', '') for x in tables]
               tables = [x for x in tables if isinstance(x, str) and x]
               if not tables:
+                  # 2026-12-24 (run 51585584897): ejaguiar1_deals answered dumps[db] = []
+                  # with an empty errors list - the database genuinely has no tables, and
+                  # an empty database cannot make the mirror stale. Count it exported with
+                  # no dump file (nothing to upload or import) instead of failing the run;
+                  # a listing that DID report errors keeps the failing path below.
+                  if not listing.get('errors'):
+                      print(f"   {dbname}: 0 tables (database is empty)")
+                      exported += 1
+                      continue
                   errors.append(f"{dbname}: no tables returned: {listing.get('errors')}")
                   continue
               print(f"   {len(tables)} table(s): {', '.join(tables[:6])}"
@@ -563,7 +586,7 @@ jobs:
                       f"{base_url}?token={token}&db={dbname}&table={table}",
                       attempts=1, timeout=TABLE_TIMEOUT_S, label=f"{key}")
                   if data is None:
-                      return table, None, f"{key}: {err}"
+                      return table, None, f"{key}: {err}", _server_error(err)
                   dumps = data.get('dumps') or {}
                   # No fallback to dumps[dbname]: with the table= mode that key is
                   # never written, and if an older runner answers a table request with
@@ -571,29 +594,69 @@ jobs:
                   # duplicate every other table on import.
                   b64 = dumps.get(key)
                   if not b64:
-                      return table, None, f"{key}: not in response ({list(dumps)[:3]})"
+                      # A missing key is a contract fault, never a retryable one.
+                      return table, None, f"{key}: not in response ({list(dumps)[:3]})", False
                   try:
-                      return table, gzip.decompress(base64.b64decode(b64)), None
+                      return table, gzip.decompress(base64.b64decode(b64)), None, False
                   except Exception as exc:
-                      return table, None, f"{key}: decode failed: {exc}"
+                      return table, None, f"{key}: decode failed: {exc}", False
 
-              table_errors = []
+              # 2026-12-24 (run 51585584897): a 5xx here means the shared host refused,
+              # not that the table is unexportable - 398 of stocks' 477 tables failed
+              # that way inside one window while the 79 fetched before it all succeeded,
+              # and tvmoviestrailers' list call failed the same way. So retry EXACTLY the
+              # tables whose last error was a 5xx, twice more, 15 s apart. A decode
+              # failure or a missing dumps[] key is a logic fault that a retry cannot
+              # fix and is left alone. The last error per table is what the partial line
+              # below reports, so it names the real cause.
               got = {}
+              failed = {}        # table -> last error, for tables that never landed
+              retryable = set()  # ...of which these failed with an HTTP 5xx
               skipped = []
-              for i in range(0, len(tables), MAX_WORKERS):
-                  if time.time() - START > BUDGET_S:
-                      skipped = tables[i:]
+
+              def _pass(todo):
+                  """Fetch `todo` in waves of MAX_WORKERS; stop starting waves on budget."""
+                  for i in range(0, len(todo), MAX_WORKERS):
+                      if time.time() - START > BUDGET_S:
+                          return todo[i:]
+                      wave = todo[i:i + MAX_WORKERS]
+                      with ThreadPoolExecutor(max_workers=len(wave)) as pool:
+                          for table, chunk, err, five_xx in pool.map(_fetch_table, wave):
+                              if not err:
+                                  got[table] = chunk
+                                  failed.pop(table, None)
+                                  retryable.discard(table)
+                              else:
+                                  failed[table] = err
+                                  if five_xx:
+                                      retryable.add(table)
+                                  else:
+                                      retryable.discard(table)
+                  return []
+
+              skipped = _pass(tables)
+              retry_passes = 2
+              while not skipped and retry_passes:
+                  todo = [t for t in tables if t in retryable]
+                  # One more table is not worth a 15 s pause plus a 620 s attempt.
+                  if len(todo) < 2:
                       break
-                  wave = tables[i:i + MAX_WORKERS]
-                  with ThreadPoolExecutor(max_workers=len(wave)) as pool:
-                      for table, chunk, err in pool.map(_fetch_table, wave):
-                          if err:
-                              table_errors.append(err)
-                          else:
-                              got[table] = chunk
+                  left_s = BUDGET_S - (time.time() - START)
+                  if left_s < TABLE_TIMEOUT_S:
+                      print(f"   {dbname}: {len(todo)} table(s) still failing on 5xx, but "
+                            f"{int(left_s)}s of budget cannot cover another attempt")
+                      break
+                  retry_passes -= 1
+                  print(f"   {dbname}: retrying {len(todo)} table(s) that answered 5xx "
+                        f"after a 15s pause ({elapsed()})")
+                  time.sleep(15)
+                  # Tables the retry pass never reaches keep their earlier error.
+                  _pass(todo)
+
               # Table order is preserved so the dump file stays comparable with the
               # dump it replaces; pool.map already returns in wave order.
               chunks = [got[t] for t in tables if t in got]
+              table_errors = [failed[t] for t in tables if t in failed]
               if skipped:
                   msg = (f"{dbname}: {len(skipped)} of {len(tables)} table(s) skipped - "
                          f"export budget of {BUDGET_S}s spent after {elapsed()}")
