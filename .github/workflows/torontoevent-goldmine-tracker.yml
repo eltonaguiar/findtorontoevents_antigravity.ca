@@ -28,12 +28,40 @@ jobs:
     steps:
       - name: Archive new picks & check outcomes
         run: |
+          set -uo pipefail
+          BASE="https://torontoevent.net/live-monitor/api"
+          # The host's bot filter answers the default curl UA with an HTTP 200
+          # "Please wait while your request is being verified..." HTML page instead
+          # of JSON (seen 2026-12-24 attempts 1-3, run 51476985183). A browser-ish UA
+          # plus a body check turns that into a retry instead of a JSONDecodeError.
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+          RETRY_DELAY="${RETRY_DELAY:-20}"
+
+          # fetch_json URL LABEL [ATTEMPTS] -> prints the JSON body, rc=0;
+          # retries with backoff while the body does not start with '{'.
+          fetch_json() {
+            local url="$1" label="$2" attempts="${3:-3}" i=1 out code body
+            while [ "$i" -le "$attempts" ]; do
+              out=$(curl -sS --max-time 25 -A "$UA" -w '\n__HTTP__%{http_code}' "$url" 2>&1) || out="curl error: $out"$'\n__HTTP__000'
+              code="${out##*__HTTP__}"
+              body="${out%$'\n'__HTTP__*}"
+              case "$body" in
+                \{*) printf '%s' "$body"; return 0 ;;
+              esac
+              echo "$label: non-JSON response on attempt $i/$attempts (HTTP ${code:-?}): $(printf '%s' "$body" | tr -d '\r' | head -c 200 | tr '\n' ' ')" >&2
+              i=$((i + 1))
+              if [ "$i" -le "$attempts" ]; then sleep "$RETRY_DELAY"; fi
+            done
+            return 1
+          }
+
           echo " Triggering goldmine tracker archive + outcomes on torontoevent.net..."
 
-          # Step 1: Archive new picks from all source systems
-          ARCHIVE=$(curl -sf --max-time 25 \
-            "https://torontoevent.net/live-monitor/api/goldmine_tracker.php?action=archive&key=$SM_ADMIN_KEY" \
-            2>&1 || echo '{"ok":false,"error":"timeout or blocked"}')
+          # Step 1: Archive new picks from all source systems (gating)
+          if ! ARCHIVE=$(fetch_json "$BASE/goldmine_tracker.php?action=archive&key=$SM_ADMIN_KEY" "archive" 3); then
+            echo "::error::archive endpoint returned a non-JSON body on every attempt (bot-verification interstitial or host outage)"
+            exit 1
+          fi
           echo "Archive response: $ARCHIVE"
           # Fail loudly: archive answered {"ok":false,"error":"Unauthorized"} for months while
           # this job stayed green (the || echo fallback swallowed it).
@@ -42,28 +70,30 @@ jobs:
           # Step 2: Run maintenance (expire stale picks, deduplicate alerts, fix prices)
           echo ""
           echo " Running maintenance tasks..."
-          MAINT=$(curl -sf --max-time 25 \
-            "https://torontoevent.net/live-monitor/api/goldmine_maintenance.php?action=run" \
-            2>&1 || echo '{"ok":false,"error":"timeout or blocked"}')
-          echo "Maintenance response: $MAINT"
+          if MAINT=$(fetch_json "$BASE/goldmine_maintenance.php?action=run" "maintenance" 2); then
+            echo "Maintenance response: $MAINT"
+          else
+            echo "::warning::maintenance endpoint did not answer JSON (non-gating)"
+          fi
 
           # Step 3: Check final status
           echo ""
           echo " Final status check..."
-          STATUS=$(curl -sf --max-time 10 \
-            "https://torontoevent.net/live-monitor/api/goldmine_maintenance.php?action=status" \
-            2>&1 || echo '{"ok":false,"error":"timeout"}')
-          echo "Status: $STATUS"
+          if STATUS=$(fetch_json "$BASE/goldmine_maintenance.php?action=status" "status" 2); then
+            echo "Status: $STATUS"
+          else
+            echo "::warning::status endpoint did not answer JSON (non-gating)"
+          fi
 
           # Step 4: Show alert count
           echo ""
           echo " Current alerts..."
-          ALERTS=$(curl -sf --max-time 10 \
-            "https://torontoevent.net/live-monitor/api/goldmine_tracker.php?action=alerts" \
-            2>&1 || echo '{"ok":false}')
-          ALERT_COUNT=$(echo "$ALERTS" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('active_count','?'))" 2>/dev/null || echo "?")
+          if ALERTS=$(fetch_json "$BASE/goldmine_tracker.php?action=alerts" "alerts" 2); then
+            ALERT_COUNT=$(printf '%s' "$ALERTS" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('active_count','?'))" 2>/dev/null || echo "?")
+          else
+            ALERT_COUNT="?"
+          fi
           echo "Active alerts: $ALERT_COUNT"
 
           echo ""
           echo " Goldmine tracker maintenance complete on torontoevent.net"
-
