@@ -74,3 +74,38 @@ def test_no_php54_only_constants():
                 "%s uses JSON_PRETTY_PRINT in code; it is undefined on PHP 5.2.17 "
                 "and fatals into an empty 200" % path.name
             )
+
+
+def test_login_email_verifies_the_secret_in_php():
+    # `WHERE email = ? AND password = md5(?)` only matched rows ft_register.php wrote.
+    # The seeded/legacy rows hold plaintext, so the SQL match rejected accounts that
+    # login.php accepted (prod: bob/bob -> "Invalid credentials" on both vhosts).
+    src = _read("login_email.php")
+    code = "\n".join(line.split("//")[0] for line in src.splitlines())
+    assert "password = '" not in code.replace("password = '$password_hash'", ""), (
+        "login_email.php must not compare the password inside the SQL WHERE clause"
+    )
+    assert "md5($password)" in code, "login_email.php must still accept the md5 form ft_register.php stores"
+    assert "$password !== $user['password']" in code or "$user['password'] === $password" in code, (
+        "login_email.php must compare the submitted plaintext against the stored value"
+    )
+
+
+def test_deploy_workflow_ships_the_login_endpoints():
+    # login.php and login_email.php were in NO upload list, so the copies served by
+    # /fc/api/ only arrived through the site-wide mirror and carried stale code.
+    text = (REPO_ROOT / ".github" / "workflows" / "deploy-fc-api-hotfix.yml").read_text(
+        encoding="utf-8", errors="replace"
+    )
+    remotes = [
+        "%s/%s/api/%s" % (site, prefix, name)
+        for site in ("findtorontoevents.ca", "tdotevent.ca")
+        for prefix in ("fc", "favcreators")
+        for name in ("login.php", "login_email.php")
+    ] + [
+        "%s/api/%s" % (prefix, name)
+        for prefix in ("fc", "favcreators")
+        for name in ("login.php", "login_email.php")
+    ]
+    missing = [remote for remote in remotes if '"%s"' % remote not in text]
+    assert not missing, "deploy-fc-api-hotfix.yml does not upload: %s" % ", ".join(missing)
