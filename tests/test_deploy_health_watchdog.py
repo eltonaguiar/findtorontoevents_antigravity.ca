@@ -247,3 +247,93 @@ def test_a_recovered_5xx_is_warned_about_not_hidden(monkeypatch, capsys):
     assert "PASS ca_pair_fingerprint" in out
     assert "::warning title=ca_pair_fingerprint::" in out
     assert "recovered" in out
+
+
+# --- the shared host's exhausted PHP pool, told apart from this endpoint's own answer --------
+#
+# 2026-12-24: five reds (51579197749, 51586028347, 51592568914, 51598545234, 51615397327) were
+# the same two lines — ca_pair_fingerprint + ca_spike_scanner `HTTP 500` with the net_* pair
+# passing in the same run — and 35 probes from outside at 15:40Z got 200 ok:true on both .ca
+# URLs in 0.06-0.12s. The body was Apache's own page (`<title>Server error!</title>`), which
+# db-sync-to-mirror's export produces on the same host (41 times in run 51610971877), and the
+# db-sync export step was running during four of the five. So the run must say *which* host
+# crashed, and stay red.
+
+APACHE_CRASH = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" '
+                '"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">\n'
+                '<html xmlns="http://www.w3.org/1999/xhtml"><head>'
+                '<title>Server error!</title></head><body>'
+                '<h1>Server error!</h1></body></html>')
+
+
+def test_apache_crash_page_is_recognised():
+    assert watchdog.is_host_pool_crash(APACHE_CRASH)
+    assert watchdog.is_host_pool_crash("mod_fcgid: error reading data from FastCGI server")
+
+
+def test_endpoint_json_500_is_not_a_host_crash():
+    # A 500 carrying this endpoint's own JSON is a verdict about the endpoint; a retry and a
+    # host-pool note would both be wrong.
+    assert not watchdog.is_host_pool_crash('{"ok":false,"error":"query failed"}')
+    assert not watchdog.is_host_pool_crash("")
+    assert not watchdog.is_host_pool_crash("<title>One moment, please...</title>")
+
+
+def _row(check, url, verdict, status=500, crash=False):
+    return {"check": check, "url": url, "verdict": verdict, "status": status,
+            "host_crash": crash, "reason": "HTTP 500"}
+
+
+def test_one_host_crashed_while_the_other_served_names_the_pool():
+    results = [
+        _row("net_pair_fingerprint", "https://torontoevent.net/a", "ok", 200),
+        _row("net_goldmine_maintenance", "https://torontoevent.net/b", "ok", 200),
+        _row("ca_pair_fingerprint", "https://findtorontoevents.ca/a", "fail", 500, True),
+        _row("ca_spike_scanner", "https://findtorontoevents.ca/b", "fail", 500, True),
+    ]
+    note = watchdog.host_pool_note(results)
+    assert "findtorontoevents.ca" in note
+    assert "torontoevent.net" in note
+    assert "Server error!" in note
+
+
+def test_a_host_crash_does_not_hide_a_passing_check_on_the_same_host():
+    results = [
+        _row("net_pair_fingerprint", "https://torontoevent.net/a", "ok", 200),
+        _row("ca_pair_fingerprint", "https://findtorontoevents.ca/a", "fail", 500, True),
+        _row("ca_other", "https://findtorontoevents.ca/b", "ok", 200),
+    ]
+    assert watchdog.host_pool_note(results) == ""
+
+
+def test_a_second_host_failing_keeps_the_note_silent():
+    results = [
+        _row("net_pair_fingerprint", "https://torontoevent.net/a", "fail", 500, False),
+        _row("ca_pair_fingerprint", "https://findtorontoevents.ca/a", "fail", 500, True),
+    ]
+    assert watchdog.host_pool_note(results) == ""
+
+
+def test_a_500_that_is_not_the_crash_page_keeps_the_note_silent():
+    results = [
+        _row("net_pair_fingerprint", "https://torontoevent.net/a", "ok", 200),
+        _row("ca_pair_fingerprint", "https://findtorontoevents.ca/a", "fail", 500, False),
+    ]
+    assert watchdog.host_pool_note(results) == ""
+
+
+def test_main_names_the_crashed_pool_and_still_fails(monkeypatch, capsys):
+    monkeypatch.setattr(watchdog, "ENDPOINTS", [
+        ("net_pair_fingerprint", "https://torontoevent.net/a", True),
+        ("ca_pair_fingerprint", "https://findtorontoevents.ca/a", True),
+    ])
+    _patch_urlopen_statuses(monkeypatch, [
+        (200, '{"ok": true}'),
+        (500, APACHE_CRASH), (500, APACHE_CRASH), (500, APACHE_CRASH),
+    ])
+    monkeypatch.delenv("GH_PAT", raising=False)
+    assert watchdog.main([]) == 1
+    out = capsys.readouterr().out
+    assert "::warning title=shared host pool::" in out
+    assert "::error title=ca_pair_fingerprint::" in out

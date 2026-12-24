@@ -43,6 +43,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any
 
@@ -176,6 +177,65 @@ def is_transient_http_error(status: int | None, body: str) -> bool:
     return not (status == 503 and "1045" in body)
 
 
+# The shared host's PHP process pool, exhausted, answers with Apache's own error page
+# instead of the endpoint's JSON: `<?xml version="1.0" ...` + `<!DOCTYPE html ...XHTML 1.0
+# Strict...` headed `Server error!`, or the bare FastCGI line. It is the *host* refusing to
+# start a worker, so it says nothing about the endpoint being watched.
+HOST_CRASH_MARKERS = (
+    "<title>Server error!</title>",
+    "mod_fcgid: error reading data from FastCGI server",
+)
+
+
+def is_host_pool_crash(body: str) -> bool:
+    """Whether a 5xx body is Apache's crash page rather than this endpoint's own answer.
+
+    Pure, so the rule is testable without a network. Deliberately narrow: only the two
+    strings Apache itself writes when a PHP worker dies. A 500 carrying the endpoint's
+    own JSON, an empty body, or the host's bot interstitial is NOT this.
+    """
+    return any(marker in body for marker in HOST_CRASH_MARKERS)
+
+
+def host_pool_note(results: list[dict[str, Any]]) -> str:
+    """Name one shared host's exhausted pool when the evidence is the whole host, not a check.
+
+    Fires only when every failure is on ONE host, that host had no passing check at all,
+    every one of its failures carried Apache's crash page, and some other host served
+    normally in the same run. Anything narrower (a single endpoint failing, another host
+    failing too, a 500 that is not the crash page) returns "" — those are verdicts about an
+    endpoint or a wider outage, and this note must never paper over one.
+    """
+    failures = [r for r in results if r.get("verdict") == "fail"]
+    if not failures or not all(r.get("host_crash") for r in failures):
+        return ""
+    hosts = {host_of(r["url"]) for r in results}
+    crashed = {host_of(r["url"]) for r in failures}
+    if len(crashed) != 1:
+        return ""
+    (host,) = crashed
+    if any(r.get("verdict") == "ok" for r in results if host_of(r["url"]) == host):
+        return ""
+    served = sorted(h for h in hosts - crashed
+                    if any(r.get("verdict") == "ok" for r in results if host_of(r["url"]) == h))
+    if not served:
+        return ""
+    return (f"{host}: every check on this host answered Apache's FastCGI crash page "
+            f"(\"Server error!\") while {', '.join(served)} served every check — that is the "
+            f"shared host's PHP process pool exhausted (db-sync-to-mirror's export produces the "
+            f"same page on this host, 41 times in run 51610971877), not a defect in these "
+            f"endpoints. The run stays red so the outage is not hidden; re-check after the "
+            f"export finishes and raise the host's FastCGI/memory limit if it repeats.")
+
+
+def host_of(url: str) -> str:
+    """Hostname of an endpoint URL, for grouping checks by the machine behind them."""
+    try:
+        return urllib.parse.urlsplit(url).netloc or url
+    except ValueError:
+        return url
+
+
 def probe(url: str, attempts: int = 3, timeout: int = 20) -> tuple[int | None, str, str | None]:
     """GET `url`, retrying transport errors, non-JSON 200 bodies, and transient 5xx.
 
@@ -279,6 +339,7 @@ def main(argv: list[str] | None = None) -> int:
         verdict, reason = classify(status, body, err)
         results.append({"check": label, "url": url, "status": status,
                         "verdict": verdict, "reason": reason,
+                        "host_crash": bool(status and status >= 500 and is_host_pool_crash(body)),
                         "first_status": first_status if first_status not in (None, 200) else None})
 
     current = secret_timestamps(os.environ.get("GH_PAT") or os.environ.get("GITHUB_TOKEN_WITH_SECRETS"))
@@ -313,6 +374,9 @@ def main(argv: list[str] | None = None) -> int:
     for name, (was, now) in drift.items():
         print(f"::warning title=secret rotated:: {name} changed at {now} (baseline {was}) — "
               f"expected if this was a planned rotation; run --update-baseline if so.")
+    pool = host_pool_note(results)
+    if pool:
+        print(f"::warning title=shared host pool::{pool}")
     for r in warnings:
         print(f"::warning title={r['check']}:: {r['reason']}")
     for r in recovered:
