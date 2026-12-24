@@ -171,7 +171,11 @@ def test_main_exits_nonzero_on_refusal(files, capsys):
 
 
 def test_main_exits_zero_when_clean(files):
-    files()
+    # main() resolves "now" from the real clock, so the picks must be stamped
+    # against the real clock too: the module-level NOW is a fixed 2026-12-24 18:00Z
+    # instant and the 180-minute freshness window made this test fail ~3h after it.
+    fresh = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+    files(picks=_picks(generated_at=fresh))
     assert gate.main([]) == 0
 
 
