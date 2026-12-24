@@ -1,6 +1,6 @@
 # Fleet trial registry (R6)
 
-Generated 2026-12-24T16:24:22Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (917 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
+Generated 2026-12-24T18:39:58Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (919 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
 
 Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED / INSUFFICIENT_DATA. Each row also keeps `raw_verdict` from its source in the JSON. `n/a` means the source did not report that field; nothing is estimated.
 
@@ -8,17 +8,22 @@ Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PA
 
 | source group | rows |
 |---|---:|
-| audit3_ledger | 65 |
+| FUT-1, h118 | 1 |
+| OMS-1 arena, h116 | 1 |
+| OMS-1, h117 | 1 |
+| XM-1, h119 | 1 |
 | agent_tabs | 8 |
-| registered_forward | 3 |
+| audit3_ledger | 65 |
 | edge_rounds | 835 |
-| **total** | **917** |
+| live_lab | 4 |
+| registered_forward | 3 |
+| **total** | **919** |
 
 | verdict | rows |
 |---|---:|
 | PROVEN | 0 |
 | FORWARD | 2 |
-| NOT_PROVEN | 91 |
+| NOT_PROVEN | 93 |
 | KILLED | 757 |
 | PARKED | 0 |
 | INSUFFICIENT_DATA | 67 |
@@ -28,7 +33,7 @@ Input snapshots (sha256[:16]):
 - `audit3_ledger_2026-12-15.json` 33a6f3cc3d2b5a75 (747541 bytes)
 - `edge_rounds_registry_2026-12-15.jsonl` a61343e9a04f760c (336063 bytes)
 - `edge_rounds_summary_2026-12-15.json` 32db803c83a93315 (585 bytes)
-- `live_lab_trials_2026-12-24.json` 0cc8e6c1e90180d1 (6422 bytes)
+- `live_lab_trials_2026-12-24.json` 6ed69fc4e97982a9 (10658 bytes)
 - `registered_forward_2026-12-15.json` 0c79dc28dcede94e (2665 bytes)
 - `audit3_ledger.json` 33a6f3cc3d2b5a75 (747541 bytes)
 
@@ -128,6 +133,17 @@ The ledger's tested cells (verdict not INSUFFICIENT_N): n = 65 of 384 cells in a
 | audit3 ledger (all agents) | CRYPTO: mega_mutation_ema_momentum_m006 SHORT | CRYPTO:mega_mutation_ema_momentum_m006 | 20 | 0.018 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
 | audit3 ledger (all agents) | EQUITY: penny-tracker-live LONG | EQUITY:penny-tracker-live | 20 | 0.0008 [dsr (raw), N trials 386] | NOT_PROVEN | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
 | audit3 ledger (all agents) | ETF: vol-contraction-scout LONG | ETF:vol-contraction-scout | 20 | 0.0001 [dsr (raw), N trials 386] | KILLED | audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n) |
+
+## Live-lab trials (dated snapshot)
+
+Trials run by the live lab that the 2026-12-15 inputs do not carry, from the dated snapshot(s) under `docs/trial_registry_inputs/live_lab_trials_*.json`. `id` is the live-lab hypothesis id; `note` records id collisions and corrections. Raw source verdict is kept; the canonical verdict maps FAIL -> NOT_PROVEN.
+
+| id | agent | hypothesis | family | N | DSR | verdict | source | note |
+|---|---|---|---|---|---|---|---|---|
+| H120 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 120 / H120: power-adequacy re-read of crypto 3-day momentum (BTC/ETH/SOL/ADA equal-weight basket, long/flat, open(t+1)->open(t+2), 5 bps/side, 365 ann) on 2,179 OOS daily bars 2021-01-01..2026-12-19 (data_binance) | CRYPTO:3day-basket-momentum | 2179 | n/a (not reported by source; gate-based verdict, 2 of 4 gates pass) | NOT_PROVEN | research/h120/h120_results.json (goldmine); book net SR +0.8859 vs EW 4-coin basket B&H +0.7577; gates (a) PASS, (b) FAIL, (c) FAIL, (d) PASS; verify_h120.py 23/23 | Live-lab trial 120 (Koda-Trader, 2026-12-24). FAIL -> NOT_PROVEN. Family left open for more power on the same frozen rule. |
+| H121 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 121 / H121: hourly power extension of the crypto 3-day basket momentum rule (BTC/ETH/SOL/ADA EW basket, 72-bar lookback, open(t+1)->open(t+2), 5 bps/side, 8766 ann) on 51,830 OOS hourly bars 2021-01-01T00:00Z..2026-12-22T17:00Z (data_binance_1h) | CRYPTO:3day-basket-momentum-hourly | 51830 | n/a (not reported by source; gate-based verdict, only placebo gate (d) passes) | NOT_PROVEN | research/h121/h121_results.json (goldmine); book net SR +0.2085 vs EW 4-coin basket B&H +0.6597; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) PASS; verify_h121.py reproduces point estimates; family closed | Live-lab trial 121 (Koda-Trader, 2026-12-24). FAIL -> NOT_PROVEN. Prereg sealed 15:16Z; hourly extension of the same family, so the family is CLOSED. |
+| H122 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 122 / H122: CRYPTO PERP FUNDING CARRY (BTC/ETH/SOL/ADA), 1h bars, perp funding > 0 -> LONG EW 4-coin basket; mean funding over the 4 coins, last settlement <= t, stale >8h; OOS from 2021-01-01; 5 bps/side; 8766 ann; H=8 and H=24 pre-declared arms (worst of the two is the family verdict); data_binance_1h spot 1h + fresh Binance perp funding, frozen 2026-12-24T16:44Z | CRYPTO:perp-funding-carry | 52334 | n/a (not reported by source; gate-based verdict, gate (a) binding) | NOT_PROVEN | research/h122/h122_results.json (goldmine); book net SR +0.3059 vs EW 4-coin basket B&H +0.7369; gate (a) CI [-0.7754,-0.0967] entirely below zero; gates (b)(c)(d) PASS; verify_h122.py 20 checks 0 mismatches | Live-lab trial 122 (Koda-Trader, 2026-12-24). FAIL -> NOT_PROVEN. Gate (a) binding: book net SR +0.3059 vs EW basket +0.7369, diff -0.4310, 90% CI [-0.7754, -0.0967]; gates (b) no-look-ahead PASS, (c) matched-exposure placebo PASS, (d) 2x cost PASS. 52,334 eligible OOS 1h bars 2021-01-01..2026-12-22. Prereg sealed 16:50Z sha256 5780406c724a1b756d406f7c13bdc5d78326daccda71b5a1be6517b50946fe65. |
+| H123 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 123 / H123: CORRECTION trial for H122 - CRYPTO PERP FUNDING CARRY, corrected H-HOUR arms (H=8 and H=24 committed hold), BTC/ETH/SOL/ADA EW basket, 1h bars, funding > 0 -> enter next open, hold H hours with no early exit, exit open(t+1+H); 5 bps entry + 5 bps exit; 8766 ann; SAME OOS window as H122 (already-read, disclosed). Family closes here. | CRYPTO:perp-funding-carry | 52331 | n/a (not reported by source; gate-based verdict, both arms FAIL) | NOT_PROVEN | research/h123/h123_results.json (goldmine); family FAIL; arm-identity check arms_differ TRUE; prereg AMENDED sealed 18:05Z sha256 3827945bb066b98c3a1ba719515cac0810379edf521e829b8fa2d090278c9ebf | Live-lab trial 123 (Koda-Trader, 2026-12-24). CORRECTION trial on the SAME OOS window as H122 (same window, disclosed: not an independent second test). FAIL -> NOT_PROVEN. Both arms FAIL: H=8 net SR -0.8603 cum -99.10% MDD -99.84% (5216 trades, exposure 0.797, eligible 52,327 bars to 2026-12-22T10:00Z), gate (a) SR diff -1.6128 CI90 [-1.9546,-1.2727] FAIL, (b) PASS, (c) FAIL, (d) FAIL; H=24 net SR +0.2621 cum -30.26% MDD -92.34% (1897 trades, exposure 0.870, eligible 52,311 bars to 2026-12-21T18:00Z), gate (a) SR diff -0.4959 CI90 [-0.7706,-0.2117] FAIL, (b) PASS, (c) PASS, (d) FAIL. Arm-identity check: arms DIFFER (5216 vs 1897 trades; H122 defect fixed). Counter 123, Bonferroni 5%/123 = 0.0407%. Family CRYPTO:perp-funding-carry CLOSES on this trial. |
 
 ## Edge-harness rounds (hash-chained trial registry)
 

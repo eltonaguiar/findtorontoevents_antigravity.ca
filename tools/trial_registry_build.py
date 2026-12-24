@@ -159,13 +159,19 @@ def load_rows():
         with open(os.path.join(INP, fn), encoding="utf-8") as fh:
             LL = json.load(fh)
         for r in LL["rows"]:
-            rows.append({
+            row = {
                 "agent": r["agent"], "hypothesis": r["hypothesis"], "family": r["family"],
                 "n": str(r["n"]), "dsr": str(r["dsr"]),
                 "verdict": tax(r.get("raw_verdict")), "raw_verdict": r.get("raw_verdict"),
                 "source": r["source"], "source_group": r.get("source_group") or "live_lab",
                 "date": r.get("date") or LL.get("as_of"),
-            })
+            }
+            # carry the identity and provenance fields through: without these the
+            # H116-H119 ID-collision note never reaches the registry
+            for opt in ("hypothesis_id", "note", "correction_note"):
+                if r.get(opt) is not None:
+                    row[opt] = r[opt]
+            rows.append(row)
             live_lab_n += 1
     counts = {"ledger_tested_cells": ledger_tested, "agent_tab_rows": agent_tabs_n,
               "registered_forward_rows": prereg_n, "edge_rounds_rows": len(er),
@@ -229,8 +235,10 @@ def main(argv=None):
     md.append("")
     md.append("| source group | rows |")
     md.append("|---|---:|")
-    for k in ("audit3_ledger", "agent_tabs", "registered_forward", "edge_rounds"):
-        md.append("| %s | %d |" % (k, by_group.get(k, 0)))
+    # every source group present, so the table sums to the real total (the 6
+    # live-lab rows were counted in the JSON but never shown here before)
+    for k in sorted(by_group):
+        md.append("| %s | %d |" % (k, by_group[k]))
     md.append("| **total** | **%d** |" % len(rows))
     md.append("")
     md.append("| verdict | rows |")
@@ -269,6 +277,26 @@ def main(argv=None):
           "The ledger's tested cells (verdict not INSUFFICIENT_N): n = %d of 384 cells in "
           "audit_dashboard/data/audit3_ledger.json, generated %s. DSR is dsr_local (excess) where present, else dsr (raw); N trials in brackets. "
           "No cell is PROVEN." % (counts["ledger_tested_cells"], L.get("generated_at")))
+
+    # live-lab trials (dated snapshots): counted in the JSON but never rendered
+    # here before - render them AND show the id and the collision/correction note.
+    live_rows = [r for r in rows if r.get("source_group") == "live_lab"]
+    if live_rows:
+        md.append("## Live-lab trials (dated snapshot)")
+        md.append("")
+        md.append("Trials run by the live lab that the 2026-12-15 inputs do not carry, from the dated "
+                  "snapshot(s) under `docs/trial_registry_inputs/live_lab_trials_*.json`. `id` is the "
+                  "live-lab hypothesis id; `note` records id collisions and corrections. "
+                  "Raw source verdict is kept; the canonical verdict maps FAIL -> NOT_PROVEN.")
+        md.append("")
+        md.append("| id | agent | hypothesis | family | N | DSR | verdict | source | note |")
+        md.append("|---|---|---|---|---|---|---|---|---|")
+        for r in live_rows:
+            md.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
+                esc(r.get("hypothesis_id") or ""), esc(r["agent"]), esc(r["hypothesis"]),
+                esc(r["family"]), esc(r["n"]), esc(r["dsr"]), esc(r["verdict"]),
+                esc(r["source"]), esc(r.get("note") or "")))
+        md.append("")
 
     # edge rounds family aggregate
     fam = collections.defaultdict(lambda: {"rows": 0, "trials": 0, "verdicts": collections.Counter(),
