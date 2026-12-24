@@ -1,0 +1,340 @@
+{"job": "0_update-news.txt", "line": "﻿2026-12-24T18:36:43.3531883Z Current runner version: '2.338.2'"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3568501Z ##[group]Runner Image Provisioner"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3569832Z Hosted Compute Agent"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3571091Z Version: 20261207.648"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3572137Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3573476Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3574919Z Worker ID: {1780e80a-3a5e-4788-9156-c0fce4ee25b7}"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3576362Z Region: eastus"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3577329Z Cloud: Azure"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3578293Z ##[endgroup]"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3580865Z ##[group]Operating System"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3582079Z Ubuntu"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3583270Z 26.04.1"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3584500Z LTS"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3585518Z ##[endgroup]"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3586687Z ##[group]Runner Image"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3587794Z Image: ubuntu-26.04"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3588734Z Version: 20261214.36.1"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3590756Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3593644Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3595652Z ##[endgroup]"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3597722Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3600814Z Contents: read"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3601918Z Metadata: read"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3603081Z ##[endgroup]"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3606905Z Secret source: Actions"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3608475Z Cache mode: write"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.3610255Z Prepare workflow directory"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.4112866Z Prepare all required actions"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.4299412Z Complete job name: update-news"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.5473326Z ##[group]Run for attempt in 1 2 3; do"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.5474416Z \u001b[36;1mfor attempt in 1 2 3; do\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.5475884Z \u001b[36;1m  if curl -s --max-time 30 --retry 2 \"https://findtorontoevents.ca/fc/api/aggregate_creator_news.php\" > /tmp/result.json 2>/dev/null; then\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.5477486Z \u001b[36;1m    echo \"Curl succeeded on attempt $attempt\"\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.5478303Z \u001b[36;1m    cat /tmp/result.json\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.5478991Z \u001b[36;1m    break\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.5479577Z \u001b[36;1m  else\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.5480298Z \u001b[36;1m    echo \"Curl failed on attempt $attempt (exit $?)\"\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.5481170Z \u001b[36;1m    if [ \"$attempt\" -eq 3 ]; then\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.5482122Z \u001b[36;1m      echo '{\"error\":\"curl failed after 3 attempts\",\"success\":false}' > /tmp/result.json\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.5483081Z \u001b[36;1m    fi\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.5483648Z \u001b[36;1m    sleep 5\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.5484388Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.5485090Z \u001b[36;1mdone\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.5900977Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:36:43.5902017Z ##[endgroup]"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5767729Z Curl succeeded on attempt 1"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5770057Z <?xml version=\"1.0\" encoding=\"UTF-8\"?>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5771087Z <!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\""}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5773004Z   \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5774306Z <html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5775360Z <head>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5775911Z <title>Server error!</title>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5776582Z <link rev=\"made\" href=\"mailto:%5bno%20address%20given%5d\" />"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5777402Z <style type=\"text/css\"><!--/*--><![CDATA[/*><!--*/ "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5778201Z     body { color: #000000; background-color: #FFFFFF; }"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5778903Z     a:link { color: #0000CC; }"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5779511Z     p, address {margin-left: 3em;}"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5780188Z     span {font-size: smaller;}"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5780757Z /*]]>*/--></style>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5781273Z </head>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5781536Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5781708Z <body>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5782125Z <h1>Server error!</h1>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5782600Z <p>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5782837Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5782848Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5783023Z   "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5783759Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5784236Z     The server encountered an internal error and was "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5784911Z     unable to complete your request."}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5785276Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5785464Z     </p>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5785858Z <p>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5786080Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5786123Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5786316Z     Error message:"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5786745Z     <br />mod_fcgid: error reading data from FastCGI server"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5787019Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5787127Z   "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5787259Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5787364Z </p>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5787588Z <p>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5787884Z If you think this is a server error, please contact"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5788333Z the <a href=\"mailto:%5bno%20address%20given%5d\">webmaster</a>."}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5788630Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5788737Z </p>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5788872Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5788980Z <h2>Error 500</h2>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5789235Z <address>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5789508Z   <a href=\"/\">findtorontoevents.ca</a><br />"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5789857Z   <span>Apache</span>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5790114Z </address>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5790349Z </body>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5790579Z </html>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5790705Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5906835Z ##[group]Run if grep -q '\"success\":true' /tmp/result.json; then"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5907412Z \u001b[36;1mif grep -q '\"success\":true' /tmp/result.json; then\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5907832Z \u001b[36;1m  echo \" News aggregation successful\"\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5908232Z \u001b[36;1m  cat /tmp/result.json | python3 -m json.tool\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5908758Z \u001b[36;1melif grep -q \"Database connection failed: Access denied\" /tmp/result.json; then\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5909377Z \u001b[36;1m  echo \" News aggregation skipped: remote DB credentials missing on server\"\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5909953Z \u001b[36;1m  cat /tmp/result.json | python3 -m json.tool || cat /tmp/result.json\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5910397Z \u001b[36;1m  exit 0\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5910746Z \u001b[36;1melif grep -q '\"error\":\"curl failed' /tmp/result.json; then\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5911652Z \u001b[36;1m  echo \" News aggregation skipped: server unreachable\"\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5912054Z \u001b[36;1m  exit 0\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5912352Z \u001b[36;1melse\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5912627Z \u001b[36;1m  echo \" News aggregation failed\"\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5912966Z \u001b[36;1m  cat /tmp/result.json\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5913258Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5913508Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5950893Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.5951236Z ##[endgroup]"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6054411Z  News aggregation failed"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6083679Z <?xml version=\"1.0\" encoding=\"UTF-8\"?>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6085011Z <!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\""}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6086117Z   \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6086927Z <html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6087475Z <head>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6087936Z <title>Server error!</title>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6088596Z <link rev=\"made\" href=\"mailto:%5bno%20address%20given%5d\" />"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6089315Z <style type=\"text/css\"><!--/*--><![CDATA[/*><!--*/ "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6090094Z     body { color: #000000; background-color: #FFFFFF; }"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6090785Z     a:link { color: #0000CC; }"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6091722Z     p, address {margin-left: 3em;}"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6092456Z     span {font-size: smaller;}"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6092951Z /*]]>*/--></style>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6093294Z </head>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6093487Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6093595Z <body>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6094044Z <h1>Server error!</h1>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6094466Z <p>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6094608Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6094615Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6094718Z   "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6094916Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6095104Z     The server encountered an internal error and was "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6095511Z     unable to complete your request."}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6095735Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6095841Z     </p>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6096320Z <p>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6096451Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6096459Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6096575Z     Error message:"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6096914Z     <br />mod_fcgid: error reading data from FastCGI server"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6097189Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6097299Z   "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6097430Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6097540Z </p>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6097772Z <p>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6098059Z If you think this is a server error, please contact"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6098506Z the <a href=\"mailto:%5bno%20address%20given%5d\">webmaster</a>."}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6098805Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6098905Z </p>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6099039Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6099156Z <h2>Error 500</h2>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6099499Z <address>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6099777Z   <a href=\"/\">findtorontoevents.ca</a><br />"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6100128Z   <span>Apache</span>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6100399Z </address>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6100637Z </body>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6100871Z </html>"}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6101006Z "}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6110303Z ##[error]Process completed with exit code 1."}
+{"job": "0_update-news.txt", "line": "2026-12-24T18:37:50.6220242Z Cleaning up orphan processes"}
+{"job": "update-news", "line": "﻿2026-12-24T18:36:43.3531005Z Current runner version: '2.338.2'"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3568471Z ##[group]Runner Image Provisioner"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3569811Z Hosted Compute Agent"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3571072Z Version: 20261207.648"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3572130Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3573461Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3574899Z Worker ID: {1780e80a-3a5e-4788-9156-c0fce4ee25b7}"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3576344Z Region: eastus"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3577319Z Cloud: Azure"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3578284Z ##[endgroup]"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3580837Z ##[group]Operating System"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3582058Z Ubuntu"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3583240Z 26.04.1"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3584479Z LTS"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3585502Z ##[endgroup]"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3586665Z ##[group]Runner Image"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3587733Z Image: ubuntu-26.04"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3588726Z Version: 20261214.36.1"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3590534Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3593618Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3595627Z ##[endgroup]"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3597702Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3600788Z Contents: read"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3601901Z Metadata: read"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3603064Z ##[endgroup]"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3606825Z Secret source: Actions"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3608457Z Cache mode: write"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.3610231Z Prepare workflow directory"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.4112822Z Prepare all required actions"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.4299374Z Complete job name: update-news"}
+{"job": "update-news", "line": "﻿2026-12-24T18:36:43.5473296Z ##[group]Run for attempt in 1 2 3; do"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.5474410Z \u001b[36;1mfor attempt in 1 2 3; do\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.5475878Z \u001b[36;1m  if curl -s --max-time 30 --retry 2 \"https://findtorontoevents.ca/fc/api/aggregate_creator_news.php\" > /tmp/result.json 2>/dev/null; then\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.5477480Z \u001b[36;1m    echo \"Curl succeeded on attempt $attempt\"\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.5478298Z \u001b[36;1m    cat /tmp/result.json\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.5478987Z \u001b[36;1m    break\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.5479573Z \u001b[36;1m  else\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.5480274Z \u001b[36;1m    echo \"Curl failed on attempt $attempt (exit $?)\"\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.5481166Z \u001b[36;1m    if [ \"$attempt\" -eq 3 ]; then\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.5482118Z \u001b[36;1m      echo '{\"error\":\"curl failed after 3 attempts\",\"success\":false}' > /tmp/result.json\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.5483078Z \u001b[36;1m    fi\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.5483645Z \u001b[36;1m    sleep 5\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.5484384Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.5484988Z \u001b[36;1mdone\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.5900944Z shell: /usr/bin/bash -e {0}"}
+{"job": "update-news", "line": "2026-12-24T18:36:43.5902007Z ##[endgroup]"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5767622Z Curl succeeded on attempt 1"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5770011Z <?xml version=\"1.0\" encoding=\"UTF-8\"?>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5771065Z <!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\""}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5772822Z   \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5774286Z <html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5775336Z <head>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5775896Z <title>Server error!</title>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5776568Z <link rev=\"made\" href=\"mailto:%5bno%20address%20given%5d\" />"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5777386Z <style type=\"text/css\"><!--/*--><![CDATA[/*><!--*/ "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5778185Z     body { color: #000000; background-color: #FFFFFF; }"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5778881Z     a:link { color: #0000CC; }"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5779499Z     p, address {margin-left: 3em;}"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5780138Z     span {font-size: smaller;}"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5780744Z /*]]>*/--></style>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5781257Z </head>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5781528Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5781702Z <body>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5782117Z <h1>Server error!</h1>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5782592Z <p>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5782830Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5782844Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5783016Z   "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5783751Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5784226Z     The server encountered an internal error and was "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5784905Z     unable to complete your request."}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5785271Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5785458Z     </p>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5785852Z <p>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5786075Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5786117Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5786308Z     Error message:"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5786738Z     <br />mod_fcgid: error reading data from FastCGI server"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5787016Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5787116Z   "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5787256Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5787360Z </p>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5787585Z <p>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5787866Z If you think this is a server error, please contact"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5788330Z the <a href=\"mailto:%5bno%20address%20given%5d\">webmaster</a>."}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5788627Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5788733Z </p>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5788869Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5788977Z <h2>Error 500</h2>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5789232Z <address>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5789504Z   <a href=\"/\">findtorontoevents.ca</a><br />"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5789854Z   <span>Apache</span>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5790111Z </address>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5790346Z </body>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5790576Z </html>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5790702Z "}
+{"job": "update-news", "line": "﻿2026-12-24T18:37:50.5906814Z ##[group]Run if grep -q '\"success\":true' /tmp/result.json; then"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5907407Z \u001b[36;1mif grep -q '\"success\":true' /tmp/result.json; then\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5907829Z \u001b[36;1m  echo \" News aggregation successful\"\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5908228Z \u001b[36;1m  cat /tmp/result.json | python3 -m json.tool\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5908754Z \u001b[36;1melif grep -q \"Database connection failed: Access denied\" /tmp/result.json; then\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5909373Z \u001b[36;1m  echo \" News aggregation skipped: remote DB credentials missing on server\"\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5909950Z \u001b[36;1m  cat /tmp/result.json | python3 -m json.tool || cat /tmp/result.json\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5910393Z \u001b[36;1m  exit 0\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5910742Z \u001b[36;1melif grep -q '\"error\":\"curl failed' /tmp/result.json; then\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5911638Z \u001b[36;1m  echo \" News aggregation skipped: server unreachable\"\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5912050Z \u001b[36;1m  exit 0\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5912305Z \u001b[36;1melse\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5912623Z \u001b[36;1m  echo \" News aggregation failed\"\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5912962Z \u001b[36;1m  cat /tmp/result.json\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5913255Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5913505Z \u001b[36;1mfi\u001b[0m"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5950877Z shell: /usr/bin/bash -e {0}"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.5951232Z ##[endgroup]"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6054376Z  News aggregation failed"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6083654Z <?xml version=\"1.0\" encoding=\"UTF-8\"?>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6084980Z <!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\""}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6086105Z   \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6086921Z <html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6087465Z <head>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6087926Z <title>Server error!</title>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6088588Z <link rev=\"made\" href=\"mailto:%5bno%20address%20given%5d\" />"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6089309Z <style type=\"text/css\"><!--/*--><![CDATA[/*><!--*/ "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6090068Z     body { color: #000000; background-color: #FFFFFF; }"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6090777Z     a:link { color: #0000CC; }"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6091702Z     p, address {margin-left: 3em;}"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6092443Z     span {font-size: smaller;}"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6092945Z /*]]>*/--></style>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6093282Z </head>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6093482Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6093592Z <body>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6094035Z <h1>Server error!</h1>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6094461Z <p>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6094598Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6094613Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6094714Z   "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6094912Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6095094Z     The server encountered an internal error and was "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6095507Z     unable to complete your request."}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6095731Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6095837Z     </p>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6096315Z <p>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6096448Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6096456Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6096571Z     Error message:"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6096902Z     <br />mod_fcgid: error reading data from FastCGI server"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6097186Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6097295Z   "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6097427Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6097536Z </p>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6097768Z <p>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6098055Z If you think this is a server error, please contact"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6098502Z the <a href=\"mailto:%5bno%20address%20given%5d\">webmaster</a>."}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6098802Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6098902Z </p>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6099036Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6099153Z <h2>Error 500</h2>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6099494Z <address>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6099773Z   <a href=\"/\">findtorontoevents.ca</a><br />"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6100124Z   <span>Apache</span>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6100395Z </address>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6100633Z </body>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6100868Z </html>"}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6101003Z "}
+{"job": "update-news", "line": "2026-12-24T18:37:50.6110275Z ##[error]Process completed with exit code 1."}
+{"job": "update-news", "line": "﻿2026-12-24T18:37:50.6220218Z Cleaning up orphan processes"}
+{"job": "update-news", "line": "2026-12-24T18:36:36.3420000Z Evaluating update-news.if"}
+{"job": "update-news", "line": "2026-12-24T18:36:36.3420000Z Evaluating: success()"}
+{"job": "update-news", "line": "2026-12-24T18:36:36.3420000Z Result: true"}
+{"job": "update-news", "line": "2026-12-24T18:36:36.3500000Z Job is waiting for a hosted runner to come online."}
+{"job": "update-news", "line": "2026-12-24T18:36:36.3480000Z Requested labels: ubuntu-latest"}
+{"job": "update-news", "line": "2026-12-24T18:36:36.3480000Z Job defined at: eltonaguiar/findtorontoevents_antigravity.ca/.github/workflows/update-creator-news.yml@refs/heads/main"}
+{"job": "update-news", "line": "2026-12-24T18:36:36.3480000Z Waiting for a runner to pick up this job..."}
+{"job": "update-news", "line": "2026-12-24T18:36:36.5090000Z Job is about to start running on the hosted runner: GitHub Actions 1001284165"}
