@@ -287,11 +287,21 @@ def _load_blocked_source_systems() -> set:
     try:
         import sys
         sys.path.insert(0, str(REPO))
-        from audit_trail.quality_gates import BLOCKED_SOURCE_SYSTEMS  # noqa: E402
-        return {s.lower() for s in BLOCKED_SOURCE_SYSTEMS}
+        from audit_trail.quality_gates import (  # noqa: E402
+            BLOCKED_SOURCE_SYSTEMS,
+            source_identity,
+        )
+        # Fold spelling: the emitter writes "QuanEngine", the list keys
+        # "quan_engine"; a lower() comparison would keep the live rows.
+        return {source_identity(s) for s in BLOCKED_SOURCE_SYSTEMS}
     except Exception as e:
         print(f"[build_nav_surface_matrix] WARN: BLOCKED_SOURCE_SYSTEMS import failed ({e!r}); no source filter applied")
         return set()
+
+
+def _fold_id(name) -> str:
+    """Same fold `_load_blocked_source_systems` applies to the blocked set."""
+    return "".join(ch for ch in str(name or "").strip().lower() if ch.isalnum())
 
 
 def build():
@@ -310,7 +320,7 @@ def build():
     _blocked = _load_blocked_source_systems()
     if _blocked:
         n_before = len(rc)
-        rc = [p for p in rc if str(p.get("source_system") or "").lower() not in _blocked]
+        rc = [p for p in rc if _fold_id(p.get("source_system")) not in _blocked]
         n_dropped = n_before - len(rc)
         print(f"[build_nav_surface_matrix] BLOCKED_SOURCE_SYSTEMS filter: dropped {n_dropped} of {n_before} picks "
               f"({len(_blocked)} banned sources)")

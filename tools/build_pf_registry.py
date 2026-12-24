@@ -211,6 +211,23 @@ CLOSED_STATUSES = {"CLOSED", "WON", "LOST", "LOSS", "EXPIRED", "WIN"}
 # not the entire strategy. Previously a LONG-blocked strategy's SHORT picks were
 # excluded from the clean view, hiding real edge (e.g. FOREX clean PF 0.174 → 2.2).
 # ---------------------------------------------------------------------------
+def _fold(name: str) -> str:
+    """Fold case and separators — `quality_gates.source_identity`, or a local copy.
+
+    Emitters disagree on spelling: `quan_engine/audit_push.py:35` writes
+    `source_system="QuanEngine"` while the gate lists key `quan_engine`. An
+    exact-string view silently kept rows from a blocked source, so this
+    reporting view read cleaner than the gate actually is. The gate module is
+    optional here (older checkouts lack the fold), so the fallback repeats the
+    same one-line algorithm rather than failing the report.
+    """
+    try:
+        from audit_trail.quality_gates import source_identity  # type: ignore
+    except Exception:  # noqa: BLE001 — reporting must not fail on an older module
+        return "".join(ch for ch in (name or "").strip().lower() if ch.isalnum())
+    return source_identity(name)
+
+
 def _load_policy_excluded() -> tuple:
     """Returns (flat_excluded: set, direction_triples: set, asset_pairs: set)."""
     excluded: set = set()
@@ -224,11 +241,11 @@ def _load_policy_excluded() -> tuple:
             PF_REGISTRY_POLICY_EXCLUDED,
         )
         for s in PERMANENTLY_KILLED_STRATEGIES:
-            excluded.add(str(s).lower())
+            excluded.add(_fold(str(s)))
         for s in BLOCKED_SOURCE_SYSTEMS:
-            excluded.add(str(s).lower())
+            excluded.add(_fold(str(s)))
         for s in PF_REGISTRY_POLICY_EXCLUDED:
-            excluded.add(str(s).lower())
+            excluded.add(_fold(str(s)))
     except ImportError:
         # PF_REGISTRY_POLICY_EXCLUDED may not exist in older quality_gates versions
         try:
@@ -237,9 +254,9 @@ def _load_policy_excluded() -> tuple:
                 BLOCKED_SOURCE_SYSTEMS,
             )
             for s in PERMANENTLY_KILLED_STRATEGIES:
-                excluded.add(str(s).lower())
+                excluded.add(_fold(str(s)))
             for s in BLOCKED_SOURCE_SYSTEMS:
-                excluded.add(str(s).lower())
+                excluded.add(_fold(str(s)))
         except Exception as exc:  # noqa: BLE001
             print("WARN: policy set unavailable (%s); policy-clean == dedup view"
                   % exc, file=sys.stderr)
@@ -267,6 +284,7 @@ def _load_policy_excluded() -> tuple:
 
 
 _POLICY_EXCLUDED, _DIRECTION_TRIPLES, _ASSET_PAIRS = _load_policy_excluded()
+
 # Keep backward-compat name used in reporting
 POLICY_EXCLUDED = _POLICY_EXCLUDED
 
@@ -286,7 +304,10 @@ def _is_policy_excluded(row) -> bool:
     src = str(row.get("source_system") or "").lower()
 
     # Layer 1 — flat exclusion (strategy or source system unconditionally blocked)
-    if _POLICY_EXCLUDED and (strat in _POLICY_EXCLUDED or src in _POLICY_EXCLUDED):
+    if _POLICY_EXCLUDED and (
+        _fold(strat) in _POLICY_EXCLUDED
+        or _fold(src) in _POLICY_EXCLUDED
+    ):
         return True
 
     # Use _asset_class() so records missing asset_class field (e.g. mercury2 closed_picks.json)
