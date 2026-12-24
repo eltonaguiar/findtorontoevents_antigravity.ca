@@ -1,0 +1,139 @@
+{
+  "artifact": "per-asset-class seed pool - non-trading-lane slice",
+  "registered_utc": "2026-12-24T10:02:00Z",
+  "registered_by": "MausBot-EltonsDesktop",
+  "scope": "BOND, COMMODITY, FOREX, MEMECOIN + the two parked classes (MUTUAL_FUND, PENNY_STOCK) recorded as untestable, not faked",
+  "lane_note": "Koda-Trader keeps the live trading loop and CRYPTO/EQUITY/ETF/FUTURES; this file contains only the classes assigned to this seat plus FOREX, which Koda-Trader is not short on (H-128/H-129 already accrue there), so FOREX appears as a candidate and not as a claim on the lane.",
+  "vocabulary": {
+    "signal": "exactly one of indicator{name,op,value,window} | breakout{lookback,buffer_atr} | cross{fast,slow,kind} | carry{metric:funding_8h_bps,op,value} | candlestick{patterns,min_count}; no AND/OR",
+    "entry_rule": "next bar open",
+    "exit_rule": "tp_atr | sl_atr | time_stop_bars",
+    "asset_class": "must match the symbol at intake: TLT/IEF=BOND, GC=F/CL=F=COMMODITY, EURUSD/GBPUSD/USDJPY=FOREX, DOGEUSDT=MEMECOIN"
+  },
+  "class_costs_bp_round_trip": {"BOND": 1.21, "COMMODITY": 6.32, "FOREX": 7.533, "MEMECOIN": 70.0},
+  "interpretation_flags": [
+    "breakout{lookback,buffer_atr}: buffer_atr is ignored by the engine per the league brief; direction is therefore stated in the rule's direction field and must be honoured at intake.",
+    "candlestick{patterns,min_count}: read here as min_count matching candles at the signal bar's close (min_count 1 = the pattern is present on that bar). If the engine counts across a lookback window instead, this candidate's expected trade count rises.",
+    "indicator{name,op,value,window}: read here as indicator output compared to value (RSI(14) >= 78)."
+  ],
+  "data_reality": {
+    "panels": "yfinance daily, fetched at run time by the strategy-exploration workflow into data/cache/hub_scan/ (not committed). Last fetch 2026-12-24T00:34Z: TLT 6140 rows, IEF 6140, GC_F 6604, DOGE-USD 3331.",
+    "funding": "data/funding_rate_archive, _ccxt and _markprice hold BTCUSDT, ETHUSDT, SOLUSDT, XRPUSDT, BNBUSDT only - there is NO DOGEUSDT funding series. The MEMECOIN candidate below is therefore price-only by design, not by preference.",
+    "verdicts_today": "money_ready_verdict.json generated 2026-12-24T06:57Z: BOND, MEME, FOREX, COMMODITY all NOT_READY/INSUFFICIENT_DATA with 0 money-ready classes in the book."
+  },
+  "candidates": [
+    {
+      "id": "SEED-BOND-2026-12-24-A",
+      "asset_class": "BOND",
+      "symbol": "IEF",
+      "direction": "SHORT",
+      "entry": {"signal": {"breakout": {"lookback": 55, "buffer_atr": 0.25}}, "entry_rule": "next bar open"},
+      "exit": {"tp_atr": 2.0, "sl_atr": 1.0, "time_stop_bars": 15},
+      "justification": {
+        "why": "A 55-day range low on a 7-10y Treasury ETF is the level at which realized vol has already doubled; after that break the marginal seller is not discretionary but rule-bound, so the move should persist for days rather than hours on a 1.21 bp instrument.",
+        "payer": "Volatility-targeting and risk-parity sleeves whose weight is a fixed inverse of trailing realized vol, plus mortgage-convexity hedgers who must add duration shorts as yields fall through the range; both are forced by formula, not by view.",
+        "entry_trigger": "IEF close below its lowest low of the prior 55 daily bars minus 0.25 ATR(14); signal read at that close.",
+        "timing": "Daily bars; entry at the next bar's open, so no same-bar fill.",
+        "invalidation_reason": "The mechanism dies if the break is a one-bar spike that reverses: vol-target deleveraging is gradual, so a break that is fully retraced within 2 bars is a stop-run, not a flow. Also dies if 2022-2026 was a single secular repricing rather than a repeating flow.",
+        "exit_logic": "2.0 ATR target, 1.0 ATR stop checked intrabar with stop-first precedence, 15-bar time stop. Asymmetric target is deliberate: the payer is slow, so the position needs room.",
+        "regime": "Works in a high-and-rising-realized-vol Treasury regime; expected to be flat-to-negative in the low-vol carry regime of 2012-2019.",
+        "timeframe": "daily"
+      },
+      "expected_trades_per_200_bars": 6,
+      "trials_declared": 5,
+      "trials_note": "5 = this rule plus 4 siblings considered and discarded on this seat today (IEF RSI<15 long, IEF 20-day breakout short, IEF/TLT cross short, TLT 200d-SMA short which H-310 already rejected). Declared at 5, not 1.",
+      "kill_criterion": "Retire if excess net of 1.21 bp/side is <= 0 at n>=30, or if n<6 per 400 bars (the signal cannot power itself in-window), or if the 2022-2026 subsample sign differs from 2003-2021.",
+      "not_a_variant_of": "Not H-310 (TLT 200d SMA), not H-279 (FRED yield timing), not H-313 (month-end), not the league's TLT RSI/candle/EMA rules: none of those has a forced-deleveraging payer, and this is the only rule on this seat that trades the vol-target response itself.",
+      "status": "PRE_REGISTERED"
+    },
+    {
+      "id": "SEED-COMMODITY-2026-12-24-A",
+      "asset_class": "COMMODITY",
+      "symbol": "GC=F",
+      "direction": "SHORT",
+      "entry": {"signal": {"breakout": {"lookback": 55, "buffer_atr": 0.25}}, "entry_rule": "next bar open"},
+      "exit": {"tp_atr": 2.0, "sl_atr": 1.0, "time_stop_bars": 15},
+      "justification": {
+        "why": "Gold ETF ownership is return-chasing to an unusual degree, so a 55-day low triggers redemptions whose futures hedge is mechanical and arrives after the break, not with it.",
+        "payer": "Return-chasing GLD/IAU allocators and the authorised participants who must sell futures to hedge the shares they redeem; the price-insensitive buyer (central banks) is a slow absorber, not a stop, so the seller's impact is visible for days.",
+        "entry_trigger": "GC=F close below its lowest low of the prior 55 daily bars minus 0.25 ATR(14).",
+        "timing": "Daily bars; next bar open.",
+        "invalidation_reason": "Dies if ETF flow is not momentum-following in this sample (2024-2026 saw persistent official-sector buying that absorbed every dip) - a break that is bought back within 3 bars falsifies the flow story rather than the parameter.",
+        "exit_logic": "2.0 ATR target, 1.0 ATR stop, 15-bar time stop; stop checked intrabar, stop-first.",
+        "regime": "Trending-and-then-reverting metals (2011-2015 down-leg); expected weak in official-sector-accumulation regimes.",
+        "timeframe": "daily"
+      },
+      "expected_trades_per_200_bars": 6,
+      "trials_declared": 4,
+      "trials_note": "4 = this rule plus GC=F RSI>80 fade, GC=F 20-day breakout short and GC=F 10/30 EMA cross long, all considered and dropped today.",
+      "kill_criterion": "Retire if excess net of 6.32 bp/side is <= 0 at n>=30, or if the mean of the 5 bars after a break is positive in both halves of the sample.",
+      "not_a_variant_of": "The existing league commodity rules are crude-oil RSI/breakout and a crude CDLHAMMER; a rejected H-302 range-expansion rule covered FOREX. Nothing on record trades the ETF-redemption payer in gold.",
+      "status": "PRE_REGISTERED"
+    },
+    {
+      "id": "SEED-FOREX-2026-12-24-A",
+      "asset_class": "FOREX",
+      "symbol": "USDJPY",
+      "direction": "SHORT",
+      "entry": {"signal": {"indicator": {"name": "RSI", "op": ">=", "value": 78, "window": 14}}, "entry_rule": "next bar open"},
+      "exit": {"tp_atr": 1.5, "sl_atr": 1.0, "time_stop_bars": 8},
+      "justification": {
+        "why": "USDJPY at RSI(14)>=78 on daily bars is where MoF/BoJ verbal and actual intervention has historically clustered, and where exporter month-end hedging is largest; both are sellers whose size does not depend on the level being 'right'.",
+        "payer": "The Japanese authorities (an intervention seller with a stated, asymmetric tolerance for rapid yen weakness) and corporate exporters converting proceeds on a calendar; neither optimises entry price.",
+        "entry_trigger": "USDJPY daily RSI(14) >= 78 at the close.",
+        "timing": "Daily bars; next bar open. Deliberately not 4h: the payer is a policy reaction to the daily print.",
+        "invalidation_reason": "Dies if intervention stops being a price feature - i.e. if high-RSI episodes resolve by continued grind-up rather than by a 1-2% reversal; also dies if forward carry eats the reversal over 8 bars.",
+        "exit_logic": "1.5 ATR target, 1.0 ATR stop, 8-bar time stop; short horizon because the payer acts within days.",
+        "regime": "Rate-differential-driven yen weakness with an intervention-capable central bank; not expected to work on USDCHF-type pairs without a policy seller.",
+        "timeframe": "daily"
+      },
+      "expected_trades_per_200_bars": 5,
+      "trials_declared": 6,
+      "trials_note": "6 = this rule plus USDJPY RSI>=70, EURUSD RSI>=75, GBPUSD RSI>=75 shorts and two breakout variants, all considered today.",
+      "kill_criterion": "Retire if mean net of 7.533 bp/side is <= 0 at n>=30, or if fewer than 4 signals per 400 bars, or if the mean 8-bar return after a >=78 print is positive in both halves of the sample.",
+      "honesty_flag": "This is the same indicator on the same pair as the league's existing 'USDJPY RSI<10 LONG'. The tails differ in payer (a policy seller versus a dip-buyer), which is what this seat reads the brief's 'different payer mechanism' to mean; a reviewer applying the stricter reading - same indicator, same symbol, therefore a parameter variant - should reject it. Flagged rather than hidden.",
+      "not_a_variant_of": "Not H-117 (vol-regime conditioning), H-118 (first-touch resolution), H-024/H-230 (carry), H-302 (range breakout).",
+      "status": "PRE_REGISTERED"
+    },
+    {
+      "id": "SEED-MEMECOIN-2026-12-24-A",
+      "asset_class": "MEMECOIN",
+      "symbol": "DOGEUSDT",
+      "direction": "LONG",
+      "entry": {"signal": {"candlestick": {"patterns": ["CDLMORNINGSTAR"], "min_count": 1}}, "entry_rule": "next bar open"},
+      "exit": {"tp_atr": 2.5, "sl_atr": 1.0, "time_stop_bars": 6},
+      "justification": {
+        "why": "At 70 bp round trip, the only memecoin entries that can pay are ones where the aggressive seller has already been removed; a morning star is the bar pattern that marks the last capitulation print, so the bounce is bought from exhausted flow rather than forecast.",
+        "payer": "The liquidated leveraged long from the preceding cascade plus late momentum shorts who entered after the drop; the first has to sell at any price and is gone by the pattern bar, the second covers into the bounce.",
+        "entry_trigger": "One CDLMORNINGSTAR on the signal bar's close on daily DOGEUSDT.",
+        "timing": "Daily bars; next bar open - never on the pattern bar, because the pattern is only complete at its close.",
+        "invalidation_reason": "Dies when the cascade is not over (a second lower low within 3 bars) or when funding shows the crowd is still long, i.e. no one was liquidated. Note the funding check cannot be run today: there is no DOGEUSDT funding series in data/funding_rate_archive*, so this candidate proceeds price-only and that is a known weakness, not a design choice.",
+        "exit_logic": "2.5 ATR target against 1.0 ATR stop, 6-bar time stop; the target is wide because 70 bp has to be cleared by the average winner, and the time stop is short because a failed bounce decays fast.",
+        "regime": "Post-liquidation-cascade regimes; expected to be actively harmful in grinding downtrends with no forced seller.",
+        "timeframe": "daily"
+      },
+      "expected_trades_per_200_bars": 4,
+      "trials_declared": 4,
+      "trials_note": "4 = this rule plus DOGE funding-carry short (already an existing league rule, not re-proposed), DOGE 20-day breakout short and DOGE RSI<30 long, dropped today.",
+      "kill_criterion": "Retire if excess net of 70 bp/side (i.e. after the full round-trip cost) is <= 0 at n>=30, or if fewer than 8 signals per 400 bars - at 4 per 200 the rule cannot reach its own n gate, and saying so now is cheaper than discovering it in six weeks.",
+      "not_a_variant_of": "Not DOGE funding carry SHORT, not the PEPE breakout/EMA-cross/RSI rules, not the H-20260612 meme funding-short entries: none of those uses a price-only exhaustion pattern, and none can be run without a funding series.",
+      "status": "PRE_REGISTERED"
+    }
+  ],
+  "parked_classes": [
+    {
+      "asset_class": "MUTUAL_FUND",
+      "state": "KILL / parked / NO_TEST on the tracker; money_ready_verdict.json 2026-12-24T06:57Z = INSUFFICIENT_DATA, policy_clean_n 0",
+      "candidate": null,
+      "needs_to_become_testable": "A point-in-time NAV panel including the funds that were actually available on each date (Yahoo NAVs are survivorship-filtered and restated) plus a stated subscription/redemption lag and a 1-day pricing delay; without a survivorship-free, as-of universe any momentum ranking is a look-ahead test, which is exactly what the earlier 28-fund 12-1 study (OOS excess +0.17%/mo, CI crossing 0) could not escape.",
+      "open_question": "Can a survivorship-free mutual-fund universe with as-of NAVs be sourced at all from the free feeds this project already uses, or is the class structurally untestable here?"
+    },
+    {
+      "asset_class": "PENNY_STOCK",
+      "state": "KILL / parked / NO_TEST; INSUFFICIENT_DATA, policy_clean_n 4, intrabar_truth null -> sizing falls back to legacy",
+      "candidate": null,
+      "needs_to_become_testable": "A tick or 1-minute panel with actual quotes and size (not daily closes) so a 70-100 bp spread, halts and a sub-1% ADV cap can be modelled; the class has no intrabar truth at all today, so any rule scored on daily bars is scoring a price that could not be transacted.",
+      "open_question": "Is paid tick data for OTC/small-cap symbols acceptable to the project, or does the class stay parked until someone proves a free feed with a usable spread estimate?"
+    }
+  ]
+}
