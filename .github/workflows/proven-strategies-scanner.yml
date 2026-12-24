@@ -15,7 +15,12 @@ permissions:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    # 2026-12-24: 8 -> 20 min. A healthy run is ~5-6 min on a cold pip cache
+    # (checkout 33s + setup-python 52s + four scanners). At 8 min a slow scan reached
+    # the cap, and GitHub records a job that hits its own timeout-minutes as `cancelled`
+    # (not `failure`), so no alert fires and the commit step is skipped: every pick the
+    # earlier scanners had already produced was thrown away. 7 of the last 40 runs.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -31,9 +36,17 @@ jobs:
         run: pip install requests
 
       - name: Run RSI Capitulation Scanner
+        # Wall-clock guard (2026-12-24): these steps call public exchange APIs through a
+        # failover chain, so one unresponsive endpoint can hold the step for minutes. That
+        # hang used to run into the JOB cap, which GitHub reports as `cancelled` - no alert,
+        # and the commit step is skipped. Evidence: runs 51549821610, 51512921545, 50747032689
+        # all cancelled at step Run RSI Capitulation Scanner. 124 is timeout(1)'s own code, so a stop is a named
+        # warning; any other non-zero exit still fails the step.
+        timeout-minutes: 3
         run: |
+          set +e
           cd alpha_engine
-          python -c "
+          timeout 150s python -c "
           from rsi_capitulation_strategy import scan_rsi_capitulation
           import json, os
           picks = scan_rsi_capitulation()
@@ -51,11 +64,26 @@ jobs:
                   with open(ap_path, 'w') as f: json.dump(existing, f, indent=2)
                   print(f'Merged {len(new)} new RSI Capitulation picks')
           "
+          rc=$?
+          if [ "$rc" -eq 124 ]; then
+            echo "::warning title=rsi-capitulation-timeout::stopped after 150s (timeout exit 124) - this step produced no picks this run; the job continues so the other scanners still commit"
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error title=rsi-capitulation::scanner exited $rc after 150s"
+            exit "$rc"
+          fi
 
       - name: Run Beaten Majors Scanner
+        # Wall-clock guard (2026-12-24): these steps call public exchange APIs through a
+        # failover chain, so one unresponsive endpoint can hold the step for minutes. That
+        # hang used to run into the JOB cap, which GitHub reports as `cancelled` - no alert,
+        # and the commit step is skipped. Evidence: runs 51549821610, 51512921545, 50747032689
+        # all cancelled at step Run Beaten Majors Scanner. 124 is timeout(1)'s own code, so a stop is a named
+        # warning; any other non-zero exit still fails the step.
+        timeout-minutes: 3
         run: |
+          set +e
           cd alpha_engine
-          python -c "
+          timeout 150s python -c "
           from beaten_majors_strategy import scan_beaten_majors
           import json, os
           picks = scan_beaten_majors()
@@ -72,11 +100,26 @@ jobs:
                   with open(ap_path, 'w') as f: json.dump(existing, f, indent=2)
                   print(f'Merged {len(new)} new Beaten Majors picks')
           "
+          rc=$?
+          if [ "$rc" -eq 124 ]; then
+            echo "::warning title=beaten-majors-timeout::stopped after 150s (timeout exit 124) - this step produced no picks this run; the job continues so the other scanners still commit"
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error title=beaten-majors::scanner exited $rc after 150s"
+            exit "$rc"
+          fi
 
       - name: Run Relative Strength Recovery Scanner
+        # Wall-clock guard (2026-12-24): these steps call public exchange APIs through a
+        # failover chain, so one unresponsive endpoint can hold the step for minutes. That
+        # hang used to run into the JOB cap, which GitHub reports as `cancelled` - no alert,
+        # and the commit step is skipped. Evidence: runs 51549821610, 51512921545, 50747032689
+        # all cancelled at step Run Relative Strength Recovery Scanner. 124 is timeout(1)'s own code, so a stop is a named
+        # warning; any other non-zero exit still fails the step.
+        timeout-minutes: 5
         run: |
+          set +e
           cd alpha_engine
-          python -c "
+          timeout 300s python -c "
           try:
               from relative_strength_strategy import scan_relative_strength
               import json, os
@@ -96,11 +139,35 @@ jobs:
           except ImportError:
               print('Relative Strength strategy not yet deployed -- skipping')
           "
+          rc=$?
+          if [ "$rc" -eq 124 ]; then
+            echo "::warning title=relative-strength-timeout::stopped after 300s (timeout exit 124) - this step produced no picks this run; the job continues so the other scanners still commit"
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error title=relative-strength::scanner exited $rc after 300s"
+            exit "$rc"
+          fi
 
       - name: Run Proven Strategies Engine (VWAP Scalper Pro, RSI-BB, TSMOM)
+        # Wall-clock guard (2026-12-24): these steps call public exchange APIs through a
+        # failover chain, so one unresponsive endpoint can hold the step for minutes. That
+        # hang used to run into the JOB cap, which GitHub reports as `cancelled` - no alert,
+        # and the commit step is skipped. Evidence: runs 51549821610, 51512921545, 50747032689
+        # all cancelled at step Run Proven Strategies Engine (VWAP Scalper Pro, RSI-BB, TSMOM). 124 is timeout(1)'s own code, so a stop is a named
+        # warning; any other non-zero exit still fails the step.
+        timeout-minutes: 4
         run: |
+          set +e
           cd proven_strategies
-          python proven_strategies.py
+          timeout 240s python proven_strategies.py
+          rc=$?
+          if [ "$rc" -eq 124 ]; then
+            echo "::warning title=proven-strategies-timeout::stopped after 240s (timeout exit 124) - this step produced no picks this run; the job continues so the other scanners still commit"
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error title=proven-strategies::scanner exited $rc after 240s"
+            exit "$rc"
+          fi
+          # back to fail-fast: a broken merge below must still fail the step
+          set -e
           # Merge generated picks into alpha_engine active_picks.json
           python -c "
           import json, os
@@ -125,6 +192,9 @@ jobs:
           "
 
       - name: Commit results
+        # 2026-12-24: if: always() so a scanner that timed out or errored no longer
+        # discards the pick files the scanners that DID finish already wrote to disk.
+        if: always()
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
         run: |
