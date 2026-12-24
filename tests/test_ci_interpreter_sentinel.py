@@ -194,7 +194,15 @@ def test_the_committed_manifest_passes_the_same_idiom():
         text=True,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert f"sentinel files: {len(files)}" in proc.stdout or files, body[:200]
+    # The `or files` this line used to carry made the assertion unfailable: the
+    # right operand only evaluates when the left is false, and by then returncode
+    # == 0 already guarantees a non-empty selection. Compare the bash idiom's
+    # count against the Python count instead - two readers of the same file that
+    # can disagree, which is the only thing this line can honestly test.
+    assert f"sentinel files: {len(files)}" in proc.stdout, (
+        f"the runner selected a different number of files than the manifest lists "
+        f"({len(files)}); manifest head:\n{body[:200]}\n--- runner stdout ---\n{proc.stdout}"
+    )
 
 
 # --------------------------------------------------------------------------
