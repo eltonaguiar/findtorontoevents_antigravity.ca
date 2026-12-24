@@ -255,6 +255,15 @@ DIAGNOSIS_SQL = ("SELECT pnl_pct, closed_at FROM trading_picks "
 # A gate can rest on one old close. These windows answer "when", not "whether".
 DIAGNOSIS_WINDOWS = (("last 100", 100), ("last 30", 30), ("last 10", 10))
 
+# One source_system can be an aggregate of many strategies: etf_all_strategies
+# runs 7, and its 3% win rate may be one strategy dragging a healthy blend or
+# seven broken ones. A source-level verdict cannot say which, and the fix differs.
+STRATEGY_SQL = ("SELECT strategy, COUNT(*) AS n, AVG(pnl_pct) AS avg_pnl_pct, "
+                "SUM(CASE WHEN pnl_pct > 0 THEN 1 ELSE 0 END) AS wins "
+                "FROM trading_picks WHERE source_system=%s AND pnl_pct IS NOT NULL "
+                "AND status IN (" + _CLOSED_IN + ") "
+                "GROUP BY strategy HAVING COUNT(*) >= %s ORDER BY n DESC")
+
 
 def load_source_liveness(cursor) -> tuple[dict[str, int], str | None]:
     """Map source_system -> days since its newest pick, plus a warning string.
@@ -433,6 +442,20 @@ def diagnose_source(cursor, source: str, now=None, recent_days: int = 14) -> dic
     # seven sources, and one number does not say whether that was one trade or a
     # repeated shape. Pair each of the three worst closes with its date.
     worst = sorted(zip(returns, closed), key=lambda pair: pair[0])[:3]
+    strategies = []
+    try:
+        cursor.execute(STRATEGY_SQL, (source, 3))
+        for row in cursor.fetchall() or []:
+            n_row = int(row["n"])
+            wins = int(row["wins"] or 0)
+            avg = row.get("avg_pnl_pct")
+            strategies.append({"strategy": str(row.get("strategy") or "—"), "n": n_row,
+                               "wr": round(wins / n_row, 3) if n_row else 0.0,
+                               "net_pct": round(float(avg), 3) if avg is not None else 0.0})
+    except Exception as exc:  # noqa: BLE001 - additive evidence, never fail the run for it
+        print("WARNING: strategy breakdown unavailable for %s (%s: %s)"
+              % (source, type(exc).__name__, exc), file=sys.stderr)
+        strategies = []
     return {
         "source": source,
         "windows": windows,
@@ -442,6 +465,7 @@ def diagnose_source(cursor, source: str, now=None, recent_days: int = 14) -> dic
         "worst_closes": [{"pnl_pct": round(r * 100.0, 2),
                           "date": None if c is None else c.date().isoformat()}
                          for r, c in worst],
+        "strategies": strategies,
     }
 
 
@@ -480,6 +504,11 @@ def print_diagnosis(reports) -> None:
             print("  worst closes: %s" % ", ".join(
                 "%+.1f%% on %s" % (c["pnl_pct"], c["date"] or "undated")
                 for c in rep["worst_closes"]))
+        if len(rep["strategies"]) > 1:
+            print("  by strategy: %s" % ", ".join(
+                "%s n=%d WR=%.0f%% net=%+.2f%%" % (s["strategy"], s["n"], s["wr"] * 100,
+                                                   s["net_pct"])
+                for s in rep["strategies"]))
 
 
 def main():

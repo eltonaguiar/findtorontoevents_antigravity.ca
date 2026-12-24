@@ -290,12 +290,15 @@ def test_liveness_maps_sources_and_skips_unknown_ages():
 class FakeDB:
     """Routes the monitor's three queries by SQL shape."""
 
-    def __init__(self, picks, liveness_rows=None, liveness_error=None, closed_at=None):
+    def __init__(self, picks, liveness_rows=None, liveness_error=None, closed_at=None,
+                 strategies=None):
         self.picks = picks
         self.liveness_rows = liveness_rows
         self.liveness_error = liveness_error
         # {source: [datetime, ...]} oldest first, same order as `picks[source]`.
         self.closed_at = closed_at or {}
+        # {source: [{"strategy", "n", "avg_pnl_pct", "wins"}, ...]}
+        self.strategies = strategies or {}
         self.statements = []
         self.closed = False
 
@@ -319,6 +322,8 @@ class FakeDBCursor:
             self.rows = self.db.liveness_rows or []
         elif "DISTINCT source_system" in sql:
             self.rows = [{"source_system": s} for s in self.db.picks]
+        elif "GROUP BY strategy" in sql:
+            self.rows = self.db.strategies.get(params[0], [])
         else:
             source = params[0]
             rows = _pct(self.db.picks[source])
@@ -406,12 +411,13 @@ def test_diagnosis_reads_the_same_closes_the_gate_does():
     gate = check_source(cursor, "bond_scanner")
     diag = mon.diagnose_source(cursor, "bond_scanner")
     assert diag["windows"][0]["n"] == gate["n"] == 81
-    assert diag["windows"][0]["net_pct"] == pytest.approx(round(cursor.rows and
-        sum(float(r["pnl_pct"]) for r in cursor.rows) / len(cursor.rows), 3))
+    expected = sum(float(r) for r in DEAD_SOURCE) / len(DEAD_SOURCE) * 100.0
+    assert diag["windows"][0]["net_pct"] == pytest.approx(round(expected, 3))
     assert diag["windows"][0]["path_sigma"] == gate["drawdown_path_sigma"]
     # Three windows over one fetch: the gate's, then 30 and 10 closes of it.
     assert [w["n"] for w in diag["windows"]] == [81, 30, 10]
-    assert len(db.statements) == 2  # one per call, not one per window
+    # Two close fetches (one per call), so three windows cost no extra query.
+    assert sum(1 for s in db.statements if "closed_at FROM" in s) == 2
 
 
 def test_diagnosis_separates_a_live_bleed_from_a_stale_cluster():
@@ -513,3 +519,38 @@ def test_worst_closes_carry_dates(capsys):
 def test_worst_closes_survive_a_null_date():
     rep = mon.diagnose_source(FakeDB({"s": [-0.4]}).cursor(), "s")
     assert rep["worst_closes"] == [{"pnl_pct": -40.0, "date": None}]
+
+
+def test_strategy_breakdown_separates_a_dragging_strategy(capsys):
+    """etf_all_strategies runs 7 strategies. A source-level WR of 3% cannot say
+    whether one of them is the problem, and the fix is per strategy."""
+    rows = [{"strategy": "etf_rsi2_pullback", "n": 22, "avg_pnl_pct": -2.4, "wins": 1},
+            {"strategy": "etf_faber_tactical", "n": 5, "avg_pnl_pct": 0.6, "wins": 3}]
+    rep = mon.diagnose_source(FakeDB({"etf_all_strategies": DEAD_SOURCE[:27]},
+                                     strategies={"etf_all_strategies": rows}).cursor(),
+                              "etf_all_strategies")
+    assert [s["strategy"] for s in rep["strategies"]] == ["etf_rsi2_pullback", "etf_faber_tactical"]
+    assert rep["strategies"][0]["wr"] == pytest.approx(1 / 22, abs=5e-4)
+    assert rep["strategies"][0]["net_pct"] == -2.4
+    mon.print_diagnosis([rep])
+    out = capsys.readouterr().out
+    # wr rounds to 3 decimals, so 1/22 prints as 4%, matching the gate's own wr.
+    assert "by strategy: etf_rsi2_pullback n=22 WR=4% net=-2.40%" in out
+
+
+def test_strategy_breakdown_is_optional(monkeypatch, capsys):
+    """A missing `strategy` column must warn, not fail the run - the diagnosis
+    block is evidence, and losing it would be worse than losing this line."""
+    class Boom(FakeDBCursor):
+        def execute(self, sql, params=None):
+            if "GROUP BY strategy" in sql:
+                self.db.statements.append(sql)
+                raise RuntimeError("Unknown column 'strategy'")
+            super().execute(sql, params)
+
+    db = FakeDB({"bond_scanner": DEAD_SOURCE[:30]})
+    rep = mon.diagnose_source(Boom(db), "bond_scanner")
+    assert rep["strategies"] == []
+    assert "Unknown column 'strategy'" in capsys.readouterr().err
+    mon.print_diagnosis([rep])
+    assert "by strategy" not in capsys.readouterr().out
