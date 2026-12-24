@@ -13,7 +13,11 @@ name: Ops - retire oversized docroot files (dry-run by default)
 #   riseoftheclaw/data/rf_model.pkl   6,661,081 B (.ca) / 6,568,281 B (torontoevent.net)
 #                                     / 24,917,401 B (tdotevent.ca, legacy copy)
 #   audit/data/dashboard_data.snapshot-2026-12-03.json   27,259,962 B on two hosts
-#   _QUARANTINE_2026-11-25/           365 MB quarantined tree, 403-served, zero references
+#   _QUARANTINE_2026-11-25/           365 MB quarantined tree - HELD, not a target:
+#                                     the owner ruled "keep every file" (Home-77). It
+#                                     is listed by `plan` and excluded from
+#                                     `delete-script`, and the Delete step asserts no
+#                                     rm line targets it.
 #   audit_dashboard/                  ~49 MB duplicate tree -> 301 + meta-refresh to /audit/
 #
 # WHY FTP FROM CI
@@ -51,8 +55,13 @@ permissions:
 # would re-upload the very tree this job is deleting. Its exclude list also now
 # skips these paths, so a later run cannot resurrect them.
 concurrency:
+  # Same literal group as mirror-site.yml: both write the same docroots, so they
+  # must never interleave. `queue: max` is required on EVERY member of a shared
+  # literal group -- with the default (`single`) a newer trigger cancels the other
+  # member's pending run. tests/test_concurrency_queue_policy.py pins this.
   group: mirror-site
   cancel-in-progress: false
+  queue: max
 
 env:
   TOOL: tools/ftp_docroot_retire.py
@@ -177,7 +186,14 @@ jobs:
               # Keep going: a target that is already gone (550) must not abort the rest.
               echo "set cmd:fail-exit no"
               echo "open -u \"$U\",\"$P\" \"$H\""
-              python3 "$TOOL" delete-script --scope "$scope" --root "$root"
+              # Owner-held paths (_QUARANTINE_2026-11-25, keep-every-file per Home-77)
+              # are excluded in the tool; this is the second lock on the same door.
+              dels="$(python3 "$TOOL" delete-script --scope "$scope" --root "$root")"
+              if printf '%s\n' "$dels" | grep -q '_QUARANTINE_'; then
+                echo "::error::delete-script names a HELD path (_QUARANTINE_) - refusing to run it"
+                exit 2
+              fi
+              printf '%s\n' "$dels"
               # The redirect is new content, not an idempotent delete: fail loudly on it.
               echo "set cmd:fail-exit yes"
               echo "mkdir -p $(python3 "$TOOL" remote --root "$root" --path audit_dashboard)"

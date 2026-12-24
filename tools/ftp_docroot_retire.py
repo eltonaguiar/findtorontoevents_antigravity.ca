@@ -89,6 +89,7 @@ class Op:
     kind: str
     expect_bytes: int | None
     note: str
+    held: bool = False  # listed for the record, never emitted into a delete/verify
 
 
 OPS = (
@@ -102,10 +103,14 @@ OPS = (
        "frozen 2026-12-03 backup, zero references"),
     Op(SCOPE_50WEBS, ROOT_TDO, "audit/data/dashboard_data.snapshot-2026-12-03.json", FILE, 27_259_962,
        "frozen 2026-12-03 backup, zero references"),
+    # HELD, not a target. The owner ruled on this tree (kanban Home-77): keep every
+    # file, delete nothing. It stays in the table so the size is on the record, but
+    # `held` keeps it out of delete-script / verify-script, so no `confirm=true` run
+    # can reach it. Releasing it is an owner decision plus a code edit, not a flag.
     Op(SCOPE_50WEBS, ROOT_CA, "_QUARANTINE_2026-11-25", TREE, 365_000_000,
-       "365 MB quarantined tree, 403-served, zero references"),
+       "HELD by owner (Home-77: keep every file) - listed, never deleted", held=True),
     Op(SCOPE_GODADDY, "", "_QUARANTINE_2026-11-25", TREE, 365_000_000,
-       "mirror of the .ca tree"),
+       "HELD by owner (Home-77: keep every file) - mirror of the .ca tree", held=True),
     Op(SCOPE_50WEBS, ROOT_CA, REDIRECT_DIR, DUMP, 49_000_000,
        "stale /audit_dashboard/ duplicate -> redirect"),
     Op(SCOPE_GODADDY, "", REDIRECT_DIR, DUMP, 49_000_000,
@@ -131,22 +136,26 @@ def groups() -> list[tuple[str, str]]:
     return seen
 
 
-def ops_for(scope: str, root: str) -> list[Op]:
-    return [op for op in OPS if op.scope == scope and op.root == root]
+def ops_for(scope: str, root: str, include_held: bool = False) -> list[Op]:
+    return [op for op in OPS
+            if op.scope == scope and op.root == root and (include_held or not op.held)]
 
 
 def plan_text() -> str:
     out = []
     for scope, root in groups():
         where = f"{scope}:/{root}" if root else f"{scope}:/ (FTP root is the docroot)"
-        ops = ops_for(scope, root)
-        total = sum(op.expect_bytes or 0 for op in ops if op.kind != REDIRECT)
-        out.append(f"## {where}  ({len(ops)} target(s), ~{total / 1e6:.1f} MB recorded)")
+        ops = ops_for(scope, root, include_held=True)
+        total = sum(op.expect_bytes or 0 for op in ops
+                    if op.kind != REDIRECT and not op.held)
+        out.append(f"## {where}  ({len(ops)} row(s), ~{total / 1e6:.1f} MB deletable)")
         for op in ops:
             size = f"{op.expect_bytes:>12,} B" if op.expect_bytes else " " * 12 + "  -"
-            out.append(f"  {op.kind:<8} {size}  {op.path:<52} {op.note}")
+            mark = "HELD " if op.held else ""
+            out.append(f"  {mark}{op.kind:<8} {size}  {op.path:<52} {op.note}")
         out.append("")
-    total = sum(op.expect_bytes or 0 for op in OPS if op.kind != REDIRECT)
+    total = sum(op.expect_bytes or 0 for op in OPS
+                if op.kind != REDIRECT and not op.held)
     out.append(f"TOTAL recorded: {total / 1e6:.1f} MB across {len(groups())} scope(s)")
     return "\n".join(out)
 
@@ -163,7 +172,11 @@ def remote(root: str, path: str) -> str:
 
 
 def delete_commands(scope: str, root: str) -> list[str]:
-    """lftp commands. Redirects are stored by the caller."""
+    """lftp commands. Redirects are stored by the caller.
+
+    Owner-held rows are skipped: this function is the ONLY place a delete line is
+    produced, so `held` here means no `confirm=true` run can reach that path.
+    """
     lines = []
     for op in ops_for(scope, root):
         target = remote(root, op.path)

@@ -64,6 +64,8 @@ import crypto_scan as cs  # noqa: E402
 import intrabar_sl_first as ib  # noqa: E402  - the SL-first resolver (not duplicated)
 
 ROOT = os.path.dirname(HERE)
+# Tracked copy deleted 2026-12-24; read it from the ref it lives in with
+# `--snapshot-git subq/ml-scan-2026-12-03:audit_dashboard/data/dashboard_data.snapshot-2026-12-03.json`
 DEFAULT_SNAPSHOT = "audit_dashboard/data/dashboard_data.snapshot-2026-12-03.json"
 DEFAULT_STATE = os.path.join("updates", "papertrade", "pod_b_forward_paper_state.json")
 EXCLUDED_STRATEGY = "luxalgo_confluence"

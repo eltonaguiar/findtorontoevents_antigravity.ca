@@ -45,8 +45,8 @@ they are historical changelog entries and were left alone.
 | Target | Decision | Why |
 |---|---|---|
 | `riseoftheclaw/data/rf_model.pkl` | **stop publishing + delete remote** | Zero HTTP consumers: `rg '\.pkl'` over shipped pages finds nothing. It reached the docroots only because each deploy did `cp -r KIMI_RISEOFTHECLAW/data/*` then uploaded a directory glob. `KIMI_RISEOFTHECLAW/data/rf_model.pkl` is gitignored (`.gitignore:286`) and absent at HEAD. The 24.9 MB `tdotevent.ca` copy is legacy: no workflow publishes `riseoftheclaw/` there. |
-| `audit/data/dashboard_data.snapshot-2026-12-03.json` | **delete** (both hosts + the tracked copy) | A frozen dated backup with zero repository references, re-sent to two hosts on every run by a bare `*.json` glob — 81.8 MB per run for a file dated 2026-12-03. |
-| `/_QUARANTINE_2026-11-25/` | **delete** | 365 MB, 403-served, zero references. |
+| `audit/data/dashboard_data.snapshot-2026-12-03.json` | **delete** (both hosts + the tracked copy) | A frozen dated backup re-sent to two hosts on every run by a bare `*.json` glob — 81.8 MB per run for a file dated 2026-12-03. No tracked producer writes a `dashboard_data.snapshot-*` file, so the deleted copy cannot be regenerated; the blob remains at `subq/ml-scan-2026-12-03`. `trading_scan/pod_b_rerun.py` and `trading_scan/pod_b_forward_paper.py` both defaulted to the removed path — `pod_b_rerun.py` now fails with the `git show` recipe instead of a bare `FileNotFoundError`, and `pod_b_forward_paper.py` already had `--snapshot-git` plus an existence check. Neither script runs from CI. |
+| `/_QUARANTINE_2026-11-25/` | **HELD — not deleted** | Owner decision (kanban Home-77): keep every file. It is listed by `plan` for the size record and marked `held`, so `delete-script` never emits an `rm` for it and the workflow's Delete step refuses to run if one appears. Removing it is an owner decision plus a code edit, not a `confirm` flag. |
 | `audit_dashboard/` (remote) | **retire → 301 + meta-refresh to `/audit/`** | See the two truncation rows above. Replaced by a redirect rather than a bare 404 so deep links and bookmarks still land. |
 | `/audit/data/dashboard_payload.json` | **keep** | Fetched by `audit_dashboard/summary.html:413` and `funds.html:1500-1502`; 29.9 MB → 1.27 MB over the wire via `audit_dashboard/.htaccess` deflate. |
 | `/audit/data/dashboard_data.json` | **keep** | The primary payload (`index.html:951`, `template.html:3438-3470`, `dashboard_freshness.js:114`). |
@@ -68,14 +68,28 @@ next cron tick.
   `find … -name '*.pkl' -delete` on `deploy_riseoftheclaw/riseoftheclaw/data`
   before the directory upload.
 - `.github/workflows/audit-dashboard.yml` — all three `_snap` blocks (one per
-  host) removed; the snapshot file is `git rm`'d. `grep -c "snapshot-"` is 0.
+  host) removed; the snapshot file is `git rm`'d. No writer of a
+  `dashboard_data.snapshot-*` file is left anywhere in the repo — three scripts
+  still *name* the path (`trading_scan/pod_b_rerun.py`,
+  `trading_scan/pod_b_forward_paper.py`, `tools/fetch_audit_dashboard_snapshot.py`)
+  and the retire tool lists the two remote copies, but none of them produces it.
+  `pod_b_rerun.py` now refuses with the `git show` recipe instead of a raw
+  `FileNotFoundError`; `pod_b_forward_paper.py` already had `--snapshot-git`
+  and an existence check.
 - `tools/deploy_to_ftp.py::deploy_audit_dashboard` — the five
   `for prefix in ("audit", "audit_dashboard")` loops collapsed to `/audit/`
   only, so the retired mirror cannot be re-created by the audit-only deploy.
 - `.github/workflows/deploy-competition-to-site.yml` — the diff-gate sentinel,
   both lftp blocks (50webs and tdotevent) and the concurrency comment now point
   at `/audit/`; the `BLUEPRINT.md` / `LEARNINGS.md` puts are gone (those two
-  were linked to GitHub blobs, not to the served copies).
+  were linked to GitHub blobs, not to the served copies). The `#2641` self-match
+  `paths` entry is untouched — dropping it would make an edit to this file unable
+  to trigger it, which `tests/test_workflow_self_match.py` pins.
+- `mirror-site.yml` and `docroot-retire.yml` both declare
+  `concurrency: group: mirror-site`, so both carry `queue: max`: with the default
+  (`single`) each member holds one pending run and a newer trigger cancels the
+  other's, which is the silent-skip failure
+  `tests/test_concurrency_queue_policy.py` pins.
 - `mirror-site.yml` — `--exclude='^audit_dashboard/'`, `--exclude='^_QUARANTINE_'`,
   `--exclude-glob=*.pkl`, `--exclude-glob=dashboard_data.snapshot-*` on the
   download mirror and both reverse mirrors. Without this the 6-hourly full-site
@@ -101,8 +115,12 @@ Design points that matter, each exercised below:
 
 - **Idempotent deletes.** `rm -f` / `rm -r -f` tolerate a missing path, and
   `set cmd:fail-exit no` keeps one already-gone target from aborting the rest.
-  This is required: 50webs answers 403 for `_QUARANTINE_2026-11-25/`, and a
-  missing sibling 403s too, so the 403 was never evidence either way.
+  This is not about the owner-held tree: 50webs answers 403 for any path it will
+  not serve, so a 403 was never evidence either way.
+- **One target family is owner-held.** `_QUARANTINE_2026-11-25/` carries
+  `held=True` in the `Op` table: `plan` prints it with a `HELD` mark, and
+  `delete-script` / `verify-script` skip it, so no delete line can name it.
+  The workflow asserts the same property on the generated script before running it.
 - **`audit_dashboard/` is a `dump`, not a `tree`.** The redirect needs the
   directory to exist again, so "the directory is gone" is the wrong post-condition.
   The check instead probes the seven artifacts that used to be served there
@@ -134,10 +152,11 @@ Tool, no network (`python tools/ftp_docroot_retire.py …`):
 
 | Command | Expected | Result |
 |---|---|---|
-| `plan` | 3 scopes, 13 targets, ~920.7 MB recorded | matches |
+| `plan` | 3 scopes, 13 rows (2 HELD), ~190.7 MB deletable | matches |
 | `groups` | `50webs\tfindtorontoevents.ca`, `godaddy\t`, `50webs\ttdotevent.ca` | matches |
-| `delete-script --scope 50webs --root findtorontoevents.ca` | `rm -f …rf_model.pkl`, `rm -r -f _QUARANTINE_2026-11-25`, `rm -r -f audit_dashboard` | matches |
-| `verify-script --scope godaddy` | 12 `ls -l` (2 files, 1 tree, 7 probes, 2 redirects) + 1 `find -l 2` | matches |
+| `delete-script --scope 50webs --root findtorontoevents.ca` | `rm -f …rf_model.pkl`, `rm -r -f audit_dashboard` — and **no** `_QUARANTINE_` line | matches |
+| `verify-script --scope godaddy` | 11 `ls -l` (2 files, 7 probes, 2 redirects), no `find` (the tree is held) | matches |
+| `verify-script --scope 50webs --root findtorontoevents.ca` | 10 `ls -l` (1 file, 7 probes, 2 redirects), no `find` (the tree is held) | matches |
 | `verify-script --scope 50webs --root tdotevent.ca` | 2 `ls -l`, no `find` (that root has no tree target) | matches |
 | `redirect --host torontoevent.net` | both files, host substituted | matches |
 
@@ -148,7 +167,7 @@ Tool, no network (`python tools/ftp_docroot_retire.py …`):
 |---|---|---|
 | everything gone, redirects present | rc=0 | rc=0 ×3 |
 | `rf_model.pkl` survived | rc=1 | rc=1 ×3 |
-| `_QUARANTINE_2026-11-25/` survived (`find` lists a child) | rc=1 | rc=1 ×2 (only .ca and GoDaddy carry it) |
+| `_QUARANTINE_2026-11-25/` present (`find` lists a child) | rc=0 (held: never verified, never deleted) | rc=0 ×2 |
 | one redirect missing | rc=1 | rc=1 ×2 |
 | `data/dashboard_data.json`, `BLUEPRINT.md` or `funds.html` survived under `audit_dashboard/` | rc=1 naming the artifact | rc=1 each |
 | log truncated mid-session / empty log | rc=3 | rc=3 |
