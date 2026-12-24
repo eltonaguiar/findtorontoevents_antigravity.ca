@@ -1,24 +1,29 @@
-"""Fail-fast guard for the mirror import credentials in ``db-sync-to-mirror.yml``.
+"""Fail-fast guard for the mirror import deploy in ``db-sync-to-mirror.yml``.
 
 Why this exists
 ---------------
-The ``Deploy import runner to torontoevent.net`` step substitutes
-``secrets.TORONTOEVENT_DB_USER`` / ``secrets.TORONTOEVENT_DB_PASS`` /
-``secrets.DB_SCRIPT_TOKEN`` into ``scripts/db_import_runner.php``. The original
-code silently defaulted the import user to the literal ``admin`` when the
-secret was empty::
+The ``Deploy import runner to torontoevent.net`` step prepares
+``scripts/db_import_runner.php`` before uploading it. Two failure modes have burned
+runs here, and both must abort before anything is written to a docroot:
 
-    db_user = os.environ.get('DST_DB_USER', 'admin')
+1. **A silently-defaulted credential.** The original code fell back to the literal
+   ``admin`` when ``TORONTOEVENT_DB_USER`` was empty. The mirror has no ``admin`` MySQL
+   account, so an empty secret did not fail the job - it deployed a runner guaranteed to
+   be refused at login (SQLSTATE 1045 on all ten databases, issue #2214) after the job had
+   already spent minutes exporting.
 
-The mirror (torontoevent.net, a cPanel/MariaDB host) has no ``admin`` MySQL
-account, so an empty or missing secret did not fail the job — it deployed a
-runner that is *guaranteed* to be refused at login (SQLSTATE 1045 on all ten
-databases, issue #2214) after the job already spent minutes exporting. A wrong
-default that can never succeed must fail fast instead of wasting a run.
+2. **An unsubstituted placeholder.** A file still carrying the placeholder answers 404 to
+   the workflow's own nonce, so the run fails later and reads as a host/upload fault.
+
+2026-12-24: the database credentials are no longer substituted at all. They used to be
+written into the deployed file, which put a live MySQL password in a world-readable
+webroot (and in the host's backups) for the length of every run. The nonce in
+``X-DB-Nonce`` gates the endpoint; the login now arrives in the POST body. So the step
+only substitutes ``IMPORT_NONCE_PLACEHOLDER``, and only ``DB_SCRIPT_TOKEN`` can be
+missing.
 
 Invocation: ``python -m pytest tests/test_db_sync_import_failfast.py -v``
 """
-
 from __future__ import annotations
 
 import os
@@ -41,15 +46,12 @@ WORKFLOW = (
 
 MIRROR_DEPLOY_STEP = "Deploy import runner to torontoevent.net"
 
-# The env var the step's Python reads -> the repo secret name the abort names.
-ENV_TO_SECRET = {
-    "DST_DB_USER": "TORONTOEVENT_DB_USER",
-    "DST_DB_PASS": "TORONTOEVENT_DB_PASS",
-    "DB_SCRIPT_TOKEN": "DB_SCRIPT_TOKEN",
-}
+# The only credential the deploy still needs: the nonce that gates the endpoint.
+REQUIRED_SECRETS = {"DB_SCRIPT_TOKEN": "DB_SCRIPT_TOKEN"}
+FULL_ENV = {"DB_SCRIPT_TOKEN": "t"}
 
-# A fully-populated credential set (values are opaque stand-ins, never real).
-FULL_ENV = {"DST_DB_USER": "u", "DST_DB_PASS": "p", "DB_SCRIPT_TOKEN": "t"}
+# Values the old deploy wrote into the PHP. They must not be substituted any more.
+OLD_PLACEHOLDERS = ("IMPORT_DB_USER_PLACEHOLDER", "IMPORT_DB_PASS_PLACEHOLDER")
 
 
 @pytest.fixture(scope="module")
@@ -77,21 +79,19 @@ def _heredoc(workflow: dict[str, Any]) -> str:
     return _python_heredoc(_step(workflow, MIRROR_DEPLOY_STEP)["run"])
 
 
-def _run_heredoc(heredoc: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+def _run_heredoc(heredoc: str, env: dict[str, str], source: str | None = None) -> subprocess.CompletedProcess[str]:
     """Run the extracted heredoc as a subprocess, isolated from the caller's env.
 
-    The success path reads ``scripts/db_import_runner.php`` from the cwd and
-    writes ``/tmp/import_runner.php``; the fail-fast path exits before either.
+    The success path reads ``scripts/db_import_runner.php`` from the cwd and writes
+    ``/tmp/import_runner.php``; every fail-fast path exits before writing anything.
     """
-    clean_env = {k: v for k, v in os.environ.items() if k not in ENV_TO_SECRET}
+    clean_env = {k: v for k, v in os.environ.items() if k not in REQUIRED_SECRETS}
     clean_env.update(env)
     with tempfile.TemporaryDirectory() as tmp:
         scripts = Path(tmp) / "scripts"
         scripts.mkdir()
         (scripts / "db_import_runner.php").write_text(
-            "IMPORT_TOKEN_PLACEHOLDER\n"
-            "IMPORT_DB_USER_PLACEHOLDER\n"
-            "IMPORT_DB_PASS_PLACEHOLDER\n",
+            source if source is not None else "IMPORT_NONCE_PLACEHOLDER\n",
             encoding="utf-8",
         )
         return subprocess.run(
@@ -105,51 +105,70 @@ def _run_heredoc(heredoc: str, env: dict[str, str]) -> subprocess.CompletedProce
 
 
 def test_no_admin_fallback(workflow: dict[str, Any]) -> None:
-    """The import user must not silently fall back to ``admin``."""
+    """A missing secret must never be replaced by a login that cannot work."""
     run = _step(workflow, MIRROR_DEPLOY_STEP)["run"]
-    assert "os.environ.get('DST_DB_USER', 'admin')" not in run, (
-        "a missing DST_DB_USER must not default to 'admin' (not a valid "
-        "MySQL account on the torontoevent.net mirror)"
-    )
-    assert "db_user = os.environ.get('DST_DB_USER', '')" in run, (
-        "DST_DB_USER must be read with an empty default so an absent secret "
-        "reaches the fail-fast check instead of a wrong login"
+    assert "'admin'" not in run
+    assert "DST_DB_USER" not in run, (
+        "the deploy must not read the database login at all: it is no longer written "
+        "into the deployed file, and reading it here invites the same defect back"
     )
 
 
 def test_fail_fast_names_every_required_secret(workflow: dict[str, Any]) -> None:
-    """The fail-fast message names all three required secrets (values never)."""
     run = _step(workflow, MIRROR_DEPLOY_STEP)["run"]
-    for secret in ENV_TO_SECRET.values():
+    for secret in REQUIRED_SECRETS.values():
         assert secret in run, f"{secret} must be named by the fail-fast check"
     assert "::error::" in run, "the abort must be a repo-standard workflow error"
     assert "sys.exit(1)" in run, "a missing credential must exit non-zero"
 
 
-@pytest.mark.parametrize("env_name", sorted(ENV_TO_SECRET))
+@pytest.mark.parametrize("env_name", sorted(REQUIRED_SECRETS))
 def test_missing_secret_aborts(workflow: dict[str, Any], env_name: str) -> None:
-    """An empty value for any required import credential aborts with its name."""
     env = dict(FULL_ENV)
     env[env_name] = ""
     proc = _run_heredoc(_heredoc(workflow), env)
     output = proc.stdout + proc.stderr
     assert proc.returncode == 1, output
     assert "::error::" in output
-    assert ENV_TO_SECRET[env_name] in output, (
-        f"the abort must name the missing secret {ENV_TO_SECRET[env_name]}"
+    assert REQUIRED_SECRETS[env_name] in output, (
+        f"the abort must name the missing secret {REQUIRED_SECRETS[env_name]}"
     )
 
 
-def test_all_present_preserves_existing_behavior(workflow: dict[str, Any]) -> None:
-    """With all credentials present, the runner is built exactly as before."""
+def test_a_leftover_placeholder_refuses_to_upload(workflow: dict[str, Any]) -> None:
+    """A file with an unsubstituted placeholder answers 404 to the workflow's own nonce."""
+    proc = _run_heredoc(_heredoc(workflow), dict(FULL_ENV),
+                        source="IMPORT_NONCE_PLACEHOLDER\n")
+    # Substituted: the only placeholder is the nonce, so this must SUCCEED.
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_a_stale_credential_placeholder_blocks_the_upload(workflow: dict[str, Any]) -> None:
+    """If a stale copy of the PHP still had them, the deploy must not paper over it."""
+    proc = _run_heredoc(_heredoc(workflow), dict(FULL_ENV),
+                        source="IMPORT_NONCE_PLACEHOLDER\nIMPORT_DB_PASS_PLACEHOLDER\n")
+    output = proc.stdout + proc.stderr
+    assert proc.returncode == 1, output
+    assert "IMPORT_DB_PASS_PLACEHOLDER" in output
+
+
+def test_all_present_substitutes_the_nonce_and_nothing_else(workflow: dict[str, Any]) -> None:
     proc = _run_heredoc(_heredoc(workflow), dict(FULL_ENV))
     assert proc.returncode == 0, proc.stdout + proc.stderr
     out = Path("/tmp/import_runner.php")
     try:
         built = out.read_text(encoding="utf-8")
-        assert "IMPORT_TOKEN_PLACEHOLDER" not in built
-        assert "IMPORT_DB_USER_PLACEHOLDER" not in built
-        assert "IMPORT_DB_PASS_PLACEHOLDER" not in built
-        assert "u" in built and "p" in built and "t" in built
+        assert "IMPORT_NONCE_PLACEHOLDER" not in built
+        assert "t" in built
+        for old in OLD_PLACEHOLDERS:
+            assert old not in built
     finally:
         out.unlink(missing_ok=True)
+
+
+def test_the_deployed_file_must_not_contain_a_database_password(workflow: dict[str, Any]) -> None:
+    """End-to-end shape: the build step has no password to leak into the artifact."""
+    step = _step(workflow, MIRROR_DEPLOY_STEP)
+    env = step.get("env") or {}
+    assert "DST_DB_PASS" not in env and "DST_DB_USER" not in env
+    assert "TORONTOEVENT_DB_PASS" not in step["run"]

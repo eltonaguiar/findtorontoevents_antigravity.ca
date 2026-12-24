@@ -4,27 +4,59 @@
  * Server-side DB import helper — deployed temporarily by GitHub Actions.
  * Supports POST body or file mode (FTP-uploaded dumps read from disk).
  *
- * Usage:
- *   POST  /_db_import_tmp.php  (JSON body: token, db, dump)
- *   GET   /_db_import_tmp.php?token=X&db=NAME&file=1  (reads _sync_dumps/NAME.b64gz)
- *   GET   /_db_import_tmp.php?token=X&db=__diag__      (diagnostics)
+ * Usage (the nonce travels in the X-DB-Nonce request header, never in the URL):
+ *   POST  /_db_import_tmp.php  (JSON body: user, pass, db, dump)
+ *   POST  /_db_import_tmp.php?db=NAME&file=1  (reads _sync_dumps/NAME.b64gz)
+ *   POST  /_db_import_tmp.php?db=__diag__     (diagnostics)
+ *   POST  /_db_import_tmp.php?db=__diag__&dbs=a,b  (write-permission probe)
  */
 
 @set_time_limit(300);
 @ini_set('max_execution_time', '300');
 
 // -- Authentication --
+// A nonce in the REQUEST HEADER, not a query token.
+//
+// 2026-12-24: this script used to take `?token=` and answer a mismatch with
+// `403 {"error":"Forbidden"}`. Both halves were wrong. A token in the URL lands in the
+// host's access log and every proxy log on the way, and a 403 with a JSON body PROVES
+// a file exists at this path - that 21-byte reply is how the exposure was confirmed
+// from outside (findtorontoevents.ca/db_export_tmp.php, 2026-12-24T20:23:02Z). A
+// mismatch now answers 404 with an EMPTY body, indistinguishable from the host's
+// reply for a path that is not there.
 $raw   = file_get_contents('php://input');
 $_decoded = json_decode($raw, true);
 $input = is_array($_decoded) ? $_decoded : array();
 
-$expected_token = 'IMPORT_TOKEN_PLACEHOLDER';
-$provided_token = isset($input['token']) ? $input['token'] : (isset($_GET['token']) ? $_GET['token'] : '');
+// Replaced with secrets.DB_SCRIPT_TOKEN at deploy time. A file still carrying the
+// placeholder refuses to run: it matches no nonce, and the deploy step asserts the
+// substitution before uploading.
+$expected_nonce = 'IMPORT_NONCE_PLACEHOLDER';
+$provided_nonce = isset($_SERVER['HTTP_X_DB_NONCE'])
+    ? (string)$_SERVER['HTTP_X_DB_NONCE']
+    : '';
 
-if ($expected_token === '' || substr($expected_token, 0, 7) === 'IMPORT_' || $expected_token !== $provided_token) {
-    header('HTTP/1.1 403 Forbidden');
-    header('Content-Type: application/json');
-    echo json_encode(array('error' => 'Forbidden'));
+// PHP 5.2 compatible constant-time compare (hash_equals() needs 5.6, and this host is
+// shared). Length and emptiness are checked first, then every byte is XORed so the
+// reply time does not depend on how many leading characters matched.
+function _safe_str_equals($a, $b) {
+    if (!is_string($a) || !is_string($b) || $a === '' || strlen($a) !== strlen($b)) {
+        return false;
+    }
+    $diff = 0;
+    $len = strlen($a);
+    for ($i = 0; $i < $len; $i++) {
+        $diff |= ord($a[$i]) ^ ord($b[$i]);
+    }
+    return $diff === 0;
+}
+
+if (substr($expected_nonce, 0, 7) === 'IMPORT_'
+    || !_safe_str_equals($expected_nonce, $provided_nonce)) {
+    header('HTTP/1.1 404 Not Found');
+    // An unknown path on this host answers with Apache's own HTML page. Sending no
+    // body at all keeps the reply from advertising a PHP file here.
+    header('Content-Length: 0');
     exit;
 }
 
@@ -39,8 +71,21 @@ if ($expected_token === '' || substr($expected_token, 0, 7) === 'IMPORT_' || $ex
 // The bidirectional sync (db-sync-bidirectional.yml) uses 'localhost' successfully.
 // This avoids ERROR 1044 (Access denied for user to database) on 5 of 8 databases.
 $db_host = 'localhost';
-$db_user = 'IMPORT_DB_USER_PLACEHOLDER';
-$db_pass = 'IMPORT_DB_PASS_PLACEHOLDER';
+// The credentials arrive in the request body, never in this file. The deployer used to
+// write both into the PHP, which meant a database password sat in a world-readable
+// webroot for the length of every run - readable by any process that can read the
+// docroot and by the host's own backups. The nonce alone gates the endpoint; the
+// login is only ever in memory.
+$db_user = isset($input['user']) ? (string)$input['user'] : '';
+$db_pass = isset($input['pass']) ? (string)$input['pass'] : '';
+
+if ($db_user === '' || $db_pass === '') {
+    // Reachable only after a valid nonce, so this cannot be used to probe the path.
+    header('HTTP/1.1 400 Bad Request');
+    header('Content-Type: application/json');
+    echo json_encode(array('error' => 'Missing database credentials'));
+    exit;
+}
 
 $dbname    = isset($input['db'])   ? $input['db']   : (isset($_GET['db']) ? $_GET['db'] : '');
 $dump_b64  = isset($input['dump']) ? $input['dump'] : '';
