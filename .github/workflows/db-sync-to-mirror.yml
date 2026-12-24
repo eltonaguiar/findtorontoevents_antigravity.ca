@@ -38,7 +38,11 @@ jobs:
   sync-databases:
     name: "Sync databases to torontoevent.net"
     runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 45
+    # 2026-12-24: was 45. Runs 252 (2026-12-23) and 253 (2026-12-24) were both
+    # killed at exactly 45m0s inside "Export databases", so Upload and Import
+    # were SKIPPED and nothing was mirrored for two straight days - and GitHub
+    # records the conclusion as `cancelled`, so no alert ever fired.
+    timeout-minutes: 90
 
     steps:
       # The configured runner label points at a REUSED self-hosted workspace. actions/checkout
@@ -349,10 +353,25 @@ jobs:
           DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
         run: |
           mkdir -p /tmp/db_sync
-          echo " Exporting databases from findtorontoevents.ca (one at a time)..."
+          echo " Exporting databases from findtorontoevents.ca (one database at a time, ${EXPORT_MAX_WORKERS:-4} tables in parallel, budget ${EXPORT_BUDGET_S:-3600}s)..."
 
           python3 - <<'PYEOF'
           import urllib.request, json, os, time, sys, gzip, base64
+          from concurrent.futures import ThreadPoolExecutor
+
+          # 2026-12-24: this step fetched every table of every database strictly one
+          # at a time, and each request may burn 3 attempts x 300 s timeout plus
+          # 2 x 10 s backoff (~15 min) before it gives up on ONE table. With 8
+          # databases that is unbounded, which is how runs 252 and 253 died at the
+          # job cap mid-export. Two fixes: fetch tables concurrently, and stop
+          # starting new tables once EXPORT_BUDGET_S is spent so Upload and Import
+          # still run on what was exported instead of the whole job being cancelled.
+          START = time.time()
+          MAX_WORKERS = int(os.environ.get('EXPORT_MAX_WORKERS', '4'))
+          BUDGET_S = int(os.environ.get('EXPORT_BUDGET_S', str(60 * 60)))
+
+          def elapsed() -> str:
+              return f"{time.time() - START:.0f}s"
 
           token = os.environ.get('DB_SCRIPT_TOKEN', '')
           base_url = "https://findtorontoevents.ca/db_export_tmp.php"
@@ -413,28 +432,48 @@ jobs:
               print(f"   {len(tables)} table(s): {', '.join(tables[:6])}"
                     + (" ..." if len(tables) > 6 else ""))
 
-              chunks = []
-              table_errors = []
-              for table in tables:
+              def _fetch_table(table):
                   key = f"{dbname}.{table}"
                   data, err = fetch_json(
                       f"{base_url}?token={token}&db={dbname}&table={table}",
                       label=f"{key}")
                   if data is None:
-                      table_errors.append(f"{key}: {err}")
-                      continue
+                      return table, None, f"{key}: {err}"
                   dumps = data.get('dumps') or {}
                   b64 = dumps.get(key) or dumps.get(dbname)
                   if not b64:
-                      table_errors.append(f"{key}: not in response ({list(dumps)[:3]})")
-                      continue
+                      return table, None, f"{key}: not in response ({list(dumps)[:3]})"
                   try:
-                      chunks.append(gzip.decompress(base64.b64decode(b64)))
+                      return table, gzip.decompress(base64.b64decode(b64)), None
                   except Exception as exc:
-                      table_errors.append(f"{key}: decode failed: {exc}")
+                      return table, None, f"{key}: decode failed: {exc}"
+
+              table_errors = []
+              got = {}
+              skipped = []
+              for i in range(0, len(tables), MAX_WORKERS):
+                  if time.time() - START > BUDGET_S:
+                      skipped = tables[i:]
+                      break
+                  wave = tables[i:i + MAX_WORKERS]
+                  with ThreadPoolExecutor(max_workers=len(wave)) as pool:
+                      for table, chunk, err in pool.map(_fetch_table, wave):
+                          if err:
+                              table_errors.append(err)
+                          else:
+                              got[table] = chunk
+              # Table order is preserved so the dump file stays comparable with the
+              # dump it replaces; pool.map already returns in wave order.
+              chunks = [got[t] for t in tables if t in got]
+              if skipped:
+                  msg = (f"{dbname}: {len(skipped)} of {len(tables)} table(s) skipped - "
+                         f"export budget of {BUDGET_S}s spent after {elapsed()}")
+                  table_errors.append(msg)
+                  print(f"   {msg}")
 
               if not chunks:
                   errors.append(f"{dbname}: no tables exported ({table_errors[:3]})")
+                  print(f"   {dbname}: nothing exported after {elapsed()}")
                   continue
 
               sql = b"\n".join(chunks)
@@ -443,7 +482,7 @@ jobs:
                   f.write(base64.b64encode(gzip.compress(sql, 9)).decode('ascii'))
               size_kb = os.path.getsize(out_path) / 1024
               print(f"   {dbname}: {len(chunks)}/{len(tables)} tables, {len(sql)/1048576:.1f} MB SQL "
-                    f"-> {size_kb:.1f} KB (compressed)")
+                    f"-> {size_kb:.1f} KB (compressed), {elapsed()} total")
               if table_errors:
                   print(f"   {dbname}: partial - {table_errors[:3]}")
                   errors.append(f"{dbname}: partial, {len(table_errors)} table(s) failed")
@@ -451,12 +490,19 @@ jobs:
                   exported += 1
 
           print(f"\n{'='*50}")
-          print(f"Total exported: {exported}/{len(databases)}")
+          print(f"Total exported: {exported}/{len(databases)} in {elapsed()}")
           if errors:
               print(f"Errors: {errors}")
+              # A partially exported database is still uploaded and imported, so
+              # without an annotation the run looks clean while the mirror is stale.
+              for e in errors[:20]:
+                  print(f"::warning title=db-sync partial::Export problem: {e}")
           if exported == 0:
               print(" No databases exported  aborting")
               sys.exit(1)
+          if errors:
+              print("::warning title=db-sync incomplete::the mirror was synced from an "
+                    "incomplete export - see Errors above")
           PYEOF
 
       #  Upload dumps to target via FTP (avoids HTTP 413 body limit) 
