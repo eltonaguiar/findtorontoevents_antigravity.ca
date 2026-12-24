@@ -33,6 +33,7 @@ import re
 import subprocess
 import textwrap
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -110,7 +111,7 @@ class _Resp(io.BytesIO):
 
 def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
                 budget_s=None, workers=4, whole_dump=False, table_timeout_s=None,
-                stale_dumps=()):
+                stale_dumps=(), dead_tables=()):
     """Execute the workflow's real export block against a fake export endpoint.
 
     ``whole_dump=True`` makes the endpoint behave like the real
@@ -120,6 +121,9 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
     ``stale_dumps`` plants files where an earlier run on the same (reused,
     self-hosted) runner would have left them, before the step's own shell
     preamble runs.
+
+    ``dead_tables`` makes the endpoint answer HTTP 500 for those tables on every
+    attempt, which is what ``at_local_picks`` does on the live host.
     """
     calls: list[tuple[str, str]] = []
     timeouts: list[object] = []
@@ -131,6 +135,8 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
         table = q.get("table", ["<list>"])[0]
         calls.append((db, table))
         timeouts.append(timeout)
+        if table in dead_tables:
+            raise urllib.error.HTTPError(url, 500, "Internal Server Error", {}, None)
         if whole_dump:
             body = b"".join(f"INSERT INTO {t} VALUES (1);\n".encode() for t in TABLES[db])
             payload = {
@@ -202,6 +208,56 @@ def test_full_export_writes_every_database_and_keeps_table_order(tmp_path, monke
     assert positions == sorted(positions), "table order in the dump is no longer stable"
     # one list_tables call per database, then one request per table
     assert len(calls) == len(TABLES) + sum(len(v) for v in TABLES.values()), calls
+
+
+def test_a_permanently_dead_table_does_not_cost_the_rest_of_its_database(tmp_path, monkeypatch):
+    """Run 51603216130 exported 79 of 477 stocks tables and blamed the host.
+
+    ``at_local_picks`` answers HTTP 500 on every attempt. It arrived in a wave with
+    ``at_local_pnl_backfill_log``, which answers 500 too, so the pass took that pair
+    as a refusal window, dropped to one lane, then read the next lone refusal as the
+    same window and stepped aside - deferring 394 healthy tables it never sent. The
+    step now asks for one table it has not sent yet: when that lands, the refusal is
+    the table's own and the pass keeps going.
+
+    ``time.sleep`` is neutralized: the ladder's pauses are minutes long and the
+    behaviour under test is which branches run, not how long they nap for.
+    """
+    slept: list[float] = []
+    monkeypatch.setattr(time, "sleep", slept.append)
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=1, dead_tables=("h2", "h3"))
+    # A partial export is never reported as a clean one - the two dead tables are
+    # still named, and the three healthy tables of the same database are on disk.
+    assert exit_code == 0, text
+    assert "7/8" in text, text
+    assert "::warning title=db-sync partial::" in text, text
+    assert "ejaguiar1_stocks: partial, 2 table(s) failed" in text, text
+    sql = gzip.decompress(
+        base64.b64decode((tmp_path / "db_sync" / "ejaguiar1_stocks.b64gz").read_text())
+    ).decode()
+    for healthy in ("h1", "h4", "h5"):
+        assert f"INSERT INTO {healthy} " in sql, f"{healthy} was never exported: {text}"
+    # The second dead table is the one that used to end the pass: the first is caught
+    # by the lone-500 path, the second only by asking a different table.
+    assert "per-table failure, continuing" in text, text
+
+
+def test_a_real_refusal_window_is_still_waited_out(tmp_path, monkeypatch):
+    """The probe must not turn a refusing host into a pile of per-table failures.
+
+    Every table answers 500 here, so the one-table probe answers 500 too and the
+    pass has to keep the old read: step aside, wait the ladder out, report the
+    tables as still failing. If the probe ever ignored its own refusal, a 13-minute
+    window would be recorded as 400 broken tables and the ladder would be skipped.
+    """
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=1, dead_tables=TABLES["ejaguiar1_stocks"])
+    assert "per-table failure, continuing" not in text, text
+    assert "retrying" in text and "still failing on 5xx" in text, text
+    assert "nothing exported" in text, text
+    assert "::warning title=db-sync incomplete::" in text, text
 
 
 def test_slow_table_is_skipped_by_budget_and_the_export_still_finishes(tmp_path, monkeypatch):
