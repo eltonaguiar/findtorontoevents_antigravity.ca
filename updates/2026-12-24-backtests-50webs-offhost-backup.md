@@ -65,8 +65,19 @@ All of the following ran against the real server from gx10, with the real creden
 - **Restore:** `RESTORE OK: ejaguiar1_backtests.pattern_trials — 3644 rows match the dump manifest`,
   plus a column-count match, loaded into the scratch container.
 - **Reconcile:** `COUNTS OK: all 10822 dumped rows reconcile with the source`.
-- **Sharded big table:** see the run recorded below — the shard count and total row count must add
-  up to 34,619,507.
+- **Sharded big table:** 20 shards (19 x 2,000,000 rows + a 585,709-row tail), **38,585,709 rows**,
+  2,912 MB of gzip, **3,215 s (54 min)**, `EXPORTED 1/1 databases`, exit 0. The dumper then wrote a
+  21st file header, found no rows past the last key, discarded it and said so
+  (`::warning title=Removed partial dump::bt_backtest_trades.part021.sql.gz`) — the loop terminates on
+  an empty shard by design, and a 0-row shard never survives.
+- **Row counts reconcile to the source:** `COUNTS OK: all 38596531 dumped rows reconcile with the
+  source`, with `bt_backtest_trades dump 38585709 / source 38585709 / +0 rows since the dump`. That
+  is the check that catches a dump stopping early; it compares every shard's summed count to the
+  live `COUNT(*)`.
+- **Shard integrity:** completed shards pass `gzip -t` and end with
+  `-- end table \`bt_backtest_trades\` shard N rows=2000000`, so each is a bounded, complete shard
+  rather than a truncated file. Shard headers show keyset pagination working across id gaps
+  (`shard 15: id > 30016966` after `shard 14` ended at 28,000,000 — the table has 47,253 missing ids).
 - **Offline tests:** `python -m pytest tests/test_db_dump_backtests.py -q` → 27 passed. They pin the
   manifest contents, the out-of-space abort (and that no partial file survives it), the
   partial-dump removal, shard boundaries (no overshoot past `--shard-rows`), the single-`DROP TABLE`
@@ -75,23 +86,39 @@ All of the following ran against the real server from gx10, with the real creden
 
 ## Storage cost and one accepted risk
 
-Artifacts are retained 14 days. A full run is ~1.7 GiB (big table) + 0.4 MB, so steady state is
-~23 GB of artifact storage. **The repository is public and artifact storage for public repositories
-is not billed** (GitHub Free includes 500 MB only for private-repo artifacts; public repos are free),
-so this adds no cost. The accepted risk is the flip side of that: **anyone who can read the public
-repository can download these artifacts**, and they contain the full contents of
-`ejaguiar1_backtests`. That was judged acceptable because the database is research output (backtest
-runs, pattern trials, ML metrics), not customer or credential data — the dump contains no
-`mysql.user` rows and no credentials. If that judgement changes, point the job at a private bucket
-instead; the job's only coupling to GitHub storage is the two `upload-artifact` steps.
+Artifacts are retained 14 days. Measured: **2,912 MB (2.84 GiB)** of gzipped shards for the big table
+plus 0.4 MB of small tables, so steady state is ~40 GB of artifact storage at a daily cadence.
+**The repository is public and artifact storage for public repositories is not billed** (GitHub Free
+includes 500 MB only for private-repo artifacts; public repos are free), so this adds no cost. The
+accepted risk is the flip side of that: **anyone who can read the public repository can download
+these artifacts**, and they contain the full contents of `ejaguiar1_backtests`. That was judged
+acceptable because the database is research output (backtest runs, pattern trials, ML metrics), not
+customer or credential data — the dump contains no `mysql.user` rows and no credentials. If that
+judgement changes, point the job at a private bucket instead; the job's only coupling to GitHub
+storage is the two `upload-artifact` steps.
 
-Two costs that are easy to overlook: `upload-artifact@v4` always zip-compresses, so the stored
-artifact is a zip of already-gzipped shards — no size win, real CPU on a multi-GB payload; and
-because `RUNNER_TEMP` on gx10 sits on a 99 %-full `/`, the preflight picks `/dev/shm` instead, so the
-dump occupies **RAM (tmpfs), not disk**, for its lifetime. Both are inside the host's capacity
-(61 GB tmpfs, 121 GB RAM, ~77 GB available) but neither is free — a concurrent memory-hungry job on
-the same host competes with the dump. Set `BACKTESTS_DUMP_ROOT` to a real disk if that becomes a
-problem.
+Two costs that are easy to overlook: `upload-artifact` always zip-compresses, so the stored artifact
+is a zip of already-gzipped shards — no size win, real CPU on a 2.9 GB payload, which is part of why
+the ceiling is 150 minutes against 54 minutes of dumping; and because `RUNNER_TEMP` on gx10 sits on a
+99 %-full `/`, the preflight picks `/dev/shm` instead — the dump occupies **RAM (tmpfs), not disk**,
+for its lifetime. Both fit the host (61 GB tmpfs, 121 GB RAM, ~77 GB available) but neither is free.
+
+## The numbers move: this table is live
+
+`bt_backtest_trades` was **34,619,507 rows** when this change was first measured and **38,585,709**
+when the sharded run completed — ~4M rows in 4.5 hours, because the backtest jobs append to it
+continuously. So:
+
+- the shard count is **not** fixed at 18 (or 20): it is `ceil(rows / 2,000,000)`, and the tail shard
+  carries the remainder;
+- 2.9 GB is a **floor**, not a constant — the preflight's `NEED_MB=6144` is deliberate headroom
+  (~2x), and should be raised rather than lowered if the job starts failing the space check;
+- the 150-minute ceiling is ~2.8x the measured 54 minutes, which absorbs growth *and* a loaded host.
+
+A dump that silently captured "only" 34.6M rows would still be a valid backup of those rows; what it
+must never do is claim completeness it does not have. That is what the reconcile step exists to
+prevent, and it compared the shard sum against a live `COUNT(*)` after the run — not against a number
+written into this document.
 
 ## Known limitation
 
