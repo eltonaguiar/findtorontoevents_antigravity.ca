@@ -332,35 +332,93 @@ jobs:
       - name: Verify export script deployed
         env:
           DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
+          EXPORT_VERIFY_ATTEMPTS: '5'
+          EXPORT_VERIFY_DELAY_S: '20'
         run: |
-          echo " Verifying export script is accessible..."
-          RESP_FILE=$(mktemp)
-          HTTP_CODE=$(curl -s -o "$RESP_FILE" -w "%{http_code}" \
-            -H "User-Agent: GitHub-Actions-DB-Sync/1.0" \
-            "https://findtorontoevents.ca/db_export_tmp.php?token=${DB_SCRIPT_TOKEN}&db=__ping__")
-          echo "  HTTP status: $HTTP_CODE"
-          echo "  Response body (first 500 chars):"
-          head -c 500 "$RESP_FILE"
-          echo ""
-          if [ "$HTTP_CODE" = "000" ] || [ "$HTTP_CODE" = "403" ] || [ "$HTTP_CODE" = "500" ] || [ "$HTTP_CODE" = "502" ] || [ "$HTTP_CODE" = "503" ]; then
-            echo " Export script failed (HTTP $HTTP_CODE). Check response above for PHP errors."
-            rm -f "$RESP_FILE"
-            exit 1
-          fi
-          # Verify response is valid JSON with ping=true
-          if ! python3 -c "import json,sys; d=json.load(open('$RESP_FILE')); assert d.get('ping')==True" 2>/dev/null; then
-            echo " Ping response is not valid JSON or missing ping flag"
-            rm -f "$RESP_FILE"
-            exit 1
-          fi
-          rm -f "$RESP_FILE"
-          echo " Export script is reachable and returns valid JSON"
+          python3 - <<'PYEOF'
+          import json, os, sys, time, urllib.error, urllib.request
+
+          # 2026-12-24: this was a single curl and the FIRST non-2xx killed the run before a
+          # byte was exported. Run 51578287291 (11:53Z) died on one HTTP 500 whose body was the
+          # host's generic "Server error!" page - while the very same file bytes pinged fine at
+          # 07:05Z (run 51532448291) and scripts/db_export_runner.php has not changed since
+          # 2026-12-22T16:08Z (cac85a330). A 5xx here is a shared-host blip, not proof that the
+          # upload is broken: the import probe two steps earlier already retries this same host
+          # four times for exactly this class of reply. Retry, and fail only when every attempt
+          # fails - keeping 403 fatal, because a token mismatch cannot heal on its own.
+          script = os.environ.get('EXPORT_SCRIPT_PATH') or 'db_export_tmp.php'
+          token = os.environ.get('DB_SCRIPT_TOKEN', '')
+          url = f"https://findtorontoevents.ca/{script}?token={token}&db=__ping__"
+          attempts = max(1, int(os.environ.get('EXPORT_VERIFY_ATTEMPTS', '5')))
+          delay = max(0, int(os.environ.get('EXPORT_VERIFY_DELAY_S', '20')))
+
+          def fetch():
+              req = urllib.request.Request(url)
+              req.add_header('User-Agent', 'GitHub-Actions-DB-Sync/1.0')
+              req.add_header('Accept', 'application/json')
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      return r.status, r.read().decode('utf-8', 'replace')
+              except urllib.error.HTTPError as e:
+                  try:
+                      body = e.read().decode('utf-8', 'replace')
+                  except Exception:
+                      body = ''
+                  return e.code, body
+              except Exception as e:
+                  return 0, f"transport error: {e}"
+
+          print(" Verifying export script is accessible...")
+          codes = []
+          body = ''
+          for attempt in range(1, attempts + 1):
+              status, body = fetch()
+              codes.append(status)
+              stripped = body.lstrip()
+              print(f"  attempt {attempt}/{attempts}: HTTP {status}, {len(body)} bytes")
+              if status == 403:
+                  print("::error::The deployed export script answered 403: the token in the file does not "
+                        "match secrets.DB_SCRIPT_TOKEN, or the placeholder was never substituted. That is a "
+                        "credential mismatch, so retrying cannot fix it. Nothing was exported.")
+                  sys.exit(1)
+              if status == 200 and stripped.startswith('{'):
+                  try:
+                      payload = json.loads(body)
+                  except Exception as exc:
+                      print(f"  body is not parseable JSON: {exc}")
+                  else:
+                      if payload.get('ping') is True:
+                          print("  Export script is reachable and returns valid JSON (ping=true)")
+                          sys.exit(0)
+                      print(f"::error::Export script answered HTTP 200 without ping=true: {body[:300]}")
+                      sys.exit(1)
+              else:
+                  print("  non-JSON body head: " + stripped[:300].replace("\n", " "))
+              if attempt < attempts:
+                  time.sleep(delay * attempt)
+
+          print(f"::error::The export script never returned valid JSON in {attempts} attempts "
+                f"(HTTP codes: {codes}). Nothing was exported. An HTTP 500 carrying the host's generic "
+                f"'Server error!' page means the shared host could not run PHP at all - check that the "
+                f"site serves other .php pages, then re-dispatch. Body head: {body.lstrip()[:300]!r}")
+          sys.exit(1)
+          PYEOF
 
       #  Export databases one at a time (avoids PHP timeout) 
       - name: Export databases from findtorontoevents.ca
         env:
           DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
         run: |
+          # 2026-12-24: this is a self-hosted, reused runner and /tmp survives between runs -
+          # "Reset reused runner workspace" only resets $GITHUB_WORKSPACE. Two things leak across
+          # runs: the previous run's *.b64gz dumps and its /tmp/db_sync_status.json. Run
+          # 51578287291 exported nothing at all (the verify step above failed, this step was
+          # skipped) yet the always() Summary still reported "6/8 exported cleanly" plus the
+          # older run's per-database errors, and the Upload step globs /tmp/db_sync/*.b64gz - so
+          # a database that fails today would be mirrored from a previous run's dump while the
+          # run reported a fresh sync. Start every run from an empty directory and no status.
+          rm -rf /tmp/db_sync
+          rm -f /tmp/db_sync_status.json
           mkdir -p /tmp/db_sync
           echo " Exporting databases from findtorontoevents.ca (one database at a time, ${EXPORT_MAX_WORKERS:-4} tables in parallel, budget ${EXPORT_BUDGET_S:-3600}s)..."
 
