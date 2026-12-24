@@ -566,14 +566,45 @@ jobs:
               _site['busy'] = busy
               return busy
 
+          #: The host's own answer when it refuses on purpose rather than failing. A 412
+          #: here is always modsecurity ("denied by modsecurity" in the body) and never the
+          #: runner, whose own refusal is a JSON 403.
+          _REFUSAL_4XX = (412,)
+
           def _server_code(exc) -> int:
-              """The host's 5xx status, or 0 when this failure is not the host refusing.
+              """The host's status when it refused this request, else 0.
 
               500 and 503 mean different things and deserve different waits: 500 is one
               request the host gave up on, 503 is the host saying "not now" to everything.
+
+              412 belongs here because it is the same statement from a different layer.
+              2026-12-24 (run 51657091584): six databases exported in 20 s, roughly 177
+              table requests, and then the WAF started answering 412 to the export URI.
+              stocks' FIRST table request 412'd, so nothing about that table was wrong -
+              the host had begun refusing our rate. `_server_code` answered 0, which means
+              "not the host refusing", so the ladder waited 0 s and every remaining request
+              failed instantly: 442 x 412, stocks 40 of 477, tvmoviestrailers never listed,
+              and a mirror synced from an incomplete export. The host's documented cure for
+              this rule is patience plus a quieter request pattern - exactly what the 5xx
+              paths already do - so 412 must reach the same ladder, not bypass it.
+
+              Deliberately NOT 403: the runner answers a bad token with its own 403 JSON,
+              and waiting out a wrong token would burn the ladder on all eight databases
+              instead of failing on the one misconfiguration.
+
+              The User-Agent is NOT the fix here, though tools/db_http_reader.py documents
+              a UA-triggered 412 on this same host. That block begins with the FIRST
+              request; this run served ~177 requests before the first 412, so the rule that
+              fired was about our rate, not our identity. Changing the UA would only make
+              this traffic harder for the host's admins to recognise while the operator is
+              asking them for FastCGI headroom, and would leave the rate unaddressed.
               """
               code = getattr(exc, 'code', None)
-              return code if isinstance(code, int) and 500 <= code < 600 else 0
+              if not isinstance(code, int):
+                  return 0
+              if code in _REFUSAL_4XX:
+                  return code
+              return code if 500 <= code < 600 else 0
 
           # A refusal window on this host is MINUTES long, so one wait has to grow past
           # it instead of repeating a short one. Run 51589533963 refused every request
