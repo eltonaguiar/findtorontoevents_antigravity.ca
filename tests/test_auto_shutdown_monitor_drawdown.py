@@ -15,6 +15,7 @@ Two defects are pinned here.
 """
 from __future__ import annotations
 
+import math
 import random
 import statistics
 import sys
@@ -235,6 +236,55 @@ def test_json_keys_are_present_in_both_branches():
         assert key in empty
         assert key in full
     assert full["max_drawdown_pct"] == full["mdd_pct_of_profits"]
+
+
+def _naive_sum(values):
+    """Pre-3.12 builtin sum: plain left-to-right accumulation.
+
+    CPython 3.12 changed sum() to Neumaier compensated summation, which rounds
+    an identical-close sample to an exact mean and an exact 0.0 sd. 3.11 leaves
+    a ~5e-18 residual instead. Pinning the sd-zero contract against *this*
+    kernel keeps the assertion honest on every interpreter - a green run on
+    3.12 is what let `sd <= 0.0` ship to a 3.11 shard on 2026-12-24.
+    """
+    total = 0.0
+    for v in values:
+        total += v
+    return total
+
+
+@pytest.mark.parametrize("n", [20, 40, 50, 100])
+def test_sd_zero_holds_under_uncompensated_summation(monkeypatch, n):
+    """The identical-close contract must not depend on how sum() rounds.
+
+    Run 51588055988 (3.11 shard 1/3) failed here: the bleed scored
+    2.0e16 sigma units rather than inf, because the residual sd was ~5e-18
+    instead of 0.0 and `sd <= 0.0` never fired.
+    """
+    monkeypatch.setattr(mon, "sum", _naive_sum, raising=False)
+    # The kernel really does leave a residual for identical closes: this is the
+    # condition the tolerance exists for, not a hypothetical.
+    raw_sd = math.sqrt(_naive_sum([(x - _naive_sum([-0.01] * n) / n) ** 2
+                                   for x in [-0.01] * n]) / (n - 1))
+    assert 0.0 < raw_sd < mon.SD_ZERO_TOL
+
+    assert mon._stdev([-0.01] * n) == 0.0
+    assert mon.drawdown_path_sigma([-0.01] * n) == float("inf")
+    assert mon.drawdown_sd_units([-0.01] * n) == float("inf")
+    assert mon.max_drawdown_pct_of_equity([-0.01] * n) == 1.0
+    # A flat rise is still 0.0, not inf - direction still matters.
+    assert mon.drawdown_path_sigma([0.01] * n) == 0.0
+
+
+@pytest.mark.parametrize("n", [40, 50])
+def test_sd_zero_tolerance_does_not_swallow_real_dispersion(monkeypatch, n):
+    """Real picks are percent-scale; a 1e-12 tolerance must not eat them."""
+    monkeypatch.setattr(mon, "sum", _naive_sum, raising=False)
+    # One 1bp close in an otherwise flat sample is the smallest realistic
+    # dispersion and must survive the tolerance.
+    thin = [-0.01] * (n - 1) + [-0.0099]
+    assert mon._stdev(thin) > mon.SD_ZERO_TOL
+    assert mon.drawdown_path_sigma(thin) < float("inf")
 
 
 def test_sd_zero_handling():
