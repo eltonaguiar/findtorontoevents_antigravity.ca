@@ -93,6 +93,73 @@ def parse_vintage(raw: str) -> _dt.datetime:
     return value
 
 
+def _parse_iso_string(s: str) -> _dt.datetime | None:
+    """Parse an ISO timestamp string to an aware datetime, or None if invalid."""
+    try:
+        text = s.strip()
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        value = _dt.datetime.fromisoformat(text)
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=_dt.timezone.utc)
+        return value
+    except Exception:
+        return None
+
+
+# Freshness marker keys, in priority order. A file is dated by the first key it
+# carries: generated_at, then as_of, then run_ts, then the latest last_checked
+# (row-level files such as active_picks.json stamp each row, not the root).
+MARKER_KEYS = ("generated_at", "as_of", "run_ts", "last_checked")
+
+
+def _json_marker_max(raw: str) -> _dt.datetime | None:
+    """Freshness marker of a JSON document, or None when it carries none."""
+    try:
+        data = json.loads(raw)
+    except Exception:
+        return None
+
+    found = {key: [] for key in MARKER_KEYS}
+
+    def _scan(obj):
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                if k in found and isinstance(v, str):
+                    dt = _parse_iso_string(v)
+                    if dt is not None:
+                        found[k].append(dt)
+                _scan(v)
+        elif isinstance(obj, list):
+            for item in obj:
+                _scan(item)
+
+    _scan(data)
+    for key in MARKER_KEYS:
+        if found[key]:
+            return max(found[key])
+    return None
+
+
+def _json_vintage(repo: str, path: str) -> _dt.datetime | None:
+    """Latest freshness marker of the file on disk, or None when absent/none."""
+    full = os.path.join(repo, path)
+    if not os.path.exists(full):
+        return None
+    try:
+        with open(full, "r", encoding="utf-8", errors="replace") as f:
+            return _json_marker_max(f.read())
+    except Exception:
+        return None
+
+
+def ref_json_vintage(repo: str, ref: str, path: str) -> _dt.datetime | None:
+    """Latest freshness marker of the file at `ref`, or None when it carries none."""
+    if not blob_exists(repo, ref, path):
+        return None
+    return _json_marker_max(read_blob(repo, ref, path))
+
+
 def rev_vintage(repo: str, rev: str) -> _dt.datetime | None:
     """Vintage of the hub at a rev, or None when that rev carries no hub."""
     if not blob_exists(repo, rev, HUB):
@@ -190,7 +257,35 @@ def run(repo: str, ref: str, apply: bool, amend: bool) -> int:
     return 0
 
 
-def stale_paths(repo: str, ref: str) -> int:
+def stale_json_paths(repo: str, ref: str, candidates: list[str]) -> list[str]:
+    """Caller-supplied whole-file JSON publishers whose on-disk copy carries a
+    freshness marker older than `ref`'s blob of the SAME path.
+
+    Files without a marker, absent at `ref`, or not older than it are left
+    alone: they are what the caller intends to publish.
+    """
+    stale: list[str] = []
+    for p in candidates:
+        p = p.strip()
+        if not p or not p.lower().endswith(".json"):
+            continue
+        local_dt = _json_vintage(repo, p)
+        if local_dt is None:
+            continue
+        remote_dt = ref_json_vintage(repo, ref, p)
+        if remote_dt is None:
+            continue
+        if local_dt < remote_dt:
+            stale.append(p)
+            print(
+                "hub-vintage-guard: skip %s: working copy vintage %s is older than %s blob vintage %s"
+                % (p, local_dt.isoformat(), ref, remote_dt.isoformat()),
+                file=sys.stderr,
+            )
+    return stale
+
+
+def stale_paths(repo: str, ref: str, extra_candidates: list[str] | None = None) -> int:
     """Print the family paths whose on-disk copy is older than `ref`, one per line."""
     try:
         local = file_vintage(repo)
@@ -198,11 +293,27 @@ def stale_paths(repo: str, ref: str) -> int:
     except Exception as exc:
         print("hub-vintage-guard: ERROR cannot read hub vintage: %s" % exc, file=sys.stderr)
         return 2
-    if local is None or remote is None or local >= remote:
-        return 0
-    for path in HUB_FAMILY:
-        if os.path.exists(os.path.join(repo, path)):
-            print(path)
+    already = set()
+    # Hub family is stale when the disk copy predates the reference.
+    hub_stale = local is not None and remote is not None and local < remote
+    if hub_stale:
+        for path in HUB_FAMILY:
+            if os.path.exists(os.path.join(repo, path)):
+                print(path)
+                already.add(path)
+    # Caller-supplied whole-file publishers (CLI --json-file, or the
+    # HUB_VINTAGE_GUARD_JSON_FILES comma list): keep origin's copy when the
+    # disk copy's freshness marker (generated_at / as_of / run_ts /
+    # last_checked) predates the reference's blob of the same path.
+    candidates = list(extra_candidates or [])
+    extra = os.environ.get("HUB_VINTAGE_GUARD_JSON_FILES", "")
+    if extra:
+        candidates.extend(extra.split(","))
+    seen = set(already)
+    for p in stale_json_paths(repo, ref, candidates):
+        if p not in seen:
+            seen.add(p)
+            print(p)
     return 0
 
 
@@ -214,10 +325,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--no-amend", action="store_true")
     parser.add_argument("--stale-paths", action="store_true")
+    parser.add_argument(
+        "--json-file", action="append", default=[], metavar="PATH",
+        help="caller-supplied JSON file to check for staleness against --ref (repeatable)",
+    )
     args = parser.parse_args(argv)
     ref = args.ref or "origin/%s" % args.branch
     if args.stale_paths:
-        return stale_paths(args.repo, ref)
+        return stale_paths(args.repo, ref, args.json_file)
     return run(args.repo, ref, apply=not args.check, amend=not args.no_amend)
 
 
