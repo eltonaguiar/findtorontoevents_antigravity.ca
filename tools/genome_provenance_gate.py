@@ -58,6 +58,15 @@ def _rel(path: Path) -> str:
         return str(path)
 
 
+def _now() -> datetime:
+    """The clock every freshness comparison reads.
+
+    A single seam so a test can freeze "now" and have ``audit()`` and
+    ``main()`` agree; the gate itself always reads the real wall clock.
+    """
+    return datetime.now(timezone.utc)
+
+
 def _parse_ts(value: Any) -> Optional[datetime]:
     if not isinstance(value, str) or not value.strip():
         return None
@@ -130,7 +139,7 @@ def _dedupe(lines: list[str], limit: int = 12) -> list[str]:
 def audit(now: Optional[datetime] = None, max_age_minutes: int = 180,
           price_check: bool = True, max_deviation_pct: float = 50.0,
           price_lookup=None) -> dict:
-    now = now or datetime.now(timezone.utc)
+    now = now or _now()
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -235,7 +244,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--max-deviation-pct", type=float, default=50.0)
     args = parser.parse_args(argv)
 
-    result = audit(max_age_minutes=args.max_age_minutes,
+    result = audit(now=_now(),
+                   max_age_minutes=args.max_age_minutes,
                    price_check=args.price_check,
                    max_deviation_pct=args.max_deviation_pct)
     for line in report(result):
