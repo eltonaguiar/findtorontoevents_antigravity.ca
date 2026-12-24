@@ -160,23 +160,33 @@ def workflow_crons(repo: str, workflow_file: str) -> list[str]:
     OWNED_COLUMNS), so the caller needs the number, and the detail formats want
     the expressions themselves.
     """
-    rows = _gh_json([
-        "gh", "api", f"repos/{repo}/contents/.github/workflows/{workflow_file}?ref=main",
-        "--jq", ".content",
-    ])
-    # gh --jq already decoded .content to a base64 string; re-read it as text.
-    raw = subprocess.run(
-        ["gh", "api", f"repos/{repo}/contents/.github/workflows/{workflow_file}?ref=main",
-         "--jq", ".content"],
-        capture_output=True, text=True, timeout=120,
-    )
-    if raw.returncode != 0 or not raw.stdout.strip():
-        return ""
+    # `gh api --jq .content` prints the BARE base64 string, not JSON, so it must
+    # NOT go through _gh_json (which json.loads()es the output and would raise
+    # JSONDecodeError -> ApiUnavailable -> a permanently blank column I).
+    try:
+        raw = subprocess.run(
+            ["gh", "api", f"repos/{repo}/contents/.github/workflows/{workflow_file}?ref=main",
+             "--jq", ".content"],
+            capture_output=True, text=True, timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ApiUnavailable(f"gh did not run: {exc}") from exc
+    if raw.returncode != 0:
+        detail = (raw.stderr or raw.stdout or "").strip().splitlines()
+        first = detail[0][:160] if detail else f"exit {raw.returncode}"
+        if "rate limit" in first.lower() or "403" in first:
+            raise ApiUnavailable(f"GitHub API refused the call: {first}")
+        # A 404 means the workflow file is gone; that IS a real "no crons".
+        if "not found" in first.lower() or "404" in first:
+            return []
+        raise ApiUnavailable(f"gh failed: {first}")
+    if not raw.stdout.strip():
+        return []
     try:
         import base64
         body = base64.b64decode(raw.stdout.strip()).decode("utf-8", "replace")
     except Exception:  # noqa: BLE001 - a malformed blob is not worth failing on
-        return ""
+        return []
     out = []
     for line in body.splitlines():
         s = line.strip()

@@ -1,0 +1,102 @@
+name: Live Cache-Header Guard (50webs)
+
+# The 2026-12-24 50webs review graded findtorontoevents.ca F and tdotevent.ca D
+# for static assets arriving without Cache-Control, and asked us to paste a
+# `mod_expires` block into each vhost's .htaccess. That finding was real (at
+# 19:23:49Z that day the report's own css URL returned 200 text/css with no
+# Cache-Control) and the block was applied over FTP the same evening: the root
+# .htaccess on both vhosts went 2,866 -> 4,093 B, css/js now arrive with
+# max-age=2592000 and img/woff2/svg with 31536000, with text/html deliberately
+# excluded so a deploy is visible immediately.
+#
+# The problem is where that policy lives. Neither root .htaccess is tracked in
+# git and no workflow deploys it (deploy-fte-index pushes next/.htaccess,
+# audit-dashboard pushes audit/.htaccess, deploy-fc-api-hotfix pushes the api/
+# ones, ops-htaccess-audit is read-only), so the live cache policy is a 4 KB file
+# on shared hosting that no review, diff or revert can reach. Re-uploading the
+# old 2,866 B file, or pasting the block a second time, changes every visitor's
+# bandwidth silently — and the second paste emits a DUPLICATE Cache-Control,
+# which is worse than none for some CDNs.
+#
+# What is missing is an invariant. This workflow is that invariant — it fails
+# when a static asset the report named loses its cache lifetime, when a response
+# carries two Cache-Control headers (the two-emitter regression), when the
+# content-type at an asset URL changes (a 404 page inheriting the asset's
+# caching), or when HTML/JSON/PHP gains a long one.
+#
+# It is a live HTTP probe, so it deliberately does NOT check out-and-test the
+# tree: the only thing it can prove is what the origin serves right now.
+#
+# Cron minute :48 is one of the least-used minutes in this repo (1 other
+# workflow). Every 6 hours is well under the interval at which a silent
+# regression would matter, and 34 header probes take ~5 s.
+on:
+  schedule:
+    - cron: '48 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-cache-header-guard
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      # The guard is stdlib-only (urllib), so there is nothing to install and no
+      # dependency that can drift. Its decision logic is tested offline first, so
+      # a red run means the origin changed, not that the checker broke.
+      - name: Self-test the guard's decision logic
+        run: |
+          python3 -m py_compile tools/live_cache_header_guard.py
+          pip install --quiet --disable-pip-version-check pytest
+          python3 -m pytest tests/test_live_cache_header_guard.py -q
+
+      - name: Probe live cache headers on both vhosts
+        id: probe
+        run: |
+          set -o pipefail
+          mkdir -p reports
+          python3 tools/live_cache_header_guard.py \
+            --json reports/live_cache_header_guard.json | tee /tmp/guard.out
+          status=${PIPESTATUS[0]}
+          {
+            echo '## Live cache-header guard'
+            echo
+            echo 'Static assets must carry Cache-Control max-age >= 1 day with no duplicate'
+            echo 'header; HTML/JSON/PHP must not be long-cached.'
+            echo '```'
+            cat /tmp/guard.out
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # 1 = the property is violated (a real finding).
+          # 2 = a probe could not be measured. That is NOT a pass: a DNS, TLS or
+          #     timeout failure would otherwise hide a regression behind a green
+          #     run, so it fails the job under its own name.
+          case "$status" in
+            0) echo "property holds" ;;
+            1) echo "::error title=cache-header-property-violated::origin no longer serves the cached/un-cached split the 50webs review requires" ;;
+            2) echo "::error title=cache-header-guard-could-not-evaluate::one or more probes were not measurable (DNS/TLS/timeout/non-200); this is not a pass" ;;
+            *) echo "::error title=cache-header-guard-crashed::unexpected exit $status" ;;
+          esac
+          exit "$status"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: live-cache-header-guard
+          path: reports/live_cache_header_guard.json
+          if-no-files-found: warn
