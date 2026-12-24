@@ -109,3 +109,47 @@ Merging this makes the next `deploy-fc-api-hotfix.yml` run (push to `main` under
 live request with the token was performed in this change.** Confirming the token end-to-end needs the
 secret present and a run finished; if `DB_SCRIPT_TOKEN` is empty in the repo the endpoint 403s by
 construction, which is the safe direction but leaves `Home-68` unproven live.
+
+## Post-deploy verification (2026-12-24 19:53-20:07Z)
+
+Merged as `85b9c18f`. The push-triggered `deploy-fc-api-hotfix.yml` run `51656484521` logged
+`Uploaded .../db_test.php`, `.../debug_paths.php`, `.../diag_list_state.php` for
+`findtorontoevents.ca/fc/api`, `findtorontoevents.ca/favcreators/api` and `tdotevent.ca/fc/api`
+at 19:53:00Z. Measured after that timestamp, with `curl -o file -w '%{http_code} %{size_download}'`:
+
+| URL | before | after |
+|---|---|---|
+| `findtorontoevents.ca/fc/api/db_test.php` | 200, 185 B, `pass_len` 21 + `pass_first3 "mKF..."` | 200, **26 B** `{"ok":true,"php":"8.3.38"}` |
+| `findtorontoevents.ca/fc/api/debug_paths.php` | 200, 1,058 B of absolute paths | **404**, 21 B `{"error":"Not found"}` |
+| `findtorontoevents.ca/fc/api/diag_list_state.php` | 200, 10,078 B SPA `index.html` | **403**, 21 B `{"error":"Forbidden"}` |
+| `findtorontoevents.ca/favcreators/api/db_test.php` | 200, ungated payload | 200, 26 B `{"ok":true,"php":"5.2.17"}` |
+| `findtorontoevents.ca/favcreators/api/debug_paths.php` | 200, absolute paths | 404, 21 B |
+| `tdotevent.ca/fc/api/db_test.php` | 200, ungated payload | 200, 26 B `{"ok":true,"php":"5.2.17"}` |
+| `tdotevent.ca/fc/api/diag_list_state.php` | 200, SPA HTML | 403, 21 B |
+| `torontoevent.net/fc/api/db_test.php` | ungated | 200, 26 B `{"ok":true,"php":"8.3.38"}` |
+| `torontoevent.net/fc/api/diag_list_state.php` | SPA HTML | 403, 21 B |
+
+No body on any host now contains `pass_len`, `pass_first3` or `DOCUMENT_ROOT` (grepped per response).
+
+Two caveats, recorded rather than papered over:
+
+- **Run `51656484521` concluded `failure`** on its own post-deploy verification:
+  `findtorontoevents.ca status.php HTTP 500` and `google_client_id.php no client_id`. Those ran at
+  19:53:24Z, after the uploads at 19:53:00Z, and `.ca` PHP answered 500 on 12/12 probes
+  19:55:39-19:57:55 before recovering at 19:59 - the FastCGI outage documented in
+  `2026-12-24-db-sync-fastcgi-outage-wait.md`, not a deploy defect. `tdotevent.ca/fc/api/google_client_id.php`
+  returns a `client_id` (200, 88 B), so the `.ca` half of that check is host state, not the workflow.
+- **Repeated probing trips the WAF.** After ~20:00Z `findtorontoevents.ca` and `tdotevent.ca` begin
+  answering `412 denied by modsecurity` and `torontoevent.net` answers 200 with a
+  `One moment, please...` bot-challenge page (7,088-7,269 B HTML, no JSON). Those are not absence and
+  not evidence; only the 19:53-19:59Z window and later quiet windows (e.g. 20:05:44Z
+  `findtorontoevents.ca/fc/api/status.php` 200, 120 B `{"ok":true,"db":"connected",...}`) are measurable.
+
+The token-authenticated read is now exercised by the `Diagnose synced user lists (read-only)` step in
+`db-sync-bidirectional.yml` (`DIAG_USER_ID=2`), which prints the per-host creator count, byte size,
+`sync_version`, pending changelog rows and `last_queued` into the job summary. Run `51658107615`
+(20:04:04Z, `workflow_dispatch`, `dry_run=true`) reported
+`findtorontoevents.ca user 2: creators=118 bytes=156098 row_sv=901 pending=20 last_queued=2026-12-24 19:48:09`
+and `torontoevent.net user 2: creators=118 bytes=156098 row_sv=901 pending=0 last_queued=None`
+- identical list bodies on both hosts, and the `.ca` pending backlog is the changelog coalesce working
+as designed (one folded entry per row, not one per save).
