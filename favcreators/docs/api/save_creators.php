@@ -66,6 +66,7 @@ $log_entry = date('Y-m-d H:i:s') . " | User $user_id | Saving " . count($creator
 $check_query = $conn->query("SELECT creators FROM user_lists WHERE user_id = $user_id");
 $current_count = 0;
 $current_json = '';
+$current_creators = array();
 if ($check_query && $check_query->num_rows > 0) {
     $current_row = $check_query->fetch_assoc();
     $current_json = $current_row['creators'];
@@ -78,9 +79,12 @@ $new_count = count($creators);
 $log_entry .= "  New count: $new_count creators\n";
 
 // Safety check: if the new list is drastically smaller (lost >40% of creators and dropped more than 5),
-// save a backup of the current list before overwriting. This protects against stale localStorage overwrites.
+// refuse the write. A stale tab, a partial hydration or a failed fetch produces exactly this shape, and
+// accepting it lets one bad client undo a server-side restore within a minute (user 2: 113 -> 50 on
+// 2026-12-24 17:50:23). The client gets the authoritative list back so it can reconcile.
 if ($current_count > 10 && $new_count > 0 && ($current_count - $new_count) > 5 && $new_count < $current_count * 0.6) {
-    $log_entry .= "  WARNING: Large drop detected ($current_count -> $new_count). Saving backup.\n";
+    $log_entry .= "  REJECTED: Large drop ($current_count -> $new_count). Not writing.\n";
+    // Still snapshot the current list so the refusal is auditable and recoverable.
     // Save backup to user_lists_backup table (create if not exists)
     $conn->query("CREATE TABLE IF NOT EXISTS user_lists_backup (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -100,7 +104,18 @@ if ($current_count > 10 && $new_count > 0 && ($current_count - $new_count) > 5 &
         $keep_str = implode(',', $keep_ids);
         $conn->query("DELETE FROM user_lists_backup WHERE user_id = $user_id AND id NOT IN ($keep_str)");
     }
-    $log_entry .= "  Backup saved. Proceeding with save.\n";
+    $log_entry .= "  Backup saved. Write refused.\n";
+    file_put_contents($log_file, $log_entry, FILE_APPEND);
+    header('HTTP/1.1 409 Conflict');
+    echo json_encode(array(
+        'error'         => 'Refusing to shrink list',
+        'reason'        => "List would drop from $current_count to $new_count creators",
+        'current_count' => $current_count,
+        'new_count'     => $new_count,
+        'current'       => is_array($current_creators) ? $current_creators : array(),
+    ));
+    $conn->close();
+    exit;
 }
 
 // Block completely empty saves for users who had a real list (likely a bug)
