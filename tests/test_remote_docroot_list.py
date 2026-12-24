@@ -451,6 +451,76 @@ def test_diff_text_output_is_readable(tmp_path):
     assert "totals: disappeared=1 appeared=0" in out
 
 
+def test_emptied_docroot_and_blind_listing_are_the_same_payload(tmp_path):
+    """A finished sweep and a listing that proved nothing are ONE document shape.
+
+    Both list zero names in the same docroot. Nothing in ``remote_dir`` separates
+    them, so the only field a diff may arbitrate on is ``complete`` - not the name
+    count, not ``generated_at``, not the file the document came from.
+    """
+    emptied_before = _write_doc(tmp_path, "before.json", _listing_doc(["_probe.php"]))
+    emptied_after = _write_doc(tmp_path, "after.json", _listing_doc([]))
+    blind_after = _write_doc(tmp_path, "blind.json", _listing_doc(
+        [], complete=False, exit_code=3,
+        errors=[{"remote_dir": DOCROOT, "class": rdl.FAIL_EMPTY_PARSE,
+                 "message": "client exited 0 but produced no entries"}]))
+
+    as_docs = [_listing_doc([])["remote_dir"],
+               _listing_doc([], complete=False, exit_code=3)["remote_dir"]]
+    assert as_docs[0] == as_docs[1]     # identical payload; only complete/exit_code differ
+
+    rc_complete, out_complete = _diff(emptied_before, emptied_after)
+    rc_blind, out_blind = _diff(emptied_before, blind_after)
+
+    assert rc_complete == rdl.EXIT_OK
+    assert json.loads(out_complete)["docroots"][DOCROOT]["disappeared"] == ["_probe.php"]
+
+    assert rc_blind == rdl.EXIT_UNPARSABLE         # refused, not "nothing disappeared"
+    assert json.loads(out_blind)["comparable"] is False
+    assert "after listing is not complete" in _diff_error(out_blind)
+
+
+def test_complete_is_the_arbiter_not_exit_code_or_name_count(tmp_path):
+    """``complete`` decides; ``exit_code`` only explains. Both directions pinned."""
+    # A complete listing with a stale non-zero exit_code is still evidence.
+    before = _write_doc(tmp_path, "b.json", _listing_doc(["gone.php"]))
+    after = _write_doc(tmp_path, "a.json", _listing_doc([], exit_code=3))
+    rc, out = _diff(before, after)
+    assert rc == rdl.EXIT_OK
+    assert json.loads(out)["docroots"][DOCROOT]["disappeared"] == ["gone.php"]
+
+    # An incomplete listing that claims exit 0 proves nothing and is still refused.
+    before2 = _write_doc(tmp_path, "b2.json", _listing_doc(["gone.php"]))
+    after2 = _write_doc(tmp_path, "a2.json", _listing_doc([], complete=False, exit_code=0))
+    rc2, out2 = _diff(before2, after2)
+    assert rc2 == rdl.EXIT_UNPARSABLE
+    assert "after listing is not complete" in _diff_error(out2)
+
+
+def test_a_real_emptied_subtree_cannot_be_proven_by_this_pair(monkeypatch, capsys, tmp_path):
+    """End to end with the lister's own output: the conservative refusal is the answer.
+
+    The lister marks rc 0 with no entries ``complete: false`` because an emptied
+    directory and a silently failed transfer are indistinguishable from the client.
+    So a sweep whose result is an EMPTY ``_sync_tmp`` cannot be confirmed by
+    before/after diffing alone - it comes back exit 3, naming the reason. That is the
+    honest outcome, and this test is what keeps it from being "fixed" into a guess.
+    """
+    runner = _runner_factory(rc=0, out="", err="")
+    rc = _run(["--remote-dir", DOCROOT], monkeypatch, runner=runner)
+    capped = capsys.readouterr().out
+    after_doc = json.loads(capped)
+    assert rc == rdl.EXIT_UNPARSABLE
+    assert after_doc["complete"] is False
+    assert after_doc["remote_dir"][DOCROOT] == []
+
+    after = _write_doc(tmp_path, "after.json", after_doc)
+    before = _write_doc(tmp_path, "before.json", _listing_doc(["_probe.php", "x.php"]))
+    diff_rc, out = _diff(before, after)
+    assert diff_rc == rdl.EXIT_UNPARSABLE
+    assert "after listing is not complete" in _diff_error(out)
+
+
 def test_diff_refuses_a_file_that_is_not_a_listing(tmp_path):
     bad = tmp_path / "bad.json"
     bad.write_text("{\"remote_dir\": []}", encoding="utf-8")

@@ -108,6 +108,15 @@ A diff refuses (exit 3) instead of guessing when either document is
 ``complete: false`` - a partial listing cannot prove that a file appeared or
 disappeared - or when the two documents cover different docroots.
 
+``complete`` is the only field this mode arbitrates on, and the consequence is
+deliberate: a listing client that exits 0 with no output marks the directory
+``complete: false`` (see ``parse_*``), because an emptied directory and a
+silently failed transfer are the same bytes from outside. So a docroot that
+legitimately holds zero files is never diffed - the pair answers "I cannot prove
+this one" with exit 3 instead of reporting every previous name as disappeared.
+That is why a run that empties ``_sync_tmp`` cannot be confirmed by before/after
+diffing alone; report it as unproven, not as a sweep that worked.
+
 Standard library only.
 """
 from __future__ import annotations

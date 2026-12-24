@@ -69,15 +69,48 @@ KEEP = ("_fwd_read_tmp.php", "_db_read_tmp.php")
   forward ingest, 10-minute probe), so a run that is still in flight can never have its
   own upload deleted". An unreadable `MDTM` is kept, never deleted (:206-217).
 
-  **The guard is sound for the names it covers, but it is not a guarantee across all
-  sweep targets**: `_reap_subtree` (:284-303) deletes *every* `*.php` inside a
-  `_sync_tmp` subtree under the same 120-minute floor, so the floor, not the name list,
-  is the only thing protecting a mid-flight `_sync_tmp` deploy. Verified by reading
-  `db-sync-bidirectional.yml:117` on `origin/main`: that job `mput -O _sync_tmp *.php`
-  onto a *pre-existing* directory, then runs HTTP calls against those scripts for the
-  rest of the job. If that job ever exceeds 120 minutes, the sweep would delete the
-  scripts out from under it mid-run. Current timeout is under that, so this is a
-  margin, not a live bug - but it is a margin owned by another workflow's timeout.
+  That is sound **for the files the rationale enumerates**. It is not sound for
+  everything the sweep touches — see the next section, which is the answer to (c) that
+  matters most.
+
+### The weak spot: in `_sync_tmp`, the age floor is the ONLY guard
+
+This is the one place where "keep-list + age guard" is weaker than it looks, which is
+why it is stated at the top level rather than buried in the gap list.
+
+`_reap_subtree` (`tools/reap_web_tmp_scripts.py:284-303`) deletes *every* `*.php`
+inside a `_sync_tmp` subtree, not just the known temp names, and it applies the same
+120-minute floor to all of them. So inside `_sync_tmp`:
+
+- the **keep-list still applies** (`targets = [n for n in listed if ... and n not in
+  KEEP]`, :289-291), but it only names `_fwd_read_tmp.php` and `_db_read_tmp.php`,
+  neither of which `db-sync-bidirectional.yml` puts in `_sync_tmp` — so for the files
+  that *are* there it excludes nothing;
+- the **name list does not apply at all**: `n.endswith(".php")` makes every PHP file in
+  the subtree a target, recognised name or not;
+- what is left is the **age floor alone**, and it is a margin measured against
+  *another workflow's* runtime.
+
+Evidence: `db-sync-bidirectional.yml:117` (and `:169` for `torontoevent.net`) does
+`mkdir -p _sync_tmp` then `mput -O $SYNC_SCRIPT_DIR *.php` into a directory that
+already exists, and the rest of that job spends its time calling those very scripts
+over HTTP (`:189-190`, `:235-236`, `:317-318`, `:419-420`). A file uploaded at the
+start of the job is therefore young for exactly as long as the job runs.
+
+There is a second, quieter half: after sweeping a subtree the reaper calls
+`rmd(base)` (:297-302) when the listing is non-empty, so a job whose scripts were all
+old enough loses the **directory** too, not just the files.
+
+Today that is fine — the bidirectional sync completes well inside 120 minutes, and
+the sync that can run 90 minutes does not put `*.php` in `_sync_tmp`. It is not a
+guarantee: raise that job's timeout, add a retry loop, or stall it on a slow MySQL
+import, and the sweep can delete the running job's own scripts mid-flight. The reaper
+cannot detect this, because the files look old by its only criterion.
+
+What would make it a guarantee (out of scope here, and #2709's to decide): have the
+deploying job write a marker file it refreshes while it runs, or restrict
+`_reap_subtree` to a name allow-list instead of `*.php`, or keep `_sync_tmp` out of
+`DEFAULT_SUBTREES` and let each deployer clean up after itself.
 
 ## Verdict: do not duplicate
 
@@ -99,6 +132,28 @@ What survives is what a deleter structurally cannot supply:
   anything. Names only, no classification: the orphan rules stay in the reaper, so the
   diff cannot drift from them. Refuses (`exit 3`) when either listing is partial or the
   docroots differ.
+
+### The one ambiguity `--diff` has to answer, and how
+
+An emptied docroot and a listing that proved nothing are the *same payload*: zero
+names in the same directory. Nothing in `remote_dir` separates them, so the diff
+arbitrates on `complete` and nothing else — not the name count, not the exit code that
+produced it, not the filename of the document.
+
+The consequence is decided, not accidental: the lister marks rc 0 with no entries
+`complete: false`, so a docroot that **legitimately holds zero files** cannot be
+diffed either. The pair answers exit 3 ("cannot prove which") instead of reporting
+every previous name as disappeared. A sweep that empties `_sync_tmp` therefore cannot
+be confirmed by before/after diffing alone — it stays unproven, and saying so is the
+honest answer for the one case where the evidence is genuinely absent.
+
+Pinned by three tests: `test_emptied_docroot_and_blind_listing_are_the_same_payload`
+(identical payloads, opposite verdicts, decided only by `complete`),
+`test_complete_is_the_arbiter_not_exit_code_or_name_count` (a stale non-zero
+`exit_code` on a complete listing is still evidence; `complete: false` with
+`exit_code: 0` is still refused), and
+`test_a_real_emptied_subtree_cannot_be_proven_by_this_pair` (end to end through the
+lister's own document, asserting the refusal rather than a guess).
 
 ## Concrete gaps found in #2709 (reported, not fixed here)
 
@@ -151,13 +206,14 @@ above are worth folding into that rebase.
 
 ```
 python -m pytest tests/test_remote_docroot_list.py -q
-31 passed
+35 passed
 ```
 
-31 offline tests: parsing, client choice, the auth-vs-empty distinction, the
+35 offline tests: parsing, client choice, the auth-vs-empty distinction, the
 no-client case, credential hygiene, and the `--diff` mode (appeared/disappeared,
-partial-listing refusal, mismatched-docroot refusal, multi-docroot pairs, and a case
-that proves `--diff` never spawns a client or reads credentials).
+partial-listing refusal, mismatched-docroot refusal, multi-docroot pairs, the
+emptied-vs-blind verdict, and a case that proves `--diff` never spawns a client or
+reads credentials).
 
 `ruff` is not installed in this environment; the repo's `ruff.toml` selects only
 `E9,F63,F7,F821` (syntax/undefined names), which the import-time tests already cover.
