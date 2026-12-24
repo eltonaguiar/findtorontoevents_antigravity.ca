@@ -305,8 +305,8 @@ def _is_policy_excluded(row) -> bool:
 
     # Layer 1 — flat exclusion (strategy or source system unconditionally blocked)
     if _POLICY_EXCLUDED and (
-        source_identity(strat) in _POLICY_EXCLUDED
-        or source_identity(src) in _POLICY_EXCLUDED
+        _fold(strat) in _POLICY_EXCLUDED
+        or _fold(src) in _POLICY_EXCLUDED
     ):
         return True
 
