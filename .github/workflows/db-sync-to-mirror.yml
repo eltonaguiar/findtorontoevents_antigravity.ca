@@ -408,6 +408,13 @@ jobs:
       - name: Export databases from findtorontoevents.ca
         env:
           DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
+          # Same pairing as the Deploy step above, and for the same host: run 51650070462
+          # (2026-12-24) lost the deployed script from the docroot MID-RUN, so the export
+          # must be able to put it back. FTP_HOST takes FTP_USERNAME_50WEBS +
+          # FTP_PASSWORD_50WEBS; pairing it with FTP_USER/FTP_PASS answers 530.
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
+          FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
         run: |
           # 2026-12-24: this is a self-hosted, reused runner and /tmp survives between runs -
           # "Reset reused runner workspace" only resets $GITHUB_WORKSPACE. Two things leak across
@@ -425,6 +432,7 @@ jobs:
           python3 - <<'PYEOF'
           import urllib.request, urllib.error, json, os, time, sys, gzip, base64
           import urllib.parse
+          import subprocess, threading
           from concurrent.futures import ThreadPoolExecutor
 
           # 2026-12-24: this step fetched every table of every database strictly one
@@ -587,6 +595,135 @@ jobs:
           # tables is worth more waiting than one whose table list never arrived.
           PAUSES = (30, 60, 120, 240, 300, 480)
 
+          # 2026-12-24: the deployed export script can disappear from the docroot while a run
+          # is using it. Run 51650070462 answered every request until 19:22:14Z, then the host
+          # returned 500 for ~2 min and 404 from 19:24:26Z onward - with a 992-byte Apache
+          # "Object not found!" body, which is the static-file-missing page, not PHP running.
+          # The file was simply gone: nothing in this workflow removes it before Cleanup
+          # (which runs after Import), no other scheduled workflow of this repo deletes that
+          # path (checked by census over the runner _diag logs of 2026-12-24), and the export
+          # step still holds the exact bytes it uploaded at /tmp/export_runner.php. So a 404
+          # at the listing boundary is recoverable in seconds instead of costing databases:
+          # ejaguiar1_tvmoviestrailers was lost outright and stocks' deferred re-run could
+          # not even list its tables, ending the run at 6/8 with a dump it never refreshed.
+          #
+          # The heal is deliberately narrow. It fires ONLY on HTTP 404 (a 500/503 is the host
+          # refusing to run PHP, which re-uploading does not fix and the ladder already
+          # waits out), it is single-flight across the two worker threads, and it is capped
+          # so a docroot that keeps dropping the file cannot turn into an upload loop. A 404
+          # on a TABLE request is not handled here: there the whole script is answering, so
+          # the table, not the deployment, is what the host says is missing.
+          script_path = os.environ.get('EXPORT_SCRIPT_PATH') or 'db_export_tmp.php'
+          heal_enabled = os.environ.get('EXPORT_HEAL_ENABLED', '1') != '0'
+          heal_cooldown_s = int(os.environ.get('EXPORT_HEAL_COOLDOWN_S', '60'))
+          heal_max = int(os.environ.get('EXPORT_HEAL_MAX', '3'))
+          heal_ping_attempts = max(1, int(os.environ.get('EXPORT_HEAL_PING_ATTEMPTS', '5')))
+          heal_ping_delay_s = max(0, int(os.environ.get('EXPORT_HEAL_PING_DELAY_S', '6')))
+
+          _heal_lock = threading.Lock()
+          # 'tries' counts ATTEMPTS, not successes: an upload that lands while the host keeps
+          # refusing to serve it must still spend the cap, or a docroot that never serves the
+          # file again turns the export into an upload loop.
+          _heal_state = {'last': 0.0, 'tries': 0, 'failed': 0}
+
+          def _ping_once() -> bool:
+              """One attempt at the Verify step's contract: HTTP 200 whose JSON says ping."""
+              url = f"https://findtorontoevents.ca/{script_path}?token={token}&db=__ping__"
+              try:
+                  req = urllib.request.Request(url)
+                  req.add_header('User-Agent', 'GitHub-Actions-DB-Sync/1.0')
+                  req.add_header('Accept', 'application/json')
+                  with urllib.request.urlopen(req, timeout=60) as resp:
+                      body = resp.read().decode('utf-8', 'replace')
+              except Exception as exc:
+                  print(f"     heal: ping failed: {_reason(exc)}")
+                  return False
+              try:
+                  return json.loads(body).get('ping') is True
+              except Exception:
+                  print(f"     heal: ping answered non-JSON: {body.lstrip()[:200]!r}")
+                  return False
+
+          def _redeploy() -> bool:
+              """Put /tmp/export_runner.php back at the docroot path (the Deploy step's recipe)."""
+              host = os.environ.get('FTP_HOST', '')
+              user = os.environ.get('FTP_USER', '')
+              password = os.environ.get('FTP_PASS', '')
+              if not (host and user and password):
+                  print("     heal: no source FTP credentials in this step's env "
+                        "(FTP_HOST/FTP_USER/FTP_PASS) - cannot redeploy")
+                  return False
+              if not os.path.exists('/tmp/export_runner.php'):
+                  print("     heal: /tmp/export_runner.php is gone - cannot redeploy")
+                  return False
+              script = '/tmp/lftp_src_heal.script'
+              try:
+                  with open(script, 'w') as fh:
+                      fh.write('set ftp:ssl-force true\n'
+                               'set ssl:verify-certificate no\n'
+                               'set cmd:fail-exit yes\n'
+                               f'open -u "{user}","{password}" "{host}"\n'
+                               'cd /findtorontoevents.ca\n'
+                               f'put /tmp/export_runner.php -o {script_path}\n'
+                               'quit\n')
+                  os.chmod(script, 0o600)
+                  proc = subprocess.run(['lftp', '-f', script], capture_output=True,
+                                        text=True, timeout=120)
+              except Exception as exc:
+                  print(f"     heal: redeploy could not run lftp: {exc}")
+                  return False
+              finally:
+                  # The script carries the password; this runner is reused between jobs.
+                  try:
+                      os.unlink(script)
+                  except OSError:
+                      pass
+              if proc.returncode != 0:
+                  detail = ' '.join(((proc.stderr or '') + ' ' + (proc.stdout or '')).split())
+                  print(f"     heal: FTP redeploy failed (rc={proc.returncode}): {detail[:300]}")
+                  return False
+              return True
+
+          def _heal(reason: str) -> bool:
+              """Re-upload the export script once and wait for it to serve again.
+
+              Held under the lock for the whole heal: the other worker thread must wait for
+              the result instead of starting a second upload to the same host.
+              """
+              if not heal_enabled:
+                  print(f"     heal: {reason}; healing disabled by EXPORT_HEAL_ENABLED=0")
+                  return False
+              with _heal_lock:
+                  now = time.time()
+                  if _heal_state['tries'] >= heal_max:
+                      print(f"     heal: {reason}; already tried {_heal_state['tries']}x this "
+                            f"run ({_heal_state['failed']} of them did not restore the script, "
+                            f"cap {heal_max}), not trying again")
+                      return False
+                  if now - _heal_state['last'] < heal_cooldown_s:
+                      print(f"     heal: {reason}; a redeploy ran "
+                            f"{now - _heal_state['last']:.0f}s ago (< {heal_cooldown_s}s), "
+                            f"not repeating")
+                      return False
+                  _heal_state['last'] = now
+                  _heal_state['tries'] += 1
+                  print(f"     heal: {reason}; redeploying from /tmp/export_runner.php "
+                        f"({elapsed()})")
+                  if not _redeploy():
+                      _heal_state['failed'] += 1
+                      return False
+                  for attempt in range(1, heal_ping_attempts + 1):
+                      if _ping_once():
+                          print(f"     heal: the export script serves again (ping ok on "
+                                f"attempt {attempt}/{heal_ping_attempts}, {elapsed()})")
+                          return True
+                      if attempt < heal_ping_attempts:
+                          time.sleep(heal_ping_delay_s)
+                  print(f"     heal: redeployed, but the script never answered ping=true in "
+                        f"{heal_ping_attempts} attempts; the 404 is not a missing file")
+                  _heal_state['failed'] += 1
+                  return False
+
           # A database that ends its pass with tables missing is queued ONCE more, at the
           # END of the queue, so its leftovers are retried after every other database has
           # had its turn. The refusal it hit is host-wide, not per-table: a later database
@@ -672,9 +809,24 @@ jobs:
                   time.sleep(_wait)
                   listing, err = fetch_json(list_url, attempts=1, timeout=list_timeout,
                                             label=f"{dbname} list")
+              if listing is None and getattr(err, 'code', None) == 404:
+                  # The docroot answered Apache's own "Object not found!", so the deployed
+                  # script is gone rather than refusing. Put it back and re-ask once; the
+                  # budget is re-read because the heal just spent some of it.
+                  if _heal(f"{dbname}: table list answered 404 (the deployed script is missing)"):
+                      _left = BUDGET_S - (time.time() - START)
+                      if _left > 15:
+                          list_timeout = max(15, min(TABLE_TIMEOUT_S, int(_left)))
+                          listing, err = fetch_json(list_url, attempts=1, timeout=list_timeout,
+                                                    label=f"{dbname} list after redeploy")
+                      else:
+                          print(f"   {dbname}: redeployed, but only {int(_left)}s of budget "
+                                f"is left for the table list")
               if listing is None:
                   db_errors[dbname] = [
-                      f"{dbname}: table list failed: {_reason(err) if err else 'unknown'}"]
+                      f"{dbname}: table list failed: {_reason(err) if err else 'unknown'}"
+                      + (f", the dump keeps the {landed[dbname]} table(s) of the earlier pass"
+                         if landed.get(dbname) else "")]
                   _defer()
                   continue
 
