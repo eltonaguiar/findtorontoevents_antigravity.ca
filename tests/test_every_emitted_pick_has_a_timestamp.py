@@ -36,6 +36,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCANNER_PATH = REPO_ROOT / "alpha_engine" / "production_scanner.py"
+RAG_PATH = REPO_ROOT / "alpha_engine" / "run_atr_gate.py"
 
 
 def _scanner_tree() -> ast.Module:
@@ -92,31 +93,31 @@ def _atr_shaped_pick() -> dict:
     }
 
 
-def test_backfill_stamps_a_pick_that_carries_no_timestamp():
-    """The emit-path function must add a parseable UTC timestamp to a bare pick."""
+def test_backfill_does_not_fabricate_a_timestamp_for_an_unclocked_row():
+    """A loaded row with no clock must NOT be stamped with the scanner's now.
+
+    This is the 2026-12-24 defect inverted: the 26 ATR-gate rows reached
+    active_picks.json with no timestamp and no created_at, and the pre-write
+    backfill assigned them the run clock, so forward_trade_executor_v2 would
+    resolve P&L against a clock nobody can defend - the original "never a win,
+    never a loss" hole replaced by a fabricated signal time.
+    """
     backfill = _function("backfill_direction_and_timestamp")
 
     pick = _atr_shaped_pick()
-    assert "timestamp" not in pick, "fixture must start unstamped, or this test proves nothing"
+    assert "timestamp" not in pick and "created_at" not in pick
 
     stamped = backfill([pick])
 
     assert len(stamped) == 1
-    value = stamped[0].get("timestamp")
-    assert value, "backfill produced no timestamp for a pick with no created_at"
-
-    parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    assert parsed.tzinfo is not None, (
-        f"timestamp {value!r} carries no timezone; forward_trade_executor compares it "
-        f"against a UTC clock, so a naive value is ambiguous"
-    )
-    assert parsed.utcoffset() == timezone.utc.utcoffset(parsed), (
-        f"timestamp {value!r} is not UTC"
+    assert "timestamp" not in stamped[0], (
+        "backfill must leave an unclocked row unstamped; stamping it with the "
+        "scanner's now fabricates a signal_ts"
     )
 
 
-def test_backfill_prefers_the_picks_own_created_at_over_now():
-    """A real producer timestamp must not be replaced by the scanner's clock."""
+def test_backfill_copies_the_picks_own_created_at():
+    """A real producer clock is copied through, never replaced."""
     backfill = _function("backfill_direction_and_timestamp")
 
     pick = _atr_shaped_pick()
@@ -124,8 +125,69 @@ def test_backfill_prefers_the_picks_own_created_at_over_now():
     stamped = backfill([pick])
 
     assert stamped[0]["timestamp"] == "2026-12-24T12:35:23+00:00", (
-        "created_at must win over the current time; otherwise the resolve floor "
-        "compares a pick against a clock later than the pick itself"
+        "created_at is the one defensible clock an unclocked row can carry"
+    )
+
+
+def test_atr_gate_emission_stamps_every_fresh_signal():
+    """scan_atr_gate (run_atr_gate.py) must stamp each signal it emits.
+
+    The backfill guard above only copies a pick's own created_at, so a fresh
+    row has no clock unless its emitter stamps it at signal time. The ATR gate
+    appends after every backfill call in production_scanner, so its emission
+    stamp is what makes new rows resolvable - and it must not regress.
+    """
+    source = RAG_PATH.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    node = next(
+        n for n in tree.body
+        if isinstance(n, ast.FunctionDef) and n.name == "scan_atr_gate"
+    )
+    # Drop the live import so the stub scanner runs; ast.unparse regenerates the
+    # function from the shipped tree, keeping every other shipped line intact.
+    node.body = [
+        stmt for stmt in node.body
+        if not (
+            isinstance(stmt, ast.ImportFrom)
+            and stmt.module is not None
+            and stmt.module.endswith("proven_edge_strategies")
+        )
+    ]
+
+    namespace: dict = {
+        "datetime": datetime,
+        "timezone": timezone,
+        "logger": type(
+            "Logger", (), {
+                "warning": staticmethod(lambda *a, **k: None),
+                "info": staticmethod(lambda *a, **k: None),
+            }
+        )(),
+        "_build_data_dict": lambda *a, **k: {"UNIUSDT-USD": object()},
+        "ATR_GATE_SYMBOLS": ["UNIUSDT"],
+        "atr_percentile_gate_scanner": lambda data, fear_greed=None: [
+            {
+                "symbol": "UNIUSDT",
+                "direction": "BUY",
+                "confidence": 0.72,
+                "entry_price": 10.0,
+                "take_profit": 12.0,
+                "stop_loss": 9.0,
+                "strategy": "atr_percentile_gate_scanner",
+                "source_system": "proven_edge",
+            }
+        ],
+    }
+    exec(compile(ast.unparse(node), str(RAG_PATH), "exec"), namespace)  # noqa: S102
+
+    signals = namespace["scan_atr_gate"]()
+
+    assert len(signals) == 1
+    value = signals[0].get("timestamp")
+    assert value, "the ATR gate emitted a signal with no timestamp"
+    parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    assert parsed.tzinfo is not None and parsed.utcoffset() == timezone.utc.utcoffset(parsed), (
+        f"emitted timestamp {value!r} must be a parseable UTC clock"
     )
 
 
