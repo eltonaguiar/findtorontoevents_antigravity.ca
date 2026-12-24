@@ -34,7 +34,12 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INP = os.path.join(ROOT, "docs", "trial_registry_inputs")
-LEDGER = os.path.join(ROOT, "audit_dashboard", "data", "audit3_ledger.json")
+LEDGER_LIVE = os.path.join(ROOT, "audit_dashboard", "data", "audit3_ledger.json")
+# Dated snapshot of the ledger the committed registry was built from (2026-12-15T12:42:09Z,
+# 65 tested cells). The live ledger has since drifted (48 tested cells on 2026-12-24), so the
+# snapshot keeps the rebuild reproducible; falls back to the live file when absent.
+LEDGER_SNAPSHOT = os.path.join(INP, "audit3_ledger_2026-12-15.json")
+LEDGER = LEDGER_SNAPSHOT if os.path.exists(LEDGER_SNAPSHOT) else LEDGER_LIVE
 OUT_JSON = os.path.join(ROOT, "docs", "TRIAL_REGISTRY.json")
 OUT_MD = os.path.join(ROOT, "docs", "TRIAL_REGISTRY.md")
 
@@ -46,6 +51,7 @@ MAP = {
     "NOT_RUN": "INSUFFICIENT_DATA", "INSUFFICIENT_N": "INSUFFICIENT_DATA",
     "INSUFFICIENT_DATA": "INSUFFICIENT_DATA",
     "PROVEN": "PROVEN", "PROVEN_T2": "PROVEN", "FORWARD": "FORWARD", "PARKED": "PARKED",
+    "FAIL": "NOT_PROVEN",
 }
 SOURCES = {
     "audit3_ledger": "audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n)",
@@ -119,12 +125,16 @@ def load_rows():
     with open(os.path.join(INP, "registered_forward_2026-12-15.json"), encoding="utf-8") as fh:
         G = json.load(fh)
     for r in G["rows"]:
-        rows.append({
+        row = {
             "agent": r["agent"], "hypothesis": r["hypothesis"], "family": r["family"],
             "n": str(r["n"]), "dsr": str(r["dsr"]), "verdict": tax(r["verdict"]),
             "raw_verdict": r["verdict"], "source": r["source"],
             "source_group": "registered_forward", "date": G.get("as_of"),
-        })
+        }
+        # a dated correction note on a source row is history, not a new row: keep it
+        if r.get("correction_note"):
+            row["correction_note"] = r["correction_note"]
+        rows.append(row)
     prereg_n = len(G["rows"])
     # 4. edge-harness trial registry (one row per family+variant)
     er_path = os.path.join(INP, "edge_rounds_registry_2026-12-15.jsonl")
@@ -141,8 +151,31 @@ def load_rows():
             "source": SOURCES["edge_rounds"] + " sha256:" + (e.get("hash") or "")[:16],
             "source_group": "edge_rounds", "date": (e.get("ts") or "")[:10],
         })
+    # 5. optional dated live-lab snapshots: docs/trial_registry_inputs/live_lab_trials_*.json
+    live_lab_n = 0
+    for fn in sorted(os.listdir(INP)):
+        if not (fn.startswith("live_lab_trials_") and fn.endswith(".json")):
+            continue
+        with open(os.path.join(INP, fn), encoding="utf-8") as fh:
+            LL = json.load(fh)
+        for r in LL["rows"]:
+            row = {
+                "agent": r["agent"], "hypothesis": r["hypothesis"], "family": r["family"],
+                "n": str(r["n"]), "dsr": str(r["dsr"]),
+                "verdict": tax(r.get("raw_verdict")), "raw_verdict": r.get("raw_verdict"),
+                "source": r["source"], "source_group": r.get("source_group") or "live_lab",
+                "date": r.get("date") or LL.get("as_of"),
+            }
+            # carry the identity and provenance fields through: without these the
+            # H116-H119 ID-collision note never reaches the registry
+            for opt in ("hypothesis_id", "note", "correction_note"):
+                if r.get(opt) is not None:
+                    row[opt] = r[opt]
+            rows.append(row)
+            live_lab_n += 1
     counts = {"ledger_tested_cells": ledger_tested, "agent_tab_rows": agent_tabs_n,
-              "registered_forward_rows": prereg_n, "edge_rounds_rows": len(er)}
+              "registered_forward_rows": prereg_n, "edge_rounds_rows": len(er),
+              "live_lab_rows": live_lab_n}
     return rows, counts, L
 
 
@@ -202,8 +235,10 @@ def main(argv=None):
     md.append("")
     md.append("| source group | rows |")
     md.append("|---|---:|")
-    for k in ("audit3_ledger", "agent_tabs", "registered_forward", "edge_rounds"):
-        md.append("| %s | %d |" % (k, by_group.get(k, 0)))
+    # every source group present, so the table sums to the real total (the 6
+    # live-lab rows were counted in the JSON but never shown here before)
+    for k in sorted(by_group):
+        md.append("| %s | %d |" % (k, by_group[k]))
     md.append("| **total** | **%d** |" % len(rows))
     md.append("")
     md.append("| verdict | rows |")
@@ -242,6 +277,26 @@ def main(argv=None):
           "The ledger's tested cells (verdict not INSUFFICIENT_N): n = %d of 384 cells in "
           "audit_dashboard/data/audit3_ledger.json, generated %s. DSR is dsr_local (excess) where present, else dsr (raw); N trials in brackets. "
           "No cell is PROVEN." % (counts["ledger_tested_cells"], L.get("generated_at")))
+
+    # live-lab trials (dated snapshots): counted in the JSON but never rendered
+    # here before - render them AND show the id and the collision/correction note.
+    live_rows = [r for r in rows if r.get("source_group") == "live_lab"]
+    if live_rows:
+        md.append("## Live-lab trials (dated snapshot)")
+        md.append("")
+        md.append("Trials run by the live lab that the 2026-12-15 inputs do not carry, from the dated "
+                  "snapshot(s) under `docs/trial_registry_inputs/live_lab_trials_*.json`. `id` is the "
+                  "live-lab hypothesis id; `note` records id collisions and corrections. "
+                  "Raw source verdict is kept; the canonical verdict maps FAIL -> NOT_PROVEN.")
+        md.append("")
+        md.append("| id | agent | hypothesis | family | N | DSR | verdict | source | note |")
+        md.append("|---|---|---|---|---|---|---|---|---|")
+        for r in live_rows:
+            md.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
+                esc(r.get("hypothesis_id") or ""), esc(r["agent"]), esc(r["hypothesis"]),
+                esc(r["family"]), esc(r["n"]), esc(r["dsr"]), esc(r["verdict"]),
+                esc(r["source"]), esc(r.get("note") or "")))
+        md.append("")
 
     # edge rounds family aggregate
     fam = collections.defaultdict(lambda: {"rows": 0, "trials": 0, "verdicts": collections.Counter(),
