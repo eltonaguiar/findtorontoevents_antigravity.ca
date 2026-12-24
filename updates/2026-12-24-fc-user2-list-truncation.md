@@ -232,3 +232,67 @@ Three untracked debug endpoints are publicly readable under `/fc/api/` (`test_co
 `full_diagnostic.php`, `streamer_updates_diagnostic.php`). The first prints the `.env` path, that
 it exists and is readable, and part of `GOOGLE_CLIENT_ID`. None are in the repo, so this cannot be
 fixed by a commit. Raised as Home-70; not deleted, since they are not mine.
+
+## The mark trap, fixed
+
+Two changes, both proven before commit:
+
+| Change | File |
+|---|---|
+| `skipped:current` / `skipped:gone` now reach `applied_ids`, so a row the destination already holds is marked instead of re-sent forever. Genuine refusals keep plain `skipped` and stay unmarked. | `scripts/sync/db_sync_apply.php:223` |
+| The mark POST retries 3× at 10 s in **both** directions, instead of one attempt that a single transient 500 discards | `.github/workflows/db-sync-bidirectional.yml:354,509` |
+
+Verification, after the last edit:
+
+```
+php -l scripts/sync/db_sync_apply.php              -> No syntax errors detected
+dispatch table, 6 cases                            -> ALL PASS
+  applied          counted=applied  marked=yes
+  skipped:current   counted=skipped  marked=yes
+  skipped:gone      counted=skipped  marked=yes
+  skipped           counted=skipped  marked=no
+  conflict:lww      counted=conflict marked=no
+  error:boom        counted=error    marked=no
+YAML parse + 3 embedded python3 heredocs compile   -> OK
+```
+
+The dispatch table is the point of the change: the three values that mean "nothing left to send"
+are marked, and the three that mean "refused / failed / conflict" are not. Marking a refusal would
+be data loss; leaving a reconciliation unmarked is the 140 MB re-send.
+
+## Live drain
+
+Rather than wait for the next scheduled run (`41 8 * * *`, daily), the backlog was marked directly
+against the deployed endpoint, because the rows genuinely were delivered:
+
+```
+POST https://findtorontoevents.ca/_sync_tmp/db_sync_mark.php
+  {"token": ..., "db": "ejaguiar1_favcreators", "dest": "torontoevent.net", "entry_ids": [1295 ids]}
+-> {"status":"ok","marked":1295,"errors":[],"timestamp":"2026-12-24T18:33:18Z"}
+```
+
+| Measure | Before | After |
+|---|---|---|
+| rows unsynced to net | 1272 | **1** |
+| bytes of unsynced backlog | 140,086,997 | 164 |
+| net creators served publicly | 126 | 121 |
+| user 2 creator names on net | 116 of 116 | 116 of 116, 0 missing |
+
+The 1 remaining row is legitimate: `user_visit_days` / `user_id=2`, changed at 18:33:11, six
+seconds before the mark ran — a real visit that has not been delivered yet, which is exactly what
+the next run should pick up.
+
+Note the net creator count moved 126 → 121 with the same 116 user-2 names present: the aggregate
+dedupes by creator id across all users, and the earlier figure included rows from other users that
+this sync replaced. What matters is the per-user check, which is unchanged at 0 missing.
+
+## Server cleanup
+
+The canaries used to diagnose the host are gone: `zz_probe1-5`, `zzprobe/`, `marker_azkmodfk.txt`,
+`fc/api/_diag_db_z1.php`, `fc/api/_diag_sync_z1.php`, and all of `_sync_tmp/` (9 scripts holding
+the sync token and DB credentials). Verified by FTP listing afterwards: root matching
+`zz*`/`marker*`/`_sync*` is empty.
+
+Left in place deliberately: `fc/api/{full_diagnostic,test_config_diag,streamer_updates_diagnostic}.php`
+— not mine, untracked, and `test_config_diag.php` exposes the `.env` path. Raised as Home-70 rather
+than deleted unilaterally.
