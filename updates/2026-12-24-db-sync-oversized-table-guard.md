@@ -78,13 +78,19 @@ already 1-2 and the ladder already grew to 1800 s.
   on Windows). `test_db_sync_export_budget.py` is 17/17, including
   `test_full_export_writes_every_database_and_keeps_table_order` — the guard adds no
   request per table.
-- Same three files on **gx10** (`/usr/bin/php` 8.3.6, Python 3.12): `python3 -m pytest
-  tests/test_db_export_runner_modes.py -q` → **11 passed**, so the runner really does
-  answer a 200 with the size refusal, and the client really does report it once and stop.
+- The same three files on **gx10**: `tests/test_db_export_runner_modes.py` → **11 passed**
+  (that run is what executes the PHP; Windows skips it).
 - `tests/test_db_sync_declined_and_timing.py` (3 tests) drives the real export block with
   one 2 MB table and asserts exactly one timing line lands, and drives the real Summary
   block to assert a declined table appears in the headline while a clean run's headline
-  is byte-identical to before. Full set after that file: **30 passed, 8 skipped**.
+  is byte-identical to before.
+- Six db-sync suites together
+  (`test_db_sync_export_heal`, `test_db_sync_export_budget`, `test_db_export_runner_modes`,
+  `test_db_sync_declined_and_timing`, `test_db_sync_fastcgi_outage_wait`,
+  `test_db_sync_apply_errors_gate`) on the rebased tree: **54 passed, 8 skipped** on
+  Windows; the same tree on **gx10** with PHP 8.3.6 and Python 3.12: **62 passed, 0
+  failed** with `php -l` clean, so the runner really answers a 200 with the size refusal
+  and the client really reports it once and stops.
 - The three runner/client tests from the guard itself: `test_an_oversized_table_is_refused_before_any_dump`
   (no dump attempted, message carries `4608 MB` / `76123456 rows`),
   `test_a_table_under_the_limit_is_still_dumped`, and
