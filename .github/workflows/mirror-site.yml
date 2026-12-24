@@ -14,6 +14,14 @@ permissions:
 concurrency:
   group: mirror-site
   cancel-in-progress: false
+  # `queue: max` holds up to 100 pending runs for the group. With the default
+  # `queue: single`, a member starting while another is queued REPLACES the
+  # pending run, so that trigger is never executed and no job exists to see.
+  # Measured 2026-12-24: ops - retire oversized docroot files (docroot-retire.yml)
+  # joins this group on purpose so a purge cannot run mid-mirror, and the
+  # concurrency-queue lint went red for exactly this missing key
+  # (run 51658675902 step 12). Any workflow that joins this group must add it.
+  queue: max
 
 jobs:
   mirror:
