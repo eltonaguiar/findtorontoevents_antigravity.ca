@@ -680,9 +680,17 @@ jobs:
               got = {}
               failed = {}        # table -> last error, for tables that never landed
               last_code = {}     # table -> its last HTTP 5xx, to pick the right wait
+              # When that code was recorded, as the value of `served[0]` at that moment.
+              # A 503 only says "the host is refusing now" while no table has landed
+              # since; once one has, the same code is the table's own answer from a
+              # window that has closed, and the short ladder is the right one.
+              code_at = {}
               retryable = set()  # ...of which these failed with an HTTP 5xx
               passes = {}        # table -> retry passes it joined, so it cannot eat the budget
               per_table_500 = set()  # 500d on its own while the host was serving others
+              # When each of those was excused, so a later probe that PROVES the host was
+              # refusing everything can revoke an excuse that evidence contradicts.
+              excused_at = {}
               # When this database last exported a table. A lone 500 in the minutes after
               # that is about the table; a lone 500 after minutes of total silence is
               # about the host. 0.0 means nothing yet, so the first window is trusted.
@@ -716,6 +724,27 @@ jobs:
               STALL_PAUSE_S = 15
 
               probed = set()
+              # Evidence that the host is refusing EVERY request, gathered by the probe
+              # below because the status code cannot be trusted to say so. This host
+              # answers 500 - never 503 - while its PHP children are exhausted, so
+              # `last_code >= 503` reads a whole-host outage as one dead table and caps
+              # the ladder at MAX_WAIT_500_S. Run 51635681658 then gave up on 397 stocks
+              # tables at 432 s with 3168 s of its 3600 s budget unspent, and the host
+              # came back 97 s later: tvmoviestrailers' table LIST answered 500 at
+              # 17:42:58 and 17:43:29, then landed 15/15 in 3 s at 17:44:32.
+              #
+              # A probe asks tables this pass NEVER sent, so a refusal to every one of
+              # them is the host's answer and nothing else's. Set here, cleared the
+              # moment any table lands (through the probe or through a wave): a host
+              # that serves anything is not in a window, which is the case the short
+              # 500 cap exists for.
+              host_refused = [False]
+              # Every table this database has actually requested, so a refusal to one of
+              # them is never mistaken for evidence about the host: it was sent and it
+              # failed once already, which is the definition of a per-table answer. Only
+              # a table NEVER sent can testify that the host refuses everything - the
+              # whole point of the probe.
+              sent = set()
 
               def _probe(avoid):
                   """Ask for ONE table this pass has not sent: is the host refusing, or is
@@ -743,18 +772,32 @@ jobs:
                   ungot = [t for t in tables if t not in got and t not in avoid
                            and t not in probed]
                   if not ungot:
+                      # Nothing left to ask: no evidence either way, so leave
+                      # `host_refused` exactly as the last real probe set it.
                       return False
                   order = []
                   for fraction in (2, 4, 6):  # 1/2, 1/4, 3/4
                       t = ungot[len(ungot) * fraction // 8]
                       if t not in order:
                           order.append(t)
+                  # Probes whose request did not come back at all. A probe that ANSWERS
+                  # with an unusable payload is that table's fault and proves nothing
+                  # about the host, so it is not counted here.
+                  refused = 0
+                  asked_fresh = 0
                   for candidate in order:
                       probed.add(candidate)
+                      was_sent = candidate in sent
+                      sent.add(candidate)
                       data, err = fetch_json(
                           f"{base_url}?token={token}&db={dbname}&table={candidate}",
                           attempts=1, timeout=TABLE_TIMEOUT_S,
                           label=f"{dbname}.{candidate} probe")
+                      if data is None:
+                          refused += 1
+                          if not was_sent:
+                              asked_fresh += 1
+                          continue
                       b64 = ((data or {}).get('dumps') or {}).get(f"{dbname}.{candidate}")
                       if not b64:
                           continue
@@ -767,7 +810,37 @@ jobs:
                       failed.pop(candidate, None)
                       retryable.discard(candidate)
                       served[0] = time.time()
+                      # The host served a table it had never been asked for: it is not in
+                      # a refusal window, whatever the failed table answered.
+                      host_refused[0] = False
                       return True
+                  # Host-wide only when the tables that refused had never been sent: the
+                  # answer is then about the host, not about a table that already failed
+                  # once. Without this, a healthy host with two permanently dead tables
+                  # probes one of them at the end of the last pass, reads its 500 as a
+                  # window, and spends the long 1800s ladder on nothing.
+                  if refused and refused == len(order) and asked_fresh == len(order):
+                      # Every table this pass had never sent was refused. That is a
+                      # host-wide window, and the ladder below must wait it out with the
+                      # long cap even though the host chose to say 500.
+                      host_refused[0] = True
+                      # The lone-500 path above excuses a table that answers 500 in the
+                      # seconds after another one landed. Inside a window that opens on
+                      # that boundary it excuses a HEALTHY table: run 51635681658's first
+                      # failure was a table that served normally once the window closed.
+                      # A probe that proves the host refuses everything contradicts any
+                      # excuse given since the last table actually landed, so withdraw
+                      # those - they were never about the table. Excuses given while the
+                      # host was demonstrably serving stay, which is what keeps the
+                      # permanently dead ones on the short ladder.
+                      revoked = [t for t in per_table_500 if excused_at.get(t, 0.0) >= served[0]]
+                      for t in revoked:
+                          per_table_500.discard(t)
+                          excused_at.pop(t, None)
+                      if revoked:
+                          print(f"   {dbname}: {len(revoked)} table(s) excused as per-table "
+                                f"are re-tried - the host refuses every unsent table "
+                                f"({elapsed()})")
                   return False
 
               def _pass(todo):
@@ -797,6 +870,7 @@ jobs:
                           i += 1
                           continue
                       wave = todo[i:i + pace['workers']]
+                      sent.update(wave)
                       codes = []
                       with ThreadPoolExecutor(max_workers=len(wave)) as pool:
                           for table, chunk, err, code in pool.map(_fetch_table, wave):
@@ -805,12 +879,14 @@ jobs:
                                   failed.pop(table, None)
                                   retryable.discard(table)
                                   served[0] = time.time()
+                                  host_refused[0] = False
                                   codes.append(0)
                                   continue
                               failed[table] = err
                               if code:
                                   retryable.add(table)
                                   last_code[table] = code
+                                  code_at[table] = served[0]
                               else:
                                   retryable.discard(table)
                               codes.append(code)
@@ -866,6 +942,7 @@ jobs:
                           # once on its own.
                           pace['stalls'] = 0
                           per_table_500.add(wave[0])
+                          excused_at[wave[0]] = time.time()
                           print(f"   {dbname}: {wave[0]} answered {max(codes)} while the "
                                 f"host was serving other tables - per-table failure, "
                                 f"continuing ({elapsed()})")
@@ -877,6 +954,7 @@ jobs:
                           # is what deferred 394 healthy tables on run 51603216130.
                           pace['stalls'] = 0
                           per_table_500.add(wave[0])
+                          excused_at[wave[0]] = time.time()
                           print(f"   {dbname}: {wave[0]} answered {max(codes)} while the "
                                 f"host served another table - per-table failure, "
                                 f"continuing ({elapsed()})")
@@ -910,6 +988,7 @@ jobs:
                                            f"{refused + 1} consecutive request(s)")
                               retryable.add(t)
                               last_code[t] = worst
+                              code_at[t] = served[0]
                           print(f"   {dbname}: {refused} of {len(wave)} answered 5xx at one "
                                 f"lane after {STALL_RETRIES} stall retr"
                                 f"{'y' if STALL_RETRIES == 1 else 'ies'}, deferring "
@@ -954,7 +1033,34 @@ jobs:
                   # several of them together is what starves the pool for everyone else.
                   # Retrying them apart and last cannot make an export worse; running them
                   # beside the recovery of the transient 503s can.
-                  host_wide = any(last_code.get(t, 0) >= 503 for t in todo)
+                  # A 503 is the host saying "everything, not now", and this host says
+                  # 500 for the same condition, so the probe's evidence counts as much as
+                  # the code: `host_refused` is set when a table this pass never sent was
+                  # refused too, and cleared as soon as anything lands.
+                  # `>= served[0]` is what makes the code CURRENT: `served[0]` is the time
+                  # of the last table that actually landed, so a code recorded before it
+                  # belongs to a window the host has since come out of. Without this, a
+                  # table whose last attempt fell inside a 503 window pins `host_wide` for
+                  # the rest of the database and the ladder spends its full 1800 s on a
+                  # database that is otherwise complete.
+                  # A bare 500 is not, by itself, evidence about ONE table: the runner
+                  # answers a handled per-table failure with 200 + status=partial and the
+                  # reason in errors[] (scripts/db_export_runner.php:226-248), so an HTTP
+                  # 500 body is the stock XHTML error page of a PHP process that died on
+                  # the request. So decide on PROPORTION. A window refuses the database -
+                  # run 51635681658 lost 397 of 477 stocks tables in one 7m25s block, and
+                  # the same block refused fx_algorithms/lm_snapshots/portfolio_* in other
+                  # databases. A broken table is a residue: 2 of 477, or 2 of 20 in the
+                  # modelled host. Waiting is only worth the budget when there is much
+                  # more to save than to lose, so the short cap stays for the residue -
+                  # which is also the case the residue test pins, where a healthy host
+                  # must not spend 1800 s on two dead tables.
+                  host_wide = (
+                      host_refused[0]
+                      or 2 * len(todo) > len(tables)
+                      or any(last_code.get(t, 0) >= 503
+                             and code_at.get(t, 0.0) >= served[0]
+                             for t in todo))
                   todo.sort(key=lambda t: 0 if last_code.get(t, 0) >= 503 else 1)
                   if not host_wide:
                       pace['workers'] = 1
@@ -969,9 +1075,19 @@ jobs:
                   # request itself was given up on: cap that at the short rungs.
                   cap = MAX_WAIT_S if host_wide else MAX_WAIT_500_S
                   if waited + pause > cap:
+                      # `waited` can be past `cap` already: the cap is re-evaluated each
+                      # rung against fresh evidence, and a ladder that spent 750 s in a
+                      # real window must not then report "cap 300s". Say which of the two
+                      # happened instead of implying the wait never ran.
+                      if waited > cap:
+                          why = (f"{waited}s of waiting already spent in a window this "
+                                 f"host answered 500 to; the tables left are the ones that "
+                                 f"still fail now that it serves again")
+                      else:
+                          why = (f"cap {cap}s"
+                                 f"{'' if host_wide else ', host answered 500 not 503'}")
                       print(f"   {dbname}: {len(todo)} table(s) still failing on 5xx after "
-                            f"{waited}s of waiting (cap {cap}s"
-                            f"{'' if host_wide else ', host answered 500 not 503'}), "
+                            f"{waited}s of waiting ({why}), "
                             f"leaving them for the next run ({elapsed()})")
                       break
                   left_s = BUDGET_S - (time.time() - START)

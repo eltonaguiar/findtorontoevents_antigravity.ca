@@ -111,7 +111,7 @@ class _Resp(io.BytesIO):
 
 def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
                 budget_s=None, workers=4, whole_dump=False, table_timeout_s=None,
-                stale_dumps=(), dead_tables=()):
+                stale_dumps=(), dead_tables=(), refuse_after=None, refuse_for=0.0):
     """Execute the workflow's real export block against a fake export endpoint.
 
     ``whole_dump=True`` makes the endpoint behave like the real
@@ -124,19 +124,37 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
 
     ``dead_tables`` makes the endpoint answer HTTP 500 for those tables on every
     attempt, which is what ``at_local_picks`` does on the live host.
+
+    ``refuse_after`` / ``refuse_for`` model a refusal WINDOW: once that many tables
+    have been served, everything answers HTTP 500 for ``refuse_for`` seconds of the
+    caller's (normally virtual) clock, then the host serves again. The tables differ
+    from ``dead_tables`` in exactly the way the live host's do - they work again
+    later - which is why only the wait can tell them apart.
     """
     calls: list[tuple[str, str]] = []
     timeouts: list[object] = []
+    served_tables = 0
+    window_close: list[float | None] = [None]
 
     def fake_urlopen(req, timeout=None):
         url = req.full_url if hasattr(req, "full_url") else req
         q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
         db = q["db"][0]
         table = q.get("table", ["<list>"])[0]
+        nonlocal served_tables
         calls.append((db, table))
         timeouts.append(timeout)
         if table in dead_tables:
             raise urllib.error.HTTPError(url, 500, "Internal Server Error", {}, None)
+        # The window opens only once the host has proved it can serve, which is what
+        # run 51635681658 looked like: a healthy start, then 500 on everything.
+        if table != "<list>":
+            if window_close[0] is None and refuse_after is not None \
+                    and served_tables >= refuse_after:
+                window_close[0] = time.time() + refuse_for
+            if window_close[0] is not None and time.time() < window_close[0]:
+                raise urllib.error.HTTPError(url, 500, "Internal Server Error", {}, None)
+            served_tables += 1
         if whole_dump:
             body = b"".join(f"INSERT INTO {t} VALUES (1);\n".encode() for t in TABLES[db])
             payload = {
@@ -241,6 +259,55 @@ def test_a_permanently_dead_table_does_not_cost_the_rest_of_its_database(tmp_pat
     # The second dead table is the one that used to end the pass: the first is caught
     # by the lone-500 path, the second only by asking a different table.
     assert "per-table failure, continuing" in text, text
+
+
+def test_a_500_refusal_window_is_waited_out_not_abandoned(tmp_path, monkeypatch):
+    """Run 51635681658 exported 79 of 477 stocks tables and left 3168s unspent.
+
+    The host did not say 503. It answered 500 to every request for 7m25s - its own
+    way of saying "everything is refused right now" - and came back to serve 15 of
+    15 ``tvmoviestrailers`` tables three seconds after the stocks pass gave up. The
+    ladder's cap is chosen from the status code (``>= 503`` means a whole-host
+    window, anything else a per-table failure), so a 500 window spent at most
+    ``MAX_WAIT_500_S`` = 300 s and then abandoned a database that was 83 % done
+    while its own budget still had 53 minutes in it.
+
+    The cap cannot simply be raised: a table that is permanently dead, on a host
+    that is demonstrably serving, must still cost seconds, not the whole budget -
+    which is what ``test_a_permanently_dead_table_does_not_cost_the_rest_of_its_database``
+    and the short-cap case below pin. The cap has to be selected on EVIDENCE, so a
+    probe of a table this pass never sent is what decides: refused means a window,
+    served means the table was the problem.
+
+    Virtual clock: the window is 400 s of waiting, which costs milliseconds here.
+    """
+    clock = [1_000.0]
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+    monkeypatch.setattr(time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=1,
+        refuse_after=2, refuse_for=400.0)
+    assert exit_code == 0, text
+    # Every database still lands, and the window is reported as a wait, not as a
+    # pile of broken tables.
+    assert "8/8" in text, text
+    assert "still failing on 5xx" not in text, (
+        "the export abandoned the database while its own budget still had room: " + text
+    )
+    # The point of the test: the healthy tables deferred by the window are exported.
+    sql = gzip.decompress(
+        base64.b64decode((tmp_path / "db_sync" / "ejaguiar1_stocks.b64gz").read_text())
+    ).decode()
+    for healthy in ("h1", "h2", "h3", "h4", "h5"):
+        assert f"INSERT INTO {healthy} " in sql, (
+            f"{healthy} was dropped by the window and never retried: {text}"
+        )
+    # The window has to be reported as a wait that was served, not as a cap that ran
+    # out: `cap 300s` is the line run 51635681658 printed while abandoning 397 tables.
+    assert "retrying" in text, text
+    assert "cap 300s" not in text, (
+        "the ladder still applied the per-table cap to a whole-host window: " + text
+    )
 
 
 def test_a_real_refusal_window_is_still_waited_out(tmp_path, monkeypatch):
