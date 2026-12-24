@@ -1007,9 +1007,27 @@ with `ca_php` sampled inline throughout the stocks export. That is the next step
 result belongs in this section rather than an assumption.
 
 The 500s kept coming with the ladder already down to ONE lane (run 51650070462, 19:10:38
-through 19:21:07), so lower concurrency is not the thing this fix claims. The acceptance run
-has to show the keepalive stopping a 44.7 s silent dump - the child surviving a table that
-used to be killed for producing no output - not merely fewer lanes in flight.
+through 19:21:07), so lower concurrency is not the thing this fix claims. That run also puts a
+number on the silence, because each killed request logged both its dispatch and its answer:
+
+```
+19:09:39.35  Exporting ***_stocks...  477 table(s), 2 in flight (EXPORT_MAX_WORKERS=2)
+19:10:28.21  ***_stocks.at_local_picks            attempt 1 failed: HTTP Error 500   48.9 s
+19:10:38.42  ***_stocks.at_local_pnl_backfill_log attempt 1 failed: HTTP Error 500   59.1 s
+19:10:39.19  ***_stocks: 1 table(s) excused as per-table ... 1/1 refused at one lane
+19:11:10.20  retrying 398 table(s) that answered 5xx after a 30s pause, 1 lane(s)
+19:11:40.43  ***_stocks.at_local_picks attempt 1 failed: HTTP Error 500   0.24 s
+```
+
+Neither table delivered a byte before the host answered, so there is no "last byte of the
+largest table" to measure: the whole request *was* the silent gap. The two first-wave
+requests are 48.9 s and 59.1 s against `FcgidIOTimeout` = 40 s; after each pause the same
+table mostly came back in 0.11-0.29 s (FastCGI refusing it outright rather than timing out
+on work), with one 19.5 s 500 after the 240 s pause. Run 51656031176 measured the same first
+request at 44.7 s (19:50:15.40 -> 19:51:00.12), so the number is reproducible across runs and
+bounded below by 44.7 s. The acceptance run therefore has to show the keepalive covering a
+**59 s** silent request - the child surviving a table that used to be killed for producing
+no output - not merely fewer lanes in flight.
 
 ## One thing this does not fix
 
