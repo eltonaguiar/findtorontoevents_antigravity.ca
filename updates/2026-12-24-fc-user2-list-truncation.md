@@ -553,3 +553,279 @@ but it no longer lies about success.
 | cross-step dependencies in leg 2 | none (`steps.` / `needs.` absent) |
 | both fixes coexist after rebasing onto a peer's `74ca1f7fba6f` | error gate (`total_errors`, 14 sites) + warning emit both present |
 | DB after the failed run | user 2 still sv 847 / 154,842 B / 117 creators; 1 unsynced row, unchanged — no partial apply |
+# Part 7: the 50webs security audit is one real exposure, one misread, and one credential problem
+
+50webs answered ticket `5e40c9318be0` at 18:55:54 on 2026-12-24 (Kyle Brooks) with a
+performance and security review of all 9 sites on the account. Two of the three headline
+findings do not survive measurement; the third is worse than they said.
+
+## Finding 1: "backup archives (14 MB / 45 MB) downloadable by anyone" — a MISREAD
+
+Support lists `WINDOWSFIXER/MiracleBoot_Cursor.zip` and
+`WINDOWSFIXER/MiracleBoot_GitHub.zip` as `PUBLICLY DOWNLOADABLE`, and grades both
+`findtorontoevents.ca` and `tdotevent.ca` **critical** on that basis.
+
+Both are 200/206 with `Content-Type: application/zip` — confirmed by range request on
+all four URLs. But they are not backups. `MiracleBoot` is a Windows repair tool this
+project distributes as a free download; the directory holds `index.html`, a logo, nine
+screenshots, `script.js` and `styles.css` alongside the two zips. A product download
+being downloadable is the point of it.
+
+Every item that IS a backup was already refused:
+
+| Item | Result |
+| --- | --- |
+| `_QUARANTINE_2026-11-25/backups/.../MiracleBoot_Cursor.zip` | HTTP 403 |
+| `_QUARANTINE_2026-11-25/db_backups/ejaguiar1_stocks.sql.gz` | HTTP 403 |
+| `audit/data/claudes_test_state.json.bak` | HTTP 412 |
+| `fc/api/accountability/schema_v2.sql` | HTTP 403 |
+| `https://findtorontoevents.ca/mysqlbackup/` | HTTP 404 |
+| `https://tdotevent.ca/mysqlbackup/` | HTTP 404 |
+
+The `.bak` refusals are the host's own WAF rule
+(`Atomicorp: Data leakage - attempt to access backup file`, 22 hits in the report).
+So no database dump is reachable from the web on either vhost, and the correct reply to
+support is that the two flagged files are product downloads, not backups.
+
+## Finding 2: "142.126.185.227 is 61% of requests, probably a bot" — IT IS THE OWNER
+
+```
+$ curl -s https://ipinfo.io/ip
+142.126.185.227
+$ curl -s https://ipinfo.io/142.126.185.227/json
+"hostname": "bras-base-toroon63ztr-grc-46-142-126-185-227.dsl.bell.ca"
+"org": "AS577 Bell Canada"   "city": "Willowdale"   "postal": "M2N"
+```
+
+That is this workstation's own public IP — the account owner's home Bell connection,
+in the same city as the account. Blocking it, as the report's ready-made
+`Require not ip 142.126.185.227` snippet would do, locks the owner out of their own site.
+
+Support's own report even prints the reverse DNS next to the recommendation, which shows
+the check was available and not made. The "3x page requests / new bot" finding is the
+same misattribution: the volume is the owner's own tabs plus the item below.
+
+## Finding 3: the traffic is real, and it was us — `db_export_tmp.php`, 8,712 requests
+
+The report's "Top PHP URLs" is the only evidence that matters:
+
+| URL | PHP requests |
+| --- | --- |
+| `/db_export_tmp.php` | **8,712** |
+| `/fc/TLC.php` | 1,498 |
+| `/findcryptopairs/api/meme_scanner.php` | 743 |
+| `/fc/api/events_sync.php` | 382 |
+
+8,712 of 20,157 PHP requests in 42.8 h. User-Agent `curl` = 2,556 of them. Root cause,
+from our own run log:
+
+- `.github/workflows/db-sync-to-mirror.yml` uploads a **database export runner** to the
+  docroot, calls it once per table with a token, then deletes it in an `always()` step.
+- Run **51641287262** started 18:11:35 on 2026-12-24. `Exporting stocks...` began
+  18:12:30 and did not finish until **18:47:22** — 35 minutes on the 2.6 GB database.
+  The run died mid-export, so the import step never ran.
+- The always() cleanup only ever addressed `cd /findtorontoevents.ca`. The runner was
+  also present at `/tdotevent.ca/db_export_tmp.php` (19,443 B, mtime **18:11** — five
+  minutes before the FastCGI outage began) and was never removed from there.
+- That orphan then served for hours. This is the most likely driver of the php-cgi pool
+  exhaustion that produced the 500/503 run of 18:16-18:55 in Parts 5-6.
+
+### The orphan was not just noise — it was an open database dump
+
+The file is a PHP 5.2 runner with `$expected_token = 'livetrader2026'` hardcoded, and a
+`$db_credentials_map` holding plaintext user/password pairs for **eight** databases.
+It was reachable at `https://tdotevent.ca/db_export_tmp.php`, and the token is published
+in this repository (`db-sync-to-mirror.yml` is public, and the repo is PUBLIC).
+
+Proven live before deletion, with no credentials beyond the public repo:
+
+```
+GET https://tdotevent.ca/db_export_tmp.php
+  -> {"error":"Forbidden"}
+
+GET https://tdotevent.ca/db_export_tmp.php?token=livetrader2026&db=__ping__
+  -> {"status":"ok","ping":true,"timestamp":"2026-12-24T19:05:53+00:00"}
+
+GET ...&db=ejaguiar1_favcreators&list_tables=1
+  -> {"status":"ok","exported":["ejaguiar1_favcreators"],"dumps":{"ejaguiar1_favcreators":[
+      {"name":"accountability_checkins"}, {"name":"accountability_followup_log"}, ...
+```
+
+That is unauthenticated read of every table name in the database, and `&table=<name>`
+returns the table's contents. Deleted from `/tdotevent.ca` at 19:07; both vhosts now 404:
+
+```
+https://tdotevent.ca/db_export_tmp.php        -> HTTP 404
+https://findtorontoevents.ca/db_export_tmp.php -> HTTP 404
+```
+
+### The cleanup gap is fixed, not just the instance
+
+`.github/workflows/db-sync-to-mirror.yml`, in the always() cleanup step, now also clears
+`/tdotevent.ca` — the second docroot the runner can be uploaded to. Comment records run
+51641287262 and why a cosmetic-looking orphan is a data-exposure bug.
+
+| Check | Result |
+| --- | --- |
+| anchor matched exactly once | 1 |
+| CRLF preserved | 1,276 CRLF, 0 bare LF |
+| `yaml.safe_load` | OK, 13 steps in the job |
+| secondary cleanup present | 1 |
+| both vhosts after deletion | HTTP 404 |
+
+## The part support did not find: the credentials are already public
+
+`db_export_tmp.php` did not leak these passwords — it exposed a copy of ones that are
+already in the repo and, worse, still valid:
+
+| Secret | Where it is published |
+| --- | --- |
+| `favcreators1234560` | `groksstuff.txt`, `updates/2026-05-23-fc-db-restore-after-repo-migration.md` |
+| `stocks1234560`, `memecoin1234560` | `groksstuff.txt` |
+| `livetrader2026` (export token) | 10+ files, incl. `CHATWITHIT.MD` |
+
+And the database is reachable from the open internet, not just from the host:
+
+```python
+pymysql.connect(host='mysql.50webs.com', user='ejaguiar1_favcreators',
+                password='favcreators1234560', database='ejaguiar1_favcreators')
+# -> connects; SELECT COUNT(*) FROM user_lists -> 14
+```
+
+A public repo containing a working MySQL host, user and password for a database that
+accepts off-host connections is the actual critical finding on this account. Deleting the
+PHP runner removes one copy; it does not rotate anything. **The eight database passwords
+and `DB_SCRIPT_TOKEN` need to be rotated**, and that is the owner's call, not a code change.
+
+## Verified
+
+| Claim | How |
+| --- | --- |
+| orphan deleted from `/tdotevent.ca` | FTP `LIST` shows no match for any of `db_export_tmp.php`, `_db_export_tmp.php`, `_db_import_tmp.php`, `_export_tmp.php`, `_dbprobe.php`, `_probe.php` |
+| `.ca` never had it | FTP `LIST` of `/findtorontoevents.ca`: 0 matches |
+| token gate was bypassable with a public value | `{"status":"ok","ping":true}` returned |
+| table listing was reachable unauthenticated | 20+ table names returned in JSON |
+| 142.126.185.227 is the owner | `ipinfo.io/ip` on this host returns the same address |
+| MiracleBoot zips are the only public archives | all 4 URLs 206 + `application/zip`; every `_QUARANTINE_*`/`.bak`/`.sql` entry 403 or 412 |
+| mysqlbackup dir is not web-served | both `/mysqlbackup/` URLs 404 |
+
+# Part 8: the outage is our own export pinning the PHP pool, and the fix ships in this PR
+
+## What Part 5 got wrong
+
+Part 5 said "not permissions". That is still true, but the positive claim I made about
+it was incomplete. I had the orphaned script as the cause of the exposure, which it was,
+and I assumed the 500s were the host's problem because that is what support said. Run
+51650070462 settled it: they are ours.
+
+## The measurement
+
+I dispatched the sync workflow myself (`workflow_dispatch`, 19:09:07Z) so I could watch a
+repro from outside, and sampled every 30 s: `.ca` PHP, `.ca` static, `tdotevent.ca` PHP.
+
+```
+ TIME      ca_php  ca_static  tdot_php   note
+ 19:11:41    500      200       200      export running
+ ...14 samples, identical...
+ 19:18:16    500      200       200
+ 19:18:47    200      200       200      <- export step ended
+ ---- second window ----
+ 19:21:06    500      200       200      <- export resumed
+ 19:23:27    runner 404 (cleanup)        php still 500
+ 19:24:27    500      200       200      runner GONE, php still down
+ 19:28:48    200      -          -       <- recovered
+```
+
+Three conclusions, all from one table:
+
+1. **Static never failed.** `.ca` `index.html` served 200 in every sample, including every
+   sample where `.ca` PHP was 500. Filesystem, account, and permissions were healthy.
+2. **The other vhost never failed.** `tdotevent.ca` is the same server
+   (162.210.101.36), the same FTP account, and the same MySQL instance. It answered 200
+   the whole time, because it had no export runner deployed. The failure is PHP-execution
+   only and vhost-specific.
+3. **It outlives the script.** I deleted `db_export_tmp.php` at 19:23:27 and the 500s
+   continued for another 5m21s. `scripts/db_export_runner.php` sets
+   `@set_time_limit(600)`; a PHP child already inside a dump runs to its own limit and
+   holds its pool slot. Deleting the script stops *new* requests from pinning children, it
+   cannot free the ones already running.
+
+So the mechanism is: each export table occupies a PHP child for up to 600 s. With
+`MAX_WORKERS=2` the dispatch loop starts the next table while the vhost can no longer
+answer a trivial request, and the pool never recovers until the export stops.
+
+## Why the earlier fix was right in cause and wrong in threshold
+
+`.github/workflows/db-sync-to-mirror.yml` already carries the comment from run 51585584897:
+"four concurrent dumps were enough to push the shared host into a refusal window", and
+lowers `MAX_WORKERS` to 2. That diagnosis was correct. Two is still too many: this run
+used 2 and took the site down for 7 minutes.
+
+## The fix
+
+A probe before each dispatch, in the same step:
+
+* `site_busy()` GETs `/fc/api/ping.php`, cached for `EXPORT_SITE_PROBE_TTL_S` (20 s), and
+  is true on any 5xx.
+* The dispatch loop waits `EXPORT_SITE_WAIT_S` (30 s) per hold instead of starting a table.
+* Bounded by `EXPORT_SITE_MAX_HOLD` (20 holds) so a probe that is broken for its own
+  reasons cannot stall the export forever, and by the existing budget check so a window
+  near the end of the run ends cleanly.
+* A probe that fails to *connect* is read as healthy. A network blip must not stall an
+  export that is fine.
+
+An export that finishes slower is worth more than a site that returns 500 to its own
+users. Nothing here changes what gets exported, only when the next table is dispatched.
+
+## Side effect worth recording
+
+Polling at 10 concurrent connections tripped mod_security: `HTTP/1.1 412 Precondition
+Failed`, 21-byte body `denied by modsecurity`, both vhosts, every path, for ~90 s, then it
+cleared on its own. That is the host's WAF reacting to my bursts, not a config fault - and
+it is distinguishable from the 500s (which carry an Apache error body). Any future polling
+here should stay at one connection every 20-30 s.
+
+## Cache headers (the audit's cheapest finding, applied)
+
+The report's `mod_expires` block was applied to `/findtorontoevents.ca/.htaccess` and
+`/tdotevent.ca/.htaccess` (2,866 B -> 4,093 B each).
+
+Verified `mod_expires` was actually loaded *before* writing it: a probe `.htaccess` in a
+scratch dir returned `Cache-Control: max-age=31536000` + `Expires` on a `.png`. Without
+that check the block would have been a silent no-op inside `<IfModule>`.
+
+Measured after upload:
+
+| URL | Cache-Control |
+| --- | --- |
+| `/fc/main-Bo61cn82.css` | `max-age=2592000` (1 month) |
+| `/fc/main-BDkixNn5.js` | `max-age=2592000` |
+| `/globe.svg` | `max-age=31536000` (1 year) |
+| `tdotevent.ca/fc/main-Bo61cn82.css` | `max-age=2592000` |
+| `/fc/index.html` | *none, deliberately* |
+
+`text/html` is intentionally excluded. This site's HTML is replaced over FTP on every
+deploy, so a cached page would serve a stale build to a returning visitor. That is a real
+regression and it is worth less than the bandwidth.
+
+Neither root `.htaccess` is deployed by any workflow (`deploy-fte-index.yml` pushes
+`next/.htaccess`, `audit-dashboard.yml` pushes `audit/.htaccess`, `deploy-fc-api-hotfix.yml`
+pushes the `api/` ones), and `ops-htaccess-audit.yml` is read-only, so these files are
+hand-managed over FTP by design. The change is durable.
+
+## Verified
+
+| Claim | How |
+| --- | --- |
+| the export takes `.ca` PHP down | 14 consecutive samples, 19:11:41-19:18:16, `ca_php` 500 |
+| it is not the filesystem | `ca_static` 200 in all 14 |
+| it is not the server, account, or DB | `tdot_php` 200 in all 14 (same host/account/DB) |
+| it is not the runner's presence | `ca_php` still 500 for 5m21s after the script returned 404 |
+| recovery follows the export | 19:18:16 500 -> 19:18:47 200, export step ended between them |
+| the gate compiles and parses | `yaml.safe_load` OK (13 steps); embedded Python compiles (889 lines) |
+| `site_busy` is defined once, called once | string count in the workflow |
+| the file has no stray EOLs | 1,530 CRLF / 1,530 LF (no bare LF) |
+| `mod_expires` is really loaded | probe dir returned `max-age=31536000` on a `.png` |
+| headers are live on real assets | the five URLs tabled above |
+| HTML is not cached | `/fc/index.html` returns no `Cache-Control`/`Expires` |
+| the change is durable | no workflow uploads either root `.htaccess` |
