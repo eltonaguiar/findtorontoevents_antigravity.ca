@@ -39,6 +39,20 @@ env:
   # PHP name this list does not cover, so a new probe name cannot go unswept.
   TRANSIENT_RUNNER_NAMES: "_probe.php _dbprobe.php _db_export_tmp.php _export_tmp.php _fwd_read_tmp.php _opsprobe_probe.php _opsprobe_dbprobe.php _opsprobe_export_tmp.php _opscancelprobe_stub.php _zzops_incl_probe.php"
 
+  # The ONE exception to the sweep above, and only in the ONE docroot where it is
+  # a live dependency. `_fwd_read_tmp.php` is not a leftover in
+  # /findtorontoevents.ca: forward-observations-ingest.yml (cron 41 */6, so four
+  # runs a day) uploads it there and then CALLS it in later steps of the same run
+  # (warm cohort cache, then the paged ingest). This job is daily at 06:58, inside
+  # that every-six-hours window, so sweeping the name unconditionally would
+  # overwrite a live token-gated endpoint with the 404 stub and fail whichever
+  # ingest run is in flight - trading a leftover for an outage.
+  #
+  # It is still swept from /tdotevent.ca, where the ingest never writes it: that
+  # copy exists only because mirror-site.yml carries .ca into /tdotevent.ca, which
+  # is the laundering this sweep exists to stop.
+  TRANSIENT_RUNNER_NAMES_SRC_LIVE: "_fwd_read_tmp.php"
+
   # Credential pairs are not interchangeable, and getting it wrong looks like a host
   # outage: lftp reports "530 Login authentication failed" and nothing else.
   #   FTP_HOST (162.210.101.60 / ftps2.50webs.com, the 50webs origin)
@@ -1958,6 +1972,15 @@ jobs:
             # Names are expanded here, by bash, exactly as the single-docroot version
             # expanded $EXPORT_SCRIPT_PATH - they are not left for lftp to resolve.
             for NAME in $EXPORT_SCRIPT_PATH $TRANSIENT_RUNNER_NAMES; do
+              # Skip a name that is a live dependency of this docroot. In
+              # /findtorontoevents.ca `_fwd_read_tmp.php` is deployed and then
+              # called by forward-observations-ingest.yml in the same run, and
+              # this job's schedule falls inside that ingest's window.
+              if [ "$DOCROOT" = "findtorontoevents.ca" ]; then
+                case " $TRANSIENT_RUNNER_NAMES_SRC_LIVE " in
+                  *" $NAME "*) echo " Keeping live endpoint /$DOCROOT/$NAME (deployed + called by forward-observations-ingest.yml)"; continue ;;
+                esac
+              fi
               echo "put /tmp/stub.php -o $NAME" >> "$SCRIPT"
               echo "rm -f $NAME" >> "$SCRIPT"
             done

@@ -29,6 +29,7 @@ is not a vacuous one.
 """
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -255,3 +256,102 @@ def test_detector_ignores_uploads_outside_a_served_docroot(tmp_path: Path) -> No
         encoding="utf-8",
     )
     assert all_served_php_uploads(tmp_path) == {}
+
+
+def _cleanup_loop_snippet(sync_text: str) -> str:
+    """The shipped docroot-loop from the cleanup step, as runnable bash.
+
+    Extracted rather than retyped: a retyped loop tests the copy, not the code
+    that ships. Anchored on the outer loop and closed at the first `done` that
+    is indented no deeper than the `for`, so the inner name loop stays inside.
+    """
+    lines = sync_text.splitlines()
+    start = next(
+        i for i, line in enumerate(lines) if "for DOCROOT in findtorontoevents.ca" in line
+    )
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    end = next(
+        i
+        for i in range(start + 1, len(lines))
+        if lines[i].strip() == "done"
+        and len(lines[i]) - len(lines[i].lstrip()) <= indent
+    )
+    block = lines[start : end + 1]
+    return "\n".join(line[indent:] for line in block)
+
+
+def _run_cleanup_loop(tmp_path: Path) -> dict[str, str]:
+    """Execute the real loop with a stub lftp; return {docroot: lftp script}.
+
+    Behavioral, not textual: it proves which names actually reach which
+    docroot's lftp script, which is the thing an operator relies on.
+    """
+    sync_text = (WORKFLOW_DIR / "db-sync-to-mirror.yml").read_text(encoding="utf-8")
+    snippet = _cleanup_loop_snippet(sync_text).replace("/tmp/", f"{tmp_path}/")
+
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    (bindir / "lftp").write_text(
+        '#!/bin/sh\nfor a; do last="$a"; done\ncat "$last"\n', encoding="utf-8"
+    )
+    (bindir / "lftp").chmod(0o755)
+    (tmp_path / "stub.php").write_text("<?php http_response_code(404);", encoding="utf-8")
+
+    env = {
+        **os.environ,
+        "PATH": f"{bindir}:{os.environ['PATH']}",
+        "EXPORT_SCRIPT_PATH": "db_export_tmp.php",
+        "TRANSIENT_RUNNER_NAMES": "db_export_tmp.php _fwd_read_tmp.php _opscancelprobe_stub.php",
+        "TRANSIENT_RUNNER_NAMES_SRC_LIVE": "_fwd_read_tmp.php",
+        "FTP_USER": "u",
+        "FTP_PASS": "p",
+        "FTP_HOST": "h",
+    }
+    subprocess.run(
+        ["bash", "-c", f"set -e\n{snippet}"],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=tmp_path,
+    )
+    return {
+        docroot: (tmp_path / f"lftp_src_clean_{docroot}.script").read_text(encoding="utf-8")
+        for docroot in SERVED_DOCROOTS
+    }
+
+
+def test_live_endpoint_survives_in_its_own_docroot(tmp_path: Path) -> None:
+    """The sweep must not delete the endpoint the ingest is about to call.
+
+    `_fwd_read_tmp.php` is deployed into /findtorontoevents.ca and then called by
+    forward-observations-ingest.yml in later steps of the same run; this job's
+    06:58 schedule sits inside that every-six-hours window. Sweeping the name
+    there would overwrite a live token-gated endpoint with the 404 stub.
+    """
+    scripts = _run_cleanup_loop(tmp_path)
+    source = scripts["findtorontoevents.ca"]
+
+    assert "_fwd_read_tmp.php" not in source, (
+        "the .ca sweep must skip _fwd_read_tmp.php: forward-observations-ingest.yml "
+        "deploys it and then calls it in later steps of the same run, and this "
+        "job's schedule falls inside that window"
+    )
+    # The exception must be narrow: everything else is still swept there.
+    assert "rm -f db_export_tmp.php" in source
+    assert "rm -f _opscancelprobe_stub.php" in source
+
+
+def test_live_endpoint_is_still_swept_from_the_mirror_docroot(tmp_path: Path) -> None:
+    """The exemption is per-docroot, not global: the mirrored copy is still removed.
+
+    The ingest never uploads into /tdotevent.ca, so a copy there is a leftover
+    carried over by mirror-site.yml - exactly what this sweep exists to remove.
+    """
+    scripts = _run_cleanup_loop(tmp_path)
+    mirror = scripts["tdotevent.ca"]
+
+    assert "rm -f _fwd_read_tmp.php" in mirror, (
+        "/tdotevent.ca/_fwd_read_tmp.php is mirrored, never deployed, and must still "
+        "be swept; only the docroot that actually serves it is exempt"
+    )
