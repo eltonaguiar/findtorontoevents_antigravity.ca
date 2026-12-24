@@ -23,6 +23,10 @@
  *  - Every value is bound through mysql_real_escape_string / intval.
  *  - The token placeholder is replaced at deploy time; if it is still a
  *    placeholder the script refuses to run (403), so a bad deploy fails closed.
+ *  - The MySQL password is never part of this file: it is required from
+ *    `.fwd-db-private/credentials.php`, a directory answered with 403
+ *    (`Deny from all`). A missing or empty credential answers 500, not a
+ *    passwordless connection.
  *  - Read-only by construction: SELECTs only, and `ejaguiar1_stocks` is queried
  *    with an account used elsewhere in this repo for reads.
  *
@@ -65,7 +69,15 @@ if ($expected_token === '' || substr($expected_token, 0, 8) === 'FORWARD_'
 header('Content-Type: application/json');
 
 // -- Database -----------------------------------------------------------------
-// Credentials injected at deploy time by the workflow.
+// Credentials are NOT in this file. The password lives in
+// `.fwd-db-private/credentials.php` beside this script, inside a directory the
+// server refuses to serve (`Deny from all`, the same pattern as
+// `.movies-db-private`). It was injected into this body at deploy time until
+// 2026-12-24, which meant the live 15 KB endpoint served from the docroot
+// carried the MySQL password in cleartext for anyone who could read the file
+// over FTP or a backup. Keeping it above the docroot is not an option on this
+// host: PHP sees `/home/www` root-owned 0755 holding only this vhost and cannot
+// write or read anything the FTP login root holds (measured, run 51669475050).
 $db_host = 'localhost';
 $db_name = 'ejaguiar1_stocks';
 // 2026-12-01: this script connected as 'ejaguiar1' while injecting the
@@ -75,7 +87,28 @@ $db_name = 'ejaguiar1_stocks';
 // Both candidate users are tried in order so the endpoint is right whichever
 // grant this shared host actually has, and the ping reports which one worked.
 $db_users = array('ejaguiar1_stocks', 'ejaguiar1');
-$db_pass = ''; // FORWARD_DB_PASS
+
+// -- Credential include (fail closed) -----------------------------------------
+// Missing, unreadable or empty credentials answer 500 and stop here. Never fall
+// back to an empty password: `mysql_connect` with '' is exactly the "using
+// password: YES against a passwordless grant" accident this endpoint was fixed
+// for on 2026-12-01, and a silent fallback would hide a broken deploy behind a
+// confusing auth error.
+$db_pass = '';
+$cred_file = dirname(__FILE__) . '/.fwd-db-private/credentials.php';
+if (!is_readable($cred_file)) {
+    header('HTTP/1.1 500 Internal Server Error');
+    echo json_encode(array('error' => 'credential include missing: ' . $cred_file));
+    exit;
+}
+$cred = require $cred_file;
+if (!is_array($cred) || !isset($cred['pass']) || !is_string($cred['pass']) || $cred['pass'] === '') {
+    header('HTTP/1.1 500 Internal Server Error');
+    echo json_encode(array('error' => 'credential include empty: ' . $cred_file));
+    exit;
+}
+$db_pass = $cred['pass'];
+unset($cred);
 
 $op = isset($payload['op']) ? (string)$payload['op'] : '';
 
