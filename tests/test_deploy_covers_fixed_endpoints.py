@@ -38,12 +38,16 @@ FIXED_ENDPOINTS = (
     "ft_get_friends.php",
 )
 
-# (docroot, api directory) pairs the workflow deploys into.
+# (docroot, api directory) pairs the workflow deploys into. Every one of them
+# serves db_test.php, so the workflow's verify step probes ft_test_db.php in each;
+# a target omitted here is a docroot the probe would 404 on.
 SERVED_TARGETS = (
     ("findtorontoevents.ca", "fc/api"),
     ("findtorontoevents.ca", "favcreators/api"),
     ("tdotevent.ca", "fc/api"),
+    ("tdotevent.ca", "favcreators/api"),
     ("fc/api",),  # GoDaddy, relative to its own site root
+    ("favcreators/api",),  # GoDaddy
 )
 
 
