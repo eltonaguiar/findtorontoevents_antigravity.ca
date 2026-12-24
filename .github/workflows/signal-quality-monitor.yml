@@ -49,10 +49,30 @@ jobs:
           pip install pandas numpy scikit-learn joblib requests
       
       - name: Load forward database
+        id: load-forward-db
+        env:
+          # Cross-workflow read of the producer's output. forward-tracking-v2.yml
+          # builds forward_tracking.db hourly and uploads it as the artifact
+          # `forward-tracking-db`, but nothing ever puts it in this checkout, so
+          # the consumer below can never see the producer's output.
+          GH_TOKEN: ${{ secrets.GH_PAT || github.token }}
         run: |
-          # Download from artifacts if not in repo
+          set -euo pipefail
           echo "Loading forward tracking database..."
-          ls -la forward_tracking.db 2>/dev/null || echo "Database not in repo"
+          if [ -s forward_tracking.db ]; then
+            echo "forward_tracking.db already present in the checkout; using it."
+            exit 0
+          fi
+          RUN_ID=$(gh api \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/forward-tracking-v2.yml/runs?status=success&per_page=1" \
+            --jq '.workflow_runs[0].id // empty')
+          if [ -z "${RUN_ID}" ]; then
+            echo "::error::No successful forward-tracking-v2 run exists, so forward_tracking.db cannot be fetched."
+            exit 1
+          fi
+          echo "Downloading artifact forward-tracking-db from forward-tracking-v2 run ${RUN_ID}"
+          gh run download "${RUN_ID}" -R "${GITHUB_REPOSITORY}" -n forward-tracking-db -D .
+          ls -l forward_tracking.db
       
       - name: Analyze signal quality trends
         id: monitor-quality
