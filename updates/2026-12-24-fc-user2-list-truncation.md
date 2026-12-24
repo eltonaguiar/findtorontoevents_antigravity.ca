@@ -296,3 +296,60 @@ the sync token and DB credentials). Verified by FTP listing afterwards: root mat
 Left in place deliberately: `fc/api/{full_diagnostic,test_config_diag,streamer_updates_diagnostic}.php`
 — not mine, untracked, and `test_config_diag.php` exposes the `.env` path. Raised as Home-70 rather
 than deleted unilaterally.
+
+---
+
+# Part 3: the save loop that kept undoing restores
+
+While the incident was live, user 2's list changed every ~26 s. `save_creators.php` writes a new
+`user_lists` row **and** appends a full copy of the list to `sync_changelog` on every save, and the
+list is ~175 KB. One idle tab was therefore writing ~24 MB/hour, and any restore was overwritten
+within half a minute.
+
+Cause, from the built client bundle (`docs/assets/main-*.js`): the live-status poller stamps
+`lastChecked: Date.now() - 1000` onto every creator on every poll. The persist effect compares
+array identity, so a fresh array with new timestamps every 26 s looks like an edit and re-POSTs the
+whole list. The list itself never changed.
+
+The client source is not in this repo — only the built bundle — so the fix is server-side, where it
+also protects against any other client doing the same thing:
+
+```php
+// save_creators.php, before the write
+if ($current_count > 0 && is_array($current_creators) && $current_count === $new_count) {
+    if (json_encode(fc_strip_volatile($creators)) === json_encode(fc_strip_volatile($current_creators))) {
+        // only live-status fields differ: no write, no sync_changelog row
+        echo json_encode(array('success' => true, 'unchanged' => true, 'count' => $new_count));
+        exit;
+    }
+}
+```
+
+`fc_strip_volatile()` drops `lastChecked`, `isLive`, `checkLive`, `lastSeen`, `last_seen`,
+`lastUpdated`, `liveStatus`, `isChecking` recursively, at every level, so a nested account's
+`lastChecked` cannot defeat the comparison either. Everything else — names, ids, urls, platforms,
+account lists — still has to match exactly, so a real edit always writes.
+
+## Verified
+
+| Case | Result |
+|---|---|
+| poll-only change: same 3 creators, new `lastChecked`/`isLive` at both levels | `{"success":true,"unchanged":true,"count":3}`, **0 writes** |
+| real edit: one creator renamed | write reached `INSERT INTO user_lists` |
+| real removal: 3 → 2 creators | write reached `INSERT INTO user_lists` |
+| `php -l` on PHP 8.3 (WSL) | no syntax errors |
+| PHP 5.2 construct scan (`??`, `fn()`, `::class`, closures, spread) | none present |
+| deployed bytes read back over FTP | identical, 10,539 B, md5 `36c787c601f14ce4e9b1ac8fe32ac706` |
+
+The harness ran the **real** `save_creators.php` with only the `php://input` read redirected to a
+file, and a stub DB that records every write, so the unchanged path is proven to make no query at
+all rather than proven by inspection. In cases 2 and 3 the harness stopped at the changelog helper
+(`sync_get_user_email_local`), which the stub does not implement — after the `INSERT` had already
+been recorded, which is the assertion that matters here.
+
+## Why server-side rather than fixing the poller
+
+Both, eventually: the client should not include volatile fields in its dirty check. But the server
+is the only place that can bound what one buggy or stale client costs, and it also protects the
+2025-style case where a different build (or a third-party client) does the same thing. This change
+is what stops the 175 KB-per-26-s growth (Home-66's input) without waiting for a client release.
