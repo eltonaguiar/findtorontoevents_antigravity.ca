@@ -46,7 +46,6 @@ WORKFLOW = (
     / "db-sync-to-mirror.yml"
 )
 
-SOURCE_DEPLOY_STEP = "Deploy export runner to findtorontoevents.ca"
 MIRROR_DEPLOY_STEP = "Deploy import runner to torontoevent.net"
 CLEANUP_STEP = "Clean up temp scripts from both servers"
 
@@ -74,19 +73,27 @@ def _env(step: dict[str, Any]) -> dict[str, str]:
     return step.get("env") or {}
 
 
-def test_source_upload_uses_the_50webs_pair(workflow: dict[str, Any]) -> None:
-    """FTP_HOST authenticates only with the 50WEBS secrets."""
-    env = _env(_step(workflow, SOURCE_DEPLOY_STEP))
+def test_the_remaining_50webs_step_uses_the_50webs_pair(workflow: dict[str, Any]) -> None:
+    """FTP_HOST authenticates only with the 50WEBS secrets.
+
+    The origin has no upload step any more: the export runs on the runner instead of in
+    a PHP file in the docroot (see tools/db_mirror_export.py), so the only thing this
+    workflow still does to that host is the best-effort cleanup.
+    """
+    env = _env(_step(workflow, CLEANUP_STEP))
     assert env.get("FTP_HOST") == "${{ secrets.FTP_HOST }}"
     assert env.get("FTP_USER") == "${{ secrets.FTP_USERNAME_50WEBS }}"
     assert env.get("FTP_PASS") == "${{ secrets.FTP_PASSWORD_50WEBS }}"
 
 
-def test_cleanup_uses_the_50webs_pair(workflow: dict[str, Any]) -> None:
-    """The ``if: always()`` cleanup logs into the same origin; keep it in sync."""
-    env = _env(_step(workflow, CLEANUP_STEP))
-    assert env.get("FTP_USER") == "${{ secrets.FTP_USERNAME_50WEBS }}"
-    assert env.get("FTP_PASS") == "${{ secrets.FTP_PASSWORD_50WEBS }}"
+def test_the_export_runner_php_is_no_longer_deployed(workflow: dict[str, Any]) -> None:
+    """The export file carried the whole per-database credential map into a webroot."""
+    names = [s.get("name", "") for job in workflow["jobs"].values()
+             for s in job.get("steps", [])]
+    assert not any("export runner" in n.lower() for n in names), names
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "db_export_runner.php" not in text
+    assert "DB_CREDENTIALS_JSON" in text, "the export must read creds from the secret"
 
 
 def test_mirror_upload_uses_the_godaddy_pair(workflow: dict[str, Any]) -> None:
@@ -121,10 +128,9 @@ def test_ftp_uploads_fail_loudly_and_name_a_refused_login(
     Without this the step printed the 530 twice (once at ``cd``, once at ``put``)
     with no hint that the credential pair, not the host, was wrong.
     """
-    for step_name in (SOURCE_DEPLOY_STEP, MIRROR_DEPLOY_STEP):
-        run = _step(workflow, step_name)["run"]
-        assert "set cmd:fail-exit yes" in run, f"{step_name}: lftp must stop at the failing command"
-        assert "if ! lftp -f" in run, f"{step_name}: lftp failure must be caught explicitly"
-        assert "530 Login authentication failed" in run, (
-            f"{step_name}: the failure message must name the 530/credential-pair cause"
-        )
+    run = _step(workflow, MIRROR_DEPLOY_STEP)["run"]
+    assert "set cmd:fail-exit yes" in run, "lftp must stop at the failing command"
+    assert "if ! lftp -f" in run, "lftp failure must be caught explicitly"
+    assert "530 Login authentication failed" in run, (
+        "the failure message must name the 530/credential-pair cause"
+    )

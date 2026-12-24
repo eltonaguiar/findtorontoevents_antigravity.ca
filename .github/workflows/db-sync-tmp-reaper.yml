@@ -1,0 +1,145 @@
+# Reap the temporary PHP scripts the sync/probe workflows upload into a webroot.
+#
+# WHY ITS OWN WORKFLOW
+# --------------------
+# Every deployer cleans up after itself in an `always()` step, and that is not enough:
+# GitHub skips `always()` when a job is CANCELLED or killed at its timeout. Runs
+# 252/253 (2026-12-23/24) were killed at the sync's cap inside "Export databases", and
+# run 51641287262 (2026-12-24) died mid-export and left `db_export_tmp.php` serving
+# from /tdotevent.ca for hours. A cleanup that shares the deployer's lifecycle cannot
+# outlive the deployer. Same for `ops-ftp-names.yml`, whose only cleanup is an `rm -f`
+# at the end of the same step.
+#
+# So: a separate workflow, its own cron, its own concurrency group, sweeping by NAME.
+# Names, not "whatever the last run wrote" - a killed job tells you nothing about what
+# it left.
+#
+# WHAT IT SWEEPS (measured from origin/main)
+# -----------------------------------------
+#   db_export_tmp.php, _db_export_tmp.php, _export_tmp.php, _db_import_tmp.php
+#     - db-sync-to-mirror.yml (50webs /findtorontoevents.ca + /tdotevent.ca, GoDaddy root)
+#     - ops-ftp-names.yml / ops-ftp-php-test.yml write UNAUTHENTICATED `<?php echo "ok"; ?>`
+#       stubs under two of those names, so a cancelled probe leaves an open echo page that
+#       SHADOWS the production runner. A listing is indifferent to the contents, which is
+#       exactly why it is the signal.
+#   _probe.php, _dbprobe.php   - ops-ftp-names.yml only
+#   zz_probe2.txt              - ops-ftp-php-test.yml
+#   _sync_tmp/*.php            - db-sync-bidirectional.yml `mput -O _sync_tmp *.php`
+#                                (/findtorontoevents.ca and the torontoevent.net root)
+#
+# NEVER DELETED: `_fwd_read_tmp.php` (forward-observations-ingest.yml deploys it every 6
+# hours and it is a token-gated endpoint by design) and `_db_read_tmp.php`. Both are
+# printed on every tick so the exposure stays visible instead of silently accepted.
+#
+# WHY THE SIGNAL IS AN FTPS LIST AND NEVER AN HTTP STATUS
+# -----------------------------------------------------
+# Measured 2026-12-24: HTTP status on these vhosts is edge state, not a per-path fact.
+# Absent and present paths answered 412 in the same second; the static 404.html answered
+# 412 in one sweep and 200 in another; one path flipped 403 -> 412 -> 403 with nothing
+# changing on disk. The trigger is request volume from an IP and the threshold is not
+# reproducible: 45 requests in 7 s were all served, another vhost tripped at #23, and a
+# first request after 90 s of silence was still blocked. So an HTTP probe can neither
+# confirm absence nor report "clean" - it would pass a live stub on a blocked minute.
+#
+# FTPS LIST is definitive and invisible to that WAF: 226 with the directory's rows, or
+# 550 for a path that is not there. One listing per docroot enumerates every name at
+# once, which is why this does not probe 19 URLs through an edge that blocks on volume.
+# The proof it produces is LIST-before / LIST-after: a name still listed after its
+# delete was attempted is the only thing that fails the tick.
+#
+# WHY THE AGE GUARD INSTEAD OF A "IS A SYNC RUNNING" API CHECK
+# -----------------------------------------------------------
+# The tool deletes only files whose FTP mtime is older than --min-age-minutes (120), and
+# 120 minutes exceeds every job that deploys one of these names (90-minute sync,
+# 30-minute bidirectional sync, 20-minute ingest, 10-minute probe). A live run's own
+# upload therefore can never be a candidate, with no API dependency - and the GitHub API
+# is rate-limited from this fleet's boxes anyway. Anything whose age cannot be read is
+# kept and reported.
+name: "DB sync: reap temp PHP scripts"
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Literal, not ${{ github.workflow }}-${{ github.ref }}: this must be independent of
+  # the sync's group so a tick never waits for (or cancels) a 90-minute export.
+  group: db-sync-tmp-reaper
+  cancel-in-progress: false
+
+jobs:
+  reap:
+    name: "Delete leftover temp PHP scripts"
+    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    # An FTP round-trip per name per docroot: seconds when nothing is there. The cap only
+    # bounds a host that stops answering; a cancelled tick is harmless because the next
+    # one is ten minutes away.
+    timeout-minutes: 10
+    steps:
+      # The configured runner label points at a REUSED self-hosted workspace, where
+      # actions/checkout refuses to discard locally modified tracked files and the job
+      # dies inside its own checkout phase. Same reset block as db-sync-to-mirror.yml;
+      # on a fresh runner there is no .git and this is a no-op.
+      - name: Reset reused runner workspace
+        shell: bash
+        continue-on-error: true  # silent-ok: pre-checkout workspace reset; a failure here leaves the old state and the following checkout is the real gate
+        run: |
+          if [ -n "${GITHUB_WORKSPACE:-}" ] && [ -d "$GITHUB_WORKSPACE/.git" ]; then
+            cd "$GITHUB_WORKSPACE"
+            echo "reset: $([ -d .git ] && echo present) sparse=$([ "$(git config --local --bool core.sparseCheckout 2>/dev/null)" = "true" ] && echo yes || echo no)"
+            git reset --hard -q
+            git clean -ffdxq
+            git ls-files -v | awk '/^S/{print substr($0,3)}' | while IFS= read -r p; do
+              git update-index --no-skip-worktree -- "$p" || :
+            done
+            if [ "$(git config --local --bool core.sparseCheckout 2>/dev/null)" = "true" ]; then
+              git sparse-checkout disable
+            fi
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Recover stale runner workspace
+        uses: ./.github/actions/recover-workspace
+        with:
+          required-files: tools/reap_web_tmp_scripts.py
+
+      # 50webs origin: every docroot the sync, the bidirectional sync or the forward
+      # ingest has ever uploaded into. /findtorontoevents.ca and /tdotevent.ca are both
+      # confirmed exposure sites (403 / 21 B measured on both, 2026-12-24T20:23Z, T20:28Z).
+      # No `continue-on-error`: the tool exits non-zero only when it could NOT check a
+      # host (after one retry) or when a name is STILL LISTED after its delete - i.e.
+      # when the exposure is provably not being reaped. A green tick that checked
+      # nothing would be a lie about the one thing this job asserts.
+      - name: Reap 50webs docroots
+        if: always()
+        env:
+          # FTP_HOST takes FTP_USERNAME_50WEBS + FTP_PASSWORD_50WEBS. Pairing it with
+          # FTP_USER/FTP_PASS answers 530, and the reaper would then silently never run.
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
+          FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
+        run: |
+          python3 tools/reap_web_tmp_scripts.py \
+            --dir /findtorontoevents.ca \
+            --dir /tdotevent.ca \
+            --min-age-minutes 120
+
+      # torontoevent.net mirror: the import runner is uploaded to the login directory
+      # (no `cd`), so its docroot is "."; the bidirectional sync also writes _sync_tmp/
+      # there. `if: always()` so an unreachable 50webs host cannot hide this pass - both
+      # hosts are reported every tick.
+      - name: Reap torontoevent.net mirror root
+        if: always()
+        env:
+          FTP_HOST: ${{ secrets.FTPGODADDYHOST_TE_DOTNET }}
+          FTP_USER: ${{ secrets.FTPGODADDYUSER }}
+          FTP_PASS: ${{ secrets.FTPGODADDYPASS }}
+        run: |
+          python3 tools/reap_web_tmp_scripts.py \
+            --dir . \
+            --min-age-minutes 120
