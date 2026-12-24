@@ -708,3 +708,124 @@ and `DB_SCRIPT_TOKEN` need to be rotated**, and that is the owner's call, not a 
 | 142.126.185.227 is the owner | `ipinfo.io/ip` on this host returns the same address |
 | MiracleBoot zips are the only public archives | all 4 URLs 206 + `application/zip`; every `_QUARANTINE_*`/`.bak`/`.sql` entry 403 or 412 |
 | mysqlbackup dir is not web-served | both `/mysqlbackup/` URLs 404 |
+
+# Part 8: the outage is our own export pinning the PHP pool, and the fix ships in this PR
+
+## What Part 5 got wrong
+
+Part 5 said "not permissions". That is still true, but the positive claim I made about
+it was incomplete. I had the orphaned script as the cause of the exposure, which it was,
+and I assumed the 500s were the host's problem because that is what support said. Run
+51650070462 settled it: they are ours.
+
+## The measurement
+
+I dispatched the sync workflow myself (`workflow_dispatch`, 19:09:07Z) so I could watch a
+repro from outside, and sampled every 30 s: `.ca` PHP, `.ca` static, `tdotevent.ca` PHP.
+
+```
+ TIME      ca_php  ca_static  tdot_php   note
+ 19:11:41    500      200       200      export running
+ ...14 samples, identical...
+ 19:18:16    500      200       200
+ 19:18:47    200      200       200      <- export step ended
+ ---- second window ----
+ 19:21:06    500      200       200      <- export resumed
+ 19:23:27    runner 404 (cleanup)        php still 500
+ 19:24:27    500      200       200      runner GONE, php still down
+ 19:28:48    200      -          -       <- recovered
+```
+
+Three conclusions, all from one table:
+
+1. **Static never failed.** `.ca` `index.html` served 200 in every sample, including every
+   sample where `.ca` PHP was 500. Filesystem, account, and permissions were healthy.
+2. **The other vhost never failed.** `tdotevent.ca` is the same server
+   (162.210.101.36), the same FTP account, and the same MySQL instance. It answered 200
+   the whole time, because it had no export runner deployed. The failure is PHP-execution
+   only and vhost-specific.
+3. **It outlives the script.** I deleted `db_export_tmp.php` at 19:23:27 and the 500s
+   continued for another 5m21s. `scripts/db_export_runner.php` sets
+   `@set_time_limit(600)`; a PHP child already inside a dump runs to its own limit and
+   holds its pool slot. Deleting the script stops *new* requests from pinning children, it
+   cannot free the ones already running.
+
+So the mechanism is: each export table occupies a PHP child for up to 600 s. With
+`MAX_WORKERS=2` the dispatch loop starts the next table while the vhost can no longer
+answer a trivial request, and the pool never recovers until the export stops.
+
+## Why the earlier fix was right in cause and wrong in threshold
+
+`.github/workflows/db-sync-to-mirror.yml` already carries the comment from run 51585584897:
+"four concurrent dumps were enough to push the shared host into a refusal window", and
+lowers `MAX_WORKERS` to 2. That diagnosis was correct. Two is still too many: this run
+used 2 and took the site down for 7 minutes.
+
+## The fix
+
+A probe before each dispatch, in the same step:
+
+* `site_busy()` GETs `/fc/api/ping.php`, cached for `EXPORT_SITE_PROBE_TTL_S` (20 s), and
+  is true on any 5xx.
+* The dispatch loop waits `EXPORT_SITE_WAIT_S` (30 s) per hold instead of starting a table.
+* Bounded by `EXPORT_SITE_MAX_HOLD` (20 holds) so a probe that is broken for its own
+  reasons cannot stall the export forever, and by the existing budget check so a window
+  near the end of the run ends cleanly.
+* A probe that fails to *connect* is read as healthy. A network blip must not stall an
+  export that is fine.
+
+An export that finishes slower is worth more than a site that returns 500 to its own
+users. Nothing here changes what gets exported, only when the next table is dispatched.
+
+## Side effect worth recording
+
+Polling at 10 concurrent connections tripped mod_security: `HTTP/1.1 412 Precondition
+Failed`, 21-byte body `denied by modsecurity`, both vhosts, every path, for ~90 s, then it
+cleared on its own. That is the host's WAF reacting to my bursts, not a config fault - and
+it is distinguishable from the 500s (which carry an Apache error body). Any future polling
+here should stay at one connection every 20-30 s.
+
+## Cache headers (the audit's cheapest finding, applied)
+
+The report's `mod_expires` block was applied to `/findtorontoevents.ca/.htaccess` and
+`/tdotevent.ca/.htaccess` (2,866 B -> 4,093 B each).
+
+Verified `mod_expires` was actually loaded *before* writing it: a probe `.htaccess` in a
+scratch dir returned `Cache-Control: max-age=31536000` + `Expires` on a `.png`. Without
+that check the block would have been a silent no-op inside `<IfModule>`.
+
+Measured after upload:
+
+| URL | Cache-Control |
+| --- | --- |
+| `/fc/main-Bo61cn82.css` | `max-age=2592000` (1 month) |
+| `/fc/main-BDkixNn5.js` | `max-age=2592000` |
+| `/globe.svg` | `max-age=31536000` (1 year) |
+| `tdotevent.ca/fc/main-Bo61cn82.css` | `max-age=2592000` |
+| `/fc/index.html` | *none, deliberately* |
+
+`text/html` is intentionally excluded. This site's HTML is replaced over FTP on every
+deploy, so a cached page would serve a stale build to a returning visitor. That is a real
+regression and it is worth less than the bandwidth.
+
+Neither root `.htaccess` is deployed by any workflow (`deploy-fte-index.yml` pushes
+`next/.htaccess`, `audit-dashboard.yml` pushes `audit/.htaccess`, `deploy-fc-api-hotfix.yml`
+pushes the `api/` ones), and `ops-htaccess-audit.yml` is read-only, so these files are
+hand-managed over FTP by design. The change is durable.
+
+## Verified
+
+| Claim | How |
+| --- | --- |
+| the export takes `.ca` PHP down | 14 consecutive samples, 19:11:41-19:18:16, `ca_php` 500 |
+| it is not the filesystem | `ca_static` 200 in all 14 |
+| it is not the server, account, or DB | `tdot_php` 200 in all 14 (same host/account/DB) |
+| it is not the runner's presence | `ca_php` still 500 for 5m21s after the script returned 404 |
+| recovery follows the export | 19:18:16 500 -> 19:18:47 200, export step ended between them |
+| the gate compiles and parses | `yaml.safe_load` OK (13 steps); embedded Python compiles (889 lines) |
+| `site_busy` is defined once, called once | string count in the workflow |
+| the file has no stray EOLs | 1,530 CRLF / 1,530 LF (no bare LF) |
+| `mod_expires` is really loaded | probe dir returned `max-age=31536000` on a `.png` |
+| headers are live on real assets | the five URLs tabled above |
+| HTML is not cached | `/fc/index.html` returns no `Cache-Control`/`Expires` |
+| the change is durable | no workflow uploads either root `.htaccess` |
