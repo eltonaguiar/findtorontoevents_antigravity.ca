@@ -97,9 +97,15 @@ class _Resp(io.BytesIO):
 
 
 def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
-                budget_s=None, workers=4):
-    """Execute the workflow's real export block against a fake export endpoint."""
+                budget_s=None, workers=4, whole_dump=False, table_timeout_s=None):
+    """Execute the workflow's real export block against a fake export endpoint.
+
+    ``whole_dump=True`` makes the endpoint behave like the real
+    ``scripts/db_export_runner.php``: it accepts no ``table=`` parameter and
+    always answers with the whole database under ``dumps[dbname]``.
+    """
     calls: list[tuple[str, str]] = []
+    timeouts: list[object] = []
 
     def fake_urlopen(req, timeout=None):
         url = req.full_url if hasattr(req, "full_url") else req
@@ -107,6 +113,16 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
         db = q["db"][0]
         table = q.get("table", ["<list>"])[0]
         calls.append((db, table))
+        timeouts.append(timeout)
+        if whole_dump:
+            body = b"".join(f"INSERT INTO {t} VALUES (1);\n".encode() for t in TABLES[db])
+            payload = {
+                "status": "ok",
+                "exported": [db],
+                "errors": [],
+                "dumps": {db: base64.b64encode(gzip.compress(body)).decode()},
+            }
+            return _Resp(json.dumps(payload).encode())
         if "list_tables" in q:
             payload = {"dumps": {db: [{"name": t} for t in TABLES[db]]}, "errors": []}
         else:
@@ -124,6 +140,10 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
         monkeypatch.delenv("EXPORT_BUDGET_S", raising=False)
     else:
         monkeypatch.setenv("EXPORT_BUDGET_S", str(budget_s))
+    if table_timeout_s is not None:
+        monkeypatch.setenv("EXPORT_TABLE_TIMEOUT_S", str(table_timeout_s))
+    else:
+        monkeypatch.delenv("EXPORT_TABLE_TIMEOUT_S", raising=False)
     # The workflow's shell does `mkdir -p /tmp/db_sync`; redirect it into tmp_path
     # so the test never touches a shared path.
     monkeypatch.chdir(tmp_path)
@@ -139,6 +159,7 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
             exec(compile(code, "export_step", "exec"), {"__name__": "__main__"})
     except SystemExit as exc:
         exit_code = exc.code
+    _run_export.last_timeouts = timeouts  # type: ignore[attr-defined]
     return out.getvalue(), calls, exit_code, time.time() - started
 
 
@@ -193,4 +214,62 @@ def test_client_timeout_outlives_the_server_export_limit():
     assert server >= 600, f"server limit {server}s is below the PHP runner's set_time_limit(600)"
     assert "attempts=1, timeout=TABLE_TIMEOUT_S" in code, (
         "per-table fetch still retries from scratch inside the server's own window"
+    )
+
+
+def test_whole_database_payload_is_not_iterated_like_a_table_list(tmp_path, monkeypatch):
+    """The real runner has no ``table=`` mode: it answers with the whole DB.
+
+    ``scripts/db_export_runner.php`` reads only ``$_GET['token']`` and
+    ``$_GET['db']`` and returns the whole gzipped, base64-encoded database under
+    ``dumps[dbname]``. The step used to treat that base64 *string* as a list of
+    tables, and a str iterates its characters: run 51532448291 (2026-12-24
+    07:05Z) made 3,496 requests for 8 databases, burned 45m05s, wrote no dump at
+    all, and the job was recorded ``cancelled`` with Upload and Import skipped -
+    so no alert fired either. One request per database, one dump per database.
+    """
+    text, calls, exit_code, _ = _run_export(tmp_path, monkeypatch, whole_dump=True)
+    assert exit_code == 0, text
+    files = sorted(p.name for p in (tmp_path / "db_sync").glob("*.b64gz"))
+    assert files == sorted(f"{db}.b64gz" for db in TABLES), text
+    assert len(calls) == len(TABLES), f"{len(calls)} requests for {len(TABLES)} databases: {calls[:6]}"
+    assert "8/8" in text, text
+    for db, tables in TABLES.items():
+        sql = gzip.decompress(base64.b64decode((tmp_path / "db_sync" / f"{db}.b64gz").read_text()))
+        for t in tables:
+            assert f"INSERT INTO {t}".encode() in sql, (db, t)
+
+
+def test_whole_database_payload_that_does_not_decode_is_reported(tmp_path, monkeypatch):
+    """A corrupt payload is a warning on the run, not a silent empty mirror."""
+    def fake_urlopen(req, timeout=None):
+        db = urllib.parse.parse_qs(urllib.parse.urlparse(req.full_url).query)["db"][0]
+        return _Resp(json.dumps({"dumps": {db: "!!not base64 gzip!!"}, "errors": []}).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setenv("DB_SCRIPT_TOKEN", "fake-token")
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "db_sync").mkdir()
+    code = _export_code().replace("/tmp/db_sync", str(tmp_path / "db_sync"))
+    out = io.StringIO()
+    exit_code = 0
+    try:
+        import contextlib
+        with contextlib.redirect_stdout(out):
+            exec(compile(code, "export_step", "exec"), {"__name__": "__main__"})
+    except SystemExit as exc:
+        exit_code = exc.code
+    text = out.getvalue()
+    assert exit_code == 1, text
+    assert "did not decode" in text, text
+    assert not list((tmp_path / "db_sync").glob("*.b64gz")), text
+
+
+def test_list_call_timeout_outlives_the_server_export_limit(tmp_path, monkeypatch):
+    """The list call IS the dump with this runner, so it needs the full window."""
+    _run_export(tmp_path, monkeypatch, whole_dump=True, table_timeout_s=620)
+    timeouts = _run_export.last_timeouts
+    assert timeouts, "no request was made"
+    assert all(t == 620 for t in timeouts), (
+        f"a request was capped below EXPORT_TABLE_TIMEOUT_S: {sorted(set(timeouts))}"
     )

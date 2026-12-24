@@ -440,8 +440,16 @@ jobs:
                   errors.append(f"{dbname}: skipped, export budget {BUDGET_S}s spent before the table list")
                   print(f"\n::warning::skipping {dbname}: budget exhausted before listing")
                   continue
-              list_timeout = max(15, min(300, int(_remaining)))
-              list_attempts = 1 if _remaining < 60 else 3
+              # 2026-12-24: with scripts/db_export_runner.php the "list" call IS the
+              # dump - it implements neither list_tables=1 nor table= and always
+              # returns the whole gzipped, base64-encoded database. Capping it at
+              # 300 s while the server's own set_time_limit is 600 s aborted big
+              # databases mid-transfer, and the failed attempt was retried from
+              # scratch (3 x 300 s + backoff for one database). Give the call the
+              # same timeout that outlives the server, and retry only when there is
+              # budget for two full attempts.
+              list_timeout = max(15, min(TABLE_TIMEOUT_S, int(_remaining)))
+              list_attempts = 3 if _remaining >= 2 * TABLE_TIMEOUT_S else 1
               listing, err = fetch_json(
                   f"{base_url}?token={token}&db={dbname}&list_tables=1",
                   attempts=list_attempts, timeout=list_timeout, label=f"{dbname} list")
@@ -449,7 +457,35 @@ jobs:
                   errors.append(f"{dbname}: table list failed: {err}")
                   continue
 
-              tables = (listing.get('dumps') or {}).get(dbname) or []
+              _dumps = listing.get('dumps') or {}
+              _payload = _dumps.get(dbname)
+
+              # 2026-12-24: a whole-database payload is not a table list. When the
+              # runner answers with dumps[dbname] = <base64 string>, the old
+              # `tables = [...]` + `[x for x in tables if isinstance(x, str)]`
+              # iterated that string one base64 CHARACTER at a time: run
+              # 51532448291 (2026-12-24 07:05Z) made 3,496 requests for 8
+              # databases, spent 45m05s, wrote no dump, and the job was recorded
+              # `cancelled` with Upload/Import skipped and no alert. The response
+              # already holds the entire database, so write it straight out.
+              if isinstance(_payload, str) and _payload:
+                  try:
+                      _sql = gzip.decompress(base64.b64decode(_payload))
+                  except Exception as exc:
+                      errors.append(f"{dbname}: whole-dump payload did not decode: {exc}")
+                      print(f"::warning title=db-sync decode::{dbname}: {exc}")
+                      continue
+                  out_path = f"/tmp/db_sync/{dbname}.b64gz"
+                  with open(out_path, 'w') as f:
+                      f.write(_payload)
+                  size_kb = os.path.getsize(out_path) / 1024
+                  print(f"   {dbname}: whole-database payload "
+                        f"{len(_sql) / 1048576:.1f} MB SQL -> {size_kb:.1f} KB "
+                        f"(compressed), {elapsed()} total")
+                  exported += 1
+                  continue
+
+              tables = _payload or []
               if isinstance(tables, list) and tables and isinstance(tables[0], dict):
                   tables = [x.get('name', '') for x in tables]
               tables = [x for x in tables if isinstance(x, str) and x]
