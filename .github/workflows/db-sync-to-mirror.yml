@@ -440,14 +440,13 @@ jobs:
                   errors.append(f"{dbname}: skipped, export budget {BUDGET_S}s spent before the table list")
                   print(f"\n::warning::skipping {dbname}: budget exhausted before listing")
                   continue
-              # 2026-12-24: with scripts/db_export_runner.php the "list" call IS the
-              # dump - it implements neither list_tables=1 nor table= and always
-              # returns the whole gzipped, base64-encoded database. Capping it at
-              # 300 s while the server's own set_time_limit is 600 s aborted big
-              # databases mid-transfer, and the failed attempt was retried from
-              # scratch (3 x 300 s + backoff for one database). Give the call the
-              # same timeout that outlives the server, and retry only when there is
-              # budget for two full attempts.
+              # 2026-12-24: list_tables=1 is answered by the runner's SHOW TABLES
+              # path and returns names only. Until this change it was ignored, so the
+              # "list" call WAS the whole dump - which is how a 300 s client cap and a
+              # failed attempt turned into 3 x 300 s + backoff for one database. Keep
+              # the timeout that outlives the server's own 600 s (the response still
+              # carries a dump when the deployed runner predates the listing), and
+              # retry only when there is budget for two full attempts.
               list_timeout = max(15, min(TABLE_TIMEOUT_S, int(_remaining)))
               list_attempts = 3 if _remaining >= 2 * TABLE_TIMEOUT_S else 1
               listing, err = fetch_json(
@@ -508,7 +507,11 @@ jobs:
                   if data is None:
                       return table, None, f"{key}: {err}"
                   dumps = data.get('dumps') or {}
-                  b64 = dumps.get(key) or dumps.get(dbname)
+                  # No fallback to dumps[dbname]: with the table= mode that key is
+                  # never written, and if an older runner answers a table request with
+                  # the whole database, writing it under this table's name would
+                  # duplicate every other table on import.
+                  b64 = dumps.get(key)
                   if not b64:
                       return table, None, f"{key}: not in response ({list(dumps)[:3]})"
                   try:
