@@ -564,6 +564,37 @@ def test_emit_age_is_optional(capsys):
     assert "last pick" not in capsys.readouterr().out
 
 
+def test_open_picks_separates_a_live_book_from_bookkeeping(capsys):
+    """A HARD_STOP with nothing open is already stopped; the verdict only has
+    money attached while picks are still held, and that is the difference
+    between urgent and an entry in a kill list."""
+    db = FakeDB({"dead": [-0.4, -0.5, -0.6]})
+    for count in (0, 37):
+        rep = mon.diagnose_source(db.cursor(), "dead", open_picks=count)
+        assert rep["open_picks"] == count
+        mon.print_diagnosis([rep])
+        out = capsys.readouterr().out
+        assert ("nothing left to stop" if count == 0 else "open picks: 37") in out
+
+
+def test_open_exposure_scan_is_report_only():
+    """An unavailable exposure count must not change a verdict or raise."""
+    class Broken(FakeDB):
+        def cursor(self):
+            cur = super().cursor()
+            real = cur.execute
+
+            def execute(sql, params=None):
+                if "closed_at IS NULL" in sql:
+                    raise RuntimeError("access denied")
+                return real(sql, params)
+
+            cur.execute = execute
+            return cur
+
+    assert mon.load_open_exposure(Broken({}).cursor()) == {}
+
+
 def test_strategy_breakdown_covers_the_window_it_explains():
     """The breakdown must describe the closes the verdict was built from.
 

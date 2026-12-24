@@ -247,6 +247,16 @@ _CLOSED_IN = ", ".join("'%s'" % s for s in CLOSED_STATUSES)
 LIVENESS_SQL = """SELECT source_system, DATEDIFF(NOW(), MAX(created_at)) AS days_since_pick
                   FROM trading_picks GROUP BY source_system"""
 
+# Open exposure: picks the source still holds. A HARD_STOP verdict says the
+# closed sample is bad; it says nothing about whether stopping the source now
+# avoids any loss. A source with zero open picks is already stopped - the block
+# is bookkeeping. One with open picks is the only case where the verdict has
+# money attached to it, and the size of that book is what decides urgency.
+OPEN_SQL = ("SELECT source_system, COUNT(*) AS open_picks FROM trading_picks "
+            "WHERE closed_at IS NULL "
+            "AND (status IS NULL OR status NOT IN (" + _CLOSED_IN + ")) "
+            "GROUP BY source_system")
+
 DIAGNOSIS_SQL = ("SELECT pnl_pct, closed_at FROM trading_picks "
                  "WHERE source_system=%s AND pnl_pct IS NOT NULL "
                  "AND status IN (" + _CLOSED_IN + ") "
@@ -275,6 +285,20 @@ STRATEGY_SQL = ("SELECT strategy, COUNT(*) AS n, AVG(pnl_pct) AS avg_pnl_pct, "
                 "AND status IN (" + _CLOSED_IN + ") "
                 "ORDER BY closed_at DESC LIMIT %s) AS gate_window "
                 "GROUP BY strategy HAVING COUNT(*) >= %s ORDER BY n DESC")
+
+
+def load_open_exposure(cursor) -> dict[str, int]:
+    """Map source_system -> picks it still holds. Empty on any failure.
+
+    Report-only: an unavailable count must not change a verdict or fail the run,
+    because the gate's own query is the one that decides.
+    """
+    try:
+        cursor.execute(OPEN_SQL)
+        return {str(r["source_system"]): int(r["open_picks"] or 0)
+                for r in cursor.fetchall() or [] if r.get("source_system")}
+    except Exception:  # noqa: BLE001 - auxiliary, the gate must survive
+        return {}
 
 
 def load_source_liveness(cursor) -> tuple[dict[str, int], str | None]:
@@ -429,7 +453,8 @@ def _window(returns, closed):
 
 
 def diagnose_source(cursor, source: str, now=None, recent_days: int = 14,
-                    days_since_pick: int | None = None) -> dict:
+                    days_since_pick: int | None = None,
+                    open_picks: int | None = None) -> dict:
     """Why a source reads the way it does: the gate's window, shorter windows, and recency.
 
     A HARD_STOP can rest on one old close. `recent` splits the last-100 closes by
@@ -483,6 +508,7 @@ def diagnose_source(cursor, source: str, now=None, recent_days: int = 14,
         "windows": windows,
         "recent_days": recent_days,
         "days_since_pick": days_since_pick,
+        "open_picks": open_picks,
         "recent": _window(young, []),
         "older": _window(old, []),
         "worst_closes": [{"pnl_pct": round(r * 100.0, 2),
@@ -528,6 +554,10 @@ def print_diagnosis(reports) -> None:
             print("  last pick %dd ago%s" % (
                 rep["days_since_pick"],
                 "" if newest is None else ", last close %s" % newest.date()))
+        if rep["open_picks"] is not None:
+            print("  open picks: %d%s" % (
+                rep["open_picks"],
+                "" if rep["open_picks"] else " - nothing left to stop"))
         if rep["worst_closes"]:
             print("  worst closes: %s" % ", ".join(
                 "%+.1f%% on %s" % (c["pnl_pct"], c["date"] or "undated")
@@ -582,7 +612,9 @@ def main():
     if args.diagnose:
         flagged = [r["source"] for r in results
                    if r["status"] in ("HARD_STOP", "DEMOTE_TO_PAPER", "ALERT")]
-        diagnosis = [diagnose_source(cur, s, days_since_pick=liveness.get(s))
+        exposure = load_open_exposure(cur)
+        diagnosis = [diagnose_source(cur, s, days_since_pick=liveness.get(s),
+                                     open_picks=exposure.get(s, 0))
                      for s in flagged]
 
     if args.json:
