@@ -682,6 +682,16 @@ jobs:
               last_code = {}     # table -> its last HTTP 5xx, to pick the right wait
               retryable = set()  # ...of which these failed with an HTTP 5xx
               passes = {}        # table -> retry passes it joined, so it cannot eat the budget
+              per_table_500 = set()  # 500d on its own while the host was serving others
+              # When this database last exported a table. A lone 500 in the minutes after
+              # that is about the table; a lone 500 after minutes of total silence is
+              # about the host. 0.0 means nothing yet, so the first window is trusted.
+              served = [0.0]
+              lone_run = [0]  # consecutive waves that exported nothing
+              # How recently a table of THIS database must have landed for a lone 500 to
+              # be read as that table's own failure. Long enough to cover the pause
+              # between passes, short enough that a real 3-minute window is not excused.
+              SERVE_WINDOW_S = 180
               skipped = []
               pace = {'workers': MAX_WORKERS, 'stalls': 0}
               # A table is dropped only after this many retry PASSES. Counting individual
@@ -729,6 +739,7 @@ jobs:
                                   got[table] = chunk
                                   failed.pop(table, None)
                                   retryable.discard(table)
+                                  served[0] = time.time()
                                   codes.append(0)
                                   continue
                               failed[table] = err
@@ -739,6 +750,20 @@ jobs:
                                   retryable.discard(table)
                               codes.append(code)
                       refused = sum(1 for c in codes if c)
+                      # Counted per WAVE, not per table: a wave that exports anything
+                      # starts the count over, so a dead table beside a healthy one never
+                      # accumulates a run of its own.
+                      lone_run[0] = 0 if any(c == 0 for c in codes) else lone_run[0] + 1
+                      # A table answering 500 right after this database served another one
+                      # is answering about itself: a refusal window is CONSECUTIVE
+                      # refusals with nothing served in between. Recency, not just the
+                      # previous wave, so the test still holds inside the retry ladder,
+                      # where a pass can open with the dead table itself. And at most the
+                      # FIRST lone failure of a run may be excused this way: a window that
+                      # opens seconds after a success looks identical for one request, so
+                      # the second lone failure without a table in between is the host's
+                      # answer and takes the window path below.
+                      was_serving = (time.time() - served[0]) < SERVE_WINDOW_S
                       if not refused:
                           # A clean wave: try one more lane, never past the ceiling.
                           pace['stalls'] = 0
@@ -763,6 +788,22 @@ jobs:
                           print(f"   {dbname}: {refused}/{len(wave)} answered 5xx, "
                                 f"{pace['workers']} lane(s), idling 10s ({elapsed()})")
                           time.sleep(10)
+                          i += len(wave)
+                      elif (len(codes) == 1 and max(codes) < 502 and was_serving
+                            and lone_run[0] == 1):
+                          # One table, one lane, a 500, no failed table since the last one
+                          # that landed: the host is serving, so this answer is about this
+                          # table. Run 51598264681 lost 395 healthy tables here -
+                          # at_local_picks answers 500 always, it sat alone in a one-lane
+                          # wave, and the pass below read that as the host refusing and
+                          # stepped aside before any of them were sent. The table is
+                          # skipped, stays retryable, and the ladder below still retries it
+                          # once on its own.
+                          pace['stalls'] = 0
+                          per_table_500.add(wave[0])
+                          print(f"   {dbname}: {wave[0]} answered {max(codes)} while the "
+                                f"host was serving other tables - per-table failure, "
+                                f"continuing ({elapsed()})")
                           i += len(wave)
                       elif pace['stalls'] < STALL_RETRIES:
                           # One lane and still refused. Probe the SAME wave again after a
@@ -801,12 +842,31 @@ jobs:
               while True:
                   if skipped:
                       break
+                  # A table that failed on its own while the host was serving gets one
+                  # confirming retry, not the full window ladder: the ladder exists to
+                  # outlast a refusal window, and this table answered outside one. Nine
+                  # rungs on two such tables cost the successor of run 51598264681 ~700 s
+                  # that the database behind it needed.
                   todo = [t for t in tables
-                          if t in retryable and passes.get(t, 0) < MAX_PASSES]
+                          if t in retryable and passes.get(t, 0) < (
+                              2 if t in per_table_500 else MAX_PASSES)]
                   # A single leftover table is still the whole database's verdict: the
                   # summary fails a partial export, so it is retried like any other.
                   if not todo:
                       break
+                  # ...but a table that 500d while the host was demonstrably serving other
+                  # tables is that table's problem, and the long ladder exists for a host
+                  # window. One retry pass proves it either way; nine rungs on two dead
+                  # tables cost run 51598264681's successor ~700 s it could spend on the
+                  # database that was actually waiting.
+                  stale = [t for t in todo if t in per_table_500 and passes.get(t, 0) >= 2]
+                  if stale:
+                      todo = [t for t in todo if t not in stale]
+                      print(f"   {dbname}: {len(stale)} table(s) answered 500 on their own "
+                            f"twice while the host was serving; not retrying them again "
+                            f"({elapsed()})")
+                      if not todo:
+                          break
                   # 503 first, 500 last, and the 500 half alone in a single lane. A table
                   # that answers 500 is one the host gave up on, and the ten that did so on
                   # every pass of run 51589533963 are the tables with the most rows: each
