@@ -488,3 +488,68 @@ are **not** removed (they are not mine and deleting them was not requested):
 | `diagnostic_brunitarte.php` | 401 | gated, harmless |
 
 The first two are an unauthenticated data leak of a real user's creator list and are worth deleting.
+
+# Part 6: the bidirectional sync was only ever one-directional
+
+Run `51647170410` (first dispatch after the rate limit cleared) failed, correctly, on the first leg:
+
+```
+Export page 1 attempt 1 failed: HTTP Error 500: Internal Server Error
+Export page 1 attempt 2 failed: HTTP Error 500: Internal Server Error
+Export failed at offset 0 for ejaguiar1_favcreators -> torontoevent.net
+  -- refusing to report it as nothing to sync
+X Sync findtorontoevents.ca -> torontoevent.net
+- Sync torontoevent.net -> findtorontoevents.ca      <-- skipped entirely
+```
+
+That first line is the earlier fix doing its job: before it, the exporter returned an empty body on
+this exact 500, the caller read it as "0 entries", and the job went **green**. Now it fails.
+
+But the two lines underneath are a second defect, and it is the reason the `.net -> .ca` direction
+had **never once run**, including on every daily cron since it was written. The second leg had no
+`if:`, so it inherited GitHub's default `success()`, and a failure in the first leg skipped it
+silently. A `.ca` outage therefore presented as "one-way sync succeeded" rather than "half the job
+never ran". The two legs share nothing: each has its own hardcoded bases
+(`torontoevent.net/_sync_tmp` → `findtorontoevents.ca/_sync_tmp` and the reverse) and neither reads
+the other's outputs, so there was no real ordering requirement to protect.
+
+```diff .github/workflows/db-sync-bidirectional.yml
+       - name: Sync torontoevent.net  findtorontoevents.ca
++        # A failure in the other direction must not skip this one. The two
++        # directions are independent reconciliations ...
++        # !cancelled() rather than always(): still run after a failure, but do not
++        # start a long sync on a run that is being cancelled.
++        if: ${{ !cancelled() }}
+         env:
+```
+
+`!cancelled()` instead of `always()` so a cancelled run does not begin a long sync.
+
+## A green check on a step that failed
+
+The run also rendered `✓ Ensure sync tables on both sites` while its log said:
+
+```
+findtorontoevents.ca:
+  Attempt 1 failed: HTTP Error 500: Internal Server Error
+  Attempt 2 failed: HTTP Error 500: Internal Server Error
+  Attempt 3 failed: HTTP Error 500: Internal Server Error
+   Could not set up tables on findtorontoevents.ca
+```
+
+It retried three times, failed on the site that mattered, and exited 0. That is how a completely
+unreachable host produced a green tick one step above a red one. The step now collects failures and
+emits `::warning title=Sync table setup failed::…`, so the run page shows the problem where it
+happened. It stays non-fatal on purpose — the tables exist and each sync leg creates what it needs —
+but it no longer lies about success.
+
+## Verified
+
+| Check | Result |
+|---|---|
+| `yaml.safe_load` of the patched workflow | OK |
+| step conditions after the change | leg 1 `<success()>`, leg 2 `${{ !cancelled() }}` |
+| CRLF line endings preserved | 705 CRLF, 0 bare LF |
+| cross-step dependencies in leg 2 | none (`steps.` / `needs.` absent) |
+| both fixes coexist after rebasing onto a peer's `74ca1f7fba6f` | error gate (`total_errors`, 14 sites) + warning emit both present |
+| DB after the failed run | user 2 still sv 847 / 154,842 B / 117 creators; 1 unsynced row, unchanged — no partial apply |
