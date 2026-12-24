@@ -1021,6 +1021,89 @@ jobs:
 
           echo " Cleanup complete"
 
+      # The token-gated list-state diagnostic is the only scriptable way to ask a host
+      # "how many creators does user 2 have". deploy-fc-api-hotfix.yml asserts it on every
+      # deploy, but a deploy only happens when favcreators/docs/api changes -- so a host that
+      # was unreachable during that deploy (torontoevent.net sat behind a GoDaddy bot challenge
+      # and source-IP timeouts for hours) is never collected until someone remembers. This runs
+      # daily, so the read collects itself once the host answers again.
+      - name: Read served FC list state (token-gated, both hosts)
+        # A failed .net deploy or a stalled sync is exactly when this read matters most,
+        # so it must not be skipped by an earlier step's non-zero exit.
+        if: always()
+        env:
+          DB_SCRIPT_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
+          DIAG_USER_ID: '2'
+        run: |
+          python3 - <<'PYEOF'
+          import json, os, urllib.error, urllib.request
+
+          token = os.environ.get('DB_SCRIPT_TOKEN', '')
+          uid = os.environ.get('DIAG_USER_ID', '2')
+          sites = ['findtorontoevents.ca', 'torontoevent.net', 'tdotevent.ca']
+          docroots = ['fc/api', 'favcreators/api']
+          summary = os.environ.get('GITHUB_STEP_SUMMARY', os.devnull)
+          lines = []
+          misattributed = []
+
+          if not token:
+              print("::warning title=FC list state uncollected::DB_SCRIPT_TOKEN is empty; no host can be read")
+              raise SystemExit(0)
+
+          def get(url):
+              req = urllib.request.Request(url, headers={
+                  'User-Agent': 'GitHub-Actions-BiSync/1.0',
+                  'X-Diag-Token': token,
+              })
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      return r.status, r.read().decode('utf-8', 'replace')
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode('utf-8', 'replace')
+              except Exception as e:
+                  return 0, f"{type(e).__name__}: {e}"
+
+          for site in sites:
+              for docroot in docroots:
+                  label = f"{site}/{docroot}"
+                  status, body = get(f"https://{site}/{docroot}/diag_list_state.php?user_id={uid}")
+                  data = None
+                  if status == 200:
+                      try:
+                          data = json.loads(body)
+                      except Exception:
+                          data = None
+                  if not isinstance(data, dict) or data.get('ok') is not True:
+                      # 0 is "could not reach it" (blocked, DNS, timeout); anything else is the host
+                      # answering. Either way this run holds no proof for this directory, and saying so
+                      # out loud is the point: an outage must not read as a passing check.
+                      print(f"::warning title=FC list state uncollected::{label} answered HTTP {status} "
+                            f"({body[:80]!r}); this run cannot confirm the served list state here")
+                      continue
+                  claimed = data.get('site')
+                  claimed_uid = data.get('user_id')
+                  line = (f"diag {label}: user_id={claimed_uid} creator_count={data.get('creator_count')} "
+                          f"creators_bytes={data.get('creators_bytes')} sync_version={data.get('sync_version')} "
+                          f"updated_at={data.get('updated_at')} email={data.get('email')} "
+                          f"queued_rows={data.get('changelog_unsynced_rows')} site={claimed}")
+                  print(line)
+                  lines.append(line)
+                  # Answered, but naming the wrong host or user: a real fault. Reported as an error
+                  # annotation rather than a non-zero exit, because aborting here would stop the sync
+                  # this job exists to do; deploy-fc-api-hotfix.yml is where it blocks a deploy.
+                  if claimed != site or str(claimed_uid) != str(uid):
+                      misattributed.append(f"{label} answered for site={claimed!r} user_id={claimed_uid!r}")
+                      print(f"::error title=FC list state misattributed::{misattributed[-1]}")
+
+          if lines:
+              with open(summary, 'a') as f:
+                  f.write("\n### served FC list state (token-gated)\n\n")
+                  f.write("\n".join(f"- `{l}`" for l in lines) + "\n")
+
+          print(f"collected {len(lines)} of {len(sites) * len(docroots)} docroots; "
+                f"{len(misattributed)} misattributed")
+          PYEOF
+
       #  Summary 
       - name: Summary
         if: always()
