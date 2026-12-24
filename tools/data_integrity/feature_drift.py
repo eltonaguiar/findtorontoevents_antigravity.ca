@@ -66,15 +66,35 @@ def _manual_ks_pvalue(a: list[float], b: list[float]) -> float:
         diff = abs(i / n1 - j / n2)
         if diff > d:
             d = diff
+    if d == 0.0:
+        # Identical empirical CDFs, so p is exactly 1. Every term of the alternating series
+        # below is 2.0 at lam=0 and the sum never leaves {0, 2}, so this case must be answered
+        # before the series is evaluated (it used to return 0.0 here: "no difference" read as
+        # maximally significant drift).
+        return 1.0
     en = math.sqrt(n1 * n2 / (n1 + n2))
     lam = (en + 0.12 + 0.11 / en) * d
-    # Smirnov series expansion
-    p = 0.0
-    for k in range(1, 101):
-        term = 2.0 * ((-1) ** (k - 1)) * math.exp(-2.0 * (lam ** 2) * (k ** 2))
-        p += term
-        if abs(term) < 1e-10:
-            break
+    if lam < 0.755:
+        # Small-lam form, 1 - sqrt(2*pi)/lam * sum(exp(-(2k-1)^2*pi^2/(8*lam^2))). The two forms
+        # agree to ~1e-16 for lam in [0.3, 2], but the alternating Kolmogorov series needs
+        # k ~ 3.4/lam terms to start converging, so below lam ~0.04 it exhausts any fixed term
+        # count while every partial sum is still 0 or 2. This branch converges in a few terms
+        # there and returns 1.0 for a near-zero D, which is the honest answer.
+        tail = 0.0
+        for k in range(1, 101):
+            term = math.exp(-((2 * k - 1) ** 2) * math.pi ** 2 / (8 * lam ** 2))
+            tail += term
+            if term < 1e-16:
+                break
+        p = 1.0 - math.sqrt(2 * math.pi) / lam * tail
+    else:
+        # Smirnov series expansion, valid and convergent for lam >= 0.755.
+        p = 0.0
+        for k in range(1, 101):
+            term = 2.0 * ((-1) ** (k - 1)) * math.exp(-2.0 * (lam ** 2) * (k ** 2))
+            p += term
+            if abs(term) < 1e-10:
+                break
     return max(0.0, min(1.0, p))
 
 

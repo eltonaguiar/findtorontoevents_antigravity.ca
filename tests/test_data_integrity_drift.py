@@ -28,6 +28,27 @@ def test_manual_ks_shifted_distributions():
     assert p < 0.001
 
 
+def test_manual_ks_identical_samples_is_one():
+    # D = 0, so the samples are indistinguishable and p must be 1.0. The alternating Kolmogorov
+    # series evaluates to 0.0 here (every term is 2.0 at lam=0 and the partial sums only ever
+    # reach 0 or 2), which read as "maximally significant drift" - the opposite of the truth.
+    assert fd._manual_ks_pvalue([0.5] * 60, [0.5] * 60) == 1.0
+    # Same defect, non-zero lam: 60 vs 60 points where ONE value differs gives D = 1/60 and
+    # lam ~ 0.015, deep in the region where the alternating series cannot converge in 100 terms.
+    a = [0.5] * 60
+    b = [0.5] * 59 + [0.6]
+    assert fd._manual_ks_pvalue(a, b) > 0.9
+
+
+def test_manual_ks_pvalue_is_monotonic_in_the_shift():
+    # A larger shift must never be reported as LESS significant than a smaller one. This is the
+    # property the lam=0 bug broke, and it holds across both branches of the p-value series.
+    random.seed(2)
+    base = [random.gauss(0, 1) for _ in range(200)]
+    ps = [fd._manual_ks_pvalue(base, [x + shift for x in base]) for shift in (0, 0.05, 0.2, 0.8)]
+    assert ps == sorted(ps, reverse=True), ps
+
+
 def test_kl_hist_identical_is_zero():
     a = [1.0, 2.0, 3.0, 4.0, 5.0] * 20
     kl = fd.kl_hist(a, list(a))
