@@ -309,6 +309,26 @@ max_drawdown_pct_of_profits = max_drawdown_pct_of_equity
 CLOSED_STATUSES = ("LOST", "SL_HIT", "TP_HIT", "WON", "WIN", "EXPIRED", "LOSS")
 _CLOSED_IN = ", ".join("'%s'" % s for s in CLOSED_STATUSES)
 
+# 2026-12-24 (issue #2620): TIME_EXIT is a real close that the gate never saw.
+# 146,212 of 170,961 closed rows (85.5%) resolve as TIME_EXIT, so every verdict in
+# this file was being computed on the 14.5% of closes that hit a bracket. That is
+# a real blind spot, but adding TIME_EXIT to CLOSED_STATUSES would silently
+# re-decide live verdicts: check_source() builds its HARD_STOP / DEMOTE_TO_PAPER /
+# ALERT call from DIAGNOSIS_SQL, which filters on _CLOSED_IN, so the same change
+# that reveals the missing closes also moves n, wr, rolling_sharpe and
+# drawdown_path_sigma for every source at once. A monitor must not change who it
+# stops as a side effect of a reporting fix.
+#
+# So the two sets are deliberately separate:
+#   CLOSED_STATUSES          -> the gate and the verdict. UNCHANGED by this commit.
+#   DIAGNOSIS_CLOSED_STATUSES -> report-only surfaces (the status mix), where a
+#                                reader needs to see the closes the gate ignores.
+# When the owner has the numbers and wants TIME_EXIT to drive the verdict, the
+# change is one line here plus a re-read of every verdict, not a silent one.
+DIAGNOSIS_ONLY_STATUSES = ("TIME_EXIT",)
+DIAGNOSIS_CLOSED_STATUSES = CLOSED_STATUSES + DIAGNOSIS_ONLY_STATUSES
+_DIAGNOSIS_CLOSED_IN = ", ".join("'%s'" % s for s in DIAGNOSIS_CLOSED_STATUSES)
+
 LIVENESS_SQL = """SELECT source_system, DATEDIFF(NOW(), MAX(created_at)) AS days_since_pick
                   FROM trading_picks GROUP BY source_system"""
 
@@ -363,7 +383,10 @@ STATUS_SQL = ("SELECT status, COUNT(*) AS n, AVG(pnl_pct) AS avg_pnl_pct, "
               "SUM(CASE WHEN pnl_pct > 0 THEN 1 ELSE 0 END) AS wins "
               "FROM (SELECT status, pnl_pct FROM trading_picks "
               "WHERE source_system=%s AND pnl_pct IS NOT NULL "
-              "AND status IN (" + _CLOSED_IN + ") "
+              # 2026-12-24 (#2620): report-only, so this one uses the WIDER set.
+              # TIME_EXIT closes are counted here precisely because the gate
+              # above does not count them - the mix is how a reader sees that.
+              "AND status IN (" + _DIAGNOSIS_CLOSED_IN + ") "
               "ORDER BY closed_at DESC LIMIT %s) AS gate_window "
               "GROUP BY status ORDER BY n DESC")
 
