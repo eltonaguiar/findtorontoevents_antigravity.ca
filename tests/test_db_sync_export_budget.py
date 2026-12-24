@@ -129,7 +129,7 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
     monkeypatch.chdir(tmp_path)
     (tmp_path / "db_sync").mkdir()
 
-    code = _export_code().replace("/tmp/db_sync", str(tmp_path / "db_sync"))
+    code = _export_code().replace("/tmp/db_sync", (tmp_path / "db_sync").as_posix())
     out = io.StringIO()
     started = time.time()
     exit_code = 0
@@ -169,3 +169,99 @@ def test_slow_table_is_skipped_by_budget_and_the_export_still_finishes(tmp_path,
     # And the incompleteness is visible on the run instead of looking clean.
     assert "::warning title=db-sync incomplete::" in text, text
     assert "::warning title=db-sync partial::" in text, text
+
+
+# --- the payload the runner actually sends ------------------------------------
+# scripts/db_export_runner.php implements neither list_tables=1 nor table=: it
+# ignores both and answers a whole database, already gzipped+base64, under
+# dumps[dbname]. Run 51532448291 (2026-12-24) shows what that produced: the
+# string was iterated as if it were a table list, so one whole-database dump was
+# requested per base64 character - 45m05s of empty log, nothing exported, and
+# Upload/Import skipped.
+
+def _run_export_against_whole_dump_runner(tmp_path, monkeypatch):
+    calls: list[tuple[str, str]] = []
+    expected = {}
+    for db, tables in TABLES.items():
+        body = "".join(f"INSERT INTO {t} VALUES (1);\n" for t in tables).encode()
+        expected[db] = body
+
+    def fake_urlopen(req, timeout=None):
+        url = req.full_url if hasattr(req, "full_url") else req
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+        db = q["db"][0]
+        calls.append((db, q.get("table", ["<list>"])[0]))
+        # Exactly what the deployed runner returns, for list_tables or table alike.
+        payload = {
+            "status": "ok",
+            "exported": [db],
+            "errors": [],
+            "dumps": {db: base64.b64encode(gzip.compress(expected[db])).decode()},
+        }
+        return _Resp(json.dumps(payload).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setenv("DB_SCRIPT_TOKEN", "fake-token")
+    monkeypatch.setenv("EXPORT_MAX_WORKERS", "4")
+    monkeypatch.delenv("EXPORT_BUDGET_S", raising=False)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "db_sync").mkdir()
+
+    code = _export_code().replace("/tmp/db_sync", (tmp_path / "db_sync").as_posix())
+    out = io.StringIO()
+    exit_code = 0
+    try:
+        import contextlib
+        with contextlib.redirect_stdout(out):
+            exec(compile(code, "export_step", "exec"), {"__name__": "__main__"})
+    except SystemExit as exc:
+        exit_code = exc.code
+    return out.getvalue(), calls, exit_code, expected
+
+
+def test_whole_database_payload_is_not_mistaken_for_a_table_list(tmp_path, monkeypatch):
+    """A base64 blob is one database, not N tables named after its characters."""
+    text, calls, exit_code, expected = _run_export_against_whole_dump_runner(
+        tmp_path, monkeypatch)
+
+    # One request per database; a string payload must never be iterated.
+    assert len(calls) == len(TABLES), (
+        f"the export issued {len(calls)} requests for {len(TABLES)} databases - "
+        f"a whole-dump payload is being iterated character by character: {calls[:12]}"
+    )
+    assert exit_code == 0, text
+    assert "8/8" in text, text
+
+    for db, body in expected.items():
+        path = tmp_path / "db_sync" / f"{db}.b64gz"
+        assert path.exists(), f"{db} was not written; log:\n{text}"
+        assert gzip.decompress(base64.b64decode(path.read_text())) == body, db
+
+
+def test_whole_dump_export_never_multiplies_requests_on_a_large_payload(tmp_path, monkeypatch):
+    """Regression shape of run 51532448291: a 100 KB blob must stay one request."""
+    big_calls: list[tuple[str, str]] = []
+    blob = base64.b64encode(gzip.compress(b"x" * 300_000)).decode()
+
+    def fake_urlopen(req, timeout=None):
+        url = req.full_url if hasattr(req, "full_url") else req
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+        db = q["db"][0]
+        big_calls.append((db, q.get("table", ["<list>"])[0]))
+        return _Resp(json.dumps({"dumps": {db: blob}, "errors": []}).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setenv("DB_SCRIPT_TOKEN", "fake-token")
+    monkeypatch.delenv("EXPORT_BUDGET_S", raising=False)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "db_sync").mkdir()
+
+    code = _export_code().replace("/tmp/db_sync", (tmp_path / "db_sync").as_posix())
+    out = io.StringIO()
+    import contextlib
+    with contextlib.redirect_stdout(out):
+        exec(compile(code, "export_step", "exec"), {"__name__": "__main__"})
+
+    assert len(big_calls) == len(TABLES), f"{len(big_calls)} requests, expected 8"
+    for db in TABLES:
+        assert (tmp_path / "db_sync" / f"{db}.b64gz").read_text() == blob, db

@@ -433,7 +433,29 @@ jobs:
                   errors.append(f"{dbname}: table list failed: {err}")
                   continue
 
-              tables = (listing.get('dumps') or {}).get(dbname) or []
+              # The deployed runner (scripts/db_export_runner.php) implements NEITHER
+              # list_tables=1 NOR table=: it ignores both params and answers with the
+              # WHOLE database, gzipped and base64'd, under dumps[dbname]. Treating
+              # that string as a table list iterates its CHARACTERS, so the per-table
+              # loop below issued one whole-database dump per base64 character: run
+              # 51532448291 burned 45m05s that way, wrote nothing, and Upload/Import
+              # were skipped. A string payload is a finished dump - write it through.
+              _payload = (listing.get('dumps') or {}).get(dbname)
+              if isinstance(_payload, str):
+                  if not _payload:
+                      errors.append(f"{dbname}: runner returned an empty dump")
+                      print(f"   {dbname}: empty dump payload")
+                      continue
+                  out_path = f"/tmp/db_sync/{dbname}.b64gz"
+                  with open(out_path, 'w') as f:
+                      f.write(_payload)
+                  exported += 1
+                  print(f"   {dbname}: whole-database dump, "
+                        f"{os.path.getsize(out_path) / 1024:.1f} KB compressed "
+                        f"(runner has no per-table protocol), {elapsed()} total")
+                  continue
+
+              tables = _payload or []
               if isinstance(tables, list) and tables and isinstance(tables[0], dict):
                   tables = [x.get('name', '') for x in tables]
               tables = [x for x in tables if isinstance(x, str) and x]
