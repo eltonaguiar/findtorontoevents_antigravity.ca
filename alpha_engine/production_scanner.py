@@ -6730,6 +6730,18 @@ def main():
             except Exception as _ts_err:
                 print(f"  [TRUST-SCORE] Skipped (non-fatal): {_ts_err}")
 
+            # 2026-12-24: backfill again, immediately before the write. The single call
+            # near the top of this function (~line 4163) only covers picks that existed
+            # then; the 3b-ATR-GATE block appends at ~line 4326, so its picks reached
+            # disk with no `timestamp` key at all. forward_trade_executor_v2 reads a
+            # pick's own timestamp as signal_ts and refuses to resolve a signal without
+            # one, so those picks could never hit TP or SL - they sat open until the 72h
+            # expiry closed them as EXPIRED, neither a win nor a loss. Measured live
+            # 2026-12-24: UNIUSDT, SEIUSDT, PENDLEUSDT (atr_percentile_gate_scanner)
+            # were the only rows in alpha_engine/data/active_picks.json with no
+            # timestamp. Idempotent: a pick that already has one is left untouched.
+            active = backfill_direction_and_timestamp(active)
+
             save_active_picks(active)
             print(
                 f"  [WRITEBACK] Saved {len(active)} enriched picks to active_picks.json"
