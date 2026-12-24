@@ -4,8 +4,14 @@ name: Ops - FTP php-serve test (write probe, delete probe)
 # db-sync-to-mirror uploads _db_export_tmp.php and the put succeeds, but the URL 404s.
 # A plain .txt written to the same directory is served immediately (HTTP 200), so the
 # docroot and credentials are correct and the failure is specific to the PHP file.
-# This uploads a trivial .php next to it and fetches it, then removes both.
 # lftp echoes credentials in its own pwd output; every lftp line is masked here.
+#
+# 2026-12-24: the probe names carry an `_opsprobe_` prefix. Uploading a stub under
+# _db_export_tmp.php put a file that a db-sync run also writes onto the served docroot, so a
+# failed cleanup left a stub shadowing the production runner (200 "ok" instead of the real
+# export). `_opsprobe_export_tmp.php` asks the same question about an `export_tmp` php name
+# without wearing a live runner's name. Cleanup is a separate step with `if: always()`:
+# inline it was skipped whenever the probe step failed.
 on:
   workflow_dispatch:
 
@@ -25,8 +31,8 @@ jobs:
         run: |
           set +e
           mask() { sed -E 's#://[^@/]*@#://[redacted]@#g'; }
-          printf '<?php echo "php-ok";' > /tmp/_db_export_tmp.php
-          printf 'txt-ok' > /tmp/zz_probe2.txt
+          printf '<?php echo "php-ok";' > /tmp/_opsprobe_export_tmp.php
+          printf 'txt-ok' > /tmp/_opsprobe_probe.txt
           cat > /tmp/u.script <<LFTPEOF
           set ftp:ssl-force true
           set ssl:verify-certificate no
@@ -34,29 +40,55 @@ jobs:
           set net:max-retries 1
           open -u "$U","$P" "$H"
           cd /findtorontoevents.ca
-          put /tmp/_db_export_tmp.php -o _db_export_tmp.php
-          put /tmp/zz_probe2.txt -o zz_probe2.txt
-          ls _db_export_tmp.php
-          ls zz_probe2.txt
+          put /tmp/_opsprobe_export_tmp.php -o _opsprobe_export_tmp.php
+          put /tmp/_opsprobe_probe.txt -o _opsprobe_probe.txt
+          ls _opsprobe_export_tmp.php
+          ls _opsprobe_probe.txt
           bye
           LFTPEOF
           echo "--- upload ---"
           lftp -f /tmp/u.script 2>&1 | mask | tail -6
           echo "--- fetch ---"
-          for u in https://findtorontoevents.ca/zz_probe2.txt https://findtorontoevents.ca/_db_export_tmp.php; do
+          for u in https://findtorontoevents.ca/_opsprobe_probe.txt https://findtorontoevents.ca/_opsprobe_export_tmp.php; do
             code=$(curl -s -o /tmp/b -m 20 -w '%{http_code}' "$u")
             echo "$code  $u  body=$(head -c 40 /tmp/b | tr -d '\n')"
           done
-          echo "--- cleanup ---"
+
+      # Always, including after a failed probe step - that is the run that would otherwise
+      # leave the stub served. The legacy names a previous version of this file uploaded are
+      # removed too. _db_export_tmp.php is NOT removed: a db-sync run may own that name.
+      - name: Delete probes
+        if: always()
+        env:
+          H: ${{ secrets.FTP_SERVER_50WEBS }}
+          U: ${{ secrets.FTP_USERNAME_50WEBS }}
+          P: ${{ secrets.FTP_PASSWORD_50WEBS }}
+        run: |
+          set +e
+          mask() { sed -E 's#://[^@/]*@#://[redacted]@#g'; }
           cat > /tmp/c.script <<LFTPEOF
           set ftp:ssl-force true
           set ssl:verify-certificate no
           set net:timeout 20
           open -u "$U","$P" "$H"
           cd /findtorontoevents.ca
-          rm -f _db_export_tmp.php
+          rm -f _opsprobe_export_tmp.php
+          rm -f _opsprobe_probe.txt
           rm -f zz_probe2.txt
           bye
           LFTPEOF
           lftp -f /tmp/c.script 2>&1 | mask | tail -3
-          echo cleanup-done
+          # The put path already lies on this host, so the delete path is verified the same
+          # way: anything still answering 200 is residue on a served docroot.
+          left=0
+          for n in _opsprobe_export_tmp.php _opsprobe_probe.txt; do
+            code=$(curl -s -o /dev/null -m 20 -H 'Cache-Control: no-cache' \
+              -w '%{http_code}' "https://findtorontoevents.ca/$n")
+            if [ "$code" = "200" ]; then
+              echo "::error::$n still serves HTTP 200 after cleanup"
+              left=1
+            else
+              echo "residue check $n http=$code (not 200)"
+            fi
+          done
+          exit $left
