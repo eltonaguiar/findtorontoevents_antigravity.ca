@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -174,7 +175,7 @@ def test_bypass_a_quoted_if_key_is_rejected(tmp_path, monkeypatch):
         tmp_path,
         "    'if': github.event_name == 'push'\n",
     )
-    monkeypatch.setattr("tests.test_ci_interpreter_sentinel.CI_TESTS", wf)
+    monkeypatch.setattr(sys.modules[__name__], "CI_TESTS", wf)
     expr = _job_level_if("interpreter-sentinel")
     assert expr is not None, "a quoted 'if:' key must be read from the parsed YAML"
     assert expr == "github.event_name == 'push'"
@@ -193,7 +194,7 @@ def test_bypass_b_space_before_colon_is_rejected(tmp_path, monkeypatch):
         tmp_path,
         "    if : github.event_name == 'push'\n",
     )
-    monkeypatch.setattr("tests.test_ci_interpreter_sentinel.CI_TESTS", wf)
+    monkeypatch.setattr(sys.modules[__name__], "CI_TESTS", wf)
     expr = _job_level_if("interpreter-sentinel")
     assert expr is not None, "an 'if :' with a space must be read from the parsed YAML"
     assert expr == "github.event_name == 'push'"
@@ -213,7 +214,7 @@ def test_bypass_c_unsatisfiable_pr_condition_is_rejected(tmp_path, monkeypatch):
         tmp_path,
         "    if: github.event_name == 'pull_request' && false\n",
     )
-    monkeypatch.setattr("tests.test_ci_interpreter_sentinel.CI_TESTS", wf)
+    monkeypatch.setattr(sys.modules[__name__], "CI_TESTS", wf)
     expr = _job_level_if("interpreter-sentinel")
     assert expr is not None, "an unsatisfiable '&& false' condition must be read from the parsed YAML"
     assert expr == "github.event_name == 'pull_request' && false"
