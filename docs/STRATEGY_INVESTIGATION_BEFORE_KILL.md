@@ -172,3 +172,158 @@ This is a **per-class direction block, not a full kill** — `cta_replicator` re
 Re-evaluate: if `cta_replicator` emits ZS=F/ZW=F/KC=F picks that clear the
 BLOCKED_SOURCE_SYMBOL_PAIRS and accumulate n≥30 with WR≥50%, remove the block
 for the profitable direction only.
+
+---
+
+## Six HARD_STOP sources — 5-axis scrutiny investigation (2026-12-24)
+
+**Investigation date:** 2026-12-24
+**Evidence source:** `reports/per_class_scrutiny_YYYYMMDD.json` (daily 5-axis engine output,
+2026-12-19 → 2026-12-24, six consecutive days) + the engine itself:
+`tools/per_class_scrutiny_engine.py` (reads MySQL `trading_picks`, `pymysql`)
+**Autopsy type:** 5-axis (concentration / fat-tail / OOS stability / batch artifact / binomial)
+**Scope:** six source systems named by the `home-59` HARD_STOP sweep —
+`genome_mutation_lab`, `bond_scanner`, `etf_all_strategies`, `etf_scanner`,
+`fx_cot_extremes`, `luxalgo_filters`.
+
+### Why the 5-axis artifact, and not `tools/mutation_analysis.py`
+
+`docs/MUTATION_THREE_AXIS_PROTOCOL.md` Step 0 asks for
+`python tools/mutation_analysis.py --json`. Run it against the tracked ledger and every one of
+the six targets returns **zero rows**: `alpha_engine/data/closed_picks.json` holds 507 closed
+rows and `Counter(source_system)` contains none of the six. The three-axis autopsy therefore
+cannot produce a symbol/direction/timeframe split for them — the closed history for these
+systems lives in MySQL `trading_picks`, which is exactly what `per_class_scrutiny_engine.py`
+reads and what the committed `reports/per_class_scrutiny_*.json` files are the output of.
+
+So this investigation substitutes the stricter 5-axis screen (it subsumes the symbol axis as
+"concentration", adds an OOS half-split, a batch/date-artifact axis and a binomial significance
+test). It does **not** waive the three-axis protocol; it applies it where the data is.
+
+### Findings — latest run, 2026-12-24T07:44:35Z (min_n 20)
+
+| Source | Class | n | WR | PF | axes | failing axes | first → last close |
+|---|---|---|---|---|---|---|---|
+| `genome_mutation_lab` | crypto | 336 | 1.5% | 0.30 | **0/5** | all five | 2026-06-03 → 2026-12-22 |
+| `bond_scanner` | bond | 458 | 0.9% | 0.19 | 1/5 | fat_tail, OOS, batch, binomial | 2026-05-31 → 2026-12-23 |
+| `etf_all_strategies` | etf | 2726 | 0.0% | 0.00 | 1/5 | fat_tail, OOS, batch, binomial | 2026-05-31 → 2026-12-23 |
+| `etf_all_strategies` | equity | 26 | 3.8% | 0.02 | 1/5 | fat_tail, OOS, batch, binomial | 2026-06-05 → 2026-12-09 |
+| `etf_all_strategies` | (unstamped) | 80 | 0.0% | 0.00 | 1/5 | fat_tail, OOS, batch, binomial | 2026-12-01 → 2026-12-10 |
+| `etf_scanner` | etf | 52 | 1.9% | 0.45 | 2/5 | fat_tail, OOS, binomial | 2026-05-31 → 2026-12-22 |
+| `fx_cot_extremes` | forex | 93 | 7.5% | 0.02 | 1/5 | fat_tail, OOS, batch, binomial | 2026-06-25 → 2026-12-22 |
+| ~~`luxalgo_filters`~~ | crypto | 7604 | 29.7% | **1.03** | **3/5** | OOS, binomial | 2026-03-13 → 2026-12-24 |
+
+Axis detail for the worst three:
+
+```
+genome_mutation_lab  crypto n=336  wr=1.5  pf=0.30
+  concentration FALSE max_share 0.449 SOLUSDT | fat_tail FALSE top3 0.76
+  oos FALSE h1_pf 0.44 h2_pf 0.15 (18/318) | batch FALSE max_date_share 0.476 (2026-12-10, n 160)
+  binomial FALSE p=1.0 wins 5
+
+bond_scanner         bond   n=458  wr=0.9  pf=0.19
+  concentration TRUE 0.122 HYG | fat_tail FALSE 0.97 | oos FALSE h1 0.42 h2 null (35/423)
+  batch FALSE 0.386 (2026-12-10, n 177) | binomial FALSE p=1.0 wins 4
+
+etf_all_strategies   etf    n=2726 wr=0.0  pf=0.00
+  concentration TRUE 0.067 XLE | fat_tail FALSE 1.0 | oos FALSE h1 null h2 0.0 (12/2714)
+  batch FALSE 0.505 (2026-12-10, n 1376) | binomial FALSE p=1.0 wins 1
+```
+
+Two facts carry the verdict more than any single axis:
+
+1. **Zero-win or near-zero-win samples at large n.** `bond_scanner` has **4 winners in 458**
+   closes; `etf_all_strategies` has **1 winner in 2726**; `genome_mutation_lab` has **5 in 336**.
+   At those counts the binomial p-value saturates at 1.0 — this is not "weak edge", it is a
+   distribution with no positive tail at all.
+2. **The 2026-12-10 batch artifact.** Every loser peaks on the same date: `genome_mutation_lab`
+   160/336 rows (47.6%), `bond_scanner` 177/458 (38.6%), `etf_all_strategies` 1376/2726 (50.5%).
+   A resolver backfill wrote thousands of rows on one day (see
+   `reports/deep_dive_commodity_2026-06-05.md` for the earlier instance of the same failure
+   mode); the engine already excludes 2026-06-04 via `BACKFILL_EXCLUDE_DATE` and 2026-12-10
+   survives that exclusion, so the loss is not a backfill artifact being misread.
+
+### Six-day stability check — no rehabilitation window opened
+
+| Source / class | 12-19 | 12-20 | 12-21 | 12-22 | 12-23 | 12-24 |
+|---|---|---|---|---|---|---|
+| `genome_mutation_lab` crypto | 330 / 0.29 | 333 / 0.26 | 333 / 0.26 | 333 / 0.26 | 336 / 0.30 | 336 / 0.30 |
+| `bond_scanner` bond | 423 / 0.24 | 425 / 0.24 | 431 / 0.24 | 440 / 0.24 | 447 / 0.24 | 458 / 0.19 |
+| `etf_all_strategies` etf | 2646 / 0.00 | 2655 / 0.00 | 2663 / 0.00 | 2671 / 0.00 | 2689 / 0.00 | 2726 / 0.00 |
+| `etf_scanner` etf | 48 / 0.50 | 48 / 0.50 | 48 / 0.50 | 48 / 0.50 | 48 / 0.50 | 52 / 0.45 |
+| `fx_cot_extremes` forex | 43 / 0.20 | 45 / 0.15 | 45 / 0.15 | 89 / 0.15 | 89 / 0.15 | 93 / 0.02 |
+| `luxalgo_filters` crypto | 7445 / 1.04 | 7478 / 1.04 | 7515 / 1.04 | 7561 / 1.03 | 7589 / 1.03 | 7604 / 1.03 |
+
+(cells are `n / PF`.) `fx_cot_extremes` is *deteriorating* as it accumulates closes — n nearly
+doubled while PF fell 0.20 → 0.02. `luxalgo_filters` is the only member holding PF ≥ 1.0 for the
+whole window, which is why it is excluded below.
+
+A separate run of `python tools/mutation_analysis.py --json --min-trades 10` on the same day
+confirms the tracked ledger offers no rescue axis for any of the six: they are not in the
+direction-flip, timeframe-flip, symbol-variance or axis-4 candidate lists (those cover
+`rapid_fire`, `battleground_luxalgo`, `copy_trader_intel`).
+
+### Prior gates already in place
+
+The five blocks below are **defence-in-depth**, not the first line. Before this change:
+
+1. `BLOCKED_ASSET_STRATEGY_PAIRS` (`audit_trail/quality_gates.py`) already holds
+   `("etf_all_strategies", "ETF")` and `("etf_scanner", "ETF")` — hard reject, class-level.
+2. `BLOCKED_ASSET_CLASSES = {"FOREX", "COMMODITY", "FUTURES", "BOND"}` — BOND and FOREX rows
+   take a −60 penalty, not a reject.
+3. `("CRYPTO", "luxalgo_filters")` is already in `BLOCKED_ASSET_STRATEGY_PAIRS`, and
+   `_SOURCE_SYSTEM_SCORES["luxalgo_filters"] = -8`.
+4. `alpha_engine/data/honest_kill_switch.json` carries `fx_cot_extremes` as KILLED
+   (n=55, WR 14.6%, PF 0.07, `source_systems: ["alpha_engine"]`).
+
+So `etf_scanner` ETF picks and BOND/FOREX rows are already suppressed or penalised today. What
+is missing is the source-level block, which is the only gate that also catches these rows when
+they arrive stamped with a different `asset_class` — `alpha_engine/data/etf_sector_picks.json`
+routinely emits `etf_all_strategies` rows as `asset_class: ETF`, but the same source also stamps
+`equity` and an empty class (26 and 80 closes above).
+
+### Verdict: BLOCK 5, EXCLUDE `luxalgo_filters`
+
+Add `genome_mutation_lab`, `bond_scanner`, `etf_all_strategies`, `etf_scanner`,
+`fx_cot_extremes` to `BLOCKED_SOURCE_SYSTEMS`.
+
+**`luxalgo_filters` is deliberately excluded.** At n=7604 it is the largest sample in the whole
+sweep, PF 1.03–1.04 across all six days, WR 29.7% with a gross-win distribution that passes
+both the concentration (0.069 max symbol share) and fat-tail (top-3 = 0.6% of gross wins) axes.
+It fails OOS stability (h1 1.07 / h2 0.99) and binomial significance — a *thin* edge, not a dead
+one. It is already penalised −8 and already blocked for CRYPTO pairs; blocking it outright would
+be killing a near-breakeven 7.6k-sample source on a drawdown-shape argument, which is the exact
+error this document exists to prevent.
+
+### Gate added
+
+```python
+    # ── 2026-12-24 5-axis scrutiny sweep: six HARD_STOP sources investigated; five blocked ──
+    # Evidence: reports/per_class_scrutiny_202612{19..24}.json (6 consecutive days, min_n 20),
+    # engine tools/per_class_scrutiny_engine.py. Investigation above. Three-axis autopsy is
+    # unavailable for these six: alpha_engine/data/closed_picks.json holds 0 closed rows for
+    # every one of them, so mutation_analysis.py cannot slice them.
+    "genome_mutation_lab",   # crypto n=336 WR 1.5% PF 0.30 axes 0/5; 5 wins in 336
+    "bond_scanner",          # bond   n=458 WR 0.9% PF 0.19 axes 1/5; 4 wins in 458
+    "etf_all_strategies",    # etf    n=2726 WR 0.0% PF 0.00 axes 1/5; 1 win in 2726
+    "etf_scanner",           # etf    n=52  WR 1.9% PF 0.45 axes 2/5
+    "fx_cot_extremes",       # forex  n=93  WR 7.5% PF 0.02 axes 1/5; PF 0.20 -> 0.02 over 6 days
+    # NOT blocked: luxalgo_filters — crypto n=7604 WR 29.7% PF 1.03, 3/5 axes (BORDERLINE).
+    # Already -8 scored and CRYPTO-pair-blocked. Thin edge, not a dead source.
+```
+
+Caveat worth repeating at the call site: the gate compares folded source strings
+(`source_identity`), so `fx_cot_extremes` rows that arrive tagged
+`source_system: "alpha_engine"` — the shape recorded in `honest_kill_switch.json` — are
+**not** caught by this rule. Those already go through the FOREX class penalty.
+
+### Re-evaluate
+
+Remove a block when the source reaches **PF > 1.0 and WR > 45% on n ≥ 100 forward closes**
+in two consecutive `per_class_scrutiny` runs. Specifically:
+
+- `genome_mutation_lab` — also needs to clear the concentration axis (SOLUSDT share 44.9% → <30%).
+- `bond_scanner` / `fx_cot_extremes` — BOND and FOREX stay class-disabled independently, so a
+  source-level unblock alone does not restore emission.
+- `etf_all_strategies` — the 2726-row etf slice has 1 winner; treat any new positive edge as a
+  new strategy lineage and re-register it rather than unblocking the source name.
