@@ -163,6 +163,13 @@ jobs:
 
       #  Deploy import runner to TARGET (torontoevent.net) 
       - name: Deploy import runner to torontoevent.net
+        # Bounded on purpose. Runs 51660544445 (20:21:09-20:59:21Z) and 51662400648
+        # (20:34:38-20:59:22Z, cancelled) printed "Import runner prepared" and then
+        # printed nothing for 38 minutes until the runner killed them; the only bound
+        # was the job's 90-minute timeout, which also terminated the always() cleanup,
+        # leaving the temp runners on both FTP servers. A healthy deploy of this runner
+        # takes a couple of minutes, so 10 fails fast without pinching a slow runner.
+        timeout-minutes: 10
         env:
           DST_FTP_HOST: ${{ secrets.FTPGODADDYHOST_TE_DOTNET }}
           DST_FTP_USER: ${{ secrets.FTPGODADDYUSER }}
