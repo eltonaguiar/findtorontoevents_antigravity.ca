@@ -341,7 +341,7 @@ class FakeDB:
     """Routes the monitor's three queries by SQL shape."""
 
     def __init__(self, picks, liveness_rows=None, liveness_error=None, closed_at=None,
-                 strategies=None):
+                 strategies=None, statuses=None):
         self.picks = picks
         self.liveness_rows = liveness_rows
         self.liveness_error = liveness_error
@@ -349,6 +349,8 @@ class FakeDB:
         self.closed_at = closed_at or {}
         # {source: [{"strategy", "n", "avg_pnl_pct", "wins"}, ...]}
         self.strategies = strategies or {}
+        # {source: [{"status", "n", "avg_pnl_pct", "wins"}, ...]}
+        self.statuses = statuses or {}
         self.statements = []
         self.closed = False
 
@@ -375,6 +377,9 @@ class FakeDBCursor:
         elif "GROUP BY strategy" in sql:
             self.strategy_params = params
             self.rows = self.db.strategies.get(params[0], [])
+        elif "GROUP BY status" in sql:
+            self.status_params = params
+            self.rows = self.db.statuses.get(params[0], [])
         else:
             source = params[0]
             rows = _pct(self.db.picks[source])
@@ -661,6 +666,51 @@ def test_strategy_breakdown_covers_the_window_it_explains():
                                       mon.MIN_STRATEGY_TRADES)
     sql = [s for s in db.statements if "GROUP BY strategy" in s][0]
     assert "ORDER BY closed_at DESC LIMIT %s" in sql.replace("\n", " ")
+
+
+def test_status_mix_separates_a_resolver_artifact(capsys):
+    """non_crypto_consensus read WR=1% over 100 closes whose worst was -2.0%,
+    while the same strategy's WON/LOST-only view read 52.9% over 223. Two
+    surfaces, one set of trades: only the status mix says which statuses the
+    gate-counted closes are, and therefore whether the WR is an edge or a label."""
+    rows = [{"status": "EXPIRED", "n": 63, "avg_pnl_pct": -0.31, "wins": 0},
+            {"status": "LOST", "n": 35, "avg_pnl_pct": -0.42, "wins": 0},
+            {"status": "WON", "n": 2, "avg_pnl_pct": 0.55, "wins": 2}]
+    rep = mon.diagnose_source(FakeDB({"s": DEAD_SOURCE[:100]}, statuses={"s": rows}).cursor(),
+                              "s")
+    assert [s["status"] for s in rep["statuses"]] == ["EXPIRED", "LOST", "WON"]
+    assert rep["statuses"][2]["wr"] == 1.0
+    mon.print_diagnosis([rep])
+    out = capsys.readouterr().out
+    assert "by status: EXPIRED n=63 WR=0% net=-0.31%, LOST n=35 WR=0% net=-0.42%" in out
+
+
+def test_status_mix_covers_the_window_it_explains():
+    """Same rule as the strategy breakdown: the mix must describe the closes the
+    verdict was built from, never the source's whole history."""
+    db = FakeDB({"s": DEAD_SOURCE[:100]})
+    cursor = db.cursor()
+    mon.diagnose_source(cursor, "s")
+    assert cursor.status_params == ("s", mon.DIAGNOSIS_WINDOWS[0][1])
+    sql = [s for s in db.statements if "GROUP BY status" in s][0]
+    assert "ORDER BY closed_at DESC LIMIT %s" in sql.replace("\n", " ")
+
+
+def test_status_mix_is_optional(capsys):
+    """A column the host does not have must warn, not fail the run."""
+    class Boom(FakeDBCursor):
+        def execute(self, sql, params=None):
+            if "GROUP BY status" in sql:
+                self.db.statements.append(sql)
+                raise RuntimeError("Unknown column 'status'")
+            super().execute(sql, params)
+
+    db = FakeDB({"s": DEAD_SOURCE[:30]})
+    rep = mon.diagnose_source(Boom(db), "s")
+    assert rep["statuses"] == []
+    assert "Unknown column 'status'" in capsys.readouterr().err
+    mon.print_diagnosis([rep])
+    assert "by status" not in capsys.readouterr().out
 
 
 def test_strategy_breakdown_is_optional(monkeypatch, capsys):
