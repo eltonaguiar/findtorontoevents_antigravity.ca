@@ -323,6 +323,7 @@ class FakeDBCursor:
         elif "DISTINCT source_system" in sql:
             self.rows = [{"source_system": s} for s in self.db.picks]
         elif "GROUP BY strategy" in sql:
+            self.strategy_params = params
             self.rows = self.db.strategies.get(params[0], [])
         else:
             source = params[0]
@@ -536,6 +537,24 @@ def test_strategy_breakdown_separates_a_dragging_strategy(capsys):
     out = capsys.readouterr().out
     # wr rounds to 3 decimals, so 1/22 prints as 4%, matching the gate's own wr.
     assert "by strategy: etf_rsi2_pullback n=22 WR=4% net=-2.40%" in out
+
+
+def test_strategy_breakdown_covers_the_window_it_explains():
+    """The breakdown must describe the closes the verdict was built from.
+
+    multi_asset_copytrader is judged on its last 100 closes and has thousands
+    behind them. A GROUP BY over the whole history put `n=2804` in a row that
+    says `n=100`, so the line claimed a composition for a sample it was not
+    measuring. The subquery keeps it to the gate's own window.
+    """
+    db = FakeDB({"multi_asset_copytrader": DEAD_SOURCE[:100]})
+    cursor = db.cursor()
+    mon.diagnose_source(cursor, "multi_asset_copytrader")
+    assert cursor.strategy_params == ("multi_asset_copytrader",
+                                      mon.DIAGNOSIS_WINDOWS[0][1],
+                                      mon.MIN_STRATEGY_TRADES)
+    sql = [s for s in db.statements if "GROUP BY strategy" in s][0]
+    assert "ORDER BY closed_at DESC LIMIT %s" in sql.replace("\n", " ")
 
 
 def test_strategy_breakdown_is_optional(monkeypatch, capsys):

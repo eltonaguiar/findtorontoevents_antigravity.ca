@@ -255,13 +255,25 @@ DIAGNOSIS_SQL = ("SELECT pnl_pct, closed_at FROM trading_picks "
 # A gate can rest on one old close. These windows answer "when", not "whether".
 DIAGNOSIS_WINDOWS = (("last 100", 100), ("last 30", 30), ("last 10", 10))
 
+# Below three closes a strategy's average is a single trade wearing a label.
+MIN_STRATEGY_TRADES = 3
+
 # One source_system can be an aggregate of many strategies: etf_all_strategies
 # runs 7, and its 3% win rate may be one strategy dragging a healthy blend or
 # seven broken ones. A source-level verdict cannot say which, and the fix differs.
+#
+# Over the SAME closes the verdict is built from, never the source's whole
+# history: multi_asset_copytrader is judged on its last 100 closes and has
+# thousands behind them, so an unbounded GROUP BY reported n=2804 for a strategy
+# inside a row that says n=100. A breakdown over a different close set than the
+# verdict is worse than none - it reads as the composition of a sample it does
+# not describe.
 STRATEGY_SQL = ("SELECT strategy, COUNT(*) AS n, AVG(pnl_pct) AS avg_pnl_pct, "
                 "SUM(CASE WHEN pnl_pct > 0 THEN 1 ELSE 0 END) AS wins "
-                "FROM trading_picks WHERE source_system=%s AND pnl_pct IS NOT NULL "
+                "FROM (SELECT strategy, pnl_pct FROM trading_picks "
+                "WHERE source_system=%s AND pnl_pct IS NOT NULL "
                 "AND status IN (" + _CLOSED_IN + ") "
+                "ORDER BY closed_at DESC LIMIT %s) AS gate_window "
                 "GROUP BY strategy HAVING COUNT(*) >= %s ORDER BY n DESC")
 
 
@@ -444,7 +456,8 @@ def diagnose_source(cursor, source: str, now=None, recent_days: int = 14) -> dic
     worst = sorted(zip(returns, closed), key=lambda pair: pair[0])[:3]
     strategies = []
     try:
-        cursor.execute(STRATEGY_SQL, (source, 3))
+        cursor.execute(STRATEGY_SQL, (source, DIAGNOSIS_WINDOWS[0][1],
+                                       MIN_STRATEGY_TRADES))
         for row in cursor.fetchall() or []:
             n_row = int(row["n"])
             wins = int(row["wins"] or 0)
