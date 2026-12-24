@@ -70,12 +70,57 @@ SECRET_PATTERNS = [
     (r"\bxox[baprs]-[A-Za-z0-9\-]{10,}", "Slack token"),
     (r"(?i)\b(postgres|postgresql|mysql|mongodb(?:\+srv)?)://[^\s:@/]+:[^\s:@/]{6,}@",
      "database URL with inline password"),
-    # A literal on the right-hand side only. `const password =
-    # form.querySelector(".pw").value` is a DOM read, not a credential.
-    (r"(?i)(password|passwd|pwd)\s*[=:]\s*(?:\x27[^\x27]{8,}\x27|\x22[^\x22]{8,}\x22|[A-Za-z0-9_\-!@#$%^&*]{8,}\s*$)",
-     "password assignment"),
+    # Password assignments are matched by PASSWORD_ASSIGN_RE below: they need
+    # more than a regex hit to tell a literal value from code that builds one.
 ]
 SECRET_RES = [(re.compile(p), label) for p, label in SECRET_PATTERNS]
+
+
+# A literal on the right-hand side only. `const password =
+# form.querySelector(".pw").value` is a DOM read, not a credential.
+# The quoted branch allows neither quote type inside, so a shell/PHP/JS
+# concatenation like  lines.append('MYSQL_PASSWORD="' + db_pass + '"')
+# never matches: the character after the opening quote is the other quote.
+# The bare branch is a token at end of line (dotenv, INI).
+PASSWORD_ASSIGN_RE = re.compile(
+    r"(?i)(password|passwd|pwd)\s*[=:]\s*(?:"
+    r"(?P<q>['\"])(?P<quoted>[^'\"]{8,})(?P=q)"
+    r"|(?P<bare>[A-Za-z0-9_\-!@#$%^&*]{8,})\s*$)")
+# Code that builds a value, not a value itself: a quoted expression, not a
+# literal. These shapes come from real main-tree lines that the old regex
+# matched and that blocked every commit staging them (2026-12-24):
+#   lines.append('MYSQL_PASSWORD="' + db_pass + '"')   -> ' + db_pass + '
+#   "DB_STOCKS_PASSWORD=" + q(stocks_pw) + "\n" +      ->  + q(stocks_pw) + 
+#   password: "{{ secrets.DB_PASSWORD }}"             -> {{ secrets.DB_PASSWORD }}
+#   password = "abcdefghij" + suffix                   -> followed by +
+_CODE_IN_QUOTED_RE = re.compile(
+    r"(?:^|\s)\+|(?:\+)(?:\s|$)|[{}]|[A-Za-z_]\w*\s*\(|\$[({A-Za-z_]")
+# What immediately follows the closing quote: an operator means the string is
+# one fragment of an expression, e.g. `password = "abcdefghij" + suffix`.
+_AFTER_QUOTED_RE = re.compile(r"^\s*(?:\+|\.|\)|%|\|)")
+
+
+def _password_assignment_match(line):
+    """True when `line` assigns a literal password, not code building one."""
+    for m in PASSWORD_ASSIGN_RE.finditer(line):
+        if m.group("quoted") is None:
+            return True
+        if _CODE_IN_QUOTED_RE.search(m.group("quoted")):
+            continue
+        if _AFTER_QUOTED_RE.match(line[m.end():]):
+            continue
+        return True
+    return False
+
+
+def scan_line(line):
+    """Return the label of the first secret shape on `line`, or None."""
+    for rex, label in SECRET_RES:
+        if rex.search(line):
+            return label
+    if _password_assignment_match(line):
+        return "password assignment"
+    return None
 
 # A line containing any of these is a placeholder, not a secret.
 PLACEHOLDER_RE = re.compile(
@@ -126,10 +171,9 @@ def scan_text(text, path):
             continue
         if PLACEHOLDER_RE.search(line):
             continue
-        for rex, label in SECRET_RES:
-            if rex.search(line):
-                hits.append((path, "%s (line %d)" % (label, i + 1)))
-                break
+        label = scan_line(line)
+        if label:
+            hits.append((path, "%s (line %d)" % (label, i + 1)))
     return hits
 
 
