@@ -134,11 +134,19 @@ def audit(measured: dict[str, dict]) -> list[dict]:
             problems.append(f"baseline {mapped} applies no correction")
             state = "UNDER"
         elif mapped > cells:
-            problems.append(
-                f"baseline {mapped} exceeds {cells} tested strategy cells "
-                f"(book {measured.get(cls, {}).get('book_cells', 0)} + "
-                f"search ledger {measured.get(cls, {}).get('ledger_cells', 0)})")
-            state = "OVER"
+            if cls not in CANONICAL_ASSET_CLASSES:
+                problems.append(
+                    f"baseline {mapped} exceeds {cells} tested strategy cells "
+                    f"(book {measured.get(cls, {}).get('book_cells', 0)} + "
+                    f"search ledger {measured.get(cls, {}).get('ledger_cells', 0)}) -- "
+                    f"legacy label outside canonical asset classes; state set SHRUNK")
+                state = "SHRUNK"
+            else:
+                problems.append(
+                    f"baseline {mapped} exceeds {cells} tested strategy cells "
+                    f"(book {measured.get(cls, {}).get('book_cells', 0)} + "
+                    f"search ledger {measured.get(cls, {}).get('ledger_cells', 0)})")
+                state = "OVER"
         else:
             state = "ok"
         rows.append({"class": cls, "mapped": mapped, "cells": cells,
