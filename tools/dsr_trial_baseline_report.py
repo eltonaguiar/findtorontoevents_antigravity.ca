@@ -162,6 +162,17 @@ def _env_highwater_path() -> tuple[bool, Path | None]:
     return False, Path(val)
 
 
+def _is_tracked_snapshot(registry: dict) -> bool:
+    """True for the tracked pf_registry.json shape (built by build_pf_registry.py).
+
+    The tracked snapshot carries ``generated_utc``; ad-hoc/synthetic registry
+    dicts passed to ``measure()`` in tests do not. Implicit high-water applies
+    only to tracked snapshots so an ad-hoc fixture with no history keeps the
+    raw OVER gate; pass ``highwater=`` explicitly to apply a mark to one.
+    """
+    return isinstance(registry, dict) and bool(registry.get("generated_utc"))
+
+
 def measure(registry: dict, ledger: dict | None = None,
             highwater: dict[str, int] | None = None,
             use_highwater: bool | None = None) -> dict[str, dict]:
@@ -170,17 +181,23 @@ def measure(registry: dict, ledger: dict | None = None,
     ``cells`` is the live union of distinct strategy cells evidenced as tested
     by the policy-unfiltered book and the search-space ledger. The union is NOT
     monotone (see module docstring), so ``effective`` = max(cells, highwater)
-    where ``highwater`` is the recorded per-class high-water mark (sidecar
-    ``dsr_cell_highwater.json`` unless passed explicitly; pass ``{}`` or
-    ``use_highwater=False`` to disable, or set env ``DSR_HIGHWATER=0`` for raw live
-    counts, or ``DSR_HIGHWATER=/path/file.json`` for another sidecar). ``effective``
-    is what ``audit()`` gates on; ``cells`` stays
-    the live reading for reporting. A class present only in the sidecar still
-    appears (cells 0, effective = highwater).
+    where ``highwater`` is the recorded per-class high-water mark.
+
+    ``highwater`` resolution, in order:
+      * an explicit dict passed by the caller (``{}`` disables; ``None`` below);
+      * ``use_highwater=False`` or env ``DSR_HIGHWATER=0/off/no/false`` -> none;
+      * the tracked sidecar ``dsr_cell_highwater.json`` (or ``DSR_HIGHWATER=/path``)
+        when ``registry`` has the tracked snapshot shape (``generated_utc``);
+      * otherwise none (an ad-hoc registry with no recorded history still gates
+        on its raw live cells, so a genuine first-ever shortfall is OVER).
+
+    ``audit()`` gates on ``effective``; ``cells`` stays the live reading for
+    reporting. A class present only in the sidecar still appears (cells 0,
+    effective = highwater).
     """
     ledger = _read(LEDGER) if ledger is None else ledger
     if highwater is None:
-        if use_highwater is False:
+        if use_highwater is False or not _is_tracked_snapshot(registry):
             hw = {}
         else:
             env_off, env_path = _env_highwater_path()

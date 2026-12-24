@@ -114,6 +114,24 @@ def test_record_highwater_only_raises_and_round_trips(tmp_path):
     assert load_highwater(path)["MEME"] == 2
 
 
+def test_implicit_sidecar_applies_only_to_tracked_snapshot_shape():
+    """An ad-hoc registry without generated_utc does not inherit tracked marks;
+    a tracked-shape snapshot does, and the sidecar keeps a thin class ok."""
+    adhoc = {"by_asset_class_strategy": [_row("ETF", "only-one")]}
+    m_adhoc = measure(adhoc, ledger={"cells": []})
+    assert m_adhoc["ETF"]["highwater"] == 0
+    assert m_adhoc["ETF"]["effective"] == 1
+    assert _by_class(audit(m_adhoc))["ETF"]["state"] == "OVER"
+
+    tracked = {"generated_utc": "2026-12-24T05:12:40Z",
+               "by_asset_class_strategy": [_row("MEME", "UNKNOWN", n=10)]}
+    m_tracked = measure(tracked, ledger={"cells": []})
+    assert m_tracked["MEME"]["cells"] == 1
+    assert m_tracked["MEME"]["highwater"] == 2
+    assert m_tracked["MEME"]["effective"] == 2
+    assert _by_class(audit(m_tracked))["MEME"]["state"] == "ok"
+
+
 def test_shipped_sidecar_covers_the_filed_meme_and_penny_baselines():
     """On the shipped sidecar MEME/PENNY_STOCK (2, 2) and the canonical classes gate ok."""
     assert SIDECAR.exists(), "audit_dashboard/data/dsr_cell_highwater.json is missing"
