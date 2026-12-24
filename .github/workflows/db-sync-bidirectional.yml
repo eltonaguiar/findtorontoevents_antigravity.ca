@@ -278,6 +278,7 @@ jobs:
                   chunks.append(cur)
               return chunks
 
+          sync_failures = []
           for dbname in databases:
               print(f"\n{'='*60}")
               print(f"Syncing {dbname}: findtorontoevents.ca  torontoevent.net")
@@ -298,6 +299,8 @@ jobs:
               total_skipped = 0
               total_conflicts = 0
               total_errors = 0
+              error_details = []
+              unanswered_chunks = 0
 
               chunks = chunk_by_bytes(entries)
               print(f"  Applying in {len(chunks)} chunk(s) under {MAX_CHUNK_BYTES // 1024} KB each...")
@@ -312,6 +315,7 @@ jobs:
                       'dry_run': dry,
                   }).encode('utf-8')
 
+                  chunk_applied = False
                   for attempt in range(3):
                       try:
                           req = urllib.request.Request(apply_url, data=apply_payload, headers={
@@ -320,6 +324,7 @@ jobs:
                           })
                           with urllib.request.urlopen(req, timeout=120) as resp:
                               apply_data = json.loads(resp.read())
+                          chunk_applied = True
                           stats = apply_data.get('stats', {})
                           chunk_ids = apply_data.get('applied_ids', [])
                           applied_ids.extend(chunk_ids)
@@ -327,6 +332,7 @@ jobs:
                           total_skipped += stats.get('skipped', 0)
                           total_conflicts += stats.get('conflicts', 0)
                           total_errors += stats.get('errors', 0)
+                          error_details.extend(apply_data.get('error_details') or [])
                           if apply_data.get('safeguard_warnings'):
                               for w in apply_data['safeguard_warnings']:
                                   print(f"   SAFEGUARD: {w}")
@@ -338,9 +344,18 @@ jobs:
                           print(f"  Chunk {ci+1}/{len(chunks)} attempt {attempt+1} failed: {e}")
                           if attempt < 2:
                               time.sleep(10)
+                  if not chunk_applied:
+                      unanswered_chunks += 1
 
               print(f"  Applied: {total_applied}, Skipped: {total_skipped}, "
                     f"Conflicts: {total_conflicts}, Errors: {total_errors}")
+
+              # Both of these used to be printed and then dropped, which is how a
+              # failed apply still produced a green job. Collect them; the direction
+              # fails below if either is non-zero.
+              if total_errors > 0 or unanswered_chunks > 0:
+                  sync_failures.append(
+                      (dbname, total_errors, unanswered_chunks, error_details))
 
               # Step 3: Mark as synced on source
               if len(applied_ids) > 0 and not dry:
@@ -367,6 +382,31 @@ jobs:
                           print(f"   Mark-synced attempt {attempt+1} failed: {e}")
                           if attempt < 2:
                               time.sleep(10)
+
+          if sync_failures:
+              for failed_db, n_errors, n_unanswered, details in sync_failures:
+                  if n_errors:
+                      print(f"::error title=db-sync apply errors::{n_errors} entries "
+                            f"failed to apply {failed_db} -> torontoevent.net")
+                  if n_unanswered:
+                      print(f"::error title=db-sync apply unanswered::"
+                            f"{n_unanswered} chunk(s) got no response applying "
+                            f"{failed_db} -> torontoevent.net")
+                  for detail in details[:50]:
+                      print(f"   ERROR: {detail}")
+                  if len(details) > 50:
+                      print(f"   ... and {len(details) - 50} more error detail(s)")
+              # Errored rows are never added to applied_ids, so they are never marked
+              # synced and the next run exports them again. Failing the job is what
+              # makes the partial sync visible until that run happens.
+              failed_dbs = ', '.join(db for db, _, _, _ in sync_failures)
+              total_errors_all = sum(n for _, n, _, _ in sync_failures)
+              total_unanswered_all = sum(n for _, _, n, _ in sync_failures)
+              raise SystemExit(
+                  f"  Apply did not complete for {failed_dbs}: "
+                  f"{total_errors_all} errored entr(ies), "
+                  f"{total_unanswered_all} unanswered chunk(s) -> torontoevent.net -- failing the "
+                  f"job instead of reporting a green partial sync")
 
           print("\n A  B sync complete")
           PYEOF
@@ -439,6 +479,7 @@ jobs:
                   chunks.append(cur)
               return chunks
 
+          sync_failures = []
           for dbname in databases:
               print(f"\n{'='*60}")
               print(f"Syncing {dbname}: torontoevent.net  findtorontoevents.ca")
@@ -459,6 +500,8 @@ jobs:
               total_skipped = 0
               total_conflicts = 0
               total_errors = 0
+              error_details = []
+              unanswered_chunks = 0
 
               chunks = chunk_by_bytes(entries)
               print(f"  Applying in {len(chunks)} chunk(s) under {MAX_CHUNK_BYTES // 1024} KB each...")
@@ -473,6 +516,7 @@ jobs:
                       'dry_run': dry,
                   }).encode('utf-8')
 
+                  chunk_applied = False
                   for attempt in range(3):
                       try:
                           req = urllib.request.Request(apply_url, data=apply_payload, headers={
@@ -481,6 +525,7 @@ jobs:
                           })
                           with urllib.request.urlopen(req, timeout=120) as resp:
                               apply_data = json.loads(resp.read())
+                          chunk_applied = True
                           stats = apply_data.get('stats', {})
                           chunk_ids = apply_data.get('applied_ids', [])
                           applied_ids.extend(chunk_ids)
@@ -488,6 +533,7 @@ jobs:
                           total_skipped += stats.get('skipped', 0)
                           total_conflicts += stats.get('conflicts', 0)
                           total_errors += stats.get('errors', 0)
+                          error_details.extend(apply_data.get('error_details') or [])
                           if apply_data.get('safeguard_warnings'):
                               for w in apply_data['safeguard_warnings']:
                                   print(f"   SAFEGUARD: {w}")
@@ -499,9 +545,18 @@ jobs:
                           print(f"  Chunk {ci+1}/{len(chunks)} attempt {attempt+1} failed: {e}")
                           if attempt < 2:
                               time.sleep(10)
+                  if not chunk_applied:
+                      unanswered_chunks += 1
 
               print(f"  Applied: {total_applied}, Skipped: {total_skipped}, "
                     f"Conflicts: {total_conflicts}, Errors: {total_errors}")
+
+              # Both of these used to be printed and then dropped, which is how a
+              # failed apply still produced a green job. Collect them; the direction
+              # fails below if either is non-zero.
+              if total_errors > 0 or unanswered_chunks > 0:
+                  sync_failures.append(
+                      (dbname, total_errors, unanswered_chunks, error_details))
 
               if len(applied_ids) > 0 and not dry:
                   mark_payload = json.dumps({
@@ -526,6 +581,31 @@ jobs:
                           print(f"   Mark-synced attempt {attempt+1} failed: {e}")
                           if attempt < 2:
                               time.sleep(10)
+
+          if sync_failures:
+              for failed_db, n_errors, n_unanswered, details in sync_failures:
+                  if n_errors:
+                      print(f"::error title=db-sync apply errors::{n_errors} entries "
+                            f"failed to apply {failed_db} -> findtorontoevents.ca")
+                  if n_unanswered:
+                      print(f"::error title=db-sync apply unanswered::"
+                            f"{n_unanswered} chunk(s) got no response applying "
+                            f"{failed_db} -> findtorontoevents.ca")
+                  for detail in details[:50]:
+                      print(f"   ERROR: {detail}")
+                  if len(details) > 50:
+                      print(f"   ... and {len(details) - 50} more error detail(s)")
+              # Errored rows are never added to applied_ids, so they are never marked
+              # synced and the next run exports them again. Failing the job is what
+              # makes the partial sync visible until that run happens.
+              failed_dbs = ', '.join(db for db, _, _, _ in sync_failures)
+              total_errors_all = sum(n for _, n, _, _ in sync_failures)
+              total_unanswered_all = sum(n for _, _, n, _ in sync_failures)
+              raise SystemExit(
+                  f"  Apply did not complete for {failed_dbs}: "
+                  f"{total_errors_all} errored entr(ies), "
+                  f"{total_unanswered_all} unanswered chunk(s) -> findtorontoevents.ca -- failing the "
+                  f"job instead of reporting a green partial sync")
 
           print("\n B  A sync complete")
           PYEOF
