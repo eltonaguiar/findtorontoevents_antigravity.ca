@@ -62,8 +62,15 @@ logger = logging.getLogger("GeneticProgrammer")
 # ---------------------------------------------------------------------------
 
 class OHLCVData:
-    """Numpy-based OHLCV container. No pandas needed."""
-    def __init__(self, timestamps, opens, highs, lows, closes, volumes):
+    """Numpy-based OHLCV container. No pandas needed.
+
+    `source` records where the bars came from: "real" (an exchange answered) or
+    "synthetic" (OHLCVData.synthetic generated them). Pick writers propagate it
+    so a fabricated pick can never be published unlabelled - see
+    fetch_market_data.
+    """
+    def __init__(self, timestamps, opens, highs, lows, closes, volumes, source="real"):
+        self.source = source
         self.timestamps = np.array(timestamps, dtype=np.float64)
         self.open = np.array(opens, dtype=np.float64)
         self.high = np.array(highs, dtype=np.float64)
@@ -91,7 +98,7 @@ class OHLCVData:
         highs = prices * (1 + np.abs(np.random.normal(0, 0.005, n)))
         lows = prices * (1 - np.abs(np.random.normal(0, 0.005, n)))
         vols = np.random.lognormal(10, 1, n)
-        return cls(ts, opens, highs, lows, prices, vols)
+        return cls(ts, opens, highs, lows, prices, vols, source="synthetic")
 
 
 # ---------------------------------------------------------------------------
@@ -659,30 +666,112 @@ def create_bonus_strategies() -> List[GPStrategy]:
 # Data Fetcher (ccxt Binance)
 # ---------------------------------------------------------------------------
 
-def fetch_market_data(symbols: List[str], timeframe: str = "1h", limit: int = 750) -> Dict[str, OHLCVData]:
-    data = {}
-    try:
-        import ccxt
-        exchange = ccxt.binance({"enableRateLimit": True})
+class NoRealMarketData(RuntimeError):
+    """Raised when no exchange answered and synthetic bars were not opted in."""
 
-        for symbol in symbols:
-            try:
-                pair = symbol if "/" in symbol else symbol.replace("USDT", "/USDT")
-                ohlcv = exchange.fetch_ohlcv(pair, timeframe=timeframe, limit=limit)
-                if ohlcv and len(ohlcv) > 100:
-                    data[symbol] = OHLCVData.from_ccxt_ohlcv(ohlcv)
-                    logger.info(f"Fetched {symbol}: {len(ohlcv)} bars ({timeframe})")
-                else:
-                    logger.warning(f"Insufficient data for {symbol}")
-            except Exception as e:
-                logger.warning(f"Failed to fetch {symbol}: {e}")
-    except ImportError:
-        logger.warning("ccxt not installed, using synthetic data")
+
+# 2026-12-24: synthetic bars must be asked for by name. Before this, any total
+# fetch failure silently produced seeded random walks. Read at CALL time, not at
+# import, so a test (or an operator) can flip it in the same process.
+def _allow_synthetic_flag() -> bool:
+    return os.environ.get("GENOME_ALLOW_SYNTHETIC", "0").strip().lower() in ("1", "true", "yes")
+
+
+def _shared_klines(symbol: str, timeframe: str, limit: int):
+    """Real bars through shared/binance_api.py.
+
+    That module already puts data-api.binance.vision first inside GitHub Actions
+    and falls back to Bybit / OKX / Coinbase / Kraken when every Binance mirror
+    answers HTTP 451 (it is US-based runners that get 451, and this workflow runs
+    on ubuntu-latest). Returns ccxt-shaped rows [[ts, o, h, l, c, v], ...] or None.
+    """
+    try:
+        import sys as _sys
+
+        root = str(PROJECT_ROOT)
+        if root not in _sys.path:
+            _sys.path.insert(0, root)
+        from shared.binance_api import get_binance_klines
+    except Exception as e:  # module missing or its own import broken
+        logger.warning(f"shared.binance_api unavailable ({e})")
+        return None
+    try:
+        rows = get_binance_klines(symbol, interval=timeframe, limit=limit)
+    except Exception as e:
+        logger.warning(f"shared.binance_api failed for {symbol}: {e}")
+        return None
+    if not rows or len(rows) < min(limit, 100):
+        return None
+    return [list(r[:6]) for r in rows]
+
+
+def fetch_market_data(symbols: List[str], timeframe: str = "1h", limit: int = 750,
+                      allow_synthetic: Optional[bool] = None) -> Dict[str, OHLCVData]:
+    """Fetch real OHLCV, loudly refusing to invent bars.
+
+    This function used to answer a total fetch failure with OHLCVData.synthetic()
+    and return it as if it were market data. Every Binance mirror answers HTTP
+    451 from a GitHub-hosted runner, so "no real data" was the normal case, and
+    the hourly DARWIN job published the consequence: gp_active_picks.json and
+    darwin_portfolios.json carried fabricated entry prices (ETHUSDT 26484.45 and
+    SOLUSDT 62167.42 on 2026-12-24 against real 1567.03 / 60.98), rewritten
+    hourly by the auto-commit step. Fabricated bars may still be requested, but
+    only explicitly (GENOME_ALLOW_SYNTHETIC=1 or allow_synthetic=True) and they
+    are labelled source="synthetic" and stamped into every pick.
+    """
+    if allow_synthetic is None:
+        allow_synthetic = _allow_synthetic_flag()
+    data: Dict[str, OHLCVData] = {}
+    sources: Dict[str, str] = {}
+
+    # 1) shared.binance_api: vision endpoint first in CI, then cross-venue.
+    for symbol in symbols:
+        rows = _shared_klines(symbol, timeframe, limit)
+        if rows:
+            data[symbol] = OHLCVData.from_ccxt_ohlcv(rows)
+            sources[symbol] = "real:shared"
+            logger.info(f"Fetched {symbol}: {len(rows)} bars ({timeframe}) via shared.binance_api")
+
+    # 2) ccxt for anything the shared path could not answer.
+    missing = [s for s in symbols if s not in data]
+    if missing:
+        try:
+            import ccxt
+
+            exchange = ccxt.binance({"enableRateLimit": True})
+            for symbol in missing:
+                try:
+                    pair = symbol if "/" in symbol else symbol.replace("USDT", "/USDT")
+                    ohlcv = exchange.fetch_ohlcv(pair, timeframe=timeframe, limit=limit)
+                    if ohlcv and len(ohlcv) >= min(limit, 100):
+                        data[symbol] = OHLCVData.from_ccxt_ohlcv(ohlcv)
+                        sources[symbol] = "real:ccxt"
+                        logger.info(f"Fetched {symbol}: {len(ohlcv)} bars ({timeframe}) via ccxt")
+                    else:
+                        logger.warning(f"Insufficient data for {symbol}")
+                except Exception as e:
+                    logger.warning(f"Failed to fetch {symbol}: {e}")
+        except ImportError:
+            logger.warning("ccxt not installed, skipping the ccxt path")
+
+    if not data and not allow_synthetic:
+        raise NoRealMarketData(
+            "no exchange returned bars for "
+            f"{','.join(symbols)} - refusing to fabricate OHLCV. Set "
+            "GENOME_ALLOW_SYNTHETIC=1 only for tests."
+        )
 
     if not data:
-        logger.warning("No real data, falling back to synthetic")
+        logger.warning("No real data, falling back to synthetic (explicitly allowed)")
         for s in symbols:
             data[s] = OHLCVData.synthetic(s)
+            sources[s] = "synthetic"
+
+    for s in data:
+        data[s].source = sources.get(s, "real")
+    real = sum(1 for s in data if data[s].source != "synthetic")
+    if real == 0:
+        logger.warning(f"ALL {len(data)} symbols are SYNTHETIC - picks must be labelled")
     return data
 
 
@@ -731,6 +820,7 @@ class GeneticProgrammingEvolver:
         return max(contenders, key=lambda x: x[1])[0]
 
     def run_evolution(self, market_data: Dict[str, OHLCVData]) -> List[GPStrategy]:
+        self.market_data = market_data  # provenance for _save_picks_json
         run_start = datetime.now(timezone.utc)
         logger.info(f"GP Evolution: pop={self.population_size}, gens={self.generations}")
 
@@ -884,6 +974,7 @@ class GeneticProgrammingEvolver:
     def _save_picks_json(self, winners):
         now = datetime.now(timezone.utc).isoformat()
         active_picks = []
+        per_symbol_data = getattr(self, "market_data", None) or {}
         for w in winners[:10]:
             per_symbol = w.fitness.get("per_symbol", {})
             for symbol, metrics in per_symbol.items():
@@ -906,12 +997,22 @@ class GeneticProgrammingEvolver:
                     "sell_formula": w.sell_tree.to_string()[:150],
                     "parents": w.parents, "timestamp": now,
                     "tp_pct": w.tp_pct, "sl_pct": w.sl_pct,
+                    "data_source": (getattr(per_symbol_data.get(symbol), "source", "real")
+                                    if per_symbol_data else "real"),
                 })
 
+        synthetic = sorted({s for s, d in (self.market_data or {}).items()
+                            if getattr(d, "source", "real") == "synthetic"})
         output = {
             "generated_at": now, "system": "genetic_programmer", "version": "1.0.0",
             "evolution_generations": self.generations, "population_size": self.population_size,
-            "total_picks": len(active_picks), "picks": active_picks,
+            "total_picks": len(active_picks),
+            # 2026-12-24: this file is ingested by alpha_engine and committed
+            # hourly, so it must carry its own provenance. data_source is
+            # "synthetic" when any bar behind these picks was fabricated.
+            "data_source": "synthetic" if synthetic else "real",
+            "synthetic_symbols": synthetic,
+            "picks": active_picks,
         }
         with open(str(PICKS_OUTPUT), "w") as f:
             json.dump(output, f, indent=2)
@@ -940,7 +1041,7 @@ def run_gp_evolution(symbols=None, population_size=80, generations=20, period="6
     logger.info("=" * 70)
 
     market_data = fetch_market_data(symbols, limit=750)
-    if not market_data:
+    if not market_data:  # only reachable when synthetic was explicitly allowed
         logger.error("No market data, aborting")
         return []
 
