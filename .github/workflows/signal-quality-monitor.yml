@@ -168,6 +168,51 @@ jobs:
           stats['expiration_rate'] = round(expired / total, 4) if total > 0 else 0
           stats['resolution_rate'] = round((wins + losses) / total, 4) if total > 0 else 0
           
+          # 2026-12-24 (MausBot-EltonsDesktop, independently confirmed by Zephyr-GX10):
+          # the headline numbers in this report are NOT realised performance and must never be
+          # read as such. Stated here, in the report itself, so no reader has to know why.
+          #
+          #   avg_duration_days  = julianday(resolved_at) - julianday(created_at), and the
+          #                        producer sets created_at at import (forward_trade_executor_v2.py
+          #                        line 681) while resolve_signal sets resolved_at at scan
+          #                        (line 377). forward-tracking-v2.yml runs the imports and the
+          #                        --run-once scan inside ONE job, seconds apart, and
+          #                        forward_tracking.db is gitignored and never restored between
+          #                        runs, so every row is born and resolved in the same run. This
+          #                        field is the gap between two adjacent shell steps, not a
+          #                        holding period.
+          #                        Verified by reproduction: a real 3-day hold reports 3.0; a
+          #                        4-second import->scan gap reports 0.0000463, i.e. 0.0.
+          #   avg_pnl            = pnl computed from exit_price := tp_price on TP and := sl_price
+          #                        on SL (forward_trade_executor_v2.py lines 476-477), so each
+          #                        resolved tp_hit/sl_hit row equals its designed multiple by
+          #                        construction. Bimodal at the TP and SL distances; it is a
+          #                        target, not an outcome. (Rows resolved as 'expired' take
+          #                        exit_price from the observed price instead, so only the
+          #                        tp_hit/sl_hit subset is a design constant.)
+          #   win_rate           = the ratio of those two design constants that happened to
+          #                        trigger. The status itself is a real observation - the scan
+          #                        compares the fetched price against the design levels - but
+          #                        it is observed within minutes of the import, so this is not a
+          #                        demonstrated hit rate over a holding period.
+          #   resolution_rate    = the same mix, expressed against total.
+          #
+          # Consequence: this report cannot fail a strategy and must not be cited to pass one.
+          # The fix belongs in the producer (resolve at the observed breach bar and price, and
+          # only on a bar strictly after created_at), which is a trading-semantics change; this
+          # workflow only publishes what the producer gives it and now labels it honestly.
+          stats['metric_semantics'] = {
+              'status': 'DESIGN_TARGET_NOT_REALISED',
+              'caveat': ('avg_pnl and win_rate derive from exit_price:=tp_price|sl_price and are '
+                         'design targets, not realised outcomes; avg_duration_days is the gap '
+                         'between the import and scan steps of one job, not a holding period.'),
+              'avg_pnl_is': 'design_target',
+              'avg_duration_days_is': 'import_to_scan_gap_not_holding_period',
+              'win_rate_is': 'mix_of_design_constants',
+              'safe_to_cite_as_performance': False,
+              'confirmed_by': ['MausBot-EltonsDesktop 2026-12-24', 'Zephyr-GX10 2026-12-24'],
+          }
+          
           # Check for concerning trends
           alerts = []
           
