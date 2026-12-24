@@ -37,7 +37,15 @@ jobs:
       (github.event_name == 'workflow_dispatch' && 
        (github.event.inputs.mode == 'scrape' || github.event.inputs.mode == 'both' || github.event.inputs.mode == 'seed'))
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # 2026-12-24: 25 -> 45 min. A healthy run is ~20 min, but a cold pip cache pushes
+    # setup-python alone to 10m28s (run 51507863539: 04:18:57 -> 04:29:25), which left the
+    # scraper under 15 min and the job hit its own cap at 25m15s. GitHub records a job that
+    # reaches its own timeout-minutes as `cancelled`, not `failure`, so the failure digest
+    # never fires; and `Commit results` had no `if:`, so it was SKIPPED and every row the
+    # scraper had already written was discarded. Worst case is now ~13 min of setup
+    # (10m28s pip + checkout) plus the scraper's own 25 min budget = ~38, so 45 leaves
+    # the job cap as a backstop instead of the thing that kills a working run.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -63,9 +71,29 @@ jobs:
 
       - name: Run analyst scraper + validation
         if: github.event.inputs.mode != 'seed'
-        run: cd predictions && python run_analyst_scraper.py --validate
+        # Wall-clock guard (2026-12-24): the scraper walks 20 analyst pages through a real
+        # browser, so one unresponsive site can hold the step for the rest of the job. That
+        # hang used to run into the JOB cap, which GitHub reports as `cancelled` - no alert,
+        # and the commit step is skipped (run 51507863539 cancelled at 25m15s inside this
+        # step). 124 is timeout(1)'s own code, so a stop is a named warning and partial
+        # results still get committed; any other non-zero exit still fails the step.
+        timeout-minutes: 30
+        run: |
+          set +e
+          cd predictions || { echo "::error title=analyst-scraper::predictions/ is missing from the checkout"; exit 1; }
+          timeout 1500s python run_analyst_scraper.py --validate
+          rc=$?
+          if [ "$rc" -eq 124 ]; then
+            echo "::warning title=analyst-scraper-timeout::stopped after 1500s (timeout exit 124) - the scrape is partial this run; the job continues so whatever was written is still committed"
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error title=analyst-scraper::scraper exited $rc after 1500s"
+            exit "$rc"
+          fi
 
       - name: Commit results
+        # 2026-12-24: if: always() so a scraper that timed out or errored no longer
+        # discards the rows and JSON it already wrote to disk.
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
