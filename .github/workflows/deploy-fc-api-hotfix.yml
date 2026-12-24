@@ -389,6 +389,9 @@ jobs:
           PYEOF
 
       - name: Verify endpoints
+        # What is live is worth reporting even when one host's upload failed: a stalled
+        # GoDaddy FTP connection must not hide the state of the other two hosts.
+        if: always()
         env:
           DIAG_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
         run: |
