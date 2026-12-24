@@ -67,20 +67,65 @@ jobs:
           "
 
       - name: Commit retrained models
+        # 2026-12-24: the retry loop below fell through with exit 0 after three
+        # failed pushes, so a month of retraining was produced and then dropped
+        # while the step - and therefore the whole run - reported success. There
+        # was no outcome check at all (`safe_push.sh && break`), and the only
+        # notification was gated on vars.DISCORD_ENABLED, which is not set on
+        # this repo, so the loss was silent twice over. Now: record whether the
+        # push landed, prove it against origin, fail the step when it did not,
+        # and write the outcome to the job summary whatever happens.
         run: |
           git config user.name "Superpowers Bot"
           git config user.email "bot@superpowers.dev"
           git add ml_battleground/ mercury2/models/ mercury2/data/ ml_crypto_predictor/enhanced_models/models/ ml_crypto_predictor/enhanced_models/results/ 2>/dev/null || true
-          git diff --staged --quiet || git commit -m "Monthly full retrain $(date -u +%Y-%m-%d) [skip ci]"
+          if git diff --staged --quiet; then
+            echo "NOTHING_TO_COMMIT: the retrain produced no file changes" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=retrain produced nothing::no staged change under ml_battleground/, mercury2/models, mercury2/data or ml_crypto_predictor/enhanced_models - the models on main were NOT refreshed this month"
+            exit 0
+          fi
+          git commit -m "Monthly full retrain $(date -u +%Y-%m-%d) [skip ci]"
+          LOCAL_SHA=$(git rev-parse HEAD)
+          pushed=0
           for i in 1 2 3; do
-            bash .github/scripts/safe_push.sh && break
+            if bash .github/scripts/safe_push.sh; then pushed=1; break; fi
+            echo "Push attempt $i failed, retrying in $((i * 10))s..."
             sleep $((i * 10))
           done
+          if [ "${pushed:-0}" -ne 1 ]; then
+            echo "::error title=retrained models dropped::all 3 push attempts failed - this run's retrained models were committed locally ($LOCAL_SHA) and then discarded, so main still carries the previous month's models"
+            echo "PUSH_FAILED local=$LOCAL_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          git fetch -q origin main || true
+          REMOTE_SHA=$(git rev-parse origin/main 2>/dev/null || echo "")
+          if [ -n "$REMOTE_SHA" ] && git merge-base --is-ancestor "$LOCAL_SHA" "$REMOTE_SHA" 2>/dev/null; then
+            echo "push verified: $LOCAL_SHA is on origin/main" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning title=push unverified::safe_push.sh reported success but $LOCAL_SHA is not an ancestor of origin/main ($REMOTE_SHA) - check the branch before trusting this month's models"
+            echo "PUSH_UNVERIFIED local=$LOCAL_SHA remote=$REMOTE_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
-      - name: Discord notification
-        if: ${{ vars.DISCORD_ENABLED == 'true' && always() }}
+      - name: Notification
+        # 2026-12-24: this step was the workflow's only notification and it was
+        # gated on vars.DISCORD_ENABLED, which is NOT set on this repo (13 vars,
+        # none of them this one); the secret it posts to, DISCORD_WEBHOOK_URL, is
+        # absent from the repo's 40 secrets as well. So the gate was false every
+        # month and nobody was told anything, success or failure. Keep the post
+        # for the day a channel is wired, but say out loud when there is none,
+        # and always record the outcome in the job summary.
+        if: ${{ always() }}
         run: |
           STATUS="${{ job.status }}"
+          if [ "$STATUS" = "success" ]; then
+            echo "Monthly ML Retrain completed successfully. All models refreshed with 12-month rolling window."
+          else
+            echo "Monthly ML Retrain FAILED. Check workflow logs."
+          fi
+          echo "RETRAIN_STATUS=$STATUS" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "${{ vars.DISCORD_ENABLED }}" != "true" ] || [ -z "${{ secrets.DISCORD_WEBHOOK_URL }}" ]; then
+            echo "::notice title=no notification channel::retrain outcome is recorded in this job summary only - vars.DISCORD_ENABLED is '${{ vars.DISCORD_ENABLED }}' and DISCORD_WEBHOOK_URL is $([ -n "${{ secrets.DISCORD_WEBHOOK_URL }}" ] && echo set || echo absent)"
+          fi
           if [ "$STATUS" = "success" ]; then
             MSG="Monthly ML Retrain completed successfully. All models refreshed with 12-month rolling window."
           else
