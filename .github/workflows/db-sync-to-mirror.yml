@@ -44,6 +44,15 @@ jobs:
     # records the conclusion as `cancelled`, so no alert ever fired.
     timeout-minutes: 90
 
+    # 2026-12-24: the 45 minutes that runs 252/253 spent inside this job were
+    # completely silent, so the log could not tell "slow" from "hung". python3's
+    # stdout is block-buffered when it is not a tty (4-8 KB), and a COMPLETE
+    # 8-database export emits only ~1.4 KB / 42 lines - it never reaches the
+    # buffer, so even a successful run printed nothing until exit. Flush per
+    # line instead. (Review of #2597, comment 8029943262.)
+    env:
+      PYTHONUNBUFFERED: "1"
+
     steps:
       # The configured runner label points at a REUSED self-hosted workspace. actions/checkout
       # then refuses to discard locally modified tracked files - it dies with
@@ -369,6 +378,13 @@ jobs:
           START = time.time()
           MAX_WORKERS = int(os.environ.get('EXPORT_MAX_WORKERS', '4'))
           BUDGET_S = int(os.environ.get('EXPORT_BUDGET_S', str(60 * 60)))
+          # scripts/db_export_runner.php sets set_time_limit(600). A client that gives up
+          # EARLIER than the server cannot tell "still working" from "dead": the server
+          # keeps going and the client retries from scratch, so a table whose dump needs
+          # 300-600 s could never complete. Keep the client just outside the server's
+          # own limit so a real timeout comes back as a response instead.
+          SERVER_LIMIT_S = int(os.environ.get('EXPORT_SERVER_LIMIT_S', '600'))
+          TABLE_TIMEOUT_S = int(os.environ.get('EXPORT_TABLE_TIMEOUT_S', str(SERVER_LIMIT_S + 20)))
 
           def elapsed() -> str:
               return f"{time.time() - START:.0f}s"
@@ -424,8 +440,12 @@ jobs:
                   errors.append(f"{dbname}: skipped, export budget {BUDGET_S}s spent before the table list")
                   print(f"\n::warning::skipping {dbname}: budget exhausted before listing")
                   continue
-              list_timeout = max(15, min(300, int(_remaining)))
-              list_attempts = 1 if _remaining < 60 else 3
+              # With the deployed runner this call IS the dump: it answers the whole
+              # database, so a 300 s ceiling would abort the largest DB mid-transfer
+              # and retry it from scratch three times. Give it the table timeout and
+              # only retry when the budget can afford a second attempt.
+              list_timeout = max(15, min(TABLE_TIMEOUT_S, int(_remaining)))
+              list_attempts = 3 if _remaining >= TABLE_TIMEOUT_S * 2 else 1
               listing, err = fetch_json(
                   f"{base_url}?token={token}&db={dbname}&list_tables=1",
                   attempts=list_attempts, timeout=list_timeout, label=f"{dbname} list")
@@ -467,9 +487,14 @@ jobs:
 
               def _fetch_table(table):
                   key = f"{dbname}.{table}"
+                  # One attempt with a timeout that outlives the server's own 600 s
+                  # set_time_limit. The default 3 x 300 s + 2 x 10 s = 920 s worst case
+                  # was both longer AND useless: a dump taking 300-600 s was aborted
+                  # client-side every time, then retried from scratch. Worst case per
+                  # table is now 620 s, and a genuine server timeout is observable.
                   data, err = fetch_json(
                       f"{base_url}?token={token}&db={dbname}&table={table}",
-                      label=f"{key}")
+                      attempts=1, timeout=TABLE_TIMEOUT_S, label=f"{key}")
                   if data is None:
                       return table, None, f"{key}: {err}"
                   dumps = data.get('dumps') or {}
