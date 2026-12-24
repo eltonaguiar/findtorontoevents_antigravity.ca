@@ -14,6 +14,11 @@ name: PHP 5.2 Compatibility Lint
 #     files had never been linted - two parse errors, one fatal, one bad require, all
 #     serving error pages in production. Files that cannot run on that host are skipped
 #     by the deploy and carry a baseline entry here, so a NEW offender still fails.
+#   scripts/sync                         -> findtorontoevents.ca/_sync_tmp
+#     Added 2026-12-24: the db-sync workflows upload this tree and execute it on the 5.2
+#     host, but it was never in the lint's roots. Being in the roots is not enough on its
+#     own - a change here must also be able to TRIGGER the gate, or the root is only ever
+#     scanned when some other file in `paths` happens to change.
 # The /fc tree was the only one carrying legacy hits (27) and is now clean too, so
 # no baseline is in force: every finding anywhere in scope fails the build.
 on:
@@ -23,6 +28,7 @@ on:
       - "TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/**/*.php"
       - "favcreators/docs/**/*.php"
       - "live-monitor/api/**/*.php"
+      - "scripts/sync/**/*.php"
       - "tools/php52_compat_lint.py"
       - "tests/test_php52_compat_lint.py"
       - ".github/workflows/php52-compat-lint.yml"
@@ -33,6 +39,7 @@ on:
       - "TORONTOEVENTS_ANTIGRAVITY/MOVIESHOWS3/**/*.php"
       - "favcreators/docs/**/*.php"
       - "live-monitor/api/**/*.php"
+      - "scripts/sync/**/*.php"
       - "tools/php52_compat_lint.py"
       # Self-match (#2641): an edit to this file must be able to trigger it.
       - '.github/workflows/php52-compat-lint.yml'

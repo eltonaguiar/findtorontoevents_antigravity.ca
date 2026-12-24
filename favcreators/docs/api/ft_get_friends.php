@@ -98,6 +98,8 @@ foreach ($response['friends'] as $friend) {
     $response['hangouts'][$friend['id']] = $friend['hangouts'];
 }
 
-echo json_encode($response, JSON_PRETTY_PRINT);
+// No JSON_PRETTY_PRINT: it is PHP 5.4+, and the .ca host runs 5.2.17,
+// where the undefined constant fatals under error_reporting(0) into an empty 200.
+echo json_encode($response);
 $conn->close();
 ?>

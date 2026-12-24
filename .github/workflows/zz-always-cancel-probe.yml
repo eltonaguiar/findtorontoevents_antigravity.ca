@@ -1,0 +1,92 @@
+name: Ops - always() on cancel probe (THROWAWAY)
+
+# THROWAWAY measurement workflow, branch exp/always-cancel-probe-20261224, delete after use.
+# Question: when a run is CANCELLED while a step is running, does a later step carrying
+# `if: always()` still execute? The repo assumes it does not (Home-107 attributes an orphan
+# probe stub to cancelled run 51641287262) without ever having watched a cancel.
+#
+# It plants only two names of its own, both under an `_opscancelprobe_` prefix that cannot
+# collide with a production runner, and the delete step refuses to remove anything else:
+#   _opscancelprobe_stub.php   _opscancelprobe_stub.txt
+# Plant holds for up to 6 minutes so a cancel can land squarely inside it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: [self-hosted, gx10]
+    timeout-minutes: 15
+    steps:
+      - name: Plant probe and hold
+        env:
+          H1: ${{ secrets.FTP_SERVER_50WEBS }}
+          H2: ${{ secrets.FTP_HOST }}
+          U: ${{ secrets.FTP_USERNAME_50WEBS }}
+          P: ${{ secrets.FTP_PASSWORD_50WEBS }}
+        run: |
+          set +e
+          mask() { sed -E 's#://[^@/]*@#://[redacted]@#g'; }
+          printf '<?php echo "cancel-probe-ok";' > /tmp/_opscancelprobe_stub.php
+          printf 'cancel-probe-ok' > /tmp/_opscancelprobe_stub.txt
+          HOST=""
+          for H in "$H1" "$H2"; do
+            [ -z "$H" ] && continue
+            cat > /tmp/u.script <<LFTPEOF
+          set ftp:ssl-force true
+          set ssl:verify-certificate no
+          set net:timeout 20
+          set net:max-retries 1
+          open -u "$U","$P" "$H"
+          cd /findtorontoevents.ca
+          put /tmp/_opscancelprobe_stub.php -o _opscancelprobe_stub.php
+          put /tmp/_opscancelprobe_stub.txt -o _opscancelprobe_stub.txt
+          ls _opscancelprobe_stub.php
+          ls _opscancelprobe_stub.txt
+          bye
+          LFTPEOF
+            OUT=$(lftp -f /tmp/u.script 2>&1 | mask | tail -4)
+            echo "host-attempt [$H] -> $OUT"
+            if printf '%s' "$OUT" | grep -q '_opscancelprobe_stub'; then HOST="$H"; break; fi
+          done
+          [ -z "$HOST" ] && { echo "::error::no host accepted the put"; exit 1; }
+          echo "PLANTED_ON=$HOST at=$(date -u +%FT%TZ)"
+          echo "plant-mark-$(date -u +%FT%TZ)"
+          # Hold: this is the cancellation window. 72 x 5 s = 6 min.
+          for i in $(seq 1 72); do
+            echo "holding $i/72 $(date -u +%FT%TZ)"
+            sleep 5
+          done
+          echo "plant step ran to completion at $(date -u +%FT%TZ)"
+
+      - name: Delete probes
+        if: always()
+        env:
+          H1: ${{ secrets.FTP_SERVER_50WEBS }}
+          H2: ${{ secrets.FTP_HOST }}
+          U: ${{ secrets.FTP_USERNAME_50WEBS }}
+          P: ${{ secrets.FTP_PASSWORD_50WEBS }}
+        run: |
+          set +e
+          mask() { sed -E 's#://[^@/]*@#://[redacted]@#g'; }
+          echo "cleanup step ENTERED at $(date -u +%FT%TZ)"
+          for H in "$H1" "$H2"; do
+            [ -z "$H" ] && continue
+            cat > /tmp/c.script <<LFTPEOF
+          set ftp:ssl-force true
+          set ssl:verify-certificate no
+          set net:timeout 20
+          open -u "$U","$P" "$H"
+          cd /findtorontoevents.ca
+          rm -f _opscancelprobe_stub.php
+          rm -f _opscancelprobe_stub.txt
+          ls _opscancelprobe_stub.php
+          ls _opscancelprobe_stub.txt
+          bye
+          LFTPEOF
+            echo "delete-attempt [$H] at $(date -u +%FT%TZ)"
+            lftp -f /tmp/c.script 2>&1 | mask | tail -5
+          done
+          echo "cleanup step EXITED at $(date -u +%FT%TZ)"

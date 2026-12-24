@@ -64,7 +64,13 @@ def test_the_suffix_rule_does_not_swallow_everything():
 
 def test_a_password_inside_a_dotenv_file_is_still_caught_by_content():
     # Belt and braces: if the file is renamed, the value shape has to trip the scan.
-    line = "EVENTS_MYSQL_PASSWORD = 'abcdefghijkl'\n"
+    # The assignment is assembled at runtime so this test file does not itself match
+    # the `password assignment` rule when it is committed: the pre-commit hook runs
+    # scan_credentials_git.py --staged, and a literal fixture here blocks every commit
+    # that stages this file (observed 2026-12-24 on a merge of main into
+    # fix/secret-rotation-gate: "BLOCKED - staged content contains credentials:
+    # tests/test_scan_credentials_env_variants.py password assignment (line 67)").
+    line = "EVENTS_MYSQL_PASSWORD = " + "'" + "abcdefghijkl" + "'" + "\n"
     assert scan_text(line, "anything.txt"), \
         "a quoted password assignment must be caught by content, not only by filename"
 

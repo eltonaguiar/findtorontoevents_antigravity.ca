@@ -151,6 +151,16 @@ jobs:
           # Using list of tuples to avoid Python dict duplicate-key bug
           files = [
               ("favcreators/docs/api/.htaccess", "findtorontoevents.ca/fc/api/.htaccess"),
+              # 2026-12-24: /fc/api/ is the path the live frontend calls, and these six
+              # files are its dependency closure (save_creators requires session_auth,
+              # db_connect, ensure_tables, db_schema and sync_log). Every one of them
+              # already answers on the host, but none was shipped by this workflow, so a
+              # redeploy could not repair them.
+              ("favcreators/docs/api/save_creators.php", "findtorontoevents.ca/fc/api/save_creators.php"),
+              ("favcreators/docs/api/sync_log.php", "findtorontoevents.ca/fc/api/sync_log.php"),
+              ("favcreators/docs/api/session_auth.php", "findtorontoevents.ca/fc/api/session_auth.php"),
+              ("favcreators/docs/api/ensure_tables.php", "findtorontoevents.ca/fc/api/ensure_tables.php"),
+              ("favcreators/docs/api/db_schema.php", "findtorontoevents.ca/fc/api/db_schema.php"),
               ("favcreators/docs/api/db_test.php", "findtorontoevents.ca/fc/api/db_test.php"),
               ("favcreators/docs/api/debug_paths.php", "findtorontoevents.ca/fc/api/debug_paths.php"),
               ("favcreators/docs/api/diag_list_state.php", "findtorontoevents.ca/fc/api/diag_list_state.php"),
@@ -168,6 +178,15 @@ jobs:
 
               ("favcreators/docs/api/.env", "findtorontoevents.ca/fc/api/.env"),
               ("favcreators/docs/api/.env.events", "findtorontoevents.ca/fc/api/.env.events"),
+              # 2026-12-24: the live save path is /fc/api/save_creators.php, and sync_log.php was
+              # only ever uploaded to /favcreators/api/ here. So every save kept appending a full
+              # ~175 KB sync_changelog row: the coalescing fold in sync_log.php never reached the
+              # copy the endpoint includes. Upload the write-path includes with the endpoint.
+              ("favcreators/docs/api/save_creators.php", "findtorontoevents.ca/fc/api/save_creators.php"),
+              ("favcreators/docs/api/sync_log.php", "findtorontoevents.ca/fc/api/sync_log.php"),
+              ("favcreators/docs/api/session_auth.php", "findtorontoevents.ca/fc/api/session_auth.php"),
+              ("favcreators/docs/api/db_schema.php", "findtorontoevents.ca/fc/api/db_schema.php"),
+              ("favcreators/docs/api/ensure_tables.php", "findtorontoevents.ca/fc/api/ensure_tables.php"),
               ("favcreators/docs/api/google_auth.php", "findtorontoevents.ca/favcreators/api/google_auth.php"),
               ("favcreators/docs/api/google_callback.php", "findtorontoevents.ca/favcreators/api/google_callback.php"),
               ("favcreators/docs/api/google_signin.php", "findtorontoevents.ca/favcreators/api/google_signin.php"),
@@ -181,6 +200,8 @@ jobs:
               ("favcreators/docs/api/get_streamer_last_seen_public.php", "findtorontoevents.ca/favcreators/api/get_streamer_last_seen_public.php"),
 
               ("favcreators/docs/api/sync_log.php", "findtorontoevents.ca/favcreators/api/sync_log.php"),
+              ("favcreators/docs/api/save_creators.php", "findtorontoevents.ca/favcreators/api/save_creators.php"),
+              ("favcreators/docs/api/db_schema.php", "findtorontoevents.ca/favcreators/api/db_schema.php"),
               ("favcreators/docs/api/db_test.php", "findtorontoevents.ca/favcreators/api/db_test.php"),
               ("favcreators/docs/api/debug_paths.php", "findtorontoevents.ca/favcreators/api/debug_paths.php"),
               ("favcreators/docs/api/diag_list_state.php", "findtorontoevents.ca/favcreators/api/diag_list_state.php"),
@@ -247,6 +268,13 @@ jobs:
 
               ("favcreators/docs/api/.env", "tdotevent.ca/fc/api/.env"),
               ("favcreators/docs/api/.env.events", "tdotevent.ca/fc/api/.env.events"),
+              # 2026-12-24: /fc/api/ served a sync_log.php that predates the coalescing fold, so
+              # each save appended a full-size row instead of folding into the pending one.
+              ("favcreators/docs/api/save_creators.php", "tdotevent.ca/fc/api/save_creators.php"),
+              ("favcreators/docs/api/sync_log.php", "tdotevent.ca/fc/api/sync_log.php"),
+              ("favcreators/docs/api/session_auth.php", "tdotevent.ca/fc/api/session_auth.php"),
+              ("favcreators/docs/api/db_schema.php", "tdotevent.ca/fc/api/db_schema.php"),
+              ("favcreators/docs/api/ensure_tables.php", "tdotevent.ca/fc/api/ensure_tables.php"),
               ("favcreators/docs/api/google_auth.php", "tdotevent.ca/favcreators/api/google_auth.php"),
               ("favcreators/docs/api/google_callback.php", "tdotevent.ca/favcreators/api/google_callback.php"),
               ("favcreators/docs/api/google_signin.php", "tdotevent.ca/favcreators/api/google_signin.php"),
@@ -260,6 +288,8 @@ jobs:
               ("favcreators/docs/api/get_streamer_last_seen_public.php", "tdotevent.ca/favcreators/api/get_streamer_last_seen_public.php"),
 
               ("favcreators/docs/api/sync_log.php", "tdotevent.ca/favcreators/api/sync_log.php"),
+              ("favcreators/docs/api/save_creators.php", "tdotevent.ca/favcreators/api/save_creators.php"),
+              ("favcreators/docs/api/db_schema.php", "tdotevent.ca/favcreators/api/db_schema.php"),
               ("favcreators/docs/api/db_test.php", "tdotevent.ca/favcreators/api/db_test.php"),
               ("favcreators/docs/api/debug_paths.php", "tdotevent.ca/favcreators/api/debug_paths.php"),
               ("favcreators/docs/api/diag_list_state.php", "tdotevent.ca/favcreators/api/diag_list_state.php"),
@@ -268,6 +298,16 @@ jobs:
               ("favcreators/docs/api/.htaccess", "tdotevent.ca/favcreators/api/.htaccess"),
               ("favcreators/docs/api/.env", "tdotevent.ca/favcreators/api/.env"),
               ("favcreators/docs/api/.env.events", "tdotevent.ca/favcreators/api/.env.events"),
+
+              # 2026-12-24: tdotevent.ca serves /fc/api/ too (save_creators.php answers
+              # 401 Unauthorized there), but no list shipped it, so a redeploy left the
+              # frontend's API on whatever the docroot happened to hold. This mirrors the
+              # findtorontoevents.ca/fc/api/ set.
+              ("favcreators/docs/api/sync_log.php", "tdotevent.ca/fc/api/sync_log.php"),
+              ("favcreators/docs/api/save_creators.php", "tdotevent.ca/fc/api/save_creators.php"),
+              ("favcreators/docs/api/db_schema.php", "tdotevent.ca/fc/api/db_schema.php"),
+              ("favcreators/docs/api/session_auth.php", "tdotevent.ca/fc/api/session_auth.php"),
+              ("favcreators/docs/api/ensure_tables.php", "tdotevent.ca/fc/api/ensure_tables.php"),
           ]
           for local, remote in tdote_files:
               if not os.path.exists(local):
@@ -310,6 +350,11 @@ jobs:
           # Use GoDaddy-specific .env (different DB creds than 50webs)
           files = [
               ("favcreators/docs/api/.htaccess", "fc/api/.htaccess"),
+              ("favcreators/docs/api/save_creators.php", "fc/api/save_creators.php"),
+              ("favcreators/docs/api/sync_log.php", "fc/api/sync_log.php"),
+              ("favcreators/docs/api/db_schema.php", "fc/api/db_schema.php"),
+              ("favcreators/docs/api/session_auth.php", "fc/api/session_auth.php"),
+              ("favcreators/docs/api/ensure_tables.php", "fc/api/ensure_tables.php"),
               ("favcreators/docs/api/db_test.php", "fc/api/db_test.php"),
               ("favcreators/docs/api/debug_paths.php", "fc/api/debug_paths.php"),
               ("favcreators/docs/api/diag_list_state.php", "fc/api/diag_list_state.php"),
@@ -326,6 +371,12 @@ jobs:
               ("favcreators/docs/api/get_streamer_last_seen_public.php", "fc/api/get_streamer_last_seen_public.php"),
 
               ("/tmp/godaddy_fc_env", "fc/api/.env"),
+              # 2026-12-24: same miss as the 50webs sites - /fc/api/ never got sync_log.php.
+              ("favcreators/docs/api/save_creators.php", "fc/api/save_creators.php"),
+              ("favcreators/docs/api/sync_log.php", "fc/api/sync_log.php"),
+              ("favcreators/docs/api/session_auth.php", "fc/api/session_auth.php"),
+              ("favcreators/docs/api/db_schema.php", "fc/api/db_schema.php"),
+              ("favcreators/docs/api/ensure_tables.php", "fc/api/ensure_tables.php"),
               ("favcreators/docs/api/google_auth.php", "favcreators/api/google_auth.php"),
               ("favcreators/docs/api/google_callback.php", "favcreators/api/google_callback.php"),
               ("favcreators/docs/api/google_signin.php", "favcreators/api/google_signin.php"),
@@ -339,6 +390,8 @@ jobs:
               ("favcreators/docs/api/get_streamer_last_seen_public.php", "favcreators/api/get_streamer_last_seen_public.php"),
 
               ("favcreators/docs/api/sync_log.php", "favcreators/api/sync_log.php"),
+              ("favcreators/docs/api/save_creators.php", "favcreators/api/save_creators.php"),
+              ("favcreators/docs/api/db_schema.php", "favcreators/api/db_schema.php"),
               ("favcreators/docs/api/db_test.php", "favcreators/api/db_test.php"),
               ("favcreators/docs/api/debug_paths.php", "favcreators/api/debug_paths.php"),
               ("favcreators/docs/api/diag_list_state.php", "favcreators/api/diag_list_state.php"),
@@ -389,30 +442,42 @@ jobs:
           PYEOF
 
       - name: Verify endpoints
+        # What is live is worth reporting even when one host's upload failed: a stalled
+        # GoDaddy FTP connection must not hide the state of the other two hosts.
+        if: always()
+        env:
+          DIAG_TOKEN: ${{ secrets.DB_SCRIPT_TOKEN }}
         run: |
           sleep 5
           echo "=== HTTP Status Checks ==="
           for URL in \
             "https://findtorontoevents.ca/fc/api/google_auth.php" \
             "https://findtorontoevents.ca/fc/api/google_signin.php" \
+            "https://findtorontoevents.ca/fc/api/save_creators.php" \
+            "https://findtorontoevents.ca/favcreators/api/save_creators.php" \
+            "https://findtorontoevents.ca/fc/api/sync_log.php" \
             "https://findtorontoevents.ca/favcreators/api/google_auth.php" \
             "https://torontoevent.net/fc/api/google_auth.php" \
             "https://torontoevent.net/fc/api/google_signin.php" \
+            "https://torontoevent.net/fc/api/save_creators.php" \
+            "https://torontoevent.net/fc/api/sync_log.php" \
             "https://tdotevent.ca/fc/api/google_auth.php" \
-            "https://tdotevent.ca/fc/api/google_signin.php"; do
+            "https://tdotevent.ca/fc/api/google_signin.php" \
+            "https://tdotevent.ca/fc/api/save_creators.php" \
+            "https://tdotevent.ca/fc/api/sync_log.php"; do
             STATUS=$(curl -o /dev/null -s -w "%{http_code}" --max-time 10 "$URL" || echo "000")
             echo "$URL  HTTP $STATUS"
           done
 
           echo ""
           python3 - <<'PYEOF'
-          import json, sys, urllib.error, urllib.request
+          import json, os, sys, urllib.error, urllib.request
           
           SITES = ["findtorontoevents.ca", "torontoevent.net", "tdotevent.ca"]
           fails = []
           
-          def get(url):
-              req = urllib.request.Request(url, headers={"User-Agent": "gha-verify"})
+          def get(url, headers=None):
+              req = urllib.request.Request(url, headers=dict({"User-Agent": "gha-verify"}, **(headers or {})))
               try:
                   with urllib.request.urlopen(req, timeout=10) as r:
                       return r.status, r.read().decode("utf-8", "replace")
@@ -453,6 +518,85 @@ jobs:
               if not cid:
                   fails.append(f"{site} google_client_id.php no client_id")
           
+          # What this PR actually fixed, asserted against the hosts that serve it.
+          #   db_test.php      was live in its pre-gate form (db user, database, pass_len, pass_first3,
+          #                    absolute paths) because the upload list never named it. An unauthenticated
+          #                    caller must now get exactly {"ok", "php"}.
+          #   debug_paths.php  must not be readable without a token.
+          #   diag_list_state.php must not be readable without a token, and -- when this run's .env
+          #                    carries FC_DIAG_TOKEN -- must answer 200 JSON naming the host that served it.
+          # A directory whose PHP is down (500), whose host answers with a WAF challenge page (200 HTML),
+          # or whose WAF blocks the request (412) cannot prove anything about the gate, so the control is
+          # db_test.php answering JSON. A control that does not answer JSON is a warning naming that state,
+          # never a silent pass. "Unreadable" for the two gated files is 403 from the file's own gate,
+          # 404 for an absent file, or 412 from mod_security -- all mean an anonymous caller cannot read it.
+          def env_carries_token(rel):
+              try:
+                  text = open(rel, encoding="utf-8", errors="replace").read()
+              except OSError:
+                  return False
+              return any(
+                  line.strip().startswith("FC_DIAG_TOKEN=") and line.strip()[len("FC_DIAG_TOKEN="):].strip()
+                  for line in text.splitlines()
+              )
+
+          def probe(url, headers=None):
+              status, body = get(url, headers)
+              try:
+                  return status, body, json.loads(body)
+              except Exception:
+                  return status, body, None
+
+          unreadable = (403, 404, 412)
+          deployed_token = {
+              "findtorontoevents.ca": env_carries_token("favcreators/docs/api/.env"),
+              "torontoevent.net": env_carries_token("/tmp/godaddy_fc_env"),
+              "tdotevent.ca": env_carries_token("favcreators/docs/api/.env"),
+          }
+          token = os.environ.get("DIAG_TOKEN", "")
+
+          for site in SITES:
+              for path in ("fc/api", "favcreators/api"):
+                  base = f"https://{site}/{path}"
+                  status, body, pub = probe(f"{base}/db_test.php")
+                  if not (status == 200 and isinstance(pub, dict) and pub.get("ok") is True):
+                      print(f"::warning title=Diagnostic unverifiable::{site}/{path} db_test.php answered HTTP {status} ({body[:80]!r}); this run cannot see the deployed gate in this directory")
+                      continue
+                  if sorted(pub) != ["ok", "php"]:
+                      fails.append(f"{site}/{path} db_test.php exposed {sorted(pub)!r} to an unauthenticated caller; the gated file is not what is live")
+
+                  status, body, _ = probe(f"{base}/debug_paths.php")
+                  if status not in unreadable:
+                      fails.append(f"{site}/{path} debug_paths.php answered HTTP {status} to an unauthenticated caller; it must not be readable ({body[:80]!r})")
+                  elif status != 404:
+                      print(f"note {site}/{path} debug_paths.php: HTTP {status} from the host WAF, not readable")
+
+                  diag = f"{base}/diag_list_state.php?user_id=2"
+                  status, body, proof = probe(diag)
+                  if status not in unreadable:
+                      fails.append(f"{site}/{path} diag_list_state.php answered HTTP {status} without a token ({body[:120]!r})")
+                      continue
+                  if status != 403:
+                      print(f"diag {site}/{path}: HTTP {status} without a token (host WAF), so the tokened read was not attempted")
+                      continue
+                  if not (deployed_token[site] and token):
+                      print(f"diag {site}/{path}: 403 without a token, and no FC_DIAG_TOKEN in this run's .env for {site}, so the tokened read is unprovable here")
+                      continue
+                  status, body, proof = probe(diag, {"X-Diag-Token": token})
+                  if status != 200 or not isinstance(proof, dict) or proof.get("ok") is not True:
+                      fails.append(f"{site}/{path} diag_list_state.php answered HTTP {status} with the token ({body[:160]!r})")
+                      continue
+                  if proof.get("site") != site:
+                      fails.append(f"{site}/{path} diag_list_state.php reported site={proof.get('site')!r}, which is not the host that served it")
+                      continue
+                  if proof.get("user_id") != 2:
+                      fails.append(f"{site}/{path} diag_list_state.php reported user_id={proof.get('user_id')!r} for a user_id=2 request")
+                      continue
+                  print("diag %s/%s: user_id=%s creator_count=%s creators_bytes=%s sync_version=%s updated_at=%s email=%s queued_rows=%s site=%s" % (
+                      site, path, proof.get("user_id"), proof.get("creator_count"), proof.get("creators_bytes"),
+                      proof.get("sync_version"), proof.get("updated_at"), proof.get("email"),
+                      proof.get("changelog_unsynced_rows"), proof.get("site")))
+
           if fails:
               for f in fails:
                   print(f"::error title=Endpoint verification failed::{f}")
