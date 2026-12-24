@@ -18,7 +18,7 @@
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 16 |
-| Q10 | dead-schedule | P2 | 27 |
+| Q10 | dead-schedule | P2 | 26 |
 | Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
@@ -32,20 +32,20 @@ _None._
 | Workflow | Score |
 |---|---|
 | Verified pilot daily | 82 |
-| Deploy Rise of the Claw Dashboard | 84 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
 | Auto-Shutdown Source Monitor | 90 |
-| CI Tests | 90 |
-| Signal Quality Monitor | 90 |
+| Check Streamer Live Status | 90 |
+| DB Sync: findtorontoevents.ca  torontoevent.net | 90 |
+| SEC EDGAR  Insider Trades & 13F Holdings | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
 | Hourly Master Picks to Discord | 91 |
 | Prediction Market Agents | 91 |
 | Spike Scanner | 91 |
-| 2hour-challenge | 94 |
 | AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
+| ALPHA ENGINE - ETF Emitter | 94 |
 
 ## Advisory findings (P2)
 
