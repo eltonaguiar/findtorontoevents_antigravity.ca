@@ -78,7 +78,14 @@ def classify(status: int | None, body: str, error: str | None) -> tuple[str, str
     if status == 503 and "1045" in body:
         return "fail", "503 + error_code 1045 — database credentials rejected (see secret drift check)"
     if status >= 500:
-        return "fail", f"HTTP {status}"
+        # A 5xx says the host answered and refused. That is a real failure either way,
+        # but "HTTP 500" alone throws away the one line that names the cause: on
+        # 2026-12-24 four reds (51579197749, 51586028347, 51592568914, 51598545234)
+        # printed two bare "HTTP 500"s and nothing else, and only external probing
+        # could show the endpoints were healthy seconds later. Keep the verdict,
+        # keep the excerpt.
+        excerpt = body_excerpt(body)
+        return "fail", (f"HTTP {status} ({excerpt})" if body.strip() else f"HTTP {status}")
     if status != 200:
         return "fail", f"HTTP {status}"
     try:
@@ -145,14 +152,41 @@ def body_is_json(body: str) -> bool:
     return True
 
 
+# Set by probe() on every call: the status of its FIRST attempt, or None when that
+# attempt never reached the host. main() reports a first-attempt 5xx that a later
+# attempt survived, so a host flap is visible instead of hidden behind a PASS.
+LAST_PROBE_FIRST_STATUS: int | None = None
+
+
+# A host crash is not a verdict: this host answers `mod_fcgid: error reading data
+# from FastCGI server` as a plain 500 while the next request succeeds.
+TRANSIENT_5XX = (500, 502, 503, 504)
+
+
+def is_transient_http_error(status: int | None, body: str) -> bool:
+    """Whether a 5xx is worth another attempt instead of an immediate verdict.
+
+    Pure, so the retry rule is testable without a network. `503 + error_code 1045`
+    is deliberately NOT transient: that is the database rejecting a rotated
+    credential, which retrying cannot fix and which must page someone on the
+    first look (see the 2026-12-10 incident in the header comment).
+    """
+    if status not in TRANSIENT_5XX:
+        return False
+    return not (status == 503 and "1045" in body)
+
+
 def probe(url: str, attempts: int = 3, timeout: int = 20) -> tuple[int | None, str, str | None]:
-    """GET `url`, retrying transport errors *and* non-JSON 200 bodies.
+    """GET `url`, retrying transport errors, non-JSON 200 bodies, and transient 5xx.
 
     Retrying inside probe keeps `classify` a pure single-sample decision: the
     "200 but body is not JSON" failure still fires, but only after every attempt
-    returned a non-JSON body. An HTTP error status is deterministic and is
-    returned immediately, as before.
+    returned a non-JSON body, and a 5xx only after every attempt returned one.
+    A deterministic rejection (4xx, or 503 + error_code 1045) is returned
+    immediately: nothing about waiting turns those into a different answer.
     """
+    global LAST_PROBE_FIRST_STATUS
+    LAST_PROBE_FIRST_STATUS = None
     last: tuple[int | None, str, str | None] = (None, "", None)
     for i in range(attempts):
         req = urllib.request.Request(url, headers={"User-Agent": "deploy-health-watchdog/1.0"})
@@ -160,11 +194,17 @@ def probe(url: str, attempts: int = 3, timeout: int = 20) -> tuple[int | None, s
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 body = resp.read().decode("utf-8", "replace")
                 last = (resp.status, body, None)
+                if i == 0:
+                    LAST_PROBE_FIRST_STATUS = resp.status
                 if resp.status != 200 or body_is_json(body):
                     return last
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", "replace")
-            return exc.code, body, None
+            last = (exc.code, body, None)
+            if i == 0:
+                LAST_PROBE_FIRST_STATUS = exc.code
+            if not is_transient_http_error(exc.code, body):
+                return last
         except Exception as exc:  # noqa: BLE001 - transport layer, reported not raised
             last = (None, "", str(exc))
         if i + 1 < attempts:
@@ -235,9 +275,11 @@ def main(argv: list[str] | None = None) -> int:
     results = []
     for label, url, _ in ENDPOINTS:
         status, body, err = probe(url)
+        first_status = LAST_PROBE_FIRST_STATUS
         verdict, reason = classify(status, body, err)
         results.append({"check": label, "url": url, "status": status,
-                        "verdict": verdict, "reason": reason})
+                        "verdict": verdict, "reason": reason,
+                        "first_status": first_status if first_status not in (None, 200) else None})
 
     current = secret_timestamps(os.environ.get("GH_PAT") or os.environ.get("GITHUB_TOKEN_WITH_SECRETS"))
     baseline = load_baseline()
@@ -251,6 +293,7 @@ def main(argv: list[str] | None = None) -> int:
 
     failures = [r for r in results if r["verdict"] == "fail"]
     warnings = [r for r in results if r["verdict"] == "warn"]
+    recovered = [r for r in results if r["verdict"] == "ok" and r.get("first_status")]
 
     if args.json:
         print(json.dumps({"results": results, "drift": drift, "failures": len(failures)}, indent=2))
@@ -272,6 +315,9 @@ def main(argv: list[str] | None = None) -> int:
               f"expected if this was a planned rotation; run --update-baseline if so.")
     for r in warnings:
         print(f"::warning title={r['check']}:: {r['reason']}")
+    for r in recovered:
+        print(f"::warning title={r['check']}:: answered HTTP {r['first_status']} and recovered on a "
+              f"later attempt — host-side flap, not a first-try pass")
 
     if failures:
         return 1
