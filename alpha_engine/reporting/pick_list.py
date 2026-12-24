@@ -51,7 +51,15 @@ class PickListGenerator:
             conviction = row.get("conviction", "WATCH")
 
             price = prices.get(ticker, 0)
-            if price <= 0:
+            # NaN passes `price <= 0` (the comparison is False), so a ticker with a
+            # missing/unpriced bar slipped through and killed the whole run at
+            # `int(position_value / price)` -- "ValueError: cannot convert float NaN
+            # to integer", alpha-engine-daily-picks run 51451410126, no picks deployed.
+            try:
+                price = float(price)
+            except (TypeError, ValueError):
+                continue
+            if not np.isfinite(price) or price <= 0:
                 continue
 
             # Position sizing
