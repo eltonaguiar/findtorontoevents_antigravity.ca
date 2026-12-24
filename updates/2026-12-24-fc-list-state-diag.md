@@ -139,6 +139,12 @@ returns only `{"ok":true,"php":"…"}` — `user`, `db`, `pass_len` and `pass_fi
 - **`torontoevent.net/favcreators/api` (GoDaddy) 500s on every path**, including `vite.svg` and the
   `/favcreators/` parent. The deploy step succeeded, so this is the host tree, not the upload. The
   three diag files are on that tree but unverifiable until it serves again.
+  Twenty minutes later the whole host stopped answering from this IP: DNS still resolved to
+  `132.148.176.163`, but TCP 443 and 80 both timed out at 20s on repeated tries, while
+  `findtorontoevents.ca` and `tdotevent.ca` kept answering 200 from the same machine. An external
+  proxy got Cloudflare `521` for the apex and `r.jina.ai` got a "One moment, please…" WAF challenge
+  page, so this is not local DNS and not one blocked client — the origin behind that WAF is not
+  serving. Every `torontoevent.net` result above was measured before that, at 20:05Z.
 - **`tdotevent.ca/fc/api/diag_list_state.php` now returns `412 denied by modsecurity`** on 5/5 tries,
   ~6 minutes after the same URL returned 200 there. The WAF learned the URL; the sibling
   `tdotevent.ca/favcreators/api` path still returns the full payload, so the capability is intact.
