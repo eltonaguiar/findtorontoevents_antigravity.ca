@@ -224,37 +224,74 @@ jobs:
           source_base = 'https://findtorontoevents.ca/_sync_tmp'
           dest_base   = 'https://torontoevent.net/_sync_tmp'
 
+          # Each export request must fit the source host's 128 MB memory_limit.
+          # changelog row bodies reach ~170 KB each, so one limit=1000 call died
+          # with an empty body and was silently read as "0 entries to sync".
+          EXPORT_PAGE = 200
+
+          def export_all(base, dbname, dest):
+              entries, row_counts, total, offset = [], {}, 0, 0
+              for page in range(500):
+                  url = (f'{base}/db_sync_export.php?token={token}&db={dbname}&dest={dest}'
+                         f'&limit={EXPORT_PAGE}&offset={offset}&dry_run={dry_param}')
+                  data = None
+                  for attempt in range(3):
+                      try:
+                          req = urllib.request.Request(url)
+                          req.add_header('User-Agent', 'GitHub-Actions-BiSync/1.0')
+                          with urllib.request.urlopen(req, timeout=180) as resp:
+                              data = json.loads(resp.read())
+                          break
+                      except Exception as e:
+                          print(f"  Export page {page+1} attempt {attempt+1} failed: {e}")
+                          if attempt < 2:
+                              time.sleep(10)
+                  if data is None:
+                      raise SystemExit(
+                          f"  Export failed at offset {offset} for {dbname} -> {dest}"
+                          " -- refusing to report it as nothing to sync")
+                  chunk = data.get('entries', [])
+                  row_counts = data.get('row_counts') or row_counts
+                  total = data.get('total_unsynced', total)
+                  entries.extend(chunk)
+                  offset += len(chunk)
+                  print(f"  Export page {page+1}: {len(chunk)} entries"
+                        f" (offset {offset}, total unsynced {total}, truncated={data.get('truncated')})")
+                  if not chunk or offset >= total:
+                      break
+              return entries, row_counts, total
+
+          # GoDaddy caps POST bodies near 1 MB and single rows can be ~170 KB,
+          # so size chunks by bytes instead of by row count.
+          MAX_CHUNK_BYTES = 700 * 1024
+
+          def chunk_by_bytes(entries):
+              chunks, cur, cur_bytes = [], [], 0
+              for e in entries:
+                  n = len(json.dumps(e))
+                  if cur and cur_bytes + n > MAX_CHUNK_BYTES:
+                      chunks.append(cur)
+                      cur, cur_bytes = [], 0
+                  cur.append(e)
+                  cur_bytes += n
+              if cur:
+                  chunks.append(cur)
+              return chunks
+
           for dbname in databases:
               print(f"\n{'='*60}")
               print(f"Syncing {dbname}: findtorontoevents.ca  torontoevent.net")
               print(f"{'='*60}")
 
-              # Step 1: Export unsynced from source
-              export_url = f'{source_base}/db_sync_export.php?token={token}&db={dbname}&dest=torontoevent.net&limit=1000&dry_run={dry_param}'
-              entries = []
-              source_row_counts = {}
-
-              for attempt in range(3):
-                  try:
-                      req = urllib.request.Request(export_url)
-                      req.add_header('User-Agent', 'GitHub-Actions-BiSync/1.0')
-                      with urllib.request.urlopen(req, timeout=120) as resp:
-                          export_data = json.loads(resp.read())
-                      entries = export_data.get('entries', [])
-                      source_row_counts = export_data.get('row_counts', {})
-                      print(f"  Exported: {len(entries)} entries (total unsynced: {export_data.get('total_unsynced', 0)})")
-                      break
-                  except Exception as e:
-                      print(f"  Export attempt {attempt+1} failed: {e}")
-                      if attempt < 2:
-                          time.sleep(10)
+              # Step 1: Export unsynced from source (paginated)
+              entries, source_row_counts, total_unsynced = export_all(source_base, dbname, 'torontoevent.net')
+              print(f"  Exported: {len(entries)} entries (total unsynced: {total_unsynced})")
 
               if len(entries) == 0:
                   print(f"  No entries to sync for {dbname}")
                   continue
 
-              # Step 2: Apply to destination in chunks (GoDaddy has ~1MB POST limit)
-              CHUNK_SIZE = 25
+              # Step 2: Apply to destination in byte-sized chunks
               apply_url = f'{dest_base}/db_sync_apply.php'
               applied_ids = []
               total_applied = 0
@@ -262,8 +299,8 @@ jobs:
               total_conflicts = 0
               total_errors = 0
 
-              chunks = [entries[i:i+CHUNK_SIZE] for i in range(0, len(entries), CHUNK_SIZE)]
-              print(f"  Applying in {len(chunks)} chunk(s) of up to {CHUNK_SIZE} entries each...")
+              chunks = chunk_by_bytes(entries)
+              print(f"  Applying in {len(chunks)} chunk(s) under {MAX_CHUNK_BYTES // 1024} KB each...")
 
               for ci, chunk in enumerate(chunks):
                   apply_payload = json.dumps({
@@ -345,29 +382,65 @@ jobs:
           source_base = 'https://torontoevent.net/_sync_tmp'
           dest_base   = 'https://findtorontoevents.ca/_sync_tmp'
 
+          # See the A -> B step: a single limit=1000 export dies on the source
+          # host's 128 MB memory_limit and the empty body used to be read as
+          # "0 entries", silently skipping the whole direction.
+          EXPORT_PAGE = 200
+
+          def export_all(base, dbname, dest):
+              entries, row_counts, total, offset = [], {}, 0, 0
+              for page in range(500):
+                  url = (f'{base}/db_sync_export.php?token={token}&db={dbname}&dest={dest}'
+                         f'&limit={EXPORT_PAGE}&offset={offset}&dry_run={dry_param}')
+                  data = None
+                  for attempt in range(3):
+                      try:
+                          req = urllib.request.Request(url)
+                          req.add_header('User-Agent', 'GitHub-Actions-BiSync/1.0')
+                          with urllib.request.urlopen(req, timeout=180) as resp:
+                              data = json.loads(resp.read())
+                          break
+                      except Exception as e:
+                          print(f"  Export page {page+1} attempt {attempt+1} failed: {e}")
+                          if attempt < 2:
+                              time.sleep(10)
+                  if data is None:
+                      raise SystemExit(
+                          f"  Export failed at offset {offset} for {dbname} -> {dest}"
+                          " -- refusing to report it as nothing to sync")
+                  chunk = data.get('entries', [])
+                  row_counts = data.get('row_counts') or row_counts
+                  total = data.get('total_unsynced', total)
+                  entries.extend(chunk)
+                  offset += len(chunk)
+                  print(f"  Export page {page+1}: {len(chunk)} entries"
+                        f" (offset {offset}, total unsynced {total}, truncated={data.get('truncated')})")
+                  if not chunk or offset >= total:
+                      break
+              return entries, row_counts, total
+
+          MAX_CHUNK_BYTES = 700 * 1024
+
+          def chunk_by_bytes(entries):
+              chunks, cur, cur_bytes = [], [], 0
+              for e in entries:
+                  n = len(json.dumps(e))
+                  if cur and cur_bytes + n > MAX_CHUNK_BYTES:
+                      chunks.append(cur)
+                      cur, cur_bytes = [], 0
+                  cur.append(e)
+                  cur_bytes += n
+              if cur:
+                  chunks.append(cur)
+              return chunks
+
           for dbname in databases:
               print(f"\n{'='*60}")
               print(f"Syncing {dbname}: torontoevent.net  findtorontoevents.ca")
               print(f"{'='*60}")
 
-              export_url = f'{source_base}/db_sync_export.php?token={token}&db={dbname}&dest=findtorontoevents.ca&limit=1000&dry_run={dry_param}'
-              entries = []
-              source_row_counts = {}
-
-              for attempt in range(3):
-                  try:
-                      req = urllib.request.Request(export_url)
-                      req.add_header('User-Agent', 'GitHub-Actions-BiSync/1.0')
-                      with urllib.request.urlopen(req, timeout=120) as resp:
-                          export_data = json.loads(resp.read())
-                      entries = export_data.get('entries', [])
-                      source_row_counts = export_data.get('row_counts', {})
-                      print(f"  Exported: {len(entries)} entries (total unsynced: {export_data.get('total_unsynced', 0)})")
-                      break
-                  except Exception as e:
-                      print(f"  Export attempt {attempt+1} failed: {e}")
-                      if attempt < 2:
-                          time.sleep(10)
+              entries, source_row_counts, total_unsynced = export_all(source_base, dbname, 'findtorontoevents.ca')
+              print(f"  Exported: {len(entries)} entries (total unsynced: {total_unsynced})")
 
               if len(entries) == 0:
                   print(f"  No entries to sync for {dbname}")
@@ -382,8 +455,8 @@ jobs:
               total_conflicts = 0
               total_errors = 0
 
-              chunks = [entries[i:i+CHUNK_SIZE] for i in range(0, len(entries), CHUNK_SIZE)]
-              print(f"  Applying in {len(chunks)} chunk(s) of up to {CHUNK_SIZE} entries each...")
+              chunks = chunk_by_bytes(entries)
+              print(f"  Applying in {len(chunks)} chunk(s) under {MAX_CHUNK_BYTES // 1024} KB each...")
 
               for ci, chunk in enumerate(chunks):
                   apply_payload = json.dumps({
