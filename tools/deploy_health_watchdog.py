@@ -85,6 +85,15 @@ def classify(status: int | None, body: str, error: str | None) -> tuple[str, str
         # printed two bare "HTTP 500"s and nothing else, and only external probing
         # could show the endpoints were healthy seconds later. Keep the verdict,
         # keep the excerpt.
+        crash = matched_host_crash_marker(body)
+        if crash:
+            # Match the crash markers against the FULL body, not the excerpt: Apache's
+            # page opens with an XML declaration and a Strict DOCTYPE, so both markers
+            # land past the 120-character cut and the reason read only "...(\'<?xml
+            # version=" — the one fact that names the cause was thrown away again.
+            return "fail", (f"HTTP {status} (Apache's FastCGI crash page, matched {crash!r} — "
+                            f"the host could not start a PHP worker, so this says nothing "
+                            f"about the endpoint)")
         excerpt = body_excerpt(body)
         return "fail", (f"HTTP {status} ({excerpt})" if body.strip() else f"HTTP {status}")
     if status != 200:
@@ -187,6 +196,19 @@ HOST_CRASH_MARKERS = (
 )
 
 
+def matched_host_crash_marker(body: str) -> str:
+    """The Apache crash string found in `body`, or "" — so the reason can name it.
+
+    `classify()` reports the marker it actually matched rather than a 120-character
+    excerpt, which for this page begins inside the XML declaration and never reaches
+    "<title>Server error!</title>" or the mod_fcgid line.
+    """
+    for marker in HOST_CRASH_MARKERS:
+        if marker in body:
+            return marker
+    return ""
+
+
 def is_host_pool_crash(body: str) -> bool:
     """Whether a 5xx body is Apache's crash page rather than this endpoint's own answer.
 
@@ -197,12 +219,25 @@ def is_host_pool_crash(body: str) -> bool:
     return any(marker in body for marker in HOST_CRASH_MARKERS)
 
 
+def _answered_200(host: str, results: list[dict[str, Any]]) -> bool:
+    """Whether `host` served at least one check with a real HTTP 200 this run.
+
+    Deliberately wider than verdict == "ok": the shared host answers a screened client
+    with its holding page, which classify() reports as "warn" precisely because it is the
+    host talking, not the endpoint. On 2026-12-24 every red had net_* = warn (200 +
+    interstitial) beside ca_* = fail, so requiring a clean "ok" suppressed the very note
+    that explains the red. A transport error carries no status and does not count.
+    """
+    return any(r.get("status") == 200 and r.get("verdict") in ("ok", "warn")
+               for r in results if host_of(r["url"]) == host)
+
+
 def host_pool_note(results: list[dict[str, Any]]) -> str:
     """Name one shared host's exhausted pool when the evidence is the whole host, not a check.
 
     Fires only when every failure is on ONE host, that host had no passing check at all,
-    every one of its failures carried Apache's crash page, and some other host served
-    normally in the same run. Anything narrower (a single endpoint failing, another host
+    every one of its failures carried Apache's crash page, and some other host answered
+    a real HTTP 200 (clean or host-interstitial) in the same run. Anything narrower (a single endpoint failing, another host
     failing too, a 500 that is not the crash page) returns "" — those are verdicts about an
     endpoint or a wider outage, and this note must never paper over one.
     """
@@ -217,7 +252,7 @@ def host_pool_note(results: list[dict[str, Any]]) -> str:
     if any(r.get("verdict") == "ok" for r in results if host_of(r["url"]) == host):
         return ""
     served = sorted(h for h in hosts - crashed
-                    if any(r.get("verdict") == "ok" for r in results if host_of(r["url"]) == h))
+                    if _answered_200(h, results))
     if not served:
         return ""
     return (f"{host}: every check on this host answered Apache's FastCGI crash page "
