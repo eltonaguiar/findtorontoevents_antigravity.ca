@@ -85,11 +85,11 @@ jobs:
                   COUNT(*) as count,
                   AVG(pnl_pct) as avg_pnl,
                   AVG(CASE WHEN resolved_at IS NOT NULL 
-                      THEN julianday(resolved_at) - julianday(timestamp) 
+                      THEN julianday(resolved_at) - julianday(created_at) 
                       END) as avg_duration_days
               FROM signals
               WHERE status IN ('tp_hit', 'sl_hit', 'expired')
-              AND timestamp >= datetime('now', '-7 days')
+              AND created_at >= datetime('now', '-7 days')
               GROUP BY status
           """)
           
@@ -147,7 +147,7 @@ jobs:
                   status,
                   COUNT(*) as count
               FROM signals
-              WHERE timestamp >= datetime('now', '-7 days')
+              WHERE created_at >= datetime('now', '-7 days')
               GROUP BY system, status
           """)
           
