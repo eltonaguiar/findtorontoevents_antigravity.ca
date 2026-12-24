@@ -169,3 +169,28 @@ def test_slow_table_is_skipped_by_budget_and_the_export_still_finishes(tmp_path,
     # And the incompleteness is visible on the run instead of looking clean.
     assert "::warning title=db-sync incomplete::" in text, text
     assert "::warning title=db-sync partial::" in text, text
+
+
+def test_export_python_is_unbuffered():
+    """A complete 8-DB export emits ~1.4 KB, under python's 8 KB block buffer.
+
+    Without PYTHONUNBUFFERED the log of a healthy run is empty until exit, so
+    the 45 silent minutes of runs 252/253 could not be read as slow-or-hung.
+    """
+    text = _workflow_text()
+    head = text.split("steps:")[0]  # job-level env, before any step
+    assert re.search(r"^\s+PYTHONUNBUFFERED:\s*[\"']?1[\"']?\s*$", head, re.M), (
+        "python3 stdout stays block-buffered: a successful export prints nothing"
+    )
+
+
+def test_client_timeout_outlives_the_server_export_limit():
+    """The runner does set_time_limit(600); the client must not give up first."""
+    code = _export_code()
+    server = int(re.search(r"EXPORT_SERVER_LIMIT_S',\s*'(\d+)'", code).group(1))
+    table = re.search(r"EXPORT_TABLE_TIMEOUT_S',\s*str\(SERVER_LIMIT_S \+ (\d+)\)", code)
+    assert table, "per-table timeout is no longer derived from the server limit"
+    assert server >= 600, f"server limit {server}s is below the PHP runner's set_time_limit(600)"
+    assert "attempts=1, timeout=TABLE_TIMEOUT_S" in code, (
+        "per-table fetch still retries from scratch inside the server's own window"
+    )
