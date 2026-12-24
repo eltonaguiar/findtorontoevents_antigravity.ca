@@ -77,6 +77,42 @@ PROVEN_STRATEGIES: Set[str] = {
 }
 
 
+def _identity_key(name: str) -> str:
+    """Case- and separator-insensitive identity for every kill-list lookup.
+
+    One system can be spelled two ways by two emitters and the lists only ever
+    matched one. `quan_engine/audit_push.py:35` emits `source_system="QuanEngine"`,
+    while BLOCKED_SOURCE_SYSTEMS and _SOURCE_SYSTEM_SCORES both key it
+    `quan_engine`; the DB holds both spellings, one row per emitter. So the
+    source with live HARD_STOP status passed the kill gate while its dormant
+    twin carried the ban, and the ban read as enforced in code review.
+
+    Folding case and separators makes a list entry cover every spelling of the
+    same system. It cannot merge two genuinely different names unless they
+    already differ only by case or punctuation. Canonical implementation lives
+    in `audit_trail.quality_gates.source_identity`; the local copy keeps the
+    gate working when that heavy module is unavailable (same fail-open policy
+    as the block-list lookup below).
+    """
+    global _FOLD
+    if _FOLD is None:
+        try:
+            from audit_trail.quality_gates import source_identity
+
+            _FOLD = source_identity
+        except Exception:
+            _FOLD = _fallback_fold
+    return _FOLD(name)
+
+
+def _fallback_fold(name: str) -> str:
+    """`quality_gates.source_identity`, repeated: keep alphanumerics, lowercased."""
+    return "".join(ch for ch in (name or "").strip().lower() if ch.isalnum())
+
+
+_FOLD = None
+
+
 def is_emission_allowed(strategy: str, source_system: str = "") -> Tuple[bool, str]:
     """P0-B central kill gate — ONE function every writer consults (closes #135).
 
@@ -95,23 +131,24 @@ def is_emission_allowed(strategy: str, source_system: str = "") -> Tuple[bool, s
     src = (source_system or "").strip().lower()
     if not strat and not src:
         return True, "no identity — fail-open"
-    hard = {s.lower() for s in HARD_KILL_STRATEGIES}
-    if strat in hard or src in hard:
+    strat_key, src_key = _identity_key(strat), _identity_key(src)
+    hard = {_identity_key(s) for s in HARD_KILL_STRATEGIES}
+    if strat_key in hard or src_key in hard:
         return False, f"HARD_KILL_STRATEGIES: {strat or src}"
-    banned = {s.lower() for s in globals().get("BANNED_SOURCES", ())}
-    if src in banned or strat in banned:
+    banned = {_identity_key(s) for s in globals().get("BANNED_SOURCES", ())}
+    if src_key in banned or strat_key in banned:
         return False, f"BANNED_SOURCE: {src or strat}"
     try:
         from alpha_engine.config import BLACKLISTED_STRATEGIES as _bl
-        bl = {str(s).lower() for s in _bl}
-        if strat in bl or src in bl:
+        bl = {_identity_key(str(s)) for s in _bl}
+        if strat_key in bl or src_key in bl:
             return False, f"BLACKLISTED_STRATEGIES: {strat or src}"
     except Exception:
         pass  # config unavailable -> rely on local sets only
     try:
         from audit_trail.quality_gates import BLOCKED_SOURCE_SYSTEMS as _bss
-        bss = {str(s).lower() for s in _bss}
-        if src in bss or strat in bss:
+        bss = {_identity_key(str(s)) for s in _bss}
+        if src_key in bss or strat_key in bss:
             return False, f"BLOCKED_SOURCE_SYSTEMS: {src or strat}"
     except Exception:
         pass  # quality_gates is heavy/optional in some contexts -> fail-open

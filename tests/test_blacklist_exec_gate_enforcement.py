@@ -138,6 +138,22 @@ class BlacklistExecGateTests(unittest.TestCase):
         blocked_pick = _make_pick(source_system=EXEC_BLOCKED_SOURCE)
         self.assertFalse(passes_smart_gate(blocked_pick))
 
+    def test_exec_gate_rejects_the_spelling_its_emitter_uses(self):
+        """`quan_engine/audit_push.py:35` writes `source_system="QuanEngine"`.
+
+        The list keys `quan_engine`, so the exact-match lookup let the emitter
+        that still runs through while the ban landed on the dormant twin. The
+        gate must reject whichever spelling the emitter chose.
+        """
+        with patch.dict(os.environ, self._NEUTRALIZE):
+            self.assertIn("quan_engine", BLOCKED_SOURCE_SYSTEMS)
+            self.assertIn(EXEC_BLOCKED_SOURCE, BLOCKED_SOURCE_SYSTEMS)
+            for spelling in ("QuanEngine", "QUAN-ENGINE", "quan_engine"):
+                self.assertFalse(
+                    passes_active_gate(_make_pick(source_system=spelling)),
+                    f"passes_active_gate must reject source_system={spelling!r}",
+                )
+
 
 class LiveActivePicksTests(unittest.TestCase):
     def test_no_kimi_picks_in_live_active_picks_json(self):

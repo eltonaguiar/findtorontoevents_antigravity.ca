@@ -4876,7 +4876,7 @@ def _apply_score_penalties(pick: Dict[str, Any]) -> None:
 
     # 1. SOURCE SYSTEM PERFORMANCE (strongest predictor: source determines WR)
     source = str(pick.get("source_system", pick.get("source", "")) or "").lower()
-    source_bonus = _SOURCE_SYSTEM_SCORES.get(source, 0)
+    source_bonus = _source_system_score(source)
     if source_bonus > 0:
         score += source_bonus
         penalties.append(f"proven_source({source}):+{source_bonus}")
@@ -6046,6 +6046,46 @@ _SOURCE_SYSTEM_SCORES = {
     "multi_asset_institutional": -15,  # 33.3% WR, -2.23% avg PnL, n=18
     "multi_asset_scanner": -25,  # 16.9% WR, -0.14% avg PnL, n=71
 }
+
+
+def source_identity(name: str) -> str:
+    """Fold case and separators so one system has one spelling.
+
+    Emitters disagree: `quan_engine/audit_push.py:35` writes
+    `source_system="QuanEngine"` while this module's dicts, the
+    `BLOCKED_SOURCE_SYSTEMS` set and `_SOURCE_ASSET_CLASS_OVERRIDES` all key
+    `quan_engine`. Every exact-match lookup against a pick therefore missed the
+    live spelling. One fold, every consumer.
+    """
+    return "".join(ch for ch in (name or "").strip().lower() if ch.isalnum())
+
+
+_NORMALIZED_BLOCKED_SOURCES: frozenset[str] = frozenset(
+    source_identity(s) for s in BLOCKED_SOURCE_SYSTEMS
+)
+
+
+def is_blocked_source_system(name: str) -> bool:
+    """True when `name` is a blocked source system under any spelling."""
+    return source_identity(name) in _NORMALIZED_BLOCKED_SOURCES
+
+
+def _source_identity(name: str) -> str:
+    """Backwards-compatible alias; prefer `source_identity`."""
+    return source_identity(name)
+
+
+_SOURCE_SYSTEM_SCORES_BY_IDENTITY: dict[str, int] = {
+    source_identity(k): v for k, v in _SOURCE_SYSTEM_SCORES.items()
+}
+
+
+def _source_system_score(source: str) -> int:
+    """Routing weight for a source, tolerant of how its emitter spells it."""
+    exact = _SOURCE_SYSTEM_SCORES.get(source)
+    if exact is not None:
+        return exact
+    return _SOURCE_SYSTEM_SCORES_BY_IDENTITY.get(source_identity(source), 0)
 
 # Individual strategies with proven track records
 _STRATEGY_SCORES = {
@@ -9155,7 +9195,7 @@ def passes_active_gate(pick: Dict[str, Any]) -> bool:
 
     # 1. Blocked source systems (proven losers)
     source_lower = str(pick.get("source_system", "") or "").lower().strip()
-    if source_lower in BLOCKED_SOURCE_SYSTEMS:
+    if is_blocked_source_system(source_lower):
         logger.debug(f"Pick rejected: blocked source system {source_lower}")
         return False
 

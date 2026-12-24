@@ -210,6 +210,7 @@ try:
         ETF_BLACKLIST,
         BLOCKED_SOURCE_SYSTEMS,
         COT_DEDUP_SYSTEMS,
+        is_blocked_source_system,
     )
 
     _QUALITY_GATES_AVAILABLE = True
@@ -226,6 +227,11 @@ except ImportError as _qge:
     ETF_BLACKLIST: frozenset = frozenset()  # type: ignore[assignment]
     BLOCKED_SOURCE_SYSTEMS: frozenset = frozenset()  # type: ignore[assignment]
     COT_DEDUP_SYSTEMS: frozenset = frozenset()  # type: ignore[assignment]
+
+    def is_blocked_source_system(name: str) -> bool:
+        """Safe fallback: the gate module is unavailable, so nothing is blocked."""
+        return False
+
     is_corrupted_outcome_row = lambda p: False  # type: ignore[assignment]
 
     def passes_active_gate(p):
@@ -6569,7 +6575,7 @@ def _open_pick_unresolved_reason(pick: dict) -> str:
     if not src:
         return "orphan-source"
     try:
-        if src in {s.lower() for s in BLOCKED_SOURCE_SYSTEMS}:
+        if is_blocked_source_system(src):
             return "orphan-source"
     except Exception:
         pass
@@ -16095,7 +16101,7 @@ def generate():
         # blocked source systems are statistically proven losers (PF < 1.0).
         # passes_active_gate blocks them from NEW picks, but their historical
         # resolved trades still polluted this verdict aggregate. Exclude them.
-        if BLOCKED_SOURCE_SYSTEMS and str(p.get("source_system") or "") in BLOCKED_SOURCE_SYSTEMS:
+        if is_blocked_source_system(str(p.get("source_system") or "")):
             continue
         # 2026-05-17 P0: also drop rows whose strategy OR source_system is in
         # PERMANENTLY_KILLED_STRATEGIES (quan_engine family etc.). Killed at
