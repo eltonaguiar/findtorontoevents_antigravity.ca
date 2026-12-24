@@ -21,6 +21,38 @@ env:
   EXPORT_SCRIPT_PATH: "db_export_tmp.php"
   IMPORT_SCRIPT_PATH: "_db_import_tmp.php"
 
+  # Every temp PHP name any workflow in this repo uploads into a served 50webs
+  # docroot, so the cleanup below can sweep them all instead of only the two names
+  # this job writes. A probe stub or an earlier run's runner can otherwise sit in a
+  # docroot forever: mirror-site.yml copies /findtorontoevents.ca into /tdotevent.ca
+  # on the same FTP account, so one leftover is two live files, and nothing in the
+  # repo then ever updates or removes the copy.
+  #
+  # The un-prefixed names (and db_export_tmp.php) are kept even though PR #2704
+  # renames the ops probes to `_opsprobe_*`: leftovers under the OLD names are
+  # already deployed on both hosts, so dropping them from this list would strand
+  # exactly the files this sweep exists to remove. `_opsprobe_*` is the prefix new
+  # probe names should use; anything under it must be listed here too.
+  #
+  # Keep in sync with `put ... -o` in .github/workflows:
+  # tests/test_transient_runner_exclusion.py fails when a workflow uploads a served
+  # PHP name this list does not cover, so a new probe name cannot go unswept.
+  TRANSIENT_RUNNER_NAMES: "_probe.php _dbprobe.php _db_export_tmp.php _export_tmp.php _fwd_read_tmp.php _opsprobe_probe.php _opsprobe_dbprobe.php _opsprobe_export_tmp.php _opscancelprobe_stub.php _zzops_incl_probe.php"
+
+  # The ONE exception to the sweep above, and only in the ONE docroot where it is
+  # a live dependency. `_fwd_read_tmp.php` is not a leftover in
+  # /findtorontoevents.ca: forward-observations-ingest.yml (cron 41 */6, so four
+  # runs a day) uploads it there and then CALLS it in later steps of the same run
+  # (warm cohort cache, then the paged ingest). This job is daily at 06:58, inside
+  # that every-six-hours window, so sweeping the name unconditionally would
+  # overwrite a live token-gated endpoint with the 404 stub and fail whichever
+  # ingest run is in flight - trading a leftover for an outage.
+  #
+  # It is still swept from /tdotevent.ca, where the ingest never writes it: that
+  # copy exists only because mirror-site.yml carries .ca into /tdotevent.ca, which
+  # is the laundering this sweep exists to stop.
+  TRANSIENT_RUNNER_NAMES_SRC_LIVE: "_fwd_read_tmp.php"
+
   # Credential pairs are not interchangeable, and getting it wrong looks like a host
   # outage: lftp reports "530 Login authentication failed" and nothing else.
   #   FTP_HOST (162.210.101.60 / ftps2.50webs.com, the 50webs origin)
@@ -1935,22 +1967,7 @@ jobs:
         run: |
           echo "<?php http_response_code(404); exit;" > /tmp/stub.php
 
-          echo " Cleaning source server..."
-          cat > /tmp/lftp_src_clean.script << LFTPEOF
-          set net:timeout 20
-          set net:max-retries 1
-          set net:reconnect-interval-base 3
-          set net:reconnect-interval-max 10
-          set ftp:ssl-force true
-          set ssl:verify-certificate no
-          open -u "$FTP_USER","$FTP_PASS" "$FTP_HOST"
-          cd /findtorontoevents.ca
-          put /tmp/stub.php -o $EXPORT_SCRIPT_PATH
-          rm $EXPORT_SCRIPT_PATH
-          quit
-          LFTPEOF
-          timeout 180 lftp -f /tmp/lftp_src_clean.script 2>/dev/null || echo " Source cleanup attempted"
-
+          echo " Cleaning the 50webs source server (both served docroots)..."
           # The export runner is reachable from the SECOND 50webs docroot too, and leaving
           # it there is not cosmetic. Run 51641287262 (2026-12-24) died mid-export (stocks,
           # 18:12-18:47) so the import step never ran, and the always() cleanup below only
@@ -1958,8 +1975,18 @@ jobs:
           # whole-database dump from /tdotevent.ca until the host's own security audit found
           # it hours later. Clear every docroot the runner can be uploaded to, not just the
           # one this job deploys into.
-          echo " Cleaning secondary 50webs docroot (tdotevent.ca)..."
-          cat > /tmp/lftp_src_clean_alt.script << LFTPEOF
+          #
+          # 2026-12-24: the same reasoning applies to names this job never writes. A live
+          # probe of tdotevent.ca/_fwd_read_tmp.php returns 403 {"error":"Forbidden"} -
+          # the file is there and token-gated - although only forward-observations-ingest.yml
+          # ever uploads that name, and only into /findtorontoevents.ca. It got there because
+          # mirror-site.yml mirrors .ca into /tdotevent.ca: an .ca leftover becomes a
+          # tdotevent.ca copy on the next mirror, and nothing in the repo then updates or
+          # removes it. So sweep the whole transient-name list from both docroots.
+          echo " Cleaning both 50webs docroots (findtorontoevents.ca + tdotevent.ca)..."
+          for DOCROOT in findtorontoevents.ca tdotevent.ca; do
+            SCRIPT=/tmp/lftp_src_clean_$DOCROOT.script
+            cat > "$SCRIPT" << LFTPEOF
           set net:timeout 20
           set net:max-retries 1
           set net:reconnect-interval-base 3
@@ -1967,12 +1994,29 @@ jobs:
           set ftp:ssl-force true
           set ssl:verify-certificate no
           open -u "$FTP_USER","$FTP_PASS" "$FTP_HOST"
-          cd /tdotevent.ca
-          put /tmp/stub.php -o $EXPORT_SCRIPT_PATH
-          rm $EXPORT_SCRIPT_PATH
-          quit
+          cd /$DOCROOT
           LFTPEOF
-          timeout 180 lftp -f /tmp/lftp_src_clean_alt.script 2>/dev/null || echo " Secondary docroot cleanup attempted"
+            # Overwrite with the 404 stub before unlinking: if the rm is refused the
+            # name still cannot serve anything, and a stub that answers 404 cannot be
+            # mistaken for a working runner the way a leftover `echo "ok"` could.
+            # Names are expanded here, by bash, exactly as the single-docroot version
+            # expanded $EXPORT_SCRIPT_PATH - they are not left for lftp to resolve.
+            for NAME in $EXPORT_SCRIPT_PATH $TRANSIENT_RUNNER_NAMES; do
+              # Skip a name that is a live dependency of this docroot. In
+              # /findtorontoevents.ca `_fwd_read_tmp.php` is deployed and then
+              # called by forward-observations-ingest.yml in the same run, and
+              # this job's schedule falls inside that ingest's window.
+              if [ "$DOCROOT" = "findtorontoevents.ca" ]; then
+                case " $TRANSIENT_RUNNER_NAMES_SRC_LIVE " in
+                  *" $NAME "*) echo " Keeping live endpoint /$DOCROOT/$NAME (deployed + called by forward-observations-ingest.yml)"; continue ;;
+                esac
+              fi
+              echo "put /tmp/stub.php -o $NAME" >> "$SCRIPT"
+              echo "rm -f $NAME" >> "$SCRIPT"
+            done
+            echo "quit" >> "$SCRIPT"
+            timeout 180 lftp -f "$SCRIPT" 2>/dev/null || echo " Cleanup of /$DOCROOT attempted"
+          done
 
 
           echo " Cleaning mirror server (import script + dump files)..."
