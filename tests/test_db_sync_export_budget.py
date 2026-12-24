@@ -29,6 +29,7 @@ import base64
 import gzip
 import io
 import json
+import os
 import re
 import subprocess
 import textwrap
@@ -43,6 +44,8 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "db-sync-to-mirror.yml"
 EXPORT_STEP = "Export databases from findtorontoevents.ca"
+# How many table requests the fake host refuses before it starts serving (a window).
+REFUSED_REQUESTS = 20
 
 TABLES = {
     "ejaguiar1_deals": ["a", "b"],
@@ -69,6 +72,33 @@ def _export_step() -> str:
     m = re.search(r"run: \|\n(.*?)\n[ \t]*python3 - <<'PYEOF'", block, re.S)
     assert m, "the export step no longer runs a <<'PYEOF' python block"
     return textwrap.dedent(m.group(1))
+
+
+def _bash() -> str:
+    """A real POSIX bash for the export step's shell preamble.
+
+    On Windows ``bash`` on PATH is usually ``C:\\Windows\\system32\\bash.exe`` (WSL), and a
+    WSL bash hands an absolute ``C:/...`` path to the Linux ``mkdir`` inside its own
+    filesystem: it exits 0 and creates nothing the Windows side can see, so every dump
+    path in these tests would be missing. Prefer Git-for-Windows bash, which maps the
+    drive letter back onto the same files, and fall back to plain ``bash`` everywhere
+    else (CI is Linux).
+    """
+    if os.name == "nt":
+        git_bash = Path(r"C:\Program Files\Git\bin\bash.exe")
+        if git_bash.exists():
+            return str(git_bash)
+    return "bash"
+
+
+def _dump_dir(root: Path) -> str:
+    """``<root>/db_sync`` in forward slashes, which the export block is text-substituted into.
+
+    The workflow hard-codes ``/tmp/db_sync`` inside python string literals. On Windows
+    ``str(Path(...))`` is backslashed, so inserting it verbatim produces
+    ``f"C:\\Users\\...\\{dbname}.b64gz"`` and the compile dies on the ``\\U`` escape.
+    """
+    return (root / "db_sync").as_posix()
 
 
 def _export_code() -> str:
@@ -111,7 +141,8 @@ class _Resp(io.BytesIO):
 
 def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
                 budget_s=None, workers=4, whole_dump=False, table_timeout_s=None,
-                stale_dumps=(), dead_tables=()):
+                stale_dumps=(), dead_tables=(), refuse_first_requests=0,
+                refuse_window_db=None):
     """Execute the workflow's real export block against a fake export endpoint.
 
     ``whole_dump=True`` makes the endpoint behave like the real
@@ -124,9 +155,16 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
 
     ``dead_tables`` makes the endpoint answer HTTP 500 for those tables on every
     attempt, which is what ``at_local_picks`` does on the live host.
+
+    ``refuse_first_requests`` refuses the first N table requests to
+    ``refuse_window_db`` and serves them afterwards: a refusal WINDOW that closes,
+    which is what 2026-12-24's host met for ~7 minutes. Counting requests rather
+    than seconds is what makes it testable - the ladder's own pauses are
+    neutralized above, so a wall clock would never advance.
     """
     calls: list[tuple[str, str]] = []
     timeouts: list[object] = []
+    refused_so_far: dict[str, int] = {}
 
     def fake_urlopen(req, timeout=None):
         url = req.full_url if hasattr(req, "full_url") else req
@@ -137,6 +175,11 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
         timeouts.append(timeout)
         if table in dead_tables:
             raise urllib.error.HTTPError(url, 500, "Internal Server Error", {}, None)
+        if db == refuse_window_db and table != "<list>":
+            seen = refused_so_far.get(db, 0)
+            if seen < refuse_first_requests:
+                refused_so_far[db] = seen + 1
+                raise urllib.error.HTTPError(url, 500, "Internal Server Error", {}, None)
         if whole_dump:
             body = b"".join(f"INSERT INTO {t} VALUES (1);\n".encode() for t in TABLES[db])
             payload = {
@@ -177,11 +220,11 @@ def _run_export(tmp_path, monkeypatch, *, slow_tables=(), slow_seconds=0.0,
 
     # Run the step's real shell preamble rather than a paraphrase of it: the purge
     # of everything an earlier run left in the dump directory lives there.
-    preamble = _export_step().replace("/tmp/db_sync", str(tmp_path / "db_sync"))
-    subprocess.run(["bash", "-euo", "pipefail", "-c", preamble], check=True,
+    preamble = _export_step().replace("/tmp/db_sync", _dump_dir(tmp_path))
+    subprocess.run([_bash(), "-euo", "pipefail", "-c", preamble], check=True,
                    cwd=tmp_path, capture_output=True, text=True)
 
-    code = _export_code().replace("/tmp/db_sync", str(tmp_path / "db_sync"))
+    code = _export_code().replace("/tmp/db_sync", _dump_dir(tmp_path))
     out = io.StringIO()
     started = time.time()
     exit_code = 0
@@ -332,7 +375,7 @@ def test_whole_database_payload_that_does_not_decode_is_reported(tmp_path, monke
     monkeypatch.setenv("DB_SCRIPT_TOKEN", "fake-token")
     monkeypatch.chdir(tmp_path)
     (tmp_path / "db_sync").mkdir()
-    code = _export_code().replace("/tmp/db_sync", str(tmp_path / "db_sync"))
+    code = _export_code().replace("/tmp/db_sync", _dump_dir(tmp_path))
     out = io.StringIO()
     exit_code = 0
     try:
@@ -404,3 +447,49 @@ def test_export_step_starts_from_an_empty_dump_directory(tmp_path, monkeypatch):
         "the stale stocks dump was not replaced before the new one was written"
     )
     assert exit_code == 0, text
+
+
+def test_a_500_wave_over_the_whole_database_is_read_as_a_host_window(tmp_path, monkeypatch):
+    """Run 51635681658 spent 51 of its 90 minutes unspent on 397 abandoned tables.
+
+    The host answered 500 - never 503 - from 17:36:55 onward. ``host_wide`` only
+    looked at the status code, so the ladder capped at 300 s, gave up after 210 s,
+    and left the 397 tables it had never sent for "the next run". Two things show
+    that answer was the host's and not the tables': the refusal covered tables
+    spread across the list, and the NEXT database (``tvmoviestrailers``) was
+    refused by the same host at 17:42:58 and served 15/15 once it waited 90 s.
+
+    Twelve unsent tables is more than any handful of dead ones can explain, so the
+    ladder must run to the full window instead of the short 500 cap.
+    """
+    monkeypatch.setitem(TABLES, "ejaguiar1_stocks", [f"h{i}" for i in range(1, 13)])
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=1, dead_tables=tuple(TABLES["ejaguiar1_stocks"]))
+    assert "cap 1800s" in text, text
+    assert "cap 300s" not in text, text
+    # And the run still says so plainly instead of looking clean.
+    assert "still failing on 5xx" in text and "nothing exported" in text, text
+
+
+def test_a_host_window_that_closes_is_waited_out(tmp_path, monkeypatch):
+    """The other half: a window that closes must not cost 400 tables.
+
+    Every stocks table answers 500 to the first requests of a run and serves after
+    that - a refusal window, not a batch of dead tables. The old cap abandoned the
+    database at 210 s of waiting; the count of unproven tables now keeps the ladder
+    running, so the export is complete instead of 79/477.
+    """
+    monkeypatch.setitem(TABLES, "ejaguiar1_stocks", [f"h{i}" for i in range(1, 17)])
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    text, calls, exit_code, _ = _run_export(
+        tmp_path, monkeypatch, workers=2, refuse_window_db="ejaguiar1_stocks",
+        refuse_first_requests=REFUSED_REQUESTS)
+    assert exit_code == 0, text
+    assert "8/8" in text, text
+    sql = gzip.decompress(
+        base64.b64decode((tmp_path / "db_sync" / "ejaguiar1_stocks.b64gz").read_text())
+    ).decode()
+    for table in TABLES["ejaguiar1_stocks"]:
+        assert f"INSERT INTO {table} " in sql, f"{table} was never exported: {text}"
+

@@ -48,7 +48,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_db_sync_export_budget import TABLES, _Resp, _export_code
+from tests.test_db_sync_export_budget import TABLES, _Resp, _dump_dir, _export_code
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RUNNER = REPO_ROOT / "scripts" / "db_export_runner.php"
@@ -203,7 +203,7 @@ def test_client_never_accepts_a_whole_database_in_answer_to_a_table_request(tmp_
     monkeypatch.setenv("DB_SCRIPT_TOKEN", "fake-token")
     monkeypatch.chdir(tmp_path)
     (tmp_path / "db_sync").mkdir()
-    code = _export_code().replace("/tmp/db_sync", str(tmp_path / "db_sync"))
+    code = _export_code().replace("/tmp/db_sync", _dump_dir(tmp_path))
     out = io.StringIO()
     exit_code = 0
     import contextlib

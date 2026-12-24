@@ -708,6 +708,15 @@ jobs:
               # one of the three passes of run 51589533963). Those get the short rungs and
               # an honest partial, instead of holding the whole export hostage.
               MAX_WAIT_500_S = 300
+              # ...but only when the 500s are about a few tables. Run 51635681658 answered
+              # 500 (never 503) for every one of 397 unsent stocks tables from 17:36:55 to
+              # ~17:43:30, and the NEXT database was refused by the same host at 17:42:58 -
+              # a genuine window, abandoned after 210 s with 51 min of budget unspent
+              # because `host_wide` only looked at the status code. The count of tables
+              # nothing has been learned about is the honest signal: a handful is a few
+              # tables misbehaving, hundreds is the host. EXPORT_WINDOW_TABLES tunes where
+              # the line sits without editing the workflow.
+              WINDOW_TABLES = int(os.environ.get('EXPORT_WINDOW_TABLES', '8'))
               # A pass must not idle on every table: at one lane each refusal would cost a
               # pause, and 400 tables would spend the budget napping. After this many
               # consecutive single-lane refusals the pass steps aside and the ladder below
@@ -955,6 +964,11 @@ jobs:
                   # Retrying them apart and last cannot make an export worse; running them
                   # beside the recovery of the transient 503s can.
                   host_wide = any(last_code.get(t, 0) >= 503 for t in todo)
+                  # A 500 from one table says something about that table; a 500 from a
+                  # hundred unsent ones says the host is not serving. Only a refusal of the
+                  # second kind is worth the long ladder - the tables that already failed
+                  # on their own are excluded, so they keep the short cap.
+                  window = len([t for t in todo if t not in per_table_500]) > WINDOW_TABLES
                   todo.sort(key=lambda t: 0 if last_code.get(t, 0) >= 503 else 1)
                   if not host_wide:
                       pace['workers'] = 1
@@ -965,13 +979,15 @@ jobs:
                   # waiting forever is the job cap this workflow already hit once.
                   pause = PAUSES[min(rung, len(PAUSES) - 1)]
                   # 503 (and a gateway's 504) is the host refusing everything, so waiting is
-                  # the only cure and the ladder runs to MAX_WAIT_S. Anything else means the
-                  # request itself was given up on: cap that at the short rungs.
-                  cap = MAX_WAIT_S if host_wide else MAX_WAIT_500_S
+                  # the only cure and the ladder runs to MAX_WAIT_S. So does a 500 wave over
+                  # more tables than any handful of dead ones could cover - run 51635681658
+                  # lost 397 of stocks' 477 to that reading. Anything else means the request
+                  # itself was given up on: cap that at the short rungs.
+                  cap = MAX_WAIT_S if (host_wide or window) else MAX_WAIT_500_S
                   if waited + pause > cap:
                       print(f"   {dbname}: {len(todo)} table(s) still failing on 5xx after "
                             f"{waited}s of waiting (cap {cap}s"
-                            f"{'' if host_wide else ', host answered 500 not 503'}), "
+                            f"{'' if host_wide or window else ', answered 500 not 503'}), "
                             f"leaving them for the next run ({elapsed()})")
                       break
                   left_s = BUDGET_S - (time.time() - START)
