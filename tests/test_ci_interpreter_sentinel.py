@@ -87,17 +87,29 @@ def _job_level_if(job_id: str) -> str | None:
 
 
 
+class _PullRequestEvent:
+    event_name = "pull_request"
+
+
 def _condition_clearly_allows_pr(expr: str) -> bool:
     """True only for a condition that provably holds on a pull_request event.
 
     Absent / `always()` / a condition that evaluates true for
     github.event_name == 'pull_request'. Anything else is a failure rather
     than an unknown: the point of the guard is that a maintainer must look.
+
+    `always()` is evaluated as a literal True rather than short-circuited on a
+    substring: `always() && github.event_name == 'push'`, `always() && false`
+    and `!always()` all contain it and all evaluate false on a pull_request.
+    GitHub's `&&`, `||` and `!` are translated to Python operators before eval,
+    otherwise `&&` raises SyntaxError and every such condition is rejected for
+    the wrong reason (including the ones that legitimately allow a PR).
     """
-    if "always()" in expr:
-        return True
+    py = expr.replace("&&", " and ").replace("||", " or ")
+    py = re.sub(r"!(?!=)", " not ", py)
+    py = re.sub(r"\balways\(\s*\)", "True", py)
     try:
-        return bool(eval(expr, {"github": type("g", (), {"event_name": "pull_request"})()}))
+        return eval(py, {"__builtins__": {}}, {"github": _PullRequestEvent()}) is True
     except Exception:
         return False
 
@@ -220,6 +232,58 @@ def test_bypass_c_unsatisfiable_pr_condition_is_rejected(tmp_path, monkeypatch):
     assert expr == "github.event_name == 'pull_request' && false"
     assert not _condition_clearly_allows_pr(expr), (
         f"an unsatisfiable PR-named condition must not allow pull_request: {expr!r}"
+    )
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        "always() && false",
+        "always() && github.event_name == 'push'",
+        "!always()",
+        "github.event_name == 'push'",
+        "github.event_name != 'pull_request'",
+    ],
+)
+def test_bypass_d_always_short_circuit_is_rejected(expr):
+    """(d) a substring test on `always()` accepts conditions that never run on a PR.
+
+    `always() && ...` and `!always()` contain the literal `always()`, so a
+    `"always()" in expr` short-circuit calls them PR-allowing; each of these
+    evaluates false when github.event_name == 'pull_request'.
+    """
+    assert not _condition_clearly_allows_pr(expr), (
+        f"a condition that is false on pull_request must not read as PR-allowing: {expr!r}"
+    )
+
+
+def test_bypass_d_always_short_circuit_is_rejected_end_to_end(tmp_path, monkeypatch):
+    """The same bypass through the YAML path, not just the predicate."""
+    wf = _workflow_with_job_if(
+        tmp_path,
+        "    if: always() && github.event_name == 'push'\n",
+    )
+    monkeypatch.setattr(sys.modules[__name__], "CI_TESTS", wf)
+    expr = _job_level_if("interpreter-sentinel")
+    assert expr == "always() && github.event_name == 'push'"
+    assert not _condition_clearly_allows_pr(expr), (
+        f"an always()-wrapped push-only condition must not allow pull_request: {expr!r}"
+    )
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        "github.event_name == 'pull_request'",
+        "github.event_name == 'push' || github.event_name == 'pull_request'",
+        "always()",
+        "github.event_name == 'pull_request' && always()",
+    ],
+)
+def test_bypass_d_pr_allowing_conditions_still_pass(expr):
+    """The translation must not reject valid PR-allowing conditions (no false negative)."""
+    assert _condition_clearly_allows_pr(expr), (
+        f"a condition that is true on pull_request must read as PR-allowing: {expr!r}"
     )
 
 
