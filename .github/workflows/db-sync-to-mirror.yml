@@ -387,14 +387,14 @@ jobs:
               'ejaguiar1_tvmoviestrailers',
           ]
 
-          def fetch_json(url, attempts=3, label=""):
+          def fetch_json(url, attempts=3, label="", timeout=300):
               """GET a JSON endpoint with a few retries; returns (data, err)."""
               last = None
               for attempt in range(attempts):
                   try:
                       req = urllib.request.Request(url)
                       req.add_header('User-Agent', 'GitHub-Actions-DB-Sync/1.0')
-                      with urllib.request.urlopen(req, timeout=300) as resp:
+                      with urllib.request.urlopen(req, timeout=timeout) as resp:
                           body = resp.read()
                       if not body:
                           raise ValueError("empty response body")
@@ -416,8 +416,19 @@ jobs:
           for dbname in databases:
               print(f"\n Exporting {dbname}...")
 
+              # 2026-12-24: this call used to be unguarded. fetch_json allows 300 s x 3
+              # attempts + 2 x 10 s sleeps (~920 s), so eight listings alone could
+              # exhaust the whole budget and the job cap before a single table moved.
+              _remaining = BUDGET_S - (time.time() - START)
+              if _remaining <= 0:
+                  errors.append(f"{dbname}: skipped, export budget {BUDGET_S}s spent before the table list")
+                  print(f"\n::warning::skipping {dbname}: budget exhausted before listing")
+                  continue
+              list_timeout = max(15, min(300, int(_remaining)))
+              list_attempts = 1 if _remaining < 60 else 3
               listing, err = fetch_json(
-                  f"{base_url}?token={token}&db={dbname}&list_tables=1", label=f"{dbname} list")
+                  f"{base_url}?token={token}&db={dbname}&list_tables=1",
+                  attempts=list_attempts, timeout=list_timeout, label=f"{dbname} list")
               if listing is None:
                   errors.append(f"{dbname}: table list failed: {err}")
                   continue
@@ -488,6 +499,13 @@ jobs:
                   errors.append(f"{dbname}: partial, {len(table_errors)} table(s) failed")
               else:
                   exported += 1
+
+          # 2026-12-24: persist the outcome so the always() Summary step can fail the run.
+          try:
+              with open('/tmp/db_sync_status.json', 'w') as _sf:
+                  json.dump({'exported': exported, 'total': len(databases), 'errors': errors}, _sf)
+          except Exception as _exc:
+              print(f"::warning::could not write /tmp/db_sync_status.json: {_exc}")
 
           print(f"\n{'='*50}")
           print(f"Total exported: {exported}/{len(databases)} in {elapsed()}")
@@ -683,5 +701,19 @@ jobs:
           echo "| **Destination** | torontoevent.net |" >> $GITHUB_STEP_SUMMARY
           echo "| **Run time** | $(date -u '+%Y-%m-%d %H:%M UTC') |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "Databases synced: ejaguiar1_{deals,events,favcreators,memecoin,news,sportsbet,stocks,tvmoviestrailers}" >> $GITHUB_STEP_SUMMARY
+          python3 - <<'PYEOF2'
+          import json, pathlib, sys
+          p = pathlib.Path('/tmp/db_sync_status.json')
+          if not p.exists():
+              print('::error::db-sync did not record an export status - the export step died before writing it. Treat this run as incomplete.')
+              sys.exit(1)
+          s = json.loads(p.read_text())
+          print(f"| **Databases** | {s['exported']}/{s['total']} exported cleanly |")
+          if s['errors'] or s['exported'] < s['total']:
+              print(f"::error::db-sync: {s['exported']}/{s['total']} databases exported cleanly; a partial sync is a failure, not a green run")
+              for e in s['errors'][:20]:
+                  print(f"::error::db-sync: {e}")
+              sys.exit(1)
+          print(f"db-sync clean: {s['exported']}/{s['total']} databases")
+          PYEOF2
 
