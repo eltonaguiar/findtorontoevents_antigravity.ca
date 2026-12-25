@@ -97,5 +97,14 @@ NLST findtorontoevents.ca -> 264 entries
 
 - `python -m pytest -q tests/test_db_sync_tmp_reaper.py` → **25 passed** (was 20 passed before
   the new tests), rc=0.
-- `actionlint -shellcheck= .github/workflows/db-sync-tmp-reaper.yml` → see PR report for
-  exact rc.
+- `actionlint -shellcheck= .github/workflows/db-sync-tmp-reaper.yml` → rc=0, no output.
+- `python scripts/lint_workflow_masking.py --fail-on-new` → rc=0 (0 new).
+- `python tools/gha_stagger_minute_zero.py --verify` → rc=0 (0 crons at minute 0).
+- `python scripts/schedule_guard_lint.py` → rc=0 (0 findings).
+- `python -m pytest -q tests/test_workflow_lint_gate.py tests/test_remote_docroot_list.py`
+  → 48 passed, rc=0.
+- End-to-end offline run of `main()` with `--dir . --dir /findtorontoevents.ca
+  --dir /tdotevent.ca --min-age-minutes 120` against a fake FTPS account root: root
+  `db_export_tmp.php` and docroot `db_export_tmp.php` removed, root `_fwd_read_tmp.php`
+  reported on the keep-list, `.htaccess` and `sitemap.xml` untouched, no `rmd` calls,
+  exit 0.
