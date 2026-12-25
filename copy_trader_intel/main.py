@@ -1713,8 +1713,18 @@ def main():
             # Single-owner write. Only this run's copy-trader rows are handed to
             # the store; it replaces the copy_trader_intel slice, preserves every
             # other owner's rows, and takes the file lock.
-            _allowed = {id(p) for p in ae_picks}
-            _ct_clean = [p for p in ct_all if id(p) in _allowed]
+            # Select by OWNER, not by object identity: sanitize_active_picks returns
+            # shallow copies, so id()-matching dropped every CT row (measured 5/5,
+            # 2026-12-25) and the store then wiped the whole copy_trader_intel
+            # slice on the empty incoming.
+            try:
+                from alpha_engine.active_picks_store import infer_owner as _infer_owner
+            except ImportError:
+                def _infer_owner(row):
+                    src = str((row or {}).get("source_system") or "").lower()
+                    return "copy_trader_intel" if src.startswith("copy_") or src.startswith("clone_") else ""
+            _ct_clean = [p for p in ct_all
+                         if _infer_owner(p) == "copy_trader_intel"]
             try:
                 from alpha_engine.active_picks_store import merge_write as _ap_merge
                 _stats = _ap_merge(owner="copy_trader_intel", incoming=_ct_clean)
