@@ -98,6 +98,21 @@ def pick_restore_target(manifests, requested):
     return max(loadable, key=lambda c: c[3]["rows"])
 
 
+def pick_shard_restore_target(manifests, table):
+    """(outdir, db, table, entry) for the first shard of a split table, else None.
+
+    A single shard's row count proves nothing about the whole table, so this is only used
+    for a smoke restore of the sharded layout: the load must succeed and the restored row
+    count must equal that shard's manifest count. Completeness is proven by reconcile_counts.
+    """
+    for outdir, manifest in manifests:
+        for db, info in manifest["databases"].items():
+            for name, entry in info["tables"].items():
+                if entry.get("table") == table and name != table:
+                    return outdir, db, table, entry
+    return None
+
+
 def start_scratch(image):
     name = "dump-restore-" + secrets.token_hex(4)
     pw = secrets.token_urlsafe(16)
@@ -125,13 +140,14 @@ def start_scratch(image):
     raise SystemExit("::error title=Scratch MySQL never became ready::gave up after 180s")
 
 
-def restore_one(outdir, db, table, entry, container, pw, timeout):
+def restore_one(outdir, db, table, entry, container, pw, timeout, shard=False):
     """Load one dump file into the container. Returns (ok, detail)."""
     path = os.path.join(outdir, entry["file"])
     if not os.path.exists(path):
         return False, f"{path} is in the manifest but not on disk"
     expected = int(entry["rows"])
-    print(f"Restoring {table} ({entry['file']}): {expected} rows "
+    what = f"first shard of {table}" if shard else table
+    print(f"Restoring {what} ({entry['file']}): {expected} rows "
           f"({entry['bytes'] / 1048576:.1f} MB gz) into the scratch server")
     load = ["docker", "exec", "-i", container, "mysql", "-uroot", f"-p{pw}",
             "--default-character-set=utf8mb4", "restore_check"]
@@ -175,7 +191,10 @@ def restore_one(outdir, db, table, entry, container, pw, timeout):
         problems.append(f"{got_cols} columns != {want_cols}")
     if problems:
         return False, "; ".join(problems)
-    print(f"RESTORE OK: {db}.{table} — {got} rows match the dump manifest exactly")
+    if shard:
+        print(f"RESTORE OK: {db}.{table} first shard — {got} rows match the shard's manifest count")
+    else:
+        print(f"RESTORE OK: {db}.{table} — {got} rows match the dump manifest exactly")
     return True, "ok"
 
 
@@ -248,6 +267,9 @@ def main():
     ap.add_argument("--table", default=None, help="table to restore; default = largest loadable one")
     ap.add_argument("--image", default="mysql:8.0")
     ap.add_argument("--timeout", type=int, default=900, help="seconds allowed for the load")
+    ap.add_argument("--shard-table", default=None,
+                    help="smoke-restore the first shard of this split table when no single-file "
+                         "table is loadable (completeness still comes from reconcile)")
     ap.add_argument("--host", default=None, help="source server, enables the per-table count check")
     ap.add_argument("--port", type=int, default=3306)
     ap.add_argument("--user", default=None)
@@ -255,11 +277,28 @@ def main():
     a = ap.parse_args()
 
     manifests = load_manifests(a.outdir)
-    outdir, db, table, entry = pick_restore_target(manifests, a.table)
+    is_shard = False
+    try:
+        outdir, db, table, entry = pick_restore_target(manifests, a.table)
+    except SystemExit as e:
+        # A dump of nothing but one split table (e.g. a single giant table) has no single-file
+        # table to restore; with --shard-table, smoke-restore its first shard instead. That
+        # proves the shard layout loads and matches its own manifest count — completeness of the
+        # whole table still comes from reconcile_counts below.
+        if not a.shard_table:
+            raise
+        target = pick_shard_restore_target(manifests, a.shard_table)
+        if not target:
+            raise
+        print(f"No single-file table to restore ({e}); "
+              f"smoke-restoring the first shard of {a.shard_table} instead")
+        outdir, db, table, entry = target
+        is_shard = True
 
     container, pw = start_scratch(a.image)
     try:
-        ok, detail = restore_one(outdir, db, table, entry, container, pw, a.timeout)
+        ok, detail = restore_one(outdir, db, table, entry, container, pw, a.timeout,
+                                  shard=is_shard)
     finally:
         sh(["docker", "rm", "-f", container])
     if not ok:

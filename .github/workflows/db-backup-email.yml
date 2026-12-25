@@ -245,3 +245,111 @@ jobs:
       - name: Clean up runner scratch
         if: always()
         run: rm -rf "${SMALL_DIR}" "${BIG_DIR}" || true
+
+  backup-stocks-50webs:
+    name: "Backup ejaguiar1_stocks.at_local_picks (50webs → artifacts)"
+    runs-on: [self-hosted, gx10]
+    # Measured 2026-12-24 on gx10: ejaguiar1_stocks.at_local_picks holds 231,126,622 rows
+    # (live COUNT(*), 93-95 s) / 24,854 MB catalogued.
+    # mysql.50webs.com:3306 is reachable from the gx10 runner; the dump is keyset-paginated on
+    # PRIMARY KEY id (1..233,615,292) in 2,000,000-row shards. The PHP one-request export path
+    # declines this table (over EXPORT_MAX_TABLE_BYTES), so this job is its off-host copy.
+    timeout-minutes: 150
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Verify mysql.connector is available
+        run: |
+          python3 -c "import mysql.connector; print('mysql.connector', mysql.connector.__version__)" \
+            || { echo "::error::mysql.connector missing on this runner (python3 -m pip install mysql-connector-python)"; exit 1; }
+
+      - name: Preflight — pick the scratch filesystem, check space, scratch MySQL image
+        run: |
+          # Measured need is ~1.3 GB of gzipped output (231M rows in 116 shards of ~11 MB gz).
+          # RUNNER_TEMP on gx10 is on /, which sits near 99% full because of shared agent
+          # scratch; /dev/shm is a 61 GB tmpfs and had 61 GB free on 2026-12-24, so prefer
+          # whichever candidate actually has the room and report which one was chosen. Fail
+          # here, with the number, instead of dying mid-dump.
+          NEED_MB=4096
+          ROOT=""
+          BEST_MB=0
+          for CAND in "${ATLP_DUMP_ROOT:-}" "$RUNNER_TEMP" /dev/shm; do
+            if [ -z "$CAND" ] || [ ! -d "$CAND" ]; then
+              continue
+            fi
+            MB=$(df -Pk "$CAND" | awk 'NR==2 {print $4}')
+            if [ -z "$MB" ]; then
+              continue
+            fi
+            echo "candidate $CAND: $((MB / 1024)) MB free"
+            if [ "$MB" -ge "$NEED_MB" ] && [ "$MB" -gt "$BEST_MB" ]; then
+              ROOT="$CAND"; BEST_MB="$MB"
+            fi
+          done
+          if [ -z "$ROOT" ]; then
+            echo "::error title=Not enough disk for the dump::no scratch filesystem has ${NEED_MB}MB free (best was $((BEST_MB / 1024)) MB)"
+            exit 1
+          fi
+          echo "dumping into $ROOT ($((BEST_MB / 1024)) MB free)"
+          echo "ATLP_DIR=${ROOT}/stocks_at_local_picks" >> "$GITHUB_ENV"
+          # The restore proof needs a throwaway server; pull it now rather than after the dump.
+          if ! docker image inspect mysql:8.0 >/dev/null 2>&1; then
+            echo "mysql:8.0 not present locally — pulling"
+            docker pull mysql:8.0
+          fi
+          docker image inspect --format 'scratch image {{.RepoTags}} {{.Size}} bytes' mysql:8.0
+
+      - name: Dump at_local_picks in 2M-row shards
+        env:
+          STOCKS_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
+        run: |
+          set -o pipefail
+          OUTDIR="$ATLP_DIR"
+          rm -rf "$OUTDIR"; mkdir -p "$OUTDIR"
+          python3 tools/godaddy_db_dump.py \
+            --outdir "$OUTDIR" \
+            --host "${{ vars.DB_HOST_STOCKS || 'mysql.50webs.com' }}" \
+            --databases "${{ vars.DB_NAME_STOCKS || 'ejaguiar1_stocks' }}" \
+            --user "${{ vars.DB_USER_STOCKS || 'ejaguiar1_stocks' }}" \
+            --password-env STOCKS_DB_PASS \
+            --creds-file /nonexistent \
+            --per-table --tables at_local_picks \
+            --shard-tables at_local_picks --shard-rows 2000000 \
+            2>&1 | tee "$RUNNER_TEMP/dump_at_local_picks.log"
+
+      - name: Prove the dump is restorable
+        env:
+          STOCKS_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
+        run: |
+          # Smoke-restores the first shard (the only table is split) and reconciles the summed
+          # shard row count against the live source.
+          python3 tools/db_dump_restore_check.py \
+            --outdir "$ATLP_DIR" \
+            --image mysql:8.0 \
+            --host "${{ vars.DB_HOST_STOCKS || 'mysql.50webs.com' }}" \
+            --user "${{ vars.DB_USER_STOCKS || 'ejaguiar1_stocks' }}" \
+            --password-env STOCKS_DB_PASS \
+            --shard-table at_local_picks
+
+      - name: Upload at_local_picks shards (14-day retention)
+        uses: actions/upload-artifact@v7
+        with:
+          name: "db-backup-stocks-at_local_picks-${{ github.run_id }}"
+          path: "${{ env.ATLP_DIR }}/*/*.sql.gz"
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload the dump manifest (proves what was in the run)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: "db-backup-stocks-manifest-${{ github.run_id }}"
+          path: "${{ env.ATLP_DIR }}/_manifest.json"
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Clean up runner scratch
+        if: always()
+        run: rm -rf "${ATLP_DIR}" || true
