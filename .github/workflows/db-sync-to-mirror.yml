@@ -260,7 +260,8 @@ jobs:
               with opener.open(req, timeout=60) as r:
                   return r.status, r.read().decode('utf-8', 'replace')
 
-          data, status, body, challenged = None, 0, '', False
+          data, status, body = None, 0, ''
+          last_kind = ''
           for attempt in range(1, 5):
               try:
                   status, body = fetch()
@@ -273,29 +274,47 @@ jobs:
               except Exception as e:
                   status, body = 0, f"transport error: {e}"
               stripped = body.lstrip()
+              head = stripped[:300].replace("\n", " ")
               print(f"  attempt {attempt}: HTTP {status}, {len(body)} bytes")
+              parsed = None
               if stripped.startswith('{'):
                   try:
-                      data = json.loads(body)
+                      parsed = json.loads(body)
                   except Exception as exc:
                       print(f"  body is not parseable JSON: {exc}")
-                      data = None
-                  if data is not None:
-                      break
+              # Only an HTTP 2xx JSON object carrying a non-empty per-database `probe`
+              # list is a permission result. A JSON error body (e.g. HTTP 403
+              # {"error":"..."} from the host WAF, or a 400 from the runner) has no
+              # `probe` and must be retried like any other transient refusal instead
+              # of being accepted as the final answer (run 51773891102 died on attempt 1
+              # of a 403 with a 107-byte body, with 3 retries still unused).
+              if isinstance(parsed, dict) and 200 <= status < 300 and parsed.get('probe'):
+                  data = parsed
+                  break
+              if isinstance(parsed, dict):
+                  last_kind = 'json_http_error' if status >= 400 else 'json_no_probe'
+                  print("  JSON body without probe results: " + head)
+              elif 'one moment' in body.lower():
+                  last_kind = 'challenge'
+                  print("  host anti-bot interstitial detected (HTTP 200 HTML challenge)")
               else:
-                  print("  non-JSON body head: " + stripped[:300].replace("\n", " "))
-                  if 'one moment' in body.lower():
-                      challenged = True
-                      print("  host anti-bot interstitial detected (HTTP 200 HTML challenge)")
+                  last_kind = 'non_json'
+                  print("  non-JSON body head: " + head)
               if attempt < 4:
                   time.sleep(delay * attempt)
 
           if data is None:
-              if challenged:
+              if last_kind == 'challenge':
                   print("::error::Probe was answered by the host's anti-bot challenge page ('One moment, please...') instead of the import runner. HTTP 200 HTML is not a permission result, so no grant change is indicated. Nothing was exported.")
                   print("::error::Re-run later, or allowlist the GitHub runner / disable the host challenge on this path.")
+              elif last_kind in ('json_no_probe', 'json_http_error'):
+                  print(f"::error::Probe returned no per-database results after 4 attempts (last HTTP {status}). Nothing was exported.")
+                  if status == 403:
+                      print("::error::An HTTP 403 with a body is the host/firewall blocking the request, not the import runner (a nonce mismatch answers 404 with an empty body). Is the import runner deployed? Otherwise re-run later or allowlist the GitHub runner on this path.")
+                  else:
+                      print("::error::Is the import runner deployed?")
               else:
-                  print(f"::error::Probe response is not JSON (last HTTP {status}). Nothing was exported.")
+                  print(f"::error::Probe response is not JSON after 4 attempts (last HTTP {status}). Nothing was exported.")
               sys.exit(1)
 
           probe = data.get('probe') or []
