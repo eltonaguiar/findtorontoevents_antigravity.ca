@@ -1,21 +1,21 @@
 {
  "schema": "gha_quality.v1",
- "n_workflows": 429,
+ "n_workflows": 434,
  "n_parse_errors": 0,
  "aggregate_score": 99.0,
  "by_rule": {
   "Q1": 59,
-  "Q10": 26,
+  "Q10": 27,
   "Q11": 1,
   "Q4": 4,
   "Q6": 84,
   "Q9": 16
  },
  "by_severity": {
-  "P2": 190
+  "P2": 191
  },
  "blocking_violations": 0,
- "q7_acknowledged": 6,
+ "q7_acknowledged": 7,
  "q7_outcome_compensated": 3,
  "rules": {
   "Q1": {
@@ -426,8 +426,8 @@
    "rule_name": "cron-stampede",
    "severity": "P2",
    "workflow": "(repo)",
-   "detail": "2 workflows share cron minute :48",
-   "evidence": "Portfolio Trackers (Real Money + Theory) (48 * * * *); fx-cost-overlap (48 13 * * 1-5)"
+   "detail": "3 workflows share cron minute :48",
+   "evidence": "Live Cache-Header Guard (50webs) (48 */6 * * *); Portfolio Trackers (Real Money + Theory) (48 * * * *); fx-cost-overlap (48 13 * * 1-5)"
   },
   {
    "rule": "Q1",
@@ -1282,7 +1282,7 @@
    "rule_name": "secret-sprawl",
    "severity": "P2",
    "workflow": "(repo)",
-   "detail": "DB_PASS_STOCKS used by 40 workflows (bound 8)",
+   "detail": "DB_PASS_STOCKS used by 42 workflows (bound 8)",
    "evidence": ""
   },
   {
@@ -1290,7 +1290,7 @@
    "rule_name": "secret-sprawl",
    "severity": "P2",
    "workflow": "(repo)",
-   "detail": "DB_STOCKS_PASSWORD used by 13 workflows (bound 8)",
+   "detail": "DB_STOCKS_PASSWORD used by 15 workflows (bound 8)",
    "evidence": ""
   },
   {
@@ -1306,7 +1306,7 @@
    "rule_name": "secret-sprawl",
    "severity": "P2",
    "workflow": "(repo)",
-   "detail": "FTPGODADDYHOST_TE_DOTNET used by 28 workflows (bound 8)",
+   "detail": "FTPGODADDYHOST_TE_DOTNET used by 31 workflows (bound 8)",
    "evidence": ""
   },
   {
@@ -1314,7 +1314,7 @@
    "rule_name": "secret-sprawl",
    "severity": "P2",
    "workflow": "(repo)",
-   "detail": "FTPGODADDYPASS used by 28 workflows (bound 8)",
+   "detail": "FTPGODADDYPASS used by 31 workflows (bound 8)",
    "evidence": ""
   },
   {
@@ -1322,7 +1322,7 @@
    "rule_name": "secret-sprawl",
    "severity": "P2",
    "workflow": "(repo)",
-   "detail": "FTPGODADDYUSER used by 28 workflows (bound 8)",
+   "detail": "FTPGODADDYUSER used by 31 workflows (bound 8)",
    "evidence": ""
   },
   {
@@ -1330,7 +1330,7 @@
    "rule_name": "secret-sprawl",
    "severity": "P2",
    "workflow": "(repo)",
-   "detail": "FTP_HOST used by 31 workflows (bound 8)",
+   "detail": "FTP_HOST used by 33 workflows (bound 8)",
    "evidence": ""
   },
   {
@@ -1338,7 +1338,7 @@
    "rule_name": "secret-sprawl",
    "severity": "P2",
    "workflow": "(repo)",
-   "detail": "FTP_PASSWORD_50WEBS used by 57 workflows (bound 8)",
+   "detail": "FTP_PASSWORD_50WEBS used by 59 workflows (bound 8)",
    "evidence": ""
   },
   {
@@ -1346,7 +1346,7 @@
    "rule_name": "secret-sprawl",
    "severity": "P2",
    "workflow": "(repo)",
-   "detail": "FTP_SERVER used by 15 workflows (bound 8)",
+   "detail": "FTP_SERVER used by 14 workflows (bound 8)",
    "evidence": ""
   },
   {
@@ -1354,7 +1354,7 @@
    "rule_name": "secret-sprawl",
    "severity": "P2",
    "workflow": "(repo)",
-   "detail": "FTP_SERVER_50WEBS used by 10 workflows (bound 8)",
+   "detail": "FTP_SERVER_50WEBS used by 11 workflows (bound 8)",
    "evidence": ""
   },
   {
@@ -1362,7 +1362,7 @@
    "rule_name": "secret-sprawl",
    "severity": "P2",
    "workflow": "(repo)",
-   "detail": "FTP_USERNAME_50WEBS used by 57 workflows (bound 8)",
+   "detail": "FTP_USERNAME_50WEBS used by 59 workflows (bound 8)",
    "evidence": ""
   },
   {
@@ -1386,7 +1386,7 @@
    "rule_name": "secret-sprawl",
    "severity": "P2",
    "workflow": "(repo)",
-   "detail": "MYSQL_PASSWORD used by 50 workflows (bound 8)",
+   "detail": "MYSQL_PASSWORD used by 52 workflows (bound 8)",
    "evidence": ""
   },
   {
@@ -1435,6 +1435,14 @@
    "severity": "P2",
    "workflow": "crypto intraday sim",
    "detail": "unusual cron minute '7,37' in '7,37 * * * *'",
+   "evidence": ""
+  },
+  {
+   "rule": "Q10",
+   "rule_name": "dead-schedule",
+   "severity": "P2",
+   "workflow": "DB sync: reap temp PHP scripts",
+   "detail": "unusual cron minute '3-59/10' in '3-59/10 * * * *'",
    "evidence": ""
   },
   {
@@ -1644,7 +1652,7 @@
   "audit3 ledger": 100,
   "Audit4 page deploy": 100,
   "Auto-Retire \u2014 Daily Bleeder Check": 97,
-  "Auto-Shutdown Source Monitor": 90,
+  "Auto-Shutdown Source Monitor": 100,
   "Automated Reporting": 100,
   "Autonomous Trading Bot - Runs Automatically Every 4 Hours": 100,
   "Baby Strat Real Forward Monitor": 100,
@@ -1665,7 +1673,7 @@
   "bt_backtest_trades cross-DB sync (DRAFT)": 100,
   "Buy Now Analysis & Tracking": 97,
   "CFTC COT Refresh": 100,
-  "Check Streamer Live Status": 90,
+  "Check Streamer Live Status": 100,
   "CI Tests": 100,
   "CI": 100,
   "Claude Gainer ML  Live Scanner": 100,
@@ -1704,12 +1712,13 @@
   "DARWIN ENGINE - DNA Evolution Pipeline": 100,
   "Dashboard Pick Trader": 100,
   "Data Pipeline Reliability Test": 97,
-  "FINDTORONTOEVENTS.CA Database Backups": 100,
+  "FINDTORONTOEVENTS.CA Database Backups": 90,
   "DB Credentials Test": 100,
   "DB Freshness Guardian": 100,
   "DB Password Leak Guard": 100,
   "DB Sync: Bi-directional User Data": 100,
-  "DB Sync: findtorontoevents.ca  torontoevent.net": 90,
+  "DB sync: reap temp PHP scripts": 97,
+  "DB Sync: findtorontoevents.ca  torontoevent.net": 100,
   "Deals & Freebies  Verify & Refresh": 100,
   "Decile Separation Test": 97,
   "Deploy Alpha Engine Dashboard": 100,
@@ -1717,7 +1726,7 @@
   "Deploy BESTIEJOB page": 100,
   "Deploy Competition to Live Site": 100,
   "Deploy fc/api/.env to GoDaddy (torontoevent.net)": 100,
-  "Deploy FC API Hotfix (3 domains)": 100,
+  "Deploy FC API Hotfix (3 domains)": 90,
   "Deploy FavCreators Frontend (/fc/)": 100,
   "Deploy FindCryptoPairs to FTP": 100,
   "Deploy FriendTracker": 100,
@@ -1736,6 +1745,7 @@
   "dispatch fte-registry-changed": 100,
   "DNA Mutation Cycle": 100,
   "DNA Strategy Pipeline": 100,
+  "Ops - retire oversized docroot files (dry-run by default)": 100,
   "DXY State Update": 100,
   "ALPHA ENGINE - Dynamic Runner (Cloud or Local)": 100,
   "Dynamic Universe Scanner": 100,
@@ -1752,6 +1762,7 @@
   "F821 undefined names": 100,
   "Fast Stocks Competition  High Frequency Scanner": 97,
   "FC-CRYPTO PRO Top Actionable Picks": 100,
+  "FC Sync Changelog Coalesce Gate": 100,
   "Feature Signals \u2014 Non-LLM Emitters": 97,
   "Feature Stability Check (Weekly)": 100,
   "Feed Health Check": 100,
@@ -1819,6 +1830,7 @@
   "KIMI_FEB172026 - Live Trading System": 100,
   "KIMI Goldmine Data Collection": 94,
   "Literal Secret Ratchet": 100,
+  "Live Cache-Header Guard (50webs)": 100,
   "Live Trading Monitor  Auto Refresh": 100,
   "LIVE SPIKE TRADING - Autonomous Crypto Monitor": 100,
   "Live Picks Tracker": 100,
@@ -1876,6 +1888,7 @@
   "DB Connectivity Probe (self-hosted, fixed IP)": 100,
   "Ops - FTP docroot probe (read-only)": 100,
   "Ops - FTP docroot test (write probe, delete probe)": 100,
+  "Ops - FTP fetch one file (read-only)": 90,
   "Ops - FTP docroot locate (read-only)": 100,
   "Ops - FTP credential matrix probe (read-only)": 100,
   "Ops - filename block test (write probes, delete probes)": 100,
@@ -1942,7 +1955,7 @@
   "Schema Drift Audit": 100,
   "Schema Drift Watchdog": 100,
   "Scrape events": 95,
-  "SEC EDGAR  Insider Trades & 13F Holdings": 90,
+  "SEC EDGAR  Insider Trades & 13F Holdings": 100,
   "Secret rotation check (declared expiry)": 100,
   "Secret Rotation Reminder": 100,
   "Secret Scan (M-043)": 100,
@@ -1972,7 +1985,7 @@
   "Sports endpoint smoke + Playwright": 100,
   "SPY 20d Return Refresh": 97,
   "Stale Branch Cleanup": 100,
-  "Statistical Rigor Validation - Thousands of Signals": 100,
+  "Statistical Rigor Validation - Thousands of Signals": 90,
   "stock_picks writer (legacy table backfill)": 100,
   "STOCKSUNIFY Daily Stock Picks": 100,
   "Daily Stock Picks Generator (STOCKSUNIFY)": 100,
@@ -2000,7 +2013,7 @@
   "[torontoevent.net] Algorithm Competition Refresh": 100,
   "[torontoevent.net] Run Backtests & Deploy Dashboards": 97,
   "[torontoevent.net] Deploy Competition to Live Site": 100,
-  "[torontoevent.net] Deploy Live Monitor APIs": 100,
+  "[torontoevent.net] Deploy Live Monitor APIs": 90,
   "[torontoevent.net] Deploy Rise of the Claw": 97,
   "[torontoevent.net] Goldmine Tracker - Archive & Maintain": 100,
   "[torontoevent.net] Rapid Validation Engine": 100,

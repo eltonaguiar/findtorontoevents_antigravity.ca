@@ -1,6 +1,6 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 429 (parse errors: 0)
+- workflows scanned: 434 (parse errors: 0)
 - aggregate score: 99.0/100
 - blocking violations: 0
 - runtime signals merged: True
@@ -18,7 +18,7 @@
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 16 |
-| Q10 | dead-schedule | P2 | 26 |
+| Q10 | dead-schedule | P2 | 27 |
 | Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
@@ -34,10 +34,11 @@ _None._
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| Auto-Shutdown Source Monitor | 90 |
-| Check Streamer Live Status | 90 |
-| DB Sync: findtorontoevents.ca  torontoevent.net | 90 |
-| SEC EDGAR  Insider Trades & 13F Holdings | 90 |
+| FINDTORONTOEVENTS.CA Database Backups | 90 |
+| Deploy FC API Hotfix (3 domains) | 90 |
+| Ops - FTP fetch one file (read-only) | 90 |
+| Statistical Rigor Validation - Thousands of Signals | 90 |
+| [torontoevent.net] Deploy Live Monitor APIs | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
@@ -45,7 +46,6 @@ _None._
 | Prediction Market Agents | 91 |
 | Spike Scanner | 91 |
 | AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
-| ALPHA ENGINE - ETF Emitter | 94 |
 
 ## Advisory findings (P2)
 
