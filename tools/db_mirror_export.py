@@ -51,7 +51,9 @@ import json
 import os
 import signal
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 # The eight databases the mirror has always carried. ``ejaguiar1_stocks`` alone is
@@ -80,6 +82,15 @@ B64_SLICE = 3145728
 # Everything under the cap totals ~0.6 GB of SQL -> ~75 MB of .b64gz, which fits
 # a nightly run, the runner's disk and the target host.
 DEFAULT_MAX_TABLE_BYTES = 268435456
+
+# Lanes: how many tables of one database may be dumped at the same time. Two is
+# what PR #2690 settled on for the web runner (EXPORT_MAX_WORKERS) after four
+# pushed the shared host into a refusal window. A database with at least
+# BIG_DB_TABLES tables gets ONE lane regardless, because a 477-table database is
+# where the pool died; small ones (60/58/50/2 tables) keep their parallelism.
+# Same names as #2690's workflow constants, env-overridable.
+MAX_WORKERS = int(os.environ.get("EXPORT_MAX_WORKERS", "2"))
+BIG_DB_TABLES = int(os.environ.get("EXPORT_BIG_DB_TABLES", "120"))
 
 # Rows per INSERT. Bounds the statement text and the importer's per-statement
 # memory in its PHP split fallback.
@@ -140,16 +151,20 @@ def _alarm(seconds: float):
 
     ``signal.setitimer`` is the only guard that also covers a socket that stopped
     answering mid-``fetchmany``: a wall-clock check between batches cannot fire
-    while the read blocks, and the job cap is 90 minutes.
+    while the read blocks, and the job cap is 90 minutes. Signals only exist on
+    the main thread, so parallel lanes rely on the connection's ``read_timeout``
+    instead (set by ``connect`` when --table-timeout-s is given).
     """
-    usable = bool(seconds and seconds > 0 and hasattr(signal, "setitimer"))
-    if usable:
-        signal.setitimer(signal.ITIMER_REAL, seconds)
+    if not (seconds and seconds > 0 and hasattr(signal, "setitimer")
+            and hasattr(signal, "ITIMER_REAL")
+            and threading.current_thread() is threading.main_thread()):
+        yield
+        return
+    signal.setitimer(signal.ITIMER_REAL, seconds)
     try:
         yield
     finally:
-        if usable:
-            signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.setitimer(signal.ITIMER_REAL, 0)
 
 
 def sql_value(value: object, data_type: str = "") -> bytes:
@@ -182,7 +197,8 @@ def sql_value(value: object, data_type: str = "") -> bytes:
     )
 
 
-def connect(host: str, user: str, password: str, database: str):
+def connect(host: str, user: str, password: str, database: str,
+            read_timeout: int | None = None):
     try:
         import mysql.connector
     except ImportError as exc:  # pragma: no cover - CI fail-closed path
@@ -193,6 +209,11 @@ def connect(host: str, user: str, password: str, database: str):
             f"vars.ACTIONS_RUNNER_LABEL); on any other runner the source host is unreachable "
             f"by design. ({exc})"
         )
+    kwargs = {}
+    if read_timeout and read_timeout > 0:
+        # The per-table SIGALRM alarm is main-thread only; parallel lanes still need
+        # the socket to give up after --table-timeout-s instead of hanging the job.
+        kwargs["read_timeout"] = int(read_timeout)
     return mysql.connector.connect(
         host=host,
         user=user,
@@ -200,6 +221,7 @@ def connect(host: str, user: str, password: str, database: str):
         database=database,
         connection_timeout=30,
         use_pure=True,
+        **kwargs,
     )
 
 
@@ -289,16 +311,38 @@ def dump_table(conn, table: str, columns: list[tuple[str, str]], out_path: Path,
     return rows_written, out_path.stat().st_size
 
 
+def database_workers(table_count: int, max_workers: int = MAX_WORKERS,
+                    big_db_tables: int = BIG_DB_TABLES) -> int:
+    """Lanes for a database with ``table_count`` tables.
+
+    PR #2690's rule, carried into the Python exporter: a database at or above
+    BIG_DB_TABLES is where the host's pool dies under concurrent work, so it gets
+    ONE lane regardless of max_workers. It is a count, not a name list, so a
+    renamed or newly-large database is covered without editing it.
+    """
+    if table_count >= big_db_tables:
+        return 1
+    return max(1, int(max_workers))
+
+
 def export_database(conn, schema: str, out_dir: Path, max_table_bytes: int,
                     deadline: float | None, table_timeout_s: float = 0,
-                    log=print) -> dict:
+                    log=print, workers: int = 1, connect_fn=None,
+                    big_db_tables: int = BIG_DB_TABLES) -> dict:
     """Export one database to ``<out_dir>/<schema>.b64gz``.
 
     Returns a report dict: ``exported`` table names, ``rows``, ``sql_bytes``,
     ``compressed_bytes``, ``skipped_size``/``skipped_budget`` ``(table, bytes)``
-    pairs, ``errors``, and ``hung`` when the socket stopped answering (the caller
-    must then drop the connection). A database with no tables reports
+    pairs, ``errors``, ``hung`` when the socket stopped answering (the caller
+    must then drop the connection), and ``tables``/``workers`` (planned table
+    count and the lane count actually used). A database with no tables reports
     ``exported=[]`` and writes no file.
+
+    ``workers`` is the lane ceiling for a small database: ``len(plan) >=
+    big_db_tables`` pins it to one lane regardless. Parallel lanes need their own
+    connection each (mysql-connector's pure-Python protocol is not safe to share
+    between threads), so they come from ``connect_fn``; without one, or for a big
+    database, the export runs on the connection passed in.
     """
     report = {
         "database": schema,
@@ -310,6 +354,8 @@ def export_database(conn, schema: str, out_dir: Path, max_table_bytes: int,
         "skipped_budget": [],
         "errors": [],
         "hung": False,
+        "tables": 0,
+        "workers": 1,
     }
     final_path = out_dir / ("%s.b64gz" % schema)
     part_b64 = out_dir / (".%s.b64gz.part" % schema)
@@ -327,10 +373,28 @@ def export_database(conn, schema: str, out_dir: Path, max_table_bytes: int,
     finally:
         meta.close()
 
+    report["tables"] = len(plan)
+    big_db = len(plan) >= big_db_tables
+    lanes = database_workers(len(plan), workers, big_db_tables)
+    if lanes > 1 and connect_fn is None:
+        lanes = 1
+    report["workers"] = lanes
+    if big_db and workers > 1:
+        # #2690's exact wording, printed rather than sent through `log` so a caller
+        # that silences per-table logging still sees why a database was serialised.
+        print("   %s: %d tables >= %d; one lane for this database"
+              % (schema, len(plan), big_db_tables))
+
     sink = None
     gz = None
     sql_bytes = 0
+    stop = threading.Event()
+    extra_conns: list = []
+    conn_lock = threading.Lock()
+    thread_local = threading.local()
+    shared_unclaimed = [lanes > 1]
     try:
+        todo: list[tuple[str, int]] = []
         for table, size in plan:
             if size > max_table_bytes:
                 report["skipped_size"].append((table, size))
@@ -338,71 +402,166 @@ def export_database(conn, schema: str, out_dir: Path, max_table_bytes: int,
             if deadline is not None and time.monotonic() > deadline:
                 report["skipped_budget"].append((table, size))
                 continue
+            todo.append((table, size))
+        sizes = dict(todo)
 
-            meta = conn.cursor()
+        def _lane_conn():
+            """This thread's connection.
+
+            Single-lane mode uses the one passed in. Parallel lanes each take one
+            connection: the first lane takes the caller's, the rest are opened via
+            connect_fn and closed in the finally block.
+            """
+            if lanes <= 1:
+                return conn
+            existing = getattr(thread_local, "conn", None)
+            if existing is not None:
+                return existing
+            with conn_lock:
+                if shared_unclaimed[0]:
+                    shared_unclaimed[0] = False
+                    thread_local.conn = conn
+                    return conn
+            opened = connect_fn()
+            with conn_lock:
+                extra_conns.append(opened)
+            thread_local.conn = opened
+            return opened
+
+        def _fetch_one(table: str) -> tuple[str, str, str, int]:
+            """Dump one table to its own .part file.
+
+            Returns ``(table, err, create_sql, rows)``; ``err`` is ``""`` on success,
+            ``"stopped"``, ``"budget"``, ``"hung:<message>"`` or an error string.
+            """
+            if stop.is_set():
+                return table, "stopped", "", 0
+            if deadline is not None and time.monotonic() > deadline:
+                return table, "budget", "", 0
+            try:
+                lane = _lane_conn()
+                cur = lane.cursor()
+            except Exception as exc:
+                return table, "%s: %s" % (type(exc).__name__, exc), "", 0
             try:
                 with _alarm(table_timeout_s):
-                    columns = insert_columns(meta, schema, table)
-                    meta.execute("SHOW CREATE TABLE `%s`" % table)
-                    create_row = meta.fetchone()
+                    columns = insert_columns(cur, schema, table)
+                    cur.execute("SHOW CREATE TABLE `%s`" % table)
+                    create_row = cur.fetchone()
             except TableTimeout as exc:
-                report["errors"].append("%s.%s: %s" % (schema, table, exc))
-                report["hung"] = True
-                break
+                return table, "hung:%s" % exc, "", 0
             except Exception as exc:
-                report["errors"].append(
-                    "%s.%s: %s: %s" % (schema, table, type(exc).__name__, exc))
-                continue
+                return table, "%s: %s" % (type(exc).__name__, exc), "", 0
             finally:
-                meta.close()
+                cur.close()
             if not create_row:
-                report["errors"].append("%s.%s: SHOW CREATE TABLE returned nothing" % (schema, table))
-                continue
-            create_sql = create_row[1]
-
+                return table, "SHOW CREATE TABLE returned nothing", "", 0
             part_sql = out_dir / (".%s.%s.sql.part" % (schema, table))
             try:
                 with _alarm(table_timeout_s):
-                    rows, _part_bytes = dump_table(conn, table, columns, part_sql, deadline)
+                    rows, _part_bytes = dump_table(lane, table, columns, part_sql, deadline)
             except TableTimeout as exc:
                 part_sql.unlink(missing_ok=True)
-                report["errors"].append("%s.%s: %s" % (schema, table, exc))
-                # A timed-out read usually means the socket is gone, so stop here
-                # instead of spending the budget on tables that will all fail.
-                report["hung"] = True
-                break
+                return table, "hung:%s" % exc, "", 0
             except Exception as exc:
                 part_sql.unlink(missing_ok=True)
-                report["errors"].append(
-                    "%s.%s: %s: %s" % (schema, table, type(exc).__name__, exc))
-                continue
+                return table, "%s: %s" % (type(exc).__name__, exc), "", 0
+            return table, "", create_row[1], rows
 
-            if sink is None:
-                sink = _GzB64Sink(part_b64)
-                gz = gzip.GzipFile(filename="", mode="wb", fileobj=sink,
-                                   compresslevel=9, mtime=0)
-                header = ("-- db_mirror_export of `%s`\n-- Generated: %s\n\n"
-                          "SET FOREIGN_KEY_CHECKS=0;\n\n"
-                          % (schema, time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())))
-                gz.write(header.encode("utf-8"))
-                sql_bytes += len(header)
+        def _results():
+            """Yield ``(table, err, create_sql, rows)`` in plan order.
 
-            table_sql = ("DROP TABLE IF EXISTS `%s`;\n%s;\n\n" % (table, create_sql))
-            gz.write(table_sql.encode("utf-8"))
-            sql_bytes += len(table_sql)
-            with open(part_sql, "rb") as replayed:
-                while True:
-                    block = replayed.read(1 << 20)
-                    if not block:
-                        break
-                    gz.write(block)
-                    sql_bytes += len(block)
-            part_sql.unlink(missing_ok=True)
+            At most ``lanes`` tables are in flight, so a slow early table cannot
+            let the other lanes run the whole database ahead of the writer and
+            fill the disk with .part files. Results are consumed in plan order
+            because the dump's table order is part of the importer contract.
+            """
+            if lanes <= 1:
+                for table, _size in todo:
+                    result = _fetch_one(table)
+                    yield result
+                    if result[1].startswith("hung:"):
+                        stop.set()
+                        return
+                    if result[1] == "stopped":
+                        return
+                return
+            pending = iter(todo)
+            pool = ThreadPoolExecutor(max_workers=lanes)
+            running: list = []
 
-            report["exported"].append(table)
-            report["rows"] += rows
-            log("   %s.%s: %d row(s)" % (schema, table, rows))
+            def fill() -> None:
+                while len(running) < lanes:
+                    try:
+                        table, _size = next(pending)
+                    except StopIteration:
+                        return
+                    running.append(pool.submit(_fetch_one, table))
+
+            try:
+                fill()
+                while running:
+                    future = running.pop(0)
+                    result = future.result()
+                    yield result
+                    if result[1].startswith("hung:"):
+                        stop.set()
+                        return
+                    fill()
+            finally:
+                for future in running:
+                    future.cancel()
+                pool.shutdown(wait=True)
+
+        results = _results()
+        try:
+            for table, err, create_sql, rows in results:
+                part_sql = out_dir / (".%s.%s.sql.part" % (schema, table))
+                if err == "stopped":
+                    break
+                if err == "budget":
+                    report["skipped_budget"].append((table, sizes.get(table, 0)))
+                    continue
+                if err.startswith("hung:"):
+                    stop.set()
+                    report["errors"].append("%s.%s: %s" % (schema, table, err[5:]))
+                    report["hung"] = True
+                    break
+                if err:
+                    report["errors"].append("%s.%s: %s" % (schema, table, err))
+                    continue
+
+                if sink is None:
+                    sink = _GzB64Sink(part_b64)
+                    gz = gzip.GzipFile(filename="", mode="wb", fileobj=sink,
+                                       compresslevel=9, mtime=0)
+                    header = ("-- db_mirror_export of `%s`\n-- Generated: %s\n\n"
+                              "SET FOREIGN_KEY_CHECKS=0;\n\n"
+                              % (schema, time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())))
+                    gz.write(header.encode("utf-8"))
+                    sql_bytes += len(header)
+
+                table_sql = ("DROP TABLE IF EXISTS `%s`;\n%s;\n\n" % (table, create_sql))
+                gz.write(table_sql.encode("utf-8"))
+                sql_bytes += len(table_sql)
+                with open(part_sql, "rb") as replayed:
+                    while True:
+                        block = replayed.read(1 << 20)
+                        if not block:
+                            break
+                        gz.write(block)
+                        sql_bytes += len(block)
+                part_sql.unlink(missing_ok=True)
+
+                report["exported"].append(table)
+                report["rows"] += rows
+                log("   %s.%s: %d row(s)" % (schema, table, rows))
+        finally:
+            # Closes the generator (and its ThreadPoolExecutor) BEFORE the cleanup
+            # below, so no lane can still be writing a .part file when it is swept.
+            results.close()
     finally:
+        stop.set()
         if gz is not None:
             try:
                 gz.write(b"SET FOREIGN_KEY_CHECKS=1;\n")
@@ -420,13 +579,17 @@ def export_database(conn, schema: str, out_dir: Path, max_table_bytes: int,
             if report["exported"]:
                 os.replace(part_b64, final_path)
                 report["compressed_bytes"] = final_path.stat().st_size
+        for extra in extra_conns:
+            try:
+                extra.close()
+            except Exception:
+                pass
         part_b64.unlink(missing_ok=True)
         for leftover in out_dir.glob(".%s.*.sql.part" % schema):
             leftover.unlink(missing_ok=True)
 
     report["sql_bytes"] = sql_bytes
     return report
-
 
 
 def _summarise(report: dict, tables_total: int, max_table_bytes: int) -> None:
@@ -507,10 +670,15 @@ def main(argv: list[str] | None = None) -> int:
             if not pair or len(pair) < 2:
                 errors.append("%s: no credentials in DB_CREDENTIALS_JSON" % db)
                 continue
+
+            def _connect_one(_pair=pair, _db=db):
+                return connect(args.host, _pair[0], _pair[1], _db,
+                               read_timeout=args.table_timeout_s)
             try:
-                conn = connect(args.host, pair[0], pair[1], db)
+                conn = _connect_one()
                 report = export_database(conn, db, out_dir, args.max_table_bytes,
-                                         deadline, args.table_timeout_s)
+                                         deadline, args.table_timeout_s,
+                                         workers=MAX_WORKERS, connect_fn=_connect_one)
             except SystemExit:
                 raise
             except Exception as exc:

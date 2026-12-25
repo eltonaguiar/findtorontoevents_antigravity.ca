@@ -28,6 +28,7 @@ from __future__ import annotations
 import base64
 import gzip
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -227,3 +228,220 @@ def test_a_missing_credential_pair_counts_as_an_error_not_a_silent_skip(tmp_path
     assert payload["exported"] == 1
     assert any("no credentials" in e for e in payload["errors"])
     assert code == 0  # one database exported: the step is not a total failure
+
+
+# --- BIG_DB_TABLES one-lane rule (ported from PR #2690) -------------------------
+#
+# PR #2690 established on the old PHP/web export path that a database with at
+# least BIG_DB_TABLES (120) tables - `ejaguiar1_stocks` has 477 - is where the
+# host's pool dies when more than one table is in flight, so it gets ONE lane
+# regardless of the worker ceiling, while small databases (60/58/50/2 tables)
+# keep their parallelism. PR #2709 replaced that path with this exporter and the
+# rule did not come with it. These tests are #2690's two big-DB tests retargeted
+# at `export_database`.
+
+
+class _LaneConn(_Conn):
+    """A fake connection that records how many tables are in flight at once."""
+
+    def __init__(self, plan, columns, inflight, delay=0.02):
+        super().__init__(plan=plan, columns=columns, rows=[])
+        self.inflight = inflight
+        self.delay = delay
+        self.closed = False
+        self.lock = threading.Lock()
+
+    def close(self):
+        self.closed = True
+
+    def cursor(self, buffered=None, raw=None):
+        conn = self
+
+        class _LaneCursor(_Cursor):
+            def execute(self, sql, params=None):
+                conn.executed.append((sql, params))
+                if "information_schema.tables" in sql:
+                    self._rows = list(conn.plan)
+                elif "information_schema.columns" in sql:
+                    self._rows = list(conn.columns.get(params[1], []))
+                elif sql.startswith("SHOW CREATE TABLE"):
+                    table = sql.split("`")[1]
+                    self._rows = [(table, CREATE_SQL)]
+                elif sql.startswith("SELECT"):
+                    table = sql.split("`")[3]
+                    with conn.lock:
+                        conn.inflight["now"] += 1
+                        conn.inflight["max"] = max(conn.inflight["max"],
+                                                   conn.inflight["now"])
+                    # Hold the lane open long enough for a second lane to overlap;
+                    # threading.Event, not time.sleep, so patched sleeps cannot erase it.
+                    threading.Event().wait(conn.delay)
+                    self._rows = [[1]]
+                    with conn.lock:
+                        conn.inflight["now"] -= 1
+                else:  # pragma: no cover
+                    raise AssertionError("unexpected SQL: %r" % (sql,))
+                return self
+
+        return _LaneCursor(conn, buffered, raw)
+
+
+def _lane_harness(plan_count, columns=None):
+    plan = [("t%03d" % i, 10) for i in range(plan_count)]
+    if columns is None:
+        columns = {t: [("id", "int")] for t, _ in plan}
+    inflight = {"now": 0, "max": 0}
+    conn = _LaneConn(plan, columns, inflight)
+    return conn, inflight
+
+
+def test_database_workers_pins_a_big_database_to_one_lane():
+    """#2690: `db_workers = 1 if len(tables) >= BIG_DB_TABLES else MAX_WORKERS`."""
+    assert dme.BIG_DB_TABLES == 120
+    assert dme.database_workers(120, 4) == 1
+    assert dme.database_workers(130, 4) == 1
+    assert dme.database_workers(477, 2) == 1
+    # The threshold is a table COUNT, not a database name: small databases keep
+    # their parallelism so the export keeps its speed.
+    assert dme.database_workers(119, 4) == 4
+    assert dme.database_workers(50, 2) == 2
+    assert dme.database_workers(0, 2) == 2
+
+
+def test_a_large_database_is_exported_one_table_at_a_time(tmp_path, capsys):
+    """Run 51656031176 (2026-12-24): two lanes on `ejaguiar1_stocks` killed the vhost.
+
+    A database at or above BIG_DB_TABLES therefore exports on ONE lane regardless of
+    the worker ceiling, and the run says so instead of doing it silently.
+    """
+    conn, inflight = _lane_harness(130)
+    report = dme.export_database(
+        conn, "ejaguiar1_stocks", tmp_path, 1 << 20, None, 0,
+        log=lambda *_: None, workers=4)
+    out = capsys.readouterr().out
+    assert report["tables"] == 130
+    assert report["workers"] == 1
+    assert len(report["exported"]) == 130, report["errors"]
+    assert not report["errors"], report["errors"]
+    assert inflight["max"] == 1, (
+        f"a 130-table database ran {inflight['max']} lanes")
+    assert "130 tables >= 120; one lane for this database" in out, out
+    assert (tmp_path / "ejaguiar1_stocks.b64gz").exists()
+
+
+def test_a_production_sized_database_keeps_the_parallel_lane_rule(tmp_path, capsys):
+    """The threshold is a table COUNT, not a database name.
+
+    `ejaguiar1_sportsbet` has 50 tables and exports cleanly with 2 lanes;
+    `ejaguiar1_stocks` has 477 and kills the pool. Pinning the limit to the count
+    keeps a renamed or newly-large database safe without a list of names.
+    """
+    conn, inflight = _lane_harness(50)
+
+    def connect_fn():
+        c, _ = _lane_harness(50)
+        c.lock = conn.lock
+        c.inflight = inflight
+        return c
+
+    report = dme.export_database(
+        conn, "ejaguiar1_sportsbet", tmp_path, 1 << 20, None, 0,
+        log=lambda *_: None, workers=2, connect_fn=connect_fn)
+    out = capsys.readouterr().out
+    assert report["tables"] == 50
+    assert report["workers"] == 2
+    assert len(report["exported"]) == 50, report["errors"]
+    assert inflight["max"] > 1, inflight
+    assert "one lane for this database" not in out, out
+
+
+def test_parallel_lanes_open_their_own_connection_and_close_it(tmp_path):
+    """mysql-connector's pure-Python protocol is not thread-safe: each lane gets a conn."""
+    conn, inflight = _lane_harness(6)
+    opened = []
+
+    def connect_fn():
+        c, _ = _lane_harness(6)
+        c.lock = conn.lock
+        c.inflight = inflight
+        opened.append(c)
+        return c
+
+    report = dme.export_database(
+        conn, "small", tmp_path, 1 << 20, None, 0,
+        log=lambda *_: None, workers=2, connect_fn=connect_fn)
+    assert len(report["exported"]) == 6, report["errors"]
+    assert report["workers"] == 2
+    assert opened, "no lane connections were opened for a parallel export"
+    assert all(c.closed for c in opened), "a lane connection was left open"
+    assert inflight["max"] > 1, inflight
+
+
+def test_a_small_database_without_connect_fn_stays_on_the_given_connection(tmp_path):
+    """export_database's default contract (one conn argument) is unchanged."""
+    conn, inflight = _lane_harness(6)
+    report = dme.export_database(
+        conn, "small", tmp_path, 1 << 20, None, 0,
+        log=lambda *_: None, workers=2)
+    assert report["workers"] == 1
+    assert len(report["exported"]) == 6, report["errors"]
+    assert inflight["max"] == 1, inflight
+
+
+def test_a_big_database_with_workers_above_one_still_opens_no_extra_connections(tmp_path):
+    conn, inflight = _lane_harness(130)
+    opened = []
+
+    def connect_fn():
+        c, _ = _lane_harness(130)
+        opened.append(c)
+        return c
+
+    report = dme.export_database(
+        conn, "ejaguiar1_stocks", tmp_path, 1 << 20, None, 0,
+        log=lambda *_: None, workers=4, connect_fn=connect_fn)
+    assert report["workers"] == 1
+    assert not opened, "a big database must run on one lane, not open extra connections"
+    assert len(report["exported"]) == 130, report["errors"]
+    assert inflight["max"] == 1
+
+
+def test_table_timeout_alarm_only_arms_on_the_main_thread(monkeypatch):
+    """SIGALRM/setitimer is main-thread only; worker lanes must not touch it."""
+    import signal
+
+    calls = []
+    monkeypatch.setattr(signal, "setitimer", lambda *a: calls.append(a), raising=False)
+    monkeypatch.setattr(signal, "ITIMER_REAL", 0, raising=False)
+
+    def worker():
+        with dme._alarm(5):
+            pass
+
+    t = threading.Thread(target=worker)
+    t.start()
+    t.join()
+    assert calls == [], f"a worker lane armed SIGALRM: {calls}"
+
+    with dme._alarm(5):
+        pass
+    assert calls and calls[0] == (0, 5), calls
+    assert calls[-1] == (0, 0), calls
+
+
+def test_connect_only_passes_read_timeout_when_asked(monkeypatch):
+    """SIGALRM is main-thread only, so lanes bound the socket via read_timeout."""
+    import types
+
+    calls = []
+    mod = types.ModuleType("mysql")
+    connector = types.ModuleType("mysql.connector")
+    connector.connect = lambda **kw: calls.append(kw) or object()
+    mod.connector = connector
+    monkeypatch.setitem(sys.modules, "mysql", mod)
+    monkeypatch.setitem(sys.modules, "mysql.connector", connector)
+
+    dme.connect("h", "u", "p", "d")
+    dme.connect("h", "u", "p", "d", read_timeout=900)
+    assert "read_timeout" not in calls[0]
+    assert calls[1]["read_timeout"] == 900
