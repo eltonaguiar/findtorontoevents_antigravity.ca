@@ -40,6 +40,24 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
+try:
+    from alpha_engine.pnl_units import (
+        FRACTION,
+        PERCENT,
+        normalize_pick as _normalize_pick_pnl,
+        normalize_picks as _normalize_picks_pnl,
+        to_percent as _pnl_to_percent,
+    )
+except ImportError:  # pragma: no cover - direct script execution
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from alpha_engine.pnl_units import (
+        FRACTION,
+        PERCENT,
+        normalize_pick as _normalize_pick_pnl,
+        normalize_picks as _normalize_picks_pnl,
+        to_percent as _pnl_to_percent,
+    )
+
 # Charter §7 slippage stamping (P0.5-2 wire-up 2026-05-13). Lazy import
 # pattern: deferred to call sites so this module stays importable even
 # during partial-checkout test scenarios where charter_slippage might
@@ -1643,12 +1661,21 @@ def _update_quan_engine_db_resolved(resolved_picks: list[dict], dry_run: bool = 
             db_id = pick.get("_db_id")
             if not db_id:
                 continue
+            # The resolver computes pnl_pct as a FRACTION; quan_engine's SQLite
+            # signals table stores PERCENT (quan_engine/forward_tracker.py).
+            _qe_pnl = _pnl_to_percent(
+                {"pnl_pct": pick.get("pnl_pct", 0),
+                 "entry_price": pick.get("entry_price"),
+                 "exit_price": pick.get("exit_price"),
+                 "direction": pick.get("direction")},
+                default=FRACTION,
+            )
             conn.execute("""
                 UPDATE signals 
                 SET pnl_pct = ?, exit_price = ?, exit_reason = ?, status = ?
                 WHERE id = ?
             """, (
-                pick.get("pnl_pct", 0),
+                _qe_pnl if _qe_pnl is not None else 0,
                 pick.get("exit_price", 0),
                 pick.get("exit_reason", ""),
                 pick.get("status", "CLOSED"),
@@ -1735,7 +1762,16 @@ def _update_rapid_fire_closed_picks(resolved_picks: list[dict], dry_run: bool = 
             key = (pick.get("symbol"), pick.get("opened_at"))
             if key in resolved_lookup:
                 resolved = resolved_lookup[key]
-                pick["pnl_pct"] = resolved.get("pnl_pct", 0)
+                # The resolver computes pnl_pct as a FRACTION; rapid_fire's
+                # closed_picks.json uses PERCENT convention (pick_tracker.py).
+                _resolved_pnl = _pnl_to_percent(
+                    {"pnl_pct": resolved.get("pnl_pct", 0),
+                     "entry_price": resolved.get("entry_price", pick.get("entry_price")),
+                     "exit_price": resolved.get("exit_price", pick.get("exit_price")),
+                     "direction": resolved.get("direction", pick.get("direction"))},
+                    default=FRACTION,
+                )
+                pick["pnl_pct"] = _resolved_pnl if _resolved_pnl is not None else 0
                 pick["exit_price"] = resolved.get("exit_price", pick.get("exit_price"))
                 pick["exit_reason"] = resolved.get("exit_reason", pick.get("exit_reason", ""))
                 pick["status"] = resolved.get("status", "CLOSED")
@@ -1919,6 +1955,8 @@ def _update_rapid_fire_now_picks(resolved_results: list[dict], dry_run: bool = F
                     pick["_resolved_exit_reason"] = res["exit_reason"]
                     pick["_resolved_at"] = datetime.now(timezone.utc).isoformat()
                 if "pnl_pct" in res:
+                    # _resolve_rapid_fire_now_pick computes a FRACTION; now_picks
+                    # _resolved_pnl_pct is consumed as a fraction by the dashboard.
                     pick["_resolved_pnl_pct"] = res["pnl_pct"]
                 if "current_price" in res:
                     pick["_resolved_price"] = res["current_price"]
@@ -2169,6 +2207,10 @@ def _sync_resolved_to_mysql_trading_picks(resolved_picks: list[dict]) -> int:
     except Exception:
         _mysql_close_trade = None
 
+    def _mysql_percent(pick: dict):
+        """resolved pick pnl_pct (FRACTION) -> MySQL trading_picks (PERCENT)."""
+        return _pnl_to_percent(pick, default=FRACTION)
+
     if _mysql_close_trade is not None:
         updated = 0
         for pick in resolved_picks:
@@ -2185,7 +2227,7 @@ def _sync_resolved_to_mysql_trading_picks(resolved_picks: list[dict]) -> int:
                 direction=direction,
                 exit_price=pick.get("exit_price"),
                 exit_reason=pick.get("exit_reason"),
-                pnl_pct=pick.get("pnl_pct"),
+                pnl_pct=_mysql_percent(pick),
                 closed_at=(pick.get("closed_at") or pick.get("exit_date")),
             )
             if affected and affected > 0:
@@ -2249,7 +2291,9 @@ def _sync_resolved_to_mysql_trading_picks(resolved_picks: list[dict]) -> int:
         if closed_at is None:
             closed_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
-        pnl_raw = pick.get("pnl_pct", 0) or 0
+        pnl_raw = _mysql_percent(pick)
+        if pnl_raw is None:
+            pnl_raw = 0
         try:
             pnl = round(float(pnl_raw), 4)
         except (ValueError, TypeError):
@@ -2396,7 +2440,11 @@ def _write_outcomes_to_mysql(resolved_picks: list[dict]) -> int:
         exit_reason = str(pick.get("exit_reason", "") or "")
         resolution_method = _map_resolution_method(exit_reason)
 
-        pnl_raw = pick.get("pnl_pct", 0) or 0
+        # at_pick_outcomes stores pnl_pct in PERCENT (build_pf_registry and
+        # money_ready_verdict divide by 100); resolved picks are FRACTION.
+        pnl_raw = _pnl_to_percent(pick, default=FRACTION)
+        if pnl_raw is None:
+            pnl_raw = 0
         try:
             pnl_pct = round(float(pnl_raw), 4)
         except (ValueError, TypeError):
@@ -2469,6 +2517,9 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
         try:
             with open(CLOSED_PICKS_FILE, "r", encoding="utf-8") as f:
                 closed_picks = json.load(f)
+            # alpha_engine/data/closed_picks.json canonical unit is FRACTION;
+            # legacy mixed rows are normalized via price-implied detection.
+            _normalize_picks_pnl(closed_picks, target=FRACTION, default=FRACTION)
             log.info("Loaded %d picks from closed_picks.json", len(closed_picks))
         except Exception as e:
             log.error("Failed to load closed_picks.json: %s", e)
@@ -2496,6 +2547,9 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
                         # P0-A (2026-05-06): preserve score fields so
                         # closed_picks.json inherits scoring metadata.
                         _preserve_score_fields(pick, pick)
+                        # dashboard_payload.json emits PERCENT pnl_pct; the
+                        # alpha_engine closed ledger is FRACTION canonical.
+                        _normalize_pick_pnl(pick, target=FRACTION, default=PERCENT)
                         closed_picks.append(pick)
                         existing_ids.add(pid)
                         merged += 1
@@ -2527,6 +2581,11 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
                         pick["source_system"] = "rapid_fire"
                     key = _pick_key(pick)
                     if key not in existing_keys:
+                        # rapid_fire_data/closed_picks.json is PERCENT convention
+                        # (pick_tracker.py); convert to the ledger's FRACTION unit.
+                        # Price-implied detection also fixes the 11 legacy rows in
+                        # that file that were written as fractions.
+                        _normalize_pick_pnl(pick, target=FRACTION, default=PERCENT)
                         closed_picks.append(pick)
                         existing_keys.add(key)
                         merged_rf += 1
@@ -2560,6 +2619,8 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
                         pick["closed_at"] = pick["exit_time"]
                     key = _qe_key(pick)
                     if key not in existing_keys_qe:
+                        # quan_engine stores pnl_pct as PERCENT (forward_tracker.py)
+                        _normalize_pick_pnl(pick, target=FRACTION, default=PERCENT)
                         closed_picks.append(pick)
                         existing_keys_qe.add(key)
                         merged_qe += 1
@@ -2663,6 +2724,7 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
                 # instrument than its payload carries.
                 closed_picks = _quarantine_identity_conflicts(closed_picks)
 
+                _normalize_picks_pnl(closed_picks, target=FRACTION, default=FRACTION)
                 with open(CLOSED_PICKS_FILE, "w", encoding="utf-8") as f:
                     json.dump(_sanitize(closed_picks), f, indent=2)
                 log.info("Saved %d picks to closed_picks.json (%d resolved)",
@@ -3216,6 +3278,7 @@ def resolve_active_non_crypto(dry_run: bool = False) -> dict:
             try:
                 with open(CLOSED_PICKS_FILE, "r", encoding="utf-8") as f:
                     closed_picks = json.load(f)
+                _normalize_picks_pnl(closed_picks, target=FRACTION, default=FRACTION)
             except Exception:
                 pass
 
@@ -3265,6 +3328,7 @@ def resolve_active_non_crypto(dry_run: bool = False) -> dict:
                      "(non-crypto resolved)", _a9_blocked)
 
         closed_picks = _quarantine_identity_conflicts(closed_picks)
+        _normalize_picks_pnl(closed_picks, target=FRACTION, default=FRACTION)
 
         with open(CLOSED_PICKS_FILE, "w", encoding="utf-8") as f:
             json.dump(closed_picks, f, indent=2, default=str)
@@ -3904,6 +3968,7 @@ def _triple_barrier_save_closed_picks(picks: list[dict]) -> bool:
         if isinstance(payload, list):
             payload = _quarantine_identity_conflicts(payload)
 
+        _normalize_picks_pnl(payload if isinstance(payload, list) else [], target=FRACTION, default=FRACTION)
         with open(CLOSED_PICKS_FILE, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2, default=str)
         return True

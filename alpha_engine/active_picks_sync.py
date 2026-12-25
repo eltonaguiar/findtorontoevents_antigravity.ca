@@ -58,6 +58,23 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parent.parent
 
+try:
+    from alpha_engine.pnl_units import (
+        FRACTION as _PNL_FRACTION,
+        PERCENT as _PNL_PERCENT,
+        normalize_picks as _normalize_picks_pnl,
+        to_fraction_value as _pnl_to_fraction_value,
+    )
+except ImportError:  # pragma: no cover - script run from alpha_engine/
+    import sys as _sys
+    _sys.path.insert(0, str(ROOT))
+    from alpha_engine.pnl_units import (
+        FRACTION as _PNL_FRACTION,
+        PERCENT as _PNL_PERCENT,
+        normalize_picks as _normalize_picks_pnl,
+        to_fraction_value as _pnl_to_fraction_value,
+    )
+
 # One shared answer for "what Yahoo ticker is this symbol, and can it exist".
 try:
     from shared.symbol_hygiene import normalize_symbol as _normalize_symbol
@@ -513,6 +530,16 @@ def append_to_closed_picks_json(transitions: list[dict]) -> dict:
             print(f"  [ROW_IDENTITY] skipping transition {tid}: id names a "
                   f"different symbol than {t.get('symbol')}")
             continue
+        # compute_verdict reports pnl_pct as PERCENT; closed_picks.json is
+        # FRACTION canonical. Convert using entry/exit/direction evidence.
+        _entry_probe = {
+            "entry_price": t.get("entry_price"),
+            "exit_price": t.get("exit_price"),
+            "direction": t.get("direction"),
+        }
+        _pnl_fraction = _pnl_to_fraction_value(
+            t.get("pnl_pct"), _entry_probe, default=_PNL_PERCENT
+        )
         entry = {
             "id": t.get("id"),
             "symbol": t.get("symbol"),
@@ -521,7 +548,7 @@ def append_to_closed_picks_json(transitions: list[dict]) -> dict:
             "strategy": t.get("strategy"),
             "entry_price": t.get("entry_price"),
             "exit_price": t.get("exit_price"),
-            "pnl_pct": t.get("pnl_pct"),
+            "pnl_pct": (round(_pnl_fraction, 6) if _pnl_fraction is not None else None),
             "status": t.get("new_status"),
             "exit_reason": t.get("exit_reason"),
             "closed_at": datetime.now(timezone.utc).isoformat(),
@@ -549,6 +576,8 @@ def append_to_closed_picks_json(transitions: list[dict]) -> dict:
         existing.append(entry)
         seen.add(tid)
         appended += 1
+    # Ensure every row in the ledger is in the canonical FRACTION unit.
+    _normalize_picks_pnl(existing, target=_PNL_FRACTION, default=_PNL_FRACTION)
     tmp = path.with_suffix(path.suffix + ".tmp")
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp.write_text(json.dumps(existing, indent=2, default=str), encoding="utf-8")

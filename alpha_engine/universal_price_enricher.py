@@ -30,6 +30,22 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+try:
+    from alpha_engine.pnl_units import (
+        FRACTION,
+        PERCENT,
+        normalize_picks as _normalize_picks_pnl,
+        to_fraction_value as _pnl_to_fraction_value,
+    )
+except ImportError:  # pragma: no cover - direct script execution
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from alpha_engine.pnl_units import (
+        FRACTION,
+        PERCENT,
+        normalize_picks as _normalize_picks_pnl,
+        to_fraction_value as _pnl_to_fraction_value,
+    )
+
 # Windows UTF-8 fix
 if sys.platform == "win32":
     try:
@@ -530,7 +546,13 @@ def enrich_all_picks(picks: list[dict] | None = None,
             for cp in closed_picks:
                 cp.pop("_tp_hit", None)
                 cp.pop("_sl_hit", None)
+                # Active rows carry pnl_pct in PERCENT (this module writes
+                # percent for active_picks.json); the closed ledger is FRACTION.
+                _frac = _pnl_to_fraction_value(cp.get("pnl_pct"), cp, default=PERCENT)
+                if _frac is not None:
+                    cp["pnl_pct"] = round(_frac, 6)
             existing_closed.extend(closed_picks)
+            _normalize_picks_pnl(existing_closed, target=FRACTION, default=FRACTION)
             _save_json(CLOSED_PICKS_FILE, existing_closed)
             print(f"  Closed {len(closed_picks)} picks (TP: {tp_hit}, SL: {sl_hit}) -> closed_picks.json")
         except Exception as e:

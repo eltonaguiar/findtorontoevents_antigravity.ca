@@ -245,20 +245,28 @@ class StatisticalValidator:
 
 
 def load_returns(path: Path) -> np.ndarray:
-    """Load real closed-trade PnL percentages from a closed_picks JSON file.
+    """Load real closed-trade returns (as decimals) from a closed_picks JSON file.
 
-    The file is a JSON list of pick dicts; ``pnl_pct`` is a percentage (e.g.
-    -0.2692 means -0.27%), converted to a decimal return. Entries without a
-    numeric ``pnl_pct`` are dropped.
+    The canonical on-disk unit of ``alpha_engine/data/closed_picks.json`` is a
+    FRACTION (``0.03 == 3%``), but legacy rows from rapid_fire /
+    active_picks_sync / universal_price_enricher were written as PERCENT
+    (``3.0 == 3%``). ``alpha_engine.pnl_units.to_fraction`` detects the unit
+    from the pick's own entry/exit prices (direction-aware) and falls back to
+    the fraction default when prices are missing. Entries without a numeric
+    ``pnl_pct`` are dropped.
     """
+    from alpha_engine.pnl_units import FRACTION, to_fraction
+
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if isinstance(data, dict):
         data = data.get("picks") or data.get("closed_picks") or []
     out = []
     for p in data:
-        v = p.get("pnl_pct") if isinstance(p, dict) else None
-        if isinstance(v, (int, float)):
-            out.append(float(v) / 100.0)
+        if not isinstance(p, dict):
+            continue
+        v = to_fraction(p, default=FRACTION)
+        if v is not None:
+            out.append(v)
     return np.array(out, dtype=np.float64)
 
 

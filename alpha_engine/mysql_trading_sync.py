@@ -492,9 +492,23 @@ def pick_to_row(pick):
     pnl = pick.get("pnl_pct")
     if pnl is None:
         pnl = pick.get("unrealized_pnl_pct")
-    # closed_picks payloads are percent values already (e.g. -0.751 == -0.751%).
-    # Do not auto-scale values below 1.0.
-    pnl = _safe_float(pnl)
+    # trading_picks.pnl_pct stores PERCENT (e.g. -0.751 == -0.751%). Some
+    # closed ledgers write FRACTION (alpha_engine/data/closed_picks.json), so
+    # convert via the shared helper using entry/exit/direction evidence.
+    # Values without prices fall back to the legacy percent assumption, which
+    # keeps percent-fed ledgers (battleground, kimi, ...) unchanged.
+    _probe = dict(pick)
+    _probe["pnl_pct"] = pnl
+    _probe["entry_price"] = pick.get("entry_price", pick.get("entryPrice"))
+    _probe["exit_price"] = (
+        exit_price if exit_price is not None
+        else pick.get("exitPrice", pick.get("close_price", pick.get("closePrice")))
+    )
+    try:
+        from alpha_engine.pnl_units import PERCENT, to_percent
+        pnl = to_percent(_probe, default=PERCENT)
+    except Exception:  # pragma: no cover - defensive
+        pnl = _safe_float(pnl)
 
     # 2026-05-31 — pnl_pct verification.
     # Recompute pnl from entry/exit/direction when all three are present and

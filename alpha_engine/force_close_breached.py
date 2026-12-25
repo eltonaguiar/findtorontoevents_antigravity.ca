@@ -34,6 +34,18 @@ import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
+try:
+    from alpha_engine.pnl_units import (
+        FRACTION,
+        normalize_picks as _normalize_picks_pnl,
+    )
+except ImportError:  # pragma: no cover - direct script execution
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from alpha_engine.pnl_units import (
+        FRACTION,
+        normalize_picks as _normalize_picks_pnl,
+    )
+
 # Windows UTF-8 fix
 if sys.platform == "win32":
     try:
@@ -598,7 +610,8 @@ def force_close_all(dry_run: bool = False) -> dict:
         tp = pick.get("take_profit")
         sl = pick.get("stop_loss")
 
-        # Calculate PnL
+        # Calculate PnL (percent; active_picks.json keeps percent here, while
+        # rows closed below are written to closed_picks.json as FRACTION).
         if is_long:
             pnl_pct = (live_price - entry) / entry * 100
         else:
@@ -689,7 +702,7 @@ def force_close_all(dry_run: bool = False) -> dict:
                     pick["exit_date"] = now_iso
                     pick["status"] = "CLOSED"
                     pick["closed_at"] = now_iso
-                    pick["pnl_pct"] = round(pnl_pct, 4)
+                    pick["pnl_pct"] = round(pnl_pct / 100.0, 6)
                     hours_held = round((now - created_dt).total_seconds() / 3600, 1)
                     newly_closed.append(pick)
                     forex_expired += 1
@@ -756,6 +769,8 @@ def force_close_all(dry_run: bool = False) -> dict:
         # <system>::<SYM>::<stamp>) must not carry another instrument's payload.
         # Quarantine instead of publishing a chimera (fail-soft).
         deduped_closed = _quarantine_identity_conflicts(deduped_closed)
+        # closed_picks.json canonical unit is FRACTION; normalize legacy/mixed rows.
+        _normalize_picks_pnl(deduped_closed, target=FRACTION, default=FRACTION)
         _save_json(CLOSED_PICKS_FILE, deduped_closed)
         print(f"  Saved {len(deduped_closed)} total closed picks "
               f"(+{len(newly_closed)} new)")
