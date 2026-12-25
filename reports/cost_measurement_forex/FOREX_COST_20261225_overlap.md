@@ -1,9 +1,9 @@
 # FOREX cost - London/NY overlap measurement (20261225)
 
-**Status: `BLOCKED_NO_REPRESENTATIVE_SESSION`** - block reason `ALL_PAIRS_FROZEN_OR_WIDE` - generated 2026-12-25T13:50:12.733518+00:00
+**Status: `BLOCKED_NO_REPRESENTATIVE_SESSION`** - block reason `ALL_PAIRS_FROZEN_OR_WIDE` - generated 2026-12-25T14:01:24.427763+00:00
 
 - **Endpoint:** `https://api.tiingo.com/tiingo/fx/top` via [`tools/fx_cost_sampler.py`](../../tools/fx_cost_sampler.py)
-- **Session check:** weekday Friday 13:xx UTC inside 13:00-16:00 UTC -> `LONDON_NY_OVERLAP` (in-window: True)
+- **Session check:** weekday Friday 14:xx UTC inside 13:00-16:00 UTC -> `LONDON_NY_OVERLAP` (in-window: True)
 - **Sampling:** 30 polls, 20.0s apart, target n>=30 plausible quotes per pair
 - **Commission:** `COMMISSION_UNKNOWN` - Tiingo top-of-book exposes bid/ask only; a retail commission cannot be determined from this feed and is NOT assumed zero. Round-trip cost here is SPREAD ONLY.
 - **Strategy verdict:** `BLOCKED_NO_REPRESENTATIVE_SESSION` - no representative session -> no verdict move
@@ -25,14 +25,14 @@
 
 | pair | n | min | p25 | median | p75 | max | mean | sd | distinct spreads | distinct mids | max identical run | median quote age s | verdict | rule |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| eurusd | 30 | 7.651 | 7.651 | 7.651 | 7.651 | 7.651 | 7.651 | 0.000 | 1 | 1 | 30 | 21374.2 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
-| gbpusd | 30 | 6.096 | 6.096 | 6.096 | 6.096 | 6.096 | 6.096 | 0.000 | 1 | 1 | 30 | 21374.6 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
-| usdjpy | 30 | 5.004 | 5.004 | 5.004 | 5.004 | 5.004 | 5.004 | 0.000 | 1 | 1 | 30 | 20229.4 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
-| audusd | 30 | 12.878 | 12.878 | 12.878 | 12.878 | 12.878 | 12.878 | 0.000 | 1 | 1 | 30 | 21856.6 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
-| usdcad | 30 | 6.619 | 6.619 | 6.619 | 6.619 | 6.619 | 6.619 | 0.000 | 1 | 1 | 30 | 23167.3 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
-| usdchf | 30 | 20.359 | 20.359 | 20.359 | 20.359 | 20.359 | 20.359 | 0.000 | 1 | 1 | 30 | 21807.3 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
-| eurgbp | 30 | 22.584 | 22.584 | 22.584 | 22.584 | 22.584 | 22.584 | 0.000 | 1 | 1 | 30 | 21374.6 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
-| eurjpy | 30 | 9.987 | 9.987 | 9.987 | 9.987 | 9.987 | 9.987 | 0.000 | 1 | 1 | 30 | 24148.3 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
+| eurusd | 30 | 7.651 | 7.651 | 7.651 | 7.651 | 7.651 | 7.651 | 0.000 | 1 | 1 | 30 | 22045.5 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
+| gbpusd | 30 | 6.096 | 6.096 | 6.096 | 6.096 | 6.096 | 6.096 | 0.000 | 1 | 1 | 30 | 22045.8 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
+| usdjpy | 30 | 5.004 | 5.004 | 5.004 | 5.004 | 5.004 | 5.004 | 0.000 | 1 | 1 | 30 | 20900.7 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
+| audusd | 30 | 12.878 | 12.878 | 12.878 | 12.878 | 12.878 | 12.878 | 0.000 | 1 | 1 | 30 | 22527.9 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
+| usdcad | 30 | 6.619 | 6.619 | 6.619 | 6.619 | 6.619 | 6.619 | 0.000 | 1 | 1 | 30 | 23838.5 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
+| usdchf | 30 | 20.359 | 20.359 | 20.359 | 20.359 | 20.359 | 20.359 | 0.000 | 1 | 1 | 30 | 22478.6 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
+| eurgbp | 30 | 22.584 | 22.584 | 22.584 | 22.584 | 22.584 | 22.584 | 0.000 | 1 | 1 | 30 | 22045.9 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
+| eurjpy | 30 | 9.987 | 9.987 | 9.987 | 9.987 | 9.987 | 9.987 | 0.000 | 1 | 1 | 30 | 24819.6 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
 
 ## Aggregate
 
@@ -61,6 +61,6 @@
 
 ## Provenance
 
-- raw samples: `reports/cost_measurement_forex/fx_overlap_samples_20261225T1350Z.json`
+- raw samples: `reports/cost_measurement_forex/fx_overlap_samples_20261225T1401Z.json`
 - does not overwrite: reports/cost_measurement_forex/FOREX_COST_20261122.json, reports/cost_measurement_forex/FOREX_COST_20261122.md, reports/cost_measurement_forex/fx_top_of_book_samples.json, reports/cost_measurement_forex/fx_top_of_book_samples_window2.json
 - kept previous artifact: no
