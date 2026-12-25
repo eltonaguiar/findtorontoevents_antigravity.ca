@@ -222,6 +222,16 @@ def in_window(event: Dict[str, Any], now: _dt.datetime,
     return 0.0 <= delta <= look_ahead_minutes * 60.0
 
 
+def _next_event_utc(events: Sequence[Dict[str, Any]]) -> str:
+    """Earliest kickoff among listed events, formatted for the capture report.
+
+    Empty string when nothing parses. Lets the freshness gate say WHEN the next
+    closable event exists instead of only that none is in the window now.
+    """
+    stamps = [t for t in (_parse_iso(e.get("commence_time", "")) for e in events) if t]
+    return min(stamps).strftime("%Y-%m-%d %H:%M:%S UTC") if stamps else ""
+
+
 # --------------------------------------------------------------------------
 # capture
 # --------------------------------------------------------------------------
@@ -262,6 +272,7 @@ def capture(sports: Sequence[str], api_key: str, now: Optional[_dt.datetime] = N
             "sport": sport,
             "events_listed": len(evs),
             "events_in_window": len(window),
+            "next_event_utc": _next_event_utc(evs),
             "events_with_pinnacle": 0,
             "events_captured": 0,
             "pinnacle_missing": 0,
@@ -329,7 +340,12 @@ def capture(sports: Sequence[str], api_key: str, now: Optional[_dt.datetime] = N
         "captured_events": _summarise_events(clv_rows),
         "totals": {
             "sports_polled": len(sports),
+            "events_listed": sum(s.get("events_listed", 0) for s in per_sport),
             "events_in_window": sum(s.get("events_in_window", 0) for s in per_sport),
+            "next_event_utc": min(
+                (s["next_event_utc"] for s in per_sport if s.get("next_event_utc")),
+                default="",
+            ),
             "events_with_pinnacle": sum(s.get("events_with_pinnacle", 0) for s in per_sport),
             "events_captured": sum(s.get("events_captured", 0) for s in per_sport),
             "pinnacle_missing": sum(s.get("pinnacle_missing", 0) for s in per_sport),
