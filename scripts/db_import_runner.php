@@ -7,6 +7,8 @@
  * Usage (the nonce travels in the X-DB-Nonce request header, never in the URL):
  *   POST  /_db_import_tmp.php  (JSON body: user, pass, db, dump)
  *   POST  /_db_import_tmp.php?db=NAME&file=1  (reads _sync_dumps/NAME.b64gz)
+ *   POST  /_db_import_tmp.php?db=NAME&file=1&offset=N&chunk_bytes=B
+ *         (reads one table-aligned slice of the dump; answers next_offset/done)
  *   POST  /_db_import_tmp.php?db=__diag__     (diagnostics)
  *   POST  /_db_import_tmp.php?db=__diag__&dbs=a,b  (write-permission probe)
  */
@@ -191,6 +193,28 @@ if (!preg_match('/^[a-zA-Z0-9_]+$/', $dbname)) {
 // copies at once. favcreators.b64gz is 25 MB, so the SQL is ~100 MB and the request died as a
 // bare HTTP 500 before PHP could report anything. Stream base64 -> .gz -> filtered .sql instead,
 // so peak memory is one 3 MB slice no matter how large the database is.
+//
+// 2026-12-25: run 51754598012 (the first run after #2758 repaired this script's heredoc) imported
+// 6 of 7 databases and then the 366 MB ejaguiar1_stocks dump (1.67 GB of SQL) outlived the 300 s
+// request timeout on all three attempts:
+//   Importing ejaguiar1_stocks (366601.3 KB)...
+//     Attempt 1 for ejaguiar1_stocks failed: The read operation timed out
+//     Attempt 2 for ejaguiar1_stocks failed: The read operation timed out
+//     Attempt 3 for ejaguiar1_stocks failed: HTTP Error 503: Service Unavailable
+// The same database imported in 90 s when its SQL was 385 MB (run 51650070462), so the dump size
+// outgrew the request budget, not the host. File mode therefore accepts ?offset=<byte offset in
+// the decompressed SQL stream> and ?chunk_bytes=<budget>: it streams to that offset, then writes
+// whole tables until the budget is spent, and stops at the next `DROP TABLE IF EXISTS` line -
+// never inside a table - answering `next_offset` and `done`. The workflow loops until done.
+$chunk_bytes = isset($_GET['chunk_bytes']) ? (int)$_GET['chunk_bytes'] : 0;
+$chunk_offset = isset($_GET['offset']) ? max(0, (int)$_GET['offset']) : 0;
+if ($chunk_bytes < 0) { $chunk_bytes = 0; }
+$chunk_done = true;
+$next_offset = -1;
+$chunk_tables = 0;
+$stream_pos = 0;
+$skipping = $file_mode && $chunk_offset > 0;
+
 $tmp_gz  = tempnam(sys_get_temp_dir(), 'imp_gz_');
 $tmp_sql = tempnam(sys_get_temp_dir(), 'imp_sql_');
 
@@ -248,16 +272,41 @@ fwrite($out, "SET FOREIGN_KEY_CHECKS=0;\nSET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n
 while (!gzeof($gz)) {
     $line = gzgets($gz, 1048576);
     if ($line === false) { break; }
+    $line_len = strlen($line);
+    if ($line_len === 0) { continue; }
+    if ($skipping) {
+        // Skip whole lines until the requested offset is reached; the first line carrying
+        // the offset is processed in full so the stream never resumes mid-line.
+        if ($stream_pos + $line_len <= $chunk_offset) {
+            $stream_pos += $line_len;
+            continue;
+        }
+        $skipping = false;
+    }
     // MySQL 8.0 -> MariaDB collation fix, plus dropping dump-tool chatter, per line.
     $line = str_replace('utf8mb4_0900_ai_ci', 'utf8mb4_general_ci', $line);
     $line = str_replace('utf8mb4_0900_as_cs', 'utf8mb4_general_ci', $line);
     $trimmed = ltrim($line);
     if (strpos($trimmed, 'mysqldump:') === 0 || strpos($trimmed, 'mariadb-dump:') === 0) {
+        $stream_pos += $line_len;
         continue;
     }
+    // A chunk stops only on a table boundary: the `DROP TABLE IF EXISTS` line that starts a
+    // table. The header and SET lines before the first table always ride with chunk 1.
+    $is_table_start = (strpos($line, 'DROP TABLE IF EXISTS `') === 0 && $chunk_tables > 0);
+    if ($chunk_bytes > 0 && $is_table_start && ($stream_pos - $chunk_offset) >= $chunk_bytes) {
+        $chunk_done = false;
+        $next_offset = $stream_pos;
+        break;
+    }
+    if (strpos($line, 'DROP TABLE IF EXISTS `') === 0) { $chunk_tables++; }
     fwrite($out, $line);
+    $stream_pos += $line_len;
 }
-fwrite($out, "\nSET FOREIGN_KEY_CHECKS=1;\n");
+if ($chunk_done) {
+    fwrite($out, "\nSET FOREIGN_KEY_CHECKS=1;\n");
+    $next_offset = $stream_pos;
+}
 gzclose($gz);
 fclose($out);
 @unlink($tmp_gz);
@@ -359,5 +408,8 @@ echo json_encode(array(
     'method'    => $method_used,
     'sql_bytes' => $sql_len,
     'errors'    => $import_errors,
+    'offset'    => $chunk_offset,
+    'next_offset' => $next_offset,
+    'done'      => $chunk_done,
     'timestamp' => date('c'),
 ));
