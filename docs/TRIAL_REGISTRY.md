@@ -1,6 +1,6 @@
 # Fleet trial registry (R6)
 
-Generated 2026-12-25T21:50:46Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (931 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
+Generated 2026-12-25T22:02:43Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (933 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
 
 Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED / INSUFFICIENT_DATA. Each row also keeps `raw_verdict` from its source in the JSON. `n/a` means the source did not report that field; nothing is estimated.
 
@@ -15,15 +15,15 @@ Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PA
 | agent_tabs | 8 |
 | audit3_ledger | 65 |
 | edge_rounds | 835 |
-| live_lab | 16 |
+| live_lab | 18 |
 | registered_forward | 3 |
-| **total** | **931** |
+| **total** | **933** |
 
 | verdict | rows |
 |---|---:|
 | PROVEN | 0 |
 | FORWARD | 2 |
-| NOT_PROVEN | 105 |
+| NOT_PROVEN | 107 |
 | KILLED | 757 |
 | PARKED | 0 |
 | INSUFFICIENT_DATA | 67 |
@@ -34,7 +34,7 @@ Input snapshots (sha256[:16]):
 - `edge_rounds_registry_2026-12-15.jsonl` a61343e9a04f760c (336063 bytes)
 - `edge_rounds_summary_2026-12-15.json` 32db803c83a93315 (585 bytes)
 - `live_lab_trials_2026-12-24.json` c65a80d9911e7a0c (11687 bytes)
-- `live_lab_trials_2026-12-25.json` e7b907c57a3d7526 (10586 bytes)
+- `live_lab_trials_2026-12-25.json` 01ecd489b07676ac (12203 bytes)
 - `registered_forward_2026-12-15.json` 0c79dc28dcede94e (2665 bytes)
 - `audit3_ledger.json` 33a6f3cc3d2b5a75 (747541 bytes)
 
@@ -157,6 +157,8 @@ Trials run by the live lab that the 2026-12-15 inputs do not carry, from the dat
 | H196 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 196 / H196: DRAWDOWN-FILTER SPY/TLT (monthly decisions, long-only, always invested, zero parameters), daily | CROSS:dd252-spy-tlt | 2248 | n/a (not reported by source; gate-based verdict, only a PASS) | NOT_PROVEN | research/h196/h196_results.json (goldmine); book net SR +0.6924 vs EW 50/50 SPY/TLT +0.5987; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify_h196 31/31 OK; OOS 2248 bars | Live-lab trial 196 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. Family CROSS:dd252-spy-tlt closes. |
 | H197 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 197 / H197: SPY/TLT CORRELATION-REGIME SWITCH (monthly decisions, long-only, always invested, zero parameters), daily | CROSS:corrsign-spy-tlt | 2248 | n/a (not reported by source; gate-based verdict, 0 of 4 gates pass) | NOT_PROVEN | research/h197/h197_results.json (goldmine); book net SR +0.4357 vs EW 50/50 SPY/TLT +0.5987; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h197 31/31 OK; OOS 2248 bars | Live-lab trial 197 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. Family CROSS:corrsign-spy-tlt closes. |
 | H198 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 198 / H198: SECTOR DISPERSION SWITCH SPY/TLT (monthly decisions, long-only, always invested, zero parameters), daily | CROSS:dispersion-spy-tlt | 2248 | n/a (not reported by source; gate-based verdict, 0 of 4 gates pass) | NOT_PROVEN | research/h198/h198_results.json (goldmine); book net SR +0.3817 vs EW 50/50 SPY/TLT +0.5987; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h198 32/32 OK; OOS 2248 bars | Live-lab trial 198 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. Family CROSS:dispersion-spy-tlt tested once; no variant queued. |
+| H199 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 199 / H199: EQUITY6 MOMENTUM TOP-2: top-2 of 6 mega-cap stocks by 6-month (126-day) return, equal weight, monthly, long-only, always invested, daily | EQUITY6:momentum-top2 | 2248 | n/a (not reported by source; gate-based verdict, only a PASS) | NOT_PROVEN | research/h199/h199_results.json (goldmine); book net SR +1.0736 vs EW-6 basket +1.0800; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify_h199 36/36 OK; OOS 2248 bars | Live-lab trial 199 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. Family EQUITY6:momentum-top2 closes. |
+| H200 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 200 / H200: EQUITY6 LOW-VOLATILITY TOP-2: bottom-2 of 6 mega-cap stocks by 28-day realised volatility, equal weight, monthly, long-only, always invested, daily | EQUITY6:lowvol-top2 | 2248 | n/a (not reported by source; gate-based verdict, only a PASS) | NOT_PROVEN | research/h200/h200_results.json (goldmine); book net SR +0.9677 vs EW-6 basket +1.0800; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify_h200 36/36 OK; OOS 2248 bars | Live-lab trial 200 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. Family EQUITY6:lowvol-top2 closes. |
 
 ## Edge-harness rounds (hash-chained trial registry)
 
