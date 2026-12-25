@@ -423,6 +423,49 @@ def test_pick_restore_target_reports_an_unknown_requested_table(tmp_path):
         raise AssertionError("a table absent from the manifest must be refused")
 
 
+def test_pick_shard_restore_target_returns_first_shard_of_a_split_table(tmp_path):
+    # A dump of nothing but one split table (the at_local_picks / bt_backtest_trades shape)
+    # has no single-file target, so the smoke restore has to take a shard by name.
+    man = _manifest(tmp_path, "a", {
+        "big.part001.sql.gz": {"table": "big", "rows": 10, "file": "db__big/p1.gz", "bytes": 10},
+        "big.part002.sql.gz": {"table": "big", "rows": 5, "file": "db__big/p2.gz", "bytes": 10},
+    })
+    manifests = drc.load_manifests([str(man)])
+    try:
+        drc.pick_restore_target(manifests, None)
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError("a sharded-only dump must have no default single-file target")
+    outdir, db, table, entry = drc.pick_shard_restore_target(manifests, "big")
+    assert (db, table) == ("db", "big")
+    assert entry["rows"] == 10
+    assert drc.pick_shard_restore_target(manifests, "other") is None
+
+
+def test_main_falls_back_to_shard_table_when_no_single_file_table(tmp_path, monkeypatch, capsys):
+    man = _manifest(tmp_path, "a", {
+        "big.part001.sql.gz": {"table": "big", "rows": 10, "file": "db__big/p1.gz", "bytes": 10},
+    })
+    seen = {}
+
+    def fake_start(image):
+        return "c", "pw"
+
+    def fake_restore(outdir, db, table, entry, container, pw, timeout, shard=False):
+        seen.update(table=table, shard=shard, rows=entry["rows"])
+        return True, "ok"
+
+    monkeypatch.setattr(drc, "start_scratch", fake_start)
+    monkeypatch.setattr(drc, "restore_one", fake_restore)
+    monkeypatch.setattr(drc, "sh", lambda args: None)
+    monkeypatch.setattr(sys, "argv", ["db_dump_restore_check.py", "--outdir", str(man),
+                                        "--shard-table", "big", "--image", "mysql:8.0"])
+    assert drc.main() == 0
+    assert seen == {"table": "big", "shard": True, "rows": 10}
+    assert "smoke-restoring the first shard of big" in capsys.readouterr().out
+
+
 class _Args:
     def __init__(self, **kw):
         self.host = "h"
