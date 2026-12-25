@@ -91,6 +91,27 @@ def test_login_email_verifies_the_secret_in_php():
     )
 
 
+def test_ensure_tables_sql_is_mariadb_compatible():
+    # torontoevent.net (GoDaddy) runs MariaDB 10.11.20, not MySQL 8. The CREATE TABLE
+    # batch used MySQL 8's utf8mb4_0900_ai_ci; MariaDB rejects it with "Unknown
+    # collation" on every includer before IF NOT EXISTS can skip the DDL. With PHP
+    # 8.3's default mysqli strict mode that exception is an empty HTTP 500
+    # (ft_test_db.php, login.php, save_creators.php all include this file). Home-148.
+    src = _read("ensure_tables.php")
+    assert "utf8mb4_0900_ai_ci" not in src, (
+        "ensure_tables.php uses the MySQL-8-only collation utf8mb4_0900_ai_ci; "
+        "MariaDB (torontoevent.net) throws Unknown collation on every includer"
+    )
+    assert "COLLATE=utf8mb4_unicode_ci" in src
+
+
+def test_db_connect_disables_mysqli_exceptions():
+    # PHP 8.1+ mysqli throws mysqli_sql_exception on any query error unless
+    # mysqli_report(MYSQLI_REPORT_OFF) is set; the endpoints assume false returns.
+    code = "\n".join(line.split("//")[0] for line in _read("db_connect.php").splitlines())
+    assert "mysqli_report(MYSQLI_REPORT_OFF);" in code
+
+
 def test_deploy_workflow_ships_the_login_endpoints():
     # login.php and login_email.php were in NO upload list, so the copies served by
     # /fc/api/ only arrived through the site-wide mirror and carried stale code.

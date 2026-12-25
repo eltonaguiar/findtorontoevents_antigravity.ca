@@ -39,7 +39,7 @@ $sql_creators = "CREATE TABLE IF NOT EXISTS `creators` (
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci";
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
 $conn->query($sql_creators);
 
 $sql_user_lists = "CREATE TABLE IF NOT EXISTS `user_lists` (
@@ -47,7 +47,7 @@ $sql_user_lists = "CREATE TABLE IF NOT EXISTS `user_lists` (
   `creators` longtext,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`user_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci";
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
 $conn->query($sql_user_lists);
 
 $sql_users = "CREATE TABLE IF NOT EXISTS `users` (
@@ -58,7 +58,7 @@ $sql_users = "CREATE TABLE IF NOT EXISTS `users` (
   `display_name` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `email` (`email`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci";
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
 $conn->query($sql_users);
 
 $sql_user_saved_events = "CREATE TABLE IF NOT EXISTS `user_saved_events` (
@@ -67,7 +67,7 @@ $sql_user_saved_events = "CREATE TABLE IF NOT EXISTS `user_saved_events` (
   `event_data` longtext,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`user_id`,`event_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci";
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
 $conn->query($sql_user_saved_events);
 
 // FriendTracker tables
@@ -93,7 +93,7 @@ $sql_friendt_friends = "CREATE TABLE IF NOT EXISTS `friendt_friends` (
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `user_id` (`user_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci";
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
 $conn->query($sql_friendt_friends);
 
 $sql_friendt_hangouts = "CREATE TABLE IF NOT EXISTS `friendt_hangouts` (
@@ -107,7 +107,7 @@ $sql_friendt_hangouts = "CREATE TABLE IF NOT EXISTS `friendt_hangouts` (
   PRIMARY KEY (`id`),
   KEY `friend_id` (`friend_id`),
   KEY `user_id` (`user_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci";
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
 $conn->query($sql_friendt_hangouts);
 
 $sql_friendt_events = "CREATE TABLE IF NOT EXISTS `friendt_events` (
@@ -125,7 +125,7 @@ $sql_friendt_events = "CREATE TABLE IF NOT EXISTS `friendt_events` (
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `user_id` (`user_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci";
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
 $conn->query($sql_friendt_events);
 
 // Test-user seeding removed: production must not create accounts with known
