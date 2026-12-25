@@ -176,9 +176,17 @@ jobs:
           echo "::warning title=live_spike_trading::artifact spike_trading_results.json missing - nothing to stage"
         fi
         git add LIVE_TRADING_RESULTS.md || true
-        git add data/spike_trader_active.json || true
+        # data/spike_trader_active.json is written by the export step above; when that
+        # step succeeds the file exists, so a failed add must fail this step.
+        git add data/spike_trader_active.json
 
-        git diff --cached --quiet || git commit -m "Live spike trading update - $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]" || echo "No changes"
+        if git diff --cached --quiet; then
+          echo "No changes to commit"
+        else
+          # A failed commit must fail the step. The old `|| echo "No changes"` printed
+          # "No changes" for a real commit error, and the push below then shipped nothing.
+          git commit -m "Live spike trading update - $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
+        fi
 
         bash .github/scripts/safe_push.sh
 
