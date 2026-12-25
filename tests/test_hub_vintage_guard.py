@@ -253,3 +253,48 @@ def test_stale_paths_includes_extra_json_file(tmp_path):
     assert result.returncode == 0, result.stderr
     listed = {line.strip() for line in result.stdout.splitlines() if line.strip()}
     assert listed == set(FAMILY) | {extra_rel}
+
+
+def test_json_file_that_reverts_rows_is_stale_even_with_an_equal_stamp(tmp_path):
+    """Measured 2026-12-24: copy-trader commit 51f8bef9671c overlaid a 36-minute-stale
+    active_picks.json, hiding 19 rows another producer had added and resurrecting 26
+    it had deleted. Both copies agreed on the newest last_checked, so the marker-max
+    comparison passed the reversion; the row set is what reveals it."""
+    worker = seed_remote(tmp_path)
+    rel = "alpha_engine/data/active_picks.json"
+    path = worker / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    fresh = "2026-12-24T21:20:00+00:00"
+    old = "2026-12-24T19:03:36+00:00"
+
+    def rows(ids, scanner, stamp):
+        return [{"id": i, "scanner": scanner, "last_checked": stamp} for i in ids]
+
+    origin_rows = rows(["ct-%02d" % i for i in range(48)], "copy_trader", fresh) + \
+        rows(["tr-%02d" % i for i in range(19)], "trial_runner", fresh)
+    path.write_text(json.dumps(origin_rows), encoding="utf-8")
+    git(worker, "add", "--", rel)
+    git(worker, "commit", "-m", "origin: 93 rows")
+    git(worker, "push", "origin", "main")
+
+    # Stale working tree: the 26 deleted ATR rows are back, the 19 new rows absent.
+    stale_rows = rows(["ct-%02d" % i for i in range(48)], "copy_trader", fresh) + \
+        rows(["atr-%02d" % i for i in range(25)], "atr_percentile_gate_scanner", old) + \
+        rows(["atr-25"], "atr_percentile_gate_scanner", "2026-12-24T21:10:00+00:00")
+    path.write_text(json.dumps(stale_rows), encoding="utf-8")
+    write_family(worker, fresh, 106791)  # hub current: only the extra file reverts
+
+    result = run_guard(worker, "--stale-paths", "--json-file", rel)
+
+    assert result.returncode == 0, result.stderr
+    assert rel in result.stdout.split()
+    assert "drops 19 row(s)" in result.stderr
+    assert "resurrects 26 row(s)" in result.stderr
+
+    # A copy that only ADDS rows (no losses) is a legitimate newer publisher.
+    grown = origin_rows + rows(["new-%02d" % i for i in range(5)], "copy_trader", fresh)
+    path.write_text(json.dumps(grown), encoding="utf-8")
+    result = run_guard(worker, "--stale-paths", "--json-file", rel)
+    assert result.returncode == 0, result.stderr
+    assert rel not in result.stdout.split()
