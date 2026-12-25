@@ -12,16 +12,30 @@ def test_rows_have_fields_and_taxonomy():
         for k in ("agent", "hypothesis", "family", "n", "dsr", "verdict", "source"):
             assert k in r and str(r[k]).strip(), (k, r)
         assert r["verdict"] in allow, r["verdict"]
-    assert d["counts"]["total_rows"] == len(d["rows"])
-    assert d["counts"]["ledger_tested_cells"] == 65
-    assert d["counts"]["edge_rounds_rows"] == 835
+    counts = d["counts"]
+    # internal consistency: the counts must describe the rows they were built
+    # from, never a remembered number. The registry is regenerated whenever the
+    # input snapshots change, so today's totals are not an invariant.
+    assert counts["total_rows"] == len(d["rows"])
+    assert sum(counts["by_source_group"].values()) == counts["total_rows"], (
+        sum(counts["by_source_group"].values()), counts["total_rows"])
+    assert sum(counts["by_verdict"].values()) == counts["total_rows"]
+    # one named counter per single-source group: each must agree with the group
+    # it counts (a counter that drifts from its group is the defect this guards)
+    for name, group in (("ledger_tested_cells", "audit3_ledger"),
+                        ("agent_tab_rows", "agent_tabs"),
+                        ("registered_forward_rows", "registered_forward"),
+                        ("edge_rounds_rows", "edge_rounds")):
+        assert counts[name] == counts["by_source_group"].get(group, 0), (
+            name, counts[name], group, counts["by_source_group"].get(group))
     # dated live-lab snapshot: one row per trial the live lab ran that the
-    # 2026-12-15 inputs do not carry (H116-H121, plus H122 and the H123
-    # correction trial).
-    assert d["counts"]["live_lab_rows"] == 8
-    assert d["counts"]["by_source_group"]["live_lab"] == 4
+    # 2026-12-15 inputs do not carry. Snapshot rows keep their own source_group
+    # when one is set (the H116-H119 collision groups), so live_lab_rows may be
+    # larger than the live_lab group; it can never be smaller.
     live = [r for r in d["rows"] if r.get("source_group") == "live_lab"]
-    assert len(live) == 4
+    assert counts["by_source_group"].get("live_lab", 0) == len(live)
+    assert len(live) <= counts["live_lab_rows"] <= counts["total_rows"], (
+        len(live), counts["live_lab_rows"], counts["total_rows"])
     for r in live:
         assert r["verdict"] in allow, r["verdict"]
         assert r["n"] and r["dsr"] and r["source"]
@@ -29,7 +43,10 @@ def test_rows_have_fields_and_taxonomy():
     # H116-H119 ID-collision note reaches the registry
     assert all(r.get("hypothesis_id") for r in live)
     assert all(r.get("note") for r in live)
-    by_id = {r.get("hypothesis_id"): r for r in d["rows"] if r.get("hypothesis_id")}
+    by_id = {}
+    for r in d["rows"]:
+        if r.get("hypothesis_id"):
+            by_id.setdefault(r["hypothesis_id"], r)
     collided = [by_id[h] for h in ("H116", "H117", "H118", "H119")]
     assert all("collide" in (r.get("note") or "").lower() for r in collided), [r.get("note") for r in collided]
     # H122 carries a correction_note (collapsed arms); H123 is the correction trial
@@ -41,7 +58,7 @@ def test_rows_have_fields_and_taxonomy():
     m = re.search(r"\| source group \| rows \|(.*?)\| \*\*total\*\*", md, re.S)
     assert m, "Counts table not found"
     nums = [int(x) for x in re.findall(r"\| [^|]+ \| (\d+) \|", m.group(1))]
-    assert sum(nums) == d["counts"]["total_rows"], (sum(nums), d["counts"]["total_rows"])
+    assert sum(nums) == counts["total_rows"], (sum(nums), counts["total_rows"])
     assert "live_lab" in m.group(1)
     assert "Live-lab trials" in md
 
