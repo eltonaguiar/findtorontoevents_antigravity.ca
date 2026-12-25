@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 434 (parse errors: 0)
-- aggregate score: 98.9/100
+- aggregate score: 99.1/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -34,18 +34,18 @@ _None._
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
 | ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| Auto-Shutdown Source Monitor | 90 |
-| FINDTORONTOEVENTS.CA Database Backups | 90 |
-| DB Sync: findtorontoevents.ca  torontoevent.net | 90 |
-| Deploy findtorontoevents.ca core site | 90 |
-| Ops - retire oversized docroot files (dry-run by default) | 90 |
-| Ops - htaccess audit (read-only) | 90 |
-| Secret rotation check (declared expiry) | 90 |
-| Statistical Rigor Validation - Thousands of Signals | 90 |
-| Workflow lint (actionlint) | 90 |
+| CI Tests | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
+| Hourly Master Picks to Discord | 91 |
+| Prediction Market Agents | 91 |
+| Spike Scanner | 91 |
+| AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
+| ALPHA ENGINE - ETF Emitter | 94 |
+| ALPHA ENGINE Gainer Capture (15min) | 94 |
+| Commodities Agent | 94 |
+| Deploy Vetted Master-Picks | 94 |
 
 ## Advisory findings (P2)
 
