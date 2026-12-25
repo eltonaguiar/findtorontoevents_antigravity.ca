@@ -58,13 +58,31 @@ jobs:
       - name: Commit results
         if: steps.changes.outputs.changed == 'true'
         run: |
+          set -uo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -f alpha_engine/data/precursor_picks.json 2>/dev/null || true
-          git add -f alpha_engine/data/precursor_history.json 2>/dev/null || true
-          git add -f alpha_engine/data/active_picks.json 2>/dev/null || true
+          # 2026-12-25: every `git add ... || true` and the `git commit ... || echo
+          # "No changes to commit"` here could hide a REAL failure: the step stayed
+          # green, safe_push.sh then exited 0 with nothing to push, and the scan
+          # output was silently lost (issue #2774). A missing file is now named and a
+          # failed commit fails the job.
+          missing=0
+          for f in alpha_engine/data/precursor_picks.json alpha_engine/data/precursor_history.json alpha_engine/data/active_picks.json; do
+            if [ -f "$f" ]; then
+              git add -f "$f" || { echo "::error title=winner-pattern::git add failed for $f"; exit 1; }
+            else
+              echo "::warning title=winner-pattern::expected output $f does not exist"
+              missing=$((missing + 1))
+            fi
+          done
           TIMESTAMP=$(date -u +"%Y-%m-%d %H:%M UTC")
-          PICK_COUNT=$(python3 -c "import json; d=json.load(open('alpha_engine/data/precursor_picks.json')); print(len(d))" 2>/dev/null || echo "0")
-          git diff --cached --quiet || git commit -m "Winner pattern scan ${TIMESTAMP} - ${PICK_COUNT} picks [skip ci]" || echo "No changes to commit"
+          PICK_COUNT=$(python3 -c "import json; d=json.load(open('alpha_engine/data/precursor_picks.json')); print(len(d))" 2>/dev/null) \
+            || { echo "::warning title=winner-pattern::cannot read precursor_picks.json - the commit message omits the pick count"; PICK_COUNT="?"; }
+          if git diff --cached --quiet; then
+            echo "::warning title=winner-pattern::check-for-changes said changed=true but nothing is staged (missing files: $missing) - nothing to commit"
+            exit 0
+          fi
+          git commit -m "Winner pattern scan ${TIMESTAMP} - ${PICK_COUNT} picks [skip ci]" \
+            || { echo "::error title=winner-pattern::commit failed - the scan output was NOT committed"; exit 1; }
           bash .github/scripts/safe_push.sh
 
