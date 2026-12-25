@@ -12,11 +12,16 @@ Two defects are pinned here.
 2. The gate never asked whether a source was still emitting picks, so a shut-down
    source kept failing CI forever. Dead sources now get RETIRED and must never
    reach HARD_STOP, because the workflow fails the build on `grep HARD_STOP`.
+
+3. Issue #2620: CLOSED_STATUSES omitted TIME_EXIT, which is 85.6% of the live
+   closed rows, so the verdict and the --diagnose windows were computed on the
+   minority of closes that hit a bracket. TIME_EXIT is now a closed status.
 """
 from __future__ import annotations
 
 import math
 import random
+import re
 import statistics
 import sys
 from datetime import datetime, timedelta, timezone
@@ -795,21 +800,25 @@ def test_strategy_breakdown_covers_the_window_it_explains():
 
 def test_status_mix_separates_a_resolver_artifact(capsys):
     """The fixture below is the mix measured on live trading_picks for
-    non_crypto_consensus on 2026-12-24, not an invented one: its gate-counted
-    last 100 closes are LOST n=99 (0 wins) and TP_HIT n=1 (1 win), and no third
-    status appears. A win rate over those closes is a statement about how the
-    resolver labelled 99 losses, so the mix - not the WR - is what tells a
-    reader whether the number is an edge or a label."""
-    rows = [{"status": "LOST", "n": 99, "avg_pnl_pct": -0.1362, "wins": 0},
+    non_crypto_consensus on 2026-12-25 after TIME_EXIT entered the gate: its
+    last 100 closes are TIME_EXIT n=98 (0 wins, net 0%), LOST n=1 (0 wins,
+    -3.47%) and TP_HIT n=1 (1 win, +4.52%). Before #2620 the same window was
+    LOST n=99 + TP_HIT n=1 over nine scattered days across seven months. A win
+    rate over those closes is a statement about how the resolver labelled them,
+    so the mix - not the WR - is what tells a reader whether the number is an
+    edge or a label."""
+    rows = [{"status": "TIME_EXIT", "n": 98, "avg_pnl_pct": 0.0, "wins": 0},
+            {"status": "LOST", "n": 1, "avg_pnl_pct": -3.4668, "wins": 0},
             {"status": "TP_HIT", "n": 1, "avg_pnl_pct": 4.52, "wins": 1}]
     rep = mon.diagnose_source(FakeDB({"s": DEAD_SOURCE[:100]}, statuses={"s": rows}).cursor(),
                               "s")
-    assert [s["status"] for s in rep["statuses"]] == ["LOST", "TP_HIT"]
-    assert rep["statuses"][1]["wr"] == 1.0
+    assert [s["status"] for s in rep["statuses"]] == ["TIME_EXIT", "LOST", "TP_HIT"]
     assert rep["statuses"][0]["wr"] == 0.0
+    assert rep["statuses"][2]["wr"] == 1.0
     mon.print_diagnosis([rep])
     out = capsys.readouterr().out
-    assert "by status: LOST n=99 WR=0% net=-0.14%, TP_HIT n=1 WR=100% net=+4.52%" in out
+    assert ("by status: TIME_EXIT n=98 WR=0% net=+0.00%, LOST n=1 WR=0% net=-3.47%, "
+            "TP_HIT n=1 WR=100% net=+4.52%") in out
 
 
 def test_status_mix_covers_the_window_it_explains():
@@ -856,3 +865,79 @@ def test_strategy_breakdown_is_optional(monkeypatch, capsys):
     assert "Unknown column 'strategy'" in capsys.readouterr().err
     mon.print_diagnosis([rep])
     assert "by strategy" not in capsys.readouterr().out
+
+
+# ---- issue #2620: TIME_EXIT is a close -------------------------------------
+# Live trading_picks has exactly five closed statuses - TIME_EXIT, TP_HIT, LOST,
+# SL_HIT, EXPIRED - and TIME_EXIT is 85.6% of them. The query under test filters
+# rows by the status list embedded in its SQL, so these tests only pass if the
+# SQL the monitor actually builds includes TIME_EXIT.
+
+def _status_list(sql):
+    """The status literals in a `status [NOT] IN (...)` clause of a query."""
+    m = re.search(r"status\s+(?:NOT\s+)?IN\s*\(([^)]*)\)", sql)
+    assert m, f"no status IN clause in: {sql}"
+    return set(re.findall(r"'([^']+)'", m.group(1)))
+
+
+class _StatusFilteringCursor:
+    """Emulates the SQL status filter: returns only rows whose status the query
+    asks for. If a query omits TIME_EXIT, TIME_EXIT rows vanish, as in MySQL."""
+
+    def __init__(self, rows):
+        self.all_rows = rows
+        self.rows = []
+
+    def execute(self, sql, params=None):
+        allowed = _status_list(sql)
+        if "GROUP BY strategy" in sql:
+            self.rows = []
+        elif "GROUP BY status" in sql:
+            buckets = {}
+            for r in self.all_rows:
+                if r["status"] not in allowed:
+                    continue
+                b = buckets.setdefault(r["status"], [0, 0.0, 0])
+                b[0] += 1
+                b[1] += float(r["pnl_pct"])
+                b[2] += 1 if float(r["pnl_pct"]) > 0 else 0
+            self.rows = [{"status": s, "n": v[0], "avg_pnl_pct": v[1] / v[0], "wins": v[2]}
+                         for s, v in buckets.items()]
+        else:
+            self.rows = [r for r in self.all_rows if r["status"] in allowed]
+
+    def fetchall(self):
+        return self.rows
+
+
+def test_time_exit_is_a_closed_status_in_every_monitor_query():
+    """#2620 regression: the verdict, the strategy breakdown, the status mix and
+    the open-exposure query must share one closed-status set and it must include
+    TIME_EXIT, the status that carries 85.6% of live closes."""
+    assert "TIME_EXIT" in mon.CLOSED_STATUSES
+    expected = set(mon.CLOSED_STATUSES)
+    for name in ("DIAGNOSIS_SQL", "STRATEGY_SQL", "STATUS_SQL", "OPEN_SQL"):
+        assert _status_list(getattr(mon, name)) == expected, name
+    assert "'TIME_EXIT'" in mon._CLOSED_IN
+
+
+def test_time_exit_closes_are_counted_in_verdict_and_diagnosis():
+    """A source whose closes are TIME_EXIT must be judged on them: before #2620
+    these rows were filtered out of DIAGNOSIS_SQL and the source read NO_DATA."""
+    now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+    # Newest first, all within one hour so the 100-row window is the sample.
+    rows = [{"status": "TIME_EXIT", "pnl_pct": p * 100.0,
+             "closed_at": now - timedelta(minutes=i)}
+            for i, p in enumerate([-0.012] * 80 + [0.03] * 20)]
+    res = check_source(_StatusFilteringCursor(rows), "non_crypto_consensus", now=now)
+    assert res["status"] != "NO_DATA"
+    assert res["n"] == 100
+    assert res["wr"] == pytest.approx(0.2)
+
+    diag = mon.diagnose_source(_StatusFilteringCursor(rows), "non_crypto_consensus",
+                               now=now)
+    assert diag["windows"][0]["n"] == 100
+    assert diag["windows"][0]["wr"] == pytest.approx(0.2)
+    assert [w["n"] for w in diag["windows"]] == [100, 30, 10]
+    assert sum(s["n"] for s in diag["statuses"]) == 100
+    assert [s["status"] for s in diag["statuses"]] == ["TIME_EXIT"]
