@@ -15,7 +15,7 @@ permissions:
 jobs:
   track:
     runs-on: ubuntu-latest
-    timeout-minutes: 10  # 5 min could not fit safe_commit_push.sh's 360 s retry budget (#2120)
+    timeout-minutes: 10  # 5 min could not fit the 360 s push budget (#2120); the commit step is now capped at 3 min
 
     steps:
       - name: Checkout
@@ -42,7 +42,35 @@ jobs:
         run: python -m alpha_engine.low_score_tracker
 
       - name: Commit tracking data
+        shell: bash
+        # A hang has to fail this step named, in ~3 minutes, instead of eating the job budget.
+        timeout-minutes: 3
+        env:
+          # Bounded index-only commit path (the same shape as the forward trackers /
+          # strategy-perf rebuild). The previous shape called safe_commit_push.sh with
+          # no overrides: the default non-index flow does a blobless fetch + rebase pull +
+          # merge fallback on this ~6 GB tree while main takes a commit every few seconds.
+          # Every attempt burned 120 s + 75 s + 75 s and exhausted the default 360 s
+          # budget before a single push:
+          #   run 51791237877 (2026-12-25 13:18Z, main 81f5708e):
+          #     blobless fetch failed after 120s (cap 120s): trying rebase pull
+          #     rebase pull failed rc=124 after 75s (cap 75s): trying merge strategy
+          #     merge pull failed rc=124 after 75s (cap 75s): no integrate strategy left
+          #     ##[error]Commit/push budget 360s exhausted before backoff; aborting
+          #   same failure: run 51593260612 (2026-12-24 13:18Z), 51032468048 (2026-12-22 10:19Z)
+          # SAFE_COMMIT_INDEX_ONLY=1 never rebases or merges the working tree: it fetches
+          # origin's tip blobless (~2 MB), builds the commit whose parent is that tip and
+          # whose tree is origin's tree with only the listed files replaced, and pushes.
+          # A lost race costs one cheap fetch plus an index rewrite (seconds). Target
+          # branch: SAFE_PUSH_BRANCH, else GITHUB_REF_NAME on a dispatch, else main.
+          SAFE_COMMIT_INDEX_ONLY: "1"
+          SAFE_COMMIT_MAX_RETRIES: "4"
+          SAFE_COMMIT_INITIAL_JITTER_MAX: "0"
+          MAX_TOTAL_SECONDS: "120"
+          GIT_NET_TIMEOUT: "45"
+          GH_PAT: ${{ secrets.GH_PAT }}
         run: |
+          set -euo pipefail
           bash .github/scripts/safe_commit_push.sh \
             "chore(low-score-tracker): hourly snapshot [skip ci]" \
             alpha_engine/data/low_score_tracking.json \
