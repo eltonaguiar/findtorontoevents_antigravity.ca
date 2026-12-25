@@ -1,0 +1,320 @@
+name: ZZ temp Home-113 fix - favcreators .htaccess (FTP write)
+
+# TEMPORARY one-off workflow for Home-113. Lives only on the worker branch,
+# never on main. Delete the branch after the result is recorded on the card.
+#
+# Removes the mod_security2 stanza below from BOTH live files:
+#   50webs:  /findtorontoevents.ca/favcreators/.htaccess
+#   GoDaddy: /favcreators/.htaccess
+#
+#   # Disable ModSecurity - remove ALL rules
+#   # Required for Google OAuth callback (URL-encoded params trigger WAF)
+#   <IfModule mod_security2.c>
+#     SecRuleRemoveById 1-999999
+#   </IfModule>
+#
+# GoDaddy Apache rejects SecRuleRemoveById at directory level at config-merge
+# time, so every URL under /favcreators/ answers cPanel's 500 "server
+# misconfigured". 50webs does not 500 on it, but mirror-site.yml mirrors the
+# 50webs tree onto GoDaddy, so both copies must lose the stanza.
+#
+# Safety: the original bytes are backed up next to each file as
+# `.htaccess.bak-20261225`; nothing is deleted; nothing else is changed.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/zz_tmp_home113_fix_htaccess.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zz-tmp-home113-fix-htaccess
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: HTTP probe (BEFORE)
+        env:
+          LABEL: before
+        run: |
+          set +e
+          UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          echo "date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          for URL in \
+            "https://torontoevent.net/favcreators/api/db_test.php" \
+            "https://torontoevent.net/favcreators/index.html" \
+            "https://torontoevent.net/Favcreators/" \
+            "https://torontoevent.net/favcreators/" \
+            "https://torontoevent.net/favcreators/api/status.php" \
+            "https://torontoevent.net/fc/api/status.php" \
+            "https://findtorontoevents.ca/favcreators/api/db_test.php" \
+            "https://findtorontoevents.ca/fc/api/status.php"; do
+            for attempt in 1 2 3; do
+              rm -f /tmp/body /tmp/hdr
+              out=$(curl -sS -m 30 -A "$UA" -D /tmp/hdr -o /tmp/body -w '%{http_code} %{time_total} %{size_download} %{content_type}' "$URL" 2>&1)
+              rc=$?
+              title=$(tr -d '\r' < /tmp/body 2>/dev/null | grep -oiE "<title>[^<]*</title>" | head -1)
+              markers=$(tr -d '\r' < /tmp/body 2>/dev/null | grep -oiE "server misconfigured|WebMaster|One moment, please|cPanel" | sort -u | tr '\n' ',' )
+              head=$(head -c 160 /tmp/body 2>/dev/null | tr -d '\r\n')
+              echo "[$LABEL attempt $attempt] $URL | curl_rc=$rc | $out | $title | markers=$markers"
+              if [ -n "$head" ]; then echo "    body_head: $head"; fi
+              if ! echo "$title" | grep -qi "One moment, please"; then break; fi
+              sleep 12
+            done
+          done
+
+      - name: FTP backup + strip mod_security2 stanza + readback
+        env:
+          SW_HOST: ${{ secrets.FTP_HOST }}
+          SW_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
+          SW_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
+          GD_HOST: ${{ secrets.FTPGODADDYHOST_TE_DOTNET }}
+          GD_USER: ${{ secrets.FTPGODADDYUSER }}
+          GD_PASS: ${{ secrets.FTPGODADDYPASS }}
+        run: |
+          python3 - <<'PYEOF'
+          import ftplib, hashlib, os, ssl, sys, time
+
+          BAK_NAME = ".htaccess.bak-20261225"
+          TARGETS = [
+              ("50webs",  os.environ.get("SW_HOST", ""), os.environ.get("SW_USER", ""),
+               os.environ.get("SW_PASS", ""), "/findtorontoevents.ca/favcreators/.htaccess"),
+              ("godaddy", os.environ.get("GD_HOST", ""), os.environ.get("GD_USER", ""),
+               os.environ.get("GD_PASS", ""), "/favcreators/.htaccess"),
+          ]
+
+          def sha(b):
+              return hashlib.sha256(b).hexdigest()
+
+          def connect(host, user, pwd, label):
+              if not (host and user and pwd):
+                  raise RuntimeError(f"[{label}] missing FTP secrets")
+              last = None
+              for attempt in range(1, 4):
+                  # FTPS (explicit TLS + protected data) first; the same account's
+                  # read-only probes used plain FTP, and deploy-fc-* uses plain FTP,
+                  # so fall back to plain FTP when TLS is refused.
+                  for mode in ("ftps", "ftp"):
+                      try:
+                          if mode == "ftps":
+                              ctx = ssl.create_default_context()
+                              ctx.check_hostname = False
+                              ctx.verify_mode = ssl.CERT_NONE
+                              f = ftplib.FTP_TLS(context=ctx, timeout=45)
+                              f.connect(host, 21)
+                              f.login(user, pwd)
+                              f.prot_p()
+                          else:
+                              f = ftplib.FTP(timeout=45)
+                              f.connect(host, 21)
+                              f.login(user, pwd)
+                          print(f"[{label}] connected via {mode} attempt {attempt}")
+                          return f
+                      except Exception as e:
+                          last = e
+                          print(f"[{label}] {mode} attempt {attempt}/3 failed: {type(e).__name__}: {e}")
+                  time.sleep(10)
+              raise last
+
+          def retr(f, path):
+              buf = bytearray()
+              f.retrbinary("RETR " + path, buf.extend)
+              return bytes(buf)
+
+          def exists(f, path):
+              try:
+                  return f.size(path) is not None
+              except Exception:
+                  return False
+
+          def strip_modsecurity(raw):
+              """Drop the mod_security2 SecRuleRemoveById stanza plus the comment
+              lines that document it. Byte-preserving for everything else."""
+              text = raw.decode("utf-8", "surrogateescape")
+              lines = text.splitlines(keepends=True)
+              new, removed = [], []
+              i = 0
+              found = False
+              while i < len(lines):
+                  if lines[i].strip().lower() == "<ifmodule mod_security2.c>":
+                      found = True
+                      # immediately preceding comment lines that document this block
+                      start = len(new)
+                      while start > 0 and new[start - 1].lstrip().startswith("#") and any(
+                              k in new[start - 1].lower() for k in ("modsecurity", "securerule", "waf")):
+                          start -= 1
+                      removed.extend(new[start:])
+                      del new[start:]
+                      removed.append(lines[i])
+                      i += 1
+                      depth = 1
+                      while i < len(lines) and depth > 0:
+                          s = lines[i].strip().lower()
+                          if s.startswith("<ifmodule"):
+                              depth += 1
+                          elif s.startswith("</ifmodule>"):
+                              depth -= 1
+                          removed.append(lines[i])
+                          i += 1
+                      # separator blank lines left dangling between the removed
+                      # block and EOF (or the next stanza) are trimmed, at most
+                      # one blank line is kept elsewhere
+                      if i >= len(lines):
+                          while new and new[-1].strip() == "":
+                              new.pop()
+                      continue
+                  new.append(lines[i])
+                  i += 1
+              return "".join(new).encode("utf-8", "surrogateescape"), "".join(removed), found
+
+          failures = []
+          for label, host, user, pwd, path in TARGETS:
+              print("=" * 72)
+              print(f"[{label}] {path}")
+              try:
+                  f = connect(host, user, pwd, label)
+              except Exception as e:
+                  print(f"[{label}] CONNECT FAILED: {e}")
+                  failures.append(label)
+                  continue
+              try:
+                  d = path.rsplit("/", 1)[0]
+
+                  # 1. read original
+                  orig = retr(f, path)
+                  print(f"[{label}] BEFORE: {len(orig)} bytes sha256={sha(orig)}")
+                  print("---- BEGIN ORIGINAL " + path + " ----")
+                  print(orig.decode("utf-8", "replace"), end="" if orig.endswith(b"\n") else "\n")
+                  print("---- END ORIGINAL " + path + " ----")
+
+                  new, removed, found = strip_modsecurity(orig)
+                  if not found:
+                      print(f"[{label}] no mod_security2 stanza present - nothing to strip, no write")
+                      continue
+                  print(f"[{label}] REMOVED {len(removed.encode())} bytes:")
+                  print("---- BEGIN REMOVED ----")
+                  print(removed.decode("utf-8", "replace"), end="" if removed.endswith(b"\n") else "\n")
+                  print("---- END REMOVED ----")
+
+                  # sanity checks before writing anything
+                  if b"SecRuleRemoveById" in new or b"mod_security2" in new:
+                      raise RuntimeError("stripped result still mentions mod_security2/SecRuleRemoveById")
+                  if b"RewriteRule" not in new or len(new) < 20:
+                      raise RuntimeError("stripped result lost the remaining directives")
+                  if new == orig:
+                      raise RuntimeError("no change produced")
+                  print(f"[{label}] AFTER (computed): {len(new)} bytes sha256={sha(new)}")
+                  print("---- BEGIN NEW " + path + " ----")
+                  print(new.decode("utf-8", "replace"), end="" if new.endswith(b"\n") else "\n")
+                  print("---- END NEW " + path + " ----")
+
+                  # 2. backup to .htaccess.bak-20261225 (never overwrite a different backup)
+                  bak_path = d + "/" + BAK_NAME
+                  existing = retr(f, bak_path) if exists(f, bak_path) else None
+                  if existing is not None:
+                      if existing == orig:
+                          print(f"[{label}] backup {bak_path} already exists and matches original ({len(existing)} bytes) - kept")
+                      else:
+                          raise RuntimeError(f"existing backup {bak_path} differs from current original; refusing to overwrite")
+                  else:
+                      f.storbinary("STOR " + bak_path, __import__("io").BytesIO(orig))
+                      back = retr(f, bak_path)
+                      if back != orig:
+                          raise RuntimeError(f"backup readback mismatch: {len(back)} bytes")
+                      print(f"[{label}] BACKUP written: {bak_path} ({len(back)} bytes sha256={sha(back)})")
+
+                  # 3. write the fixed .htaccess
+                  f.storbinary("STOR " + path, __import__("io").BytesIO(new))
+                  print(f"[{label}] STOR {path} ok")
+
+                  # 4. readback verify
+                  back = retr(f, path)
+                  print(f"[{label}] READBACK: {len(back)} bytes sha256={sha(back)} match={back == new}")
+                  print("---- BEGIN READBACK " + path + " ----")
+                  print(back.decode("utf-8", "replace"), end="" if back.endswith(b"\n") else "\n")
+                  print("---- END READBACK " + path + " ----")
+                  if back != new:
+                      raise RuntimeError("readback does not equal the intended content")
+
+                  # 5. directory listing of .htaccess* files
+                  print(f"[{label}] MLSD entries for .htaccess* in {d}:")
+                  lines = []
+                  f.cwd(d)
+                  f.retrlines("MLSD", lines.append)
+                  for line in lines:
+                      if "htaccess" in line.split(";")[-1].lower():
+                          print("   " + line)
+              except Exception as e:
+                  print(f"[{label}] FAILED: {type(e).__name__}: {e}")
+                  failures.append(label)
+              finally:
+                  try:
+                      f.quit()
+                  except Exception:
+                      pass
+
+          # 6. stale docs/api/.htaccess report (read-only, no writes)
+          print("=" * 72)
+          print("[report] GoDaddy /favcreators/docs/api/.htaccess and /favcreators/api/.htaccess (read-only)")
+          try:
+              f = connect(os.environ.get("GD_HOST", ""), os.environ.get("GD_USER", ""),
+                          os.environ.get("GD_PASS", ""), "godaddy")
+              try:
+                  for p in ("/favcreators/docs/api/.htaccess", "/favcreators/api/.htaccess"):
+                      try:
+                          b = retr(f, p)
+                          print(f"[report] {p}: {len(b)} bytes sha256={sha(b)}")
+                          print("---- BEGIN " + p + " ----")
+                          print(b.decode("utf-8", "replace"), end="" if b.endswith(b"\n") else "\n")
+                          print("---- END " + p + " ----")
+                      except Exception as e:
+                          print(f"[report] {p}: RETR failed: {type(e).__name__}: {e}")
+              finally:
+                  try:
+                      f.quit()
+                  except Exception:
+                      pass
+          except Exception as e:
+              print(f"[report] godaddy connect failed: {e}")
+
+          if failures:
+              print("FAILURES:", failures)
+              sys.exit(1)
+          print("ALL TARGETS OK")
+          PYEOF
+
+      - name: HTTP probe (AFTER)
+        if: always()
+        env:
+          LABEL: after
+        run: |
+          set +e
+          UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          echo "date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          for URL in \
+            "https://torontoevent.net/favcreators/api/db_test.php" \
+            "https://torontoevent.net/favcreators/index.html" \
+            "https://torontoevent.net/Favcreators/" \
+            "https://torontoevent.net/favcreators/" \
+            "https://torontoevent.net/favcreators/api/status.php" \
+            "https://torontoevent.net/fc/api/status.php" \
+            "https://findtorontoevents.ca/favcreators/api/db_test.php" \
+            "https://findtorontoevents.ca/fc/api/status.php"; do
+            for attempt in 1 2 3; do
+              rm -f /tmp/body /tmp/hdr
+              out=$(curl -sS -m 30 -A "$UA" -D /tmp/hdr -o /tmp/body -w '%{http_code} %{time_total} %{size_download} %{content_type}' "$URL" 2>&1)
+              rc=$?
+              title=$(tr -d '\r' < /tmp/body 2>/dev/null | grep -oiE "<title>[^<]*</title>" | head -1)
+              markers=$(tr -d '\r' < /tmp/body 2>/dev/null | grep -oiE "server misconfigured|WebMaster|One moment, please|cPanel" | sort -u | tr '\n' ',' )
+              head=$(head -c 160 /tmp/body 2>/dev/null | tr -d '\r\n')
+              echo "[$LABEL attempt $attempt] $URL | curl_rc=$rc | $out | $title | markers=$markers"
+              if [ -n "$head" ]; then echo "    body_head: $head"; fi
+              if ! echo "$title" | grep -qi "One moment, please"; then break; fi
+              sleep 12
+            done
+          done
