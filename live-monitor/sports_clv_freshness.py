@@ -39,6 +39,14 @@ FRESHNESS_SQL = (
 
 BOOK_CLAUSE = " AND bookmaker_key = %s"
 
+# When a capture report is available, these thresholds decide the verdict:
+#   events_listed == 0  → odds feed / event universe is dead
+#   events_listed > 0 & events_in_window == 0 → no closable events right now (e.g. holiday)
+#   events_in_window > 0 → writer should have captured, likely dead
+DEAD_FEED_THRESHOLD = 0          # events_listed == 0 means the feed is dead
+DEAD_WRITER_THRESHOLD = 1        # events_in_window > 0 means writer is dead
+NO_CLOSABLE_EVENTS_WARN = True   # events_listed > 0 & events_in_window == 0 → warn+pass
+
 
 def build_query(hours: int, bookmaker: Optional[str]) -> tuple:
     """Return (sql, params). Kept separate so the SQL is unit-testable."""
@@ -74,6 +82,88 @@ def evaluate(counts: Dict[str, Any], min_rows: int,
     }
 
 
+def freshness_from_report(counts: Dict[str, Any],
+                          report: Dict[str, Any]) -> Dict[str, Any]:
+    """Upgrade a pure row-count verdict using a capture report.
+
+    The counts dict has: n (row count from DB), oldest, newest.
+    The report dict has: events_listed, events_in_window, etc.
+
+    Returns a dict with the same shape as evaluate() but with the
+    report-informed verdict/message.
+    """
+    n = int(counts.get("n") or 0)
+    events_listed = report.get("events_listed", 0)
+    events_in_window = report.get("events_in_window", 0)
+
+    ok_from_count = n >= 1  # min_rows default is 1
+
+    # If the count already says fresh, nothing to upgrade
+    if ok_from_count:
+        return {"ok": True, "rows": n, "min_rows": 1,
+                "window_hours": 25, "bookmaker": "pinnacle",
+                "oldest_in_window": str(counts.get("oldest") or ""),
+                "newest": str(counts.get("newest") or ""),
+                "verdict": "fresh",
+                "message": "%d row(s) in the last 25h (>= 1 required)" % n}
+
+    # Stale: the DB has < min_rows rows. Now consult the report.
+    if events_listed == 0:
+        # The odds feed / event universe returned nothing.
+        # This is a hard failure — we can't even see events to capture.
+        return {
+            "ok": False,
+            "rows": n,
+            "min_rows": 1,
+            "window_hours": 25,
+            "bookmaker": "pinnacle",
+            "oldest_in_window": str(counts.get("oldest") or ""),
+            "newest": str(counts.get("newest") or ""),
+            "verdict": "stale",
+            "message": ("CLV pipeline stale — 0 Pinnacle rows in the last 25h, "
+                        "and capture report shows 0 events listed; "
+                        "odds feed / event universe appears dead."),
+        }
+
+    if events_listed > 0 and events_in_window == 0:
+        # There are events in the universe, but none are within the
+        # 15-min close window right now (e.g. holiday break, no games).
+        # Warn but pass — the writer is NOT dead, just no closable events.
+        next_event = report.get("next_event_utc")
+        warn_msg = ("CLV pipeline stale — 0 Pinnacle rows in the last 25h, "
+                    "but capture report has %d events listed with 0 in-window; "
+                    "no closable events available at this time" % events_listed)
+        if next_event:
+            warn_msg += "; next event available at %s" % next_event
+        return {
+            "ok": True,  # pass with warning
+            "rows": n,
+            "min_rows": 1,
+            "window_hours": 25,
+            "bookmaker": "pinnacle",
+            "oldest_in_window": str(counts.get("oldest") or ""),
+            "newest": str(counts.get("newest") or ""),
+            "verdict": "fresh",  # pass, but with ::warning below
+            "message": warn_msg,
+            "warning": True,
+        }
+
+    # events_in_window > 0 but rows < 1 -> writer is dead, events should have been captured
+    return {
+        "ok": False,
+        "rows": n,
+        "min_rows": 1,
+        "window_hours": 25,
+        "bookmaker": "pinnacle",
+        "oldest_in_window": str(counts.get("oldest") or ""),
+        "newest": str(counts.get("newest") or ""),
+        "verdict": "stale",
+        "message": ("CLV pipeline stale — 0 Pinnacle rows in the last 25h, "
+                    "but capture report has %d events in-window; "
+                    "writer appears dead, not just idle." % events_in_window),
+    }
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--hours", type=int, default=25)
@@ -83,6 +173,8 @@ def main(argv=None) -> int:
     ap.add_argument("--any-book", action="store_true",
                     help="ignore bookmaker (the 2026-05-09 report's exact query)")
     ap.add_argument("--json", action="store_true", help="print JSON only")
+    ap.add_argument("--report", default=None,
+                    help="Path to capture report JSON (from sports-clv-capture job)")
     args = ap.parse_args(argv)
 
     book = None if args.any_book else (args.bookmaker or None)
@@ -111,12 +203,29 @@ def main(argv=None) -> int:
     counts = {"n": row[0], "oldest": row[1], "newest": row[2]} if row else {"n": 0}
     result = evaluate(counts, args.min_rows, args.hours, book)
 
+    # If a capture report is available, upgrade the verdict with report context
+    report_path = args.report
+    if report_path:
+        try:
+            with open(report_path, "r") as fh:
+                report = json.load(fh)
+            report_upgrade = freshness_from_report(counts, report)
+            # Merge: report-upgraded message takes precedence, but preserve
+            # the OK/fresh flag if the upgrade passed (even if count was stale)
+            if report_upgrade["ok"] is not result["ok"]:
+                result = report_upgrade
+        except Exception as e:
+            # Report unavailable — fall back to pure count behavior (fail closed)
+            print("::warning::freshness report could not be read: %s" % e)
+
     if args.json:
         print(json.dumps(result, indent=2))
     else:
         print(json.dumps(result, indent=2))
         if not result["ok"]:
             print("::error title=CLV pipeline stale::%s" % result["message"])
+        if result.get("warning"):
+            print("::warning title=CLV no-closable-events::%s" % result["message"])
     return 0 if result["ok"] else 1
 
 

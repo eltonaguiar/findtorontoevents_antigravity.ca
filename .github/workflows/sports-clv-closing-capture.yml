@@ -122,6 +122,7 @@ jobs:
           retention-days: 14
 
   freshness:
+    needs: capture
     # Gated on the same switch as the capture: a disabled writer has nothing
     # to be fresh, and a check that is red while the pipeline is deliberately
     # off is how a real gate gets ignored. workflow_dispatch always runs it,
@@ -135,18 +136,23 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install --quiet pymysql
-
+      - name: Download capture report artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: sports-clv-capture
+          path: ./capture-artifact
       - name: Assert rows in the last 25h
         env:
           SPORTS_DB_PASS: ${{ secrets.SPORTS_DB_PASS }}
           ENABLED: ${{ vars.SPORTS_CLV_CAPTURE_ENABLED }}
+          REPORT_PATH: ./capture-artifact/sports_clv_capture_last.json
         run: |
           set -uo pipefail
           if [ -z "${SPORTS_DB_PASS:-}" ]; then
             echo "::warning title=CLV freshness not asserted::SPORTS_DB_PASS is unset"
             exit 0
           fi
-          if python3 live-monitor/sports_clv_freshness.py --hours 25 --min-rows 1; then
+          if python3 live-monitor/sports_clv_freshness.py --hours 25 --min-rows 1 --report "$REPORT_PATH"; then
             exit 0
           fi
           if [ "${GITHUB_EVENT_NAME}" = "schedule" ] && [ "${ENABLED:-}" != "true" ]; then
