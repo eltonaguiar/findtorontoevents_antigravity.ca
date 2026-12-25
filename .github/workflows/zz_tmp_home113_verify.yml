@@ -1,0 +1,121 @@
+name: ZZ temp Home-113 verify - favcreators after .htaccess fix (read-only)
+
+# TEMPORARY read-only verification for Home-113, branch only.
+# Re-reads both live .htaccess files and probes HTTP after the fix.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/zz_tmp_home113_verify.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: FTP readback (read-only)
+        env:
+          SW_HOST: ${{ secrets.FTP_HOST }}
+          SW_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
+          SW_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
+          GD_HOST: ${{ secrets.FTPGODADDYHOST_TE_DOTNET }}
+          GD_USER: ${{ secrets.FTPGODADDYUSER }}
+          GD_PASS: ${{ secrets.FTPGODADDYPASS }}
+        run: |
+          python3 - <<'PYEOF'
+          import ftplib, hashlib, os, ssl, time
+
+          def connect(host, user, pwd, label):
+              last = None
+              for attempt in range(1, 4):
+                  for mode in ("ftps", "ftp"):
+                      try:
+                          if mode == "ftps":
+                              ctx = ssl.create_default_context()
+                              ctx.check_hostname = False
+                              ctx.verify_mode = ssl.CERT_NONE
+                              f = ftplib.FTP_TLS(context=ctx, timeout=45)
+                              f.connect(host, 21); f.login(user, pwd); f.prot_p()
+                          else:
+                              f = ftplib.FTP(timeout=45)
+                              f.connect(host, 21); f.login(user, pwd)
+                          print(f"[{label}] connected via {mode} attempt {attempt}")
+                          return f
+                      except Exception as e:
+                          last = e
+                          print(f"[{label}] {mode} attempt {attempt}/3 failed: {type(e).__name__}: {e}")
+                  time.sleep(10)
+              raise last
+
+          def retr(f, p):
+              buf = bytearray()
+              f.retrbinary("RETR " + p, buf.extend)
+              return bytes(buf)
+
+          for label, host, user, pwd, path in [
+              ("50webs", os.environ["SW_HOST"], os.environ["SW_USER"], os.environ["SW_PASS"],
+               "/findtorontoevents.ca/favcreators/.htaccess"),
+              ("godaddy", os.environ["GD_HOST"], os.environ["GD_USER"], os.environ["GD_PASS"],
+               "/favcreators/.htaccess"),
+          ]:
+              print("=" * 72)
+              print(f"[{label}] {path}")
+              f = connect(host, user, pwd, label)
+              try:
+                  b = retr(f, path)
+                  print(f"[{label}] LIVE: {len(b)} bytes sha256={hashlib.sha256(b).hexdigest()} "
+                        f"has_SecRuleRemoveById={b'SecRuleRemoveById' in b} "
+                        f"has_mod_security2={b'mod_security2' in b}")
+                  print("---- BEGIN LIVE ----")
+                  print(b.decode("utf-8", "replace"), end="" if b.endswith(b"\n") else "\n")
+                  print("---- END LIVE ----")
+                  d = path.rsplit("/", 1)[0]
+                  lines = []
+                  f.cwd(d)
+                  f.retrlines("MLSD", lines.append)
+                  print(f"[{label}] .htaccess* entries in {d}:")
+                  for line in lines:
+                      if "htaccess" in line.split(";")[-1].lower():
+                          print("   " + line)
+              finally:
+                  try: f.quit()
+                  except Exception: pass
+          PYEOF
+
+      - name: HTTP probe
+        run: |
+          set +e
+          UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          echo "date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          for URL in \
+            "https://torontoevent.net/favcreators/api/db_test.php" \
+            "https://torontoevent.net/favcreators/index.html" \
+            "https://torontoevent.net/Favcreators/" \
+            "https://torontoevent.net/Favcreators/api/db_test.php" \
+            "https://torontoevent.net/favcreators/" \
+            "https://torontoevent.net/favcreators/api/status.php" \
+            "https://torontoevent.net/favcreators/docs/api/db_test.php" \
+            "https://torontoevent.net/favcreators/docs/api/status.php" \
+            "https://torontoevent.net/fc/" \
+            "https://torontoevent.net/fc/api/status.php" \
+            "https://torontoevent.net/fc/api/db_test.php" \
+            "https://torontoevent.net/favcreators/.htaccess" \
+            "https://torontoevent.net/favcreators/.htaccess.bak-20261225" \
+            "https://findtorontoevents.ca/favcreators/api/db_test.php" \
+            "https://findtorontoevents.ca/favcreators/api/status.php" \
+            "https://findtorontoevents.ca/favcreators/.htaccess" \
+            "https://findtorontoevents.ca/fc/api/status.php"; do
+            for attempt in 1 2 3; do
+              rm -f /tmp/body
+              out=$(curl -sS -m 30 -A "$UA" -o /tmp/body -w '%{http_code} %{time_total} %{size_download} %{content_type}' "$URL" 2>&1)
+              rc=$?
+              title=$(tr -d '\r' < /tmp/body 2>/dev/null | grep -oiE "<title>[^<]*</title>" | head -1)
+              markers=$(tr -d '\r' < /tmp/body 2>/dev/null | grep -oiE "server misconfigured|WebMaster|One moment, please|cPanel" | sort -u | tr '\n' ',')
+              echo "[attempt $attempt] $URL | curl_rc=$rc | $out | $title | markers=$markers | head=$(head -c 100 /tmp/body 2>/dev/null | tr -d '\r\n')"
+              if ! echo "$title" | grep -qi "One moment, please"; then break; fi
+              sleep 12
+            done
+          done
