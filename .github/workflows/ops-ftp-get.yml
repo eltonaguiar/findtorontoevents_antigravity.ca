@@ -91,7 +91,9 @@ jobs:
             head -c 20000 "out/$REMOTE_NAME"
             echo
             echo '```'
-            [ "$BYTES" -gt 20000 ] && echo "_truncated to 20 KB in the summary; full file is in the artifact_"
+            if [ "$BYTES" -gt 20000 ]; then
+              echo "_truncated to 20 KB in the summary; full file is in the artifact_"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the file
