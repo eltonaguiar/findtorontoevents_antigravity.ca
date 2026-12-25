@@ -1,0 +1,77 @@
+# holdout-power-refresh - keeps docs/review_2026-12-08/holdout_power_gate.{json,md} fresh.
+#
+# Why (issue #2765): tests/test_holdout_power.py::test_committed_holdout_power_artifact_is_current
+# asserts the committed artifact is at most ROT_DAYS=7 days old, and nothing regenerated it:
+# `grep -rn holdout_power .github` returned no hits, so main went red on a timer every 8 days
+# (#2455 on 2026-12-17, #2764 on 2026-12-25) and every open PR inherited the shard 2/3 red.
+# The artifact is also checked against docs/strategy_hub/kyt_preregistrations.json, which
+# scheduled workflows append to at any moment, so a daily refresh keeps both checks true.
+#
+# This is option 1 from the issue: a scheduled job that runs the committed generator and
+# commits its output through safe_commit_push.sh, so the assertion stays a real assertion
+# of the committed artifact (unlike option 2, regenerating inside the CI job before the test).
+
+name: Holdout Power Artifact Refresh
+
+on:
+  schedule:
+    # 05:16 UTC daily - before the US session, after the overnight pipelines. Minute :16 is
+    # one of the least-used cron minutes in this repo (repo policy: never :00).
+    - cron: '16 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-commit-main-${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.GH_PAT || github.token }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('**/requirements*.txt') }}-wheel-v1
+          restore-keys: |
+            pip-${{ runner.os }}-
+
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          # holdout_power_report imports holdout_power (scipy.stats.nct), pandas and numpy.
+          pip install "scipy>=1.18.1" pandas numpy
+
+      - name: Regenerate the artifact
+        run: python3 tools/holdout_power_report.py
+
+      - name: Prove the committed artifact is now current
+        run: python3 tools/holdout_power_report.py --check
+
+      - name: Commit the refreshed artifact
+        env:
+          TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
+          MAX_TOTAL_SECONDS: "480"
+        run: |
+          if git diff --quiet -- docs/review_2026-12-08/holdout_power_gate.json docs/review_2026-12-08/holdout_power_gate.md; then
+            echo "No holdout power artifact change to commit"
+          else
+            bash .github/scripts/safe_commit_push.sh \
+              "chore(holdout_power): daily artifact refresh [skip ci]" \
+              docs/review_2026-12-08/holdout_power_gate.json \
+              docs/review_2026-12-08/holdout_power_gate.md
+          fi
