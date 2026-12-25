@@ -1,0 +1,787 @@
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "﻿2026-12-25T00:03:42.9244169Z Current runner version: '2.338.2'"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:42.9248084Z Runner name: 'gx10-arm64-linux-3'"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:42.9248608Z Runner group name: 'Default'"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:42.9249210Z Machine name: 'gx10-c9b9'"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:42.9250804Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:42.9252376Z Contents: read"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:42.9252735Z Metadata: read"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:42.9253154Z ##[endgroup]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:42.9254350Z Secret source: Actions"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:42.9254946Z Cache mode: write"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:42.9255416Z Prepare workflow directory"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:42.9520930Z Prepare all required actions"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:42.9561664Z Getting action download info"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.2435245Z Download action repository 'actions/checkout@v7' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.5929079Z Complete job name: Delete leftover temp PHP scripts"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6708575Z ##[group]Run rc=0"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6708970Z \u001b[36;1mrc=0\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6709374Z \u001b[36;1mif [ -n \"${GITHUB_WORKSPACE:-}\" ] && [ -d \"$GITHUB_WORKSPACE/.git\" ]; then\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6709841Z \u001b[36;1m  (\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6710122Z \u001b[36;1m    set -e\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6710422Z \u001b[36;1m    cd \"$GITHUB_WORKSPACE\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6711065Z \u001b[36;1m    echo \"reset: $([ -d .git ] && echo present) sparse=$([ \"$(git config --local --bool core.sparseCheckout 2>/dev/null)\" = \"true\" ] && echo yes || echo no)\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6711716Z \u001b[36;1m    git reset --hard -q\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6712049Z \u001b[36;1m    git clean -ffdxq\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6712522Z \u001b[36;1m    git ls-files -v | awk '/^S/{print substr($0,3)}' | while IFS= read -r p; do\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6713020Z \u001b[36;1m      git update-index --no-skip-worktree -- \"$p\" || :\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6713406Z \u001b[36;1m    done\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6713832Z \u001b[36;1m    if [ \"$(git config --local --bool core.sparseCheckout 2>/dev/null)\" = \"true\" ]; then\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6714329Z \u001b[36;1m      git sparse-checkout disable\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6714673Z \u001b[36;1m    fi\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6714949Z \u001b[36;1m  ) || rc=$?\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6715235Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6715625Z \u001b[36;1m# scripts/lint_workflow_masking.py --fail-on-new fails a workflow whose\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6716180Z \u001b[36;1m# continue-on-error step never emits a ::warning (a \"silent masker\").\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6716728Z \u001b[36;1m# This reset is best effort by design, but its failure must stay visible.\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6717178Z \u001b[36;1mif [ \"$rc\" -ne 0 ]; then\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6718011Z \u001b[36;1m  echo \"::warning file=.github/workflows/db-sync-tmp-reaper.yml,title=runner workspace reset failed::rc=$rc - the reused workspace may still hold files from a previous run; the following checkout is the real gate\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6718837Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6719110Z \u001b[36;1mexit 0\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6736580Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6737042Z ##[endgroup]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:43.6845818Z reset: present sparse=no"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.4350291Z ##[group]Run actions/checkout@v7"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.4351107Z with:"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.4351843Z   repository: eltonaguiar/findtorontoevents_antigravity.ca"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.4357419Z   token: ***"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.4358009Z   ssh-strict: true"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.4358571Z   ssh-user: git"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.4359149Z   persist-credentials: true"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.4359783Z   clean: true"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.4360363Z   sparse-checkout-cone-mode: true"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.4361053Z   fetch-depth: 1"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.4361621Z   fetch-tags: false"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.4362327Z   show-p<redacted> true"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.4362918Z   lfs: false"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.4363447Z   submodules: false"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.4364036Z   set-safe-directory: true"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.4364717Z   allow-unsafe-p<redacted> false"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.4365398Z ##[endgroup]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5115168Z Syncing repository: eltonaguiar/findtorontoevents_antigravity.ca"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5118910Z ##[group]Getting Git version info"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5120414Z Working directory is '/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca'"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5122614Z [command]/usr/bin/git version"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5123350Z git version 2.43.0"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5125464Z ##[endgroup]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5130469Z Copying '/home/eaguiar2015/.gitconfig' to '/home/eaguiar2015/gx10-runner-3/_work/_temp/ffe64e09-a428-48f9-b2c4-b7615421dc82/.gitconfig'"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5132967Z Temporarily overriding HOME='/home/eaguiar2015/gx10-runner-3/_work/_temp/ffe64e09-a428-48f9-b2c4-b7615421dc82' before making global git config changes"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5134891Z Adding repository directory to the temporary git global config as a safe directory"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5136927Z [command]/usr/bin/git config --global --add safe.directory /home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5140091Z [command]/usr/bin/git config --local --get remote.origin.url"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5163211Z https://github.com/eltonaguiar/findtorontoevents_antigravity.ca"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5170548Z ##[group]Removing previously created refs, to avoid conflicts"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5172471Z [command]/usr/bin/git rev-p<redacted> --symbolic-full-name --verify --quiet HEAD"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5192672Z refs/heads/main"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5196029Z [command]/usr/bin/git checkout --detach"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5756655Z HEAD is now at b9c5e943 Rapid Fire scan 2026-12-24 23:39 UTC [skip ci]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5825086Z [command]/usr/bin/git branch --delete --force main"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5868615Z Deleted branch main (was b9c5e943)."}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5915568Z ##[endgroup]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.5916254Z [command]/usr/bin/git submodule status"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.6237590Z ##[group]Cleaning the repository"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.6240387Z [command]/usr/bin/git clean -ffdx"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.6831773Z [command]/usr/bin/git reset --hard HEAD"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.7931752Z HEAD is now at b9c5e943 Rapid Fire scan 2026-12-24 23:39 UTC [skip ci]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.7953663Z ##[endgroup]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.7954697Z ##[group]Disabling automatic garbage collection"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.7962315Z [command]/usr/bin/git config --local gc.auto 0"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.7990500Z ##[endgroup]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.7991546Z ##[group]Setting up auth"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.7992402Z Removing SSH command configuration"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.7993496Z [command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.8013439Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.8355815Z Removing HTTP extra header"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.8358224Z [command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.8393965Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.8730573Z Removing includeIf entries pointing to credentials config files"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.8732949Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.8762443Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.9096238Z [command]/usr/bin/git config --file /home/eaguiar2015/gx10-runner-3/_work/_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config http.https://github.com/.extraheader AUTHORIZATION: basic ***"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.9140918Z [command]/usr/bin/git config --local includeIf.gitdir:/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git.path /home/eaguiar2015/gx10-runner-3/_work/_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.9169525Z [command]/usr/bin/git config --local includeIf.gitdir:/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git/worktrees/*.path /home/eaguiar2015/gx10-runner-3/_work/_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.9197506Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.9240309Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.9264367Z ##[endgroup]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.9266179Z ##[group]Fetching the repository"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:44.9271052Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --p<redacted> --no-recurse-submodules --depth=1 origin +2690e4ebbe76e28276b1480afb8b76c4703e2527:refs/remotes/origin/main"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:45.2501602Z From https://github.com/eltonaguiar/findtorontoevents_antigravity.ca"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:45.2504260Z  + b9c5e943...2690e4eb 2690e4ebbe76e28276b1480afb8b76c4703e2527 -> origin/main  (forced update)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:45.2533304Z [command]/usr/bin/git branch --list --remote origin/main"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:45.2565337Z   origin/main"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:45.2574642Z [command]/usr/bin/git rev-p<redacted> refs/remotes/origin/main"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:45.2606725Z 2690e4ebbe76e28276b1480afb8b76c4703e2527"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:45.2613332Z ##[endgroup]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:45.2614979Z ##[group]Determining the checkout info"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:45.2616774Z ##[endgroup]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:45.2618051Z [command]/usr/bin/git sparse-checkout disable"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:45.2889270Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:45.2938193Z ##[group]Checking out the ref"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:45.2940387Z [command]/usr/bin/git checkout --p<redacted> --force -B main refs/remotes/origin/main"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.3937099Z Updating files:   0% (2/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4674055Z Updating files:   1% (3/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4677748Z Updating files:   2% (5/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4678978Z Updating files:   3% (8/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4694150Z Updating files:   4% (10/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4694463Z Updating files:   5% (12/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4695350Z Updating files:   6% (15/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4719109Z Updating files:   7% (17/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4721397Z Updating files:   8% (20/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4743313Z Updating files:   9% (22/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4753379Z Updating files:  10% (24/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4898725Z Updating files:  11% (27/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4899459Z Updating files:  12% (29/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4899651Z Updating files:  13% (32/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4899800Z Updating files:  14% (34/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4904319Z Updating files:  15% (36/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4904554Z Updating files:  16% (39/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4906056Z Updating files:  17% (41/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4920982Z Updating files:  18% (44/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4938794Z Updating files:  19% (46/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4939326Z Updating files:  20% (48/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4939867Z Updating files:  21% (51/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4940194Z Updating files:  22% (53/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4940479Z Updating files:  23% (56/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4940764Z Updating files:  24% (58/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4941033Z Updating files:  25% (60/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4941304Z Updating files:  26% (63/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4941571Z Updating files:  27% (65/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4996559Z Updating files:  28% (68/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.4997461Z Updating files:  29% (70/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5022928Z Updating files:  30% (72/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5028966Z Updating files:  31% (75/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5031516Z Updating files:  32% (77/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5035539Z Updating files:  33% (80/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5036614Z Updating files:  34% (82/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5037502Z Updating files:  35% (84/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5040280Z Updating files:  36% (87/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5040683Z Updating files:  37% (89/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5041565Z Updating files:  38% (92/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5045040Z Updating files:  39% (94/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5046806Z Updating files:  40% (96/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5049589Z Updating files:  41% (99/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5051213Z Updating files:  42% (101/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5056002Z Updating files:  43% (104/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5056335Z Updating files:  44% (106/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5059277Z Updating files:  45% (108/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5059441Z Updating files:  46% (111/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5063021Z Updating files:  47% (113/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5064330Z Updating files:  48% (116/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5064472Z Updating files:  49% (118/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5067071Z Updating files:  50% (120/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5067245Z Updating files:  51% (123/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5070172Z Updating files:  52% (125/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5070313Z Updating files:  53% (128/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5071167Z Updating files:  54% (130/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5072053Z Updating files:  55% (132/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5075994Z Updating files:  56% (135/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5076746Z Updating files:  57% (137/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5076912Z Updating files:  58% (140/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5077067Z Updating files:  59% (142/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5077211Z Updating files:  60% (144/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5078317Z Updating files:  61% (147/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5078464Z Updating files:  62% (149/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5079241Z Updating files:  63% (152/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5080268Z Updating files:  64% (154/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5081459Z Updating files:  65% (156/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5085179Z Updating files:  66% (159/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5085918Z Updating files:  67% (161/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5089874Z Updating files:  68% (164/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5090628Z Updating files:  69% (166/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5094143Z Updating files:  70% (168/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5095032Z Updating files:  71% (171/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5095198Z Updating files:  72% (173/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5095376Z Updating files:  73% (176/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5095848Z Updating files:  74% (178/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5098547Z Updating files:  75% (180/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5098765Z Updating files:  76% (183/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5103958Z Updating files:  77% (185/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5105042Z Updating files:  78% (188/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5105266Z Updating files:  79% (190/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5105421Z Updating files:  80% (192/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5105600Z Updating files:  81% (195/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5105741Z Updating files:  82% (197/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5105883Z Updating files:  83% (200/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5106022Z Updating files:  84% (202/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5106564Z Updating files:  85% (204/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5107804Z Updating files:  86% (207/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5109146Z Updating files:  87% (209/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5112980Z Updating files:  88% (212/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5113202Z Updating files:  89% (214/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5117571Z Updating files:  90% (216/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5117799Z Updating files:  91% (219/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5118569Z Updating files:  92% (221/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5118804Z Updating files:  93% (224/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5118965Z Updating files:  94% (226/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5122631Z Updating files:  95% (228/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5122859Z Updating files:  96% (231/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5129376Z Updating files:  97% (233/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5132047Z Updating files:  98% (236/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5133128Z Updating files:  99% (238/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5133415Z Updating files: 100% (240/240)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5133925Z Updating files: 100% (240/240), done."}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5387642Z Warning: you are leaving 1 commit behind, not connected to"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5388137Z any of your branches:"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5388320Z "}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5388489Z   b9c5e943 Rapid Fire scan 2026-12-24 23:39 UTC [skip ci]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5388749Z "}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5388963Z If you want to keep it by creating a new branch, this may be a good time"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5389356Z to do so with:"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5389493Z "}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5389671Z  git branch <new-branch-name> b9c5e943"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5389881Z "}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5397330Z Switched to a new branch 'main'"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5397726Z branch 'main' set up to track 'origin/main'."}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5421742Z ##[endgroup]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5486815Z [command]/usr/bin/git log -1 --format=%H"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5516424Z 2690e4ebbe76e28276b1480afb8b76c4703e2527"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5717039Z Prepare all required actions"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5802400Z ##[group]Run ./.github/actions/recover-workspace"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5802598Z with:"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5802756Z   required-files: tools/reap_web_tmp_scripts.py"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5802936Z ##[endgroup]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5836432Z ##[start-action display=Clear stale skip-worktree bits and restore missing tracked files;id=__self.__run]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5866366Z ##[group]Run set -euo pipefail"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5866602Z \u001b[36;1mset -euo pipefail\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5866807Z \u001b[36;1m# Why: on a reused self-hosted workspace a previous job can leave\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5867089Z \u001b[36;1m# skip-worktree bits set in the index. `git clean`/`reset --hard`\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5867358Z \u001b[36;1m# skip those paths, so every later actions/checkout reports\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5867632Z \u001b[36;1m# \"Path '...' not uptodate; will not remove from working tree\" and the\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5867957Z \u001b[36;1m# tree stays short of files that exist at HEAD (runs 50782954650,\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5868225Z \u001b[36;1m# 50769586078, 50766971098 on 2026-12-21: checkout \"succeeded\", then\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5868503Z \u001b[36;1m# python could not open tools/coingecko_adv_fetcher.py).\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5868728Z \u001b[36;1mREQUIRED=\"tools/reap_web_tmp_scripts.py\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5868971Z \u001b[36;1m# State 2: an empty or unborn index. Nothing here can be materialised\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5869253Z \u001b[36;1m# from HEAD, and a no-op would let the job run against a blank tree\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5869530Z \u001b[36;1m# (runner-b was observed on 2026-12-21 with 0 index entries). Rebuild\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5869817Z \u001b[36;1m# the tree from the remote tip, then fail closed if it is still blank.\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5870159Z \u001b[36;1mif [ -z \"$(git rev-p<redacted> --verify -q HEAD)\" ] || [ \"$(git ls-files -z | tr -cd '\\0' | wc -c)\" -eq 0 ]; then\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5870605Z \u001b[36;1m  echo \"::warning::workspace index is empty or unborn in $PWD - rebuilding the tree from origin/${GITHUB_REF_NAME:-main}\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5870968Z \u001b[36;1m  git fetch --depth=1 origin \"${GITHUB_REF_NAME:-main}\" \\\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5871234Z \u001b[36;1m    && git checkout --force -B \"${GITHUB_REF_NAME:-main}\" FETCH_HEAD \\\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5871463Z \u001b[36;1m    && git reset --hard FETCH_HEAD \\\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5871708Z \u001b[36;1m    || echo \"::warning::tree rebuild from origin/${GITHUB_REF_NAME:-main} failed\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5871941Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5872170Z \u001b[36;1mif [ \"$(git ls-files -z | tr -cd '\\0' | wc -c)\" -eq 0 ]; then\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5872512Z \u001b[36;1m  echo \"::error::workspace index still empty after recovery in $PWD - refusing to run against a blank tree\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5872796Z \u001b[36;1m  exit 2\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5872911Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5873098Z \u001b[36;1m# State 1: stale skip-worktree bits. git clean / reset --hard skip those\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5873403Z \u001b[36;1m# paths, so every later actions/checkout reports \"not uptodate; will not\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5873681Z \u001b[36;1m# remove\" and files that exist at HEAD stay absent on disk.\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5874118Z \u001b[36;1mif git config --bool core.sparseCheckout >/dev/null 2>&1; then\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5874352Z \u001b[36;1m  git sparse-checkout disable\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5874500Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5874681Z \u001b[36;1m# Paths are handled NUL-delimited: `git ls-files` C-quotes non-ASCII\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5874961Z \u001b[36;1m# paths (this repo has 26, plus a file named with an emoji), and a\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5875232Z \u001b[36;1m# quoted string is not a pathspec. One failing path never aborts the\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5875490Z \u001b[36;1m# rest. A clean tree writes nothing and restores nothing.\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5875735Z \u001b[36;1mLIST=\"$RUNNER_TEMP/recover-workspace-p<redacted>"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5876019Z \u001b[36;1mgit ls-files -z -v > \"$LIST\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5876288Z \u001b[36;1m: > \"$LIST.stale\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5876718Z \u001b[36;1mwhile IFS= read -r -d '' entry; do\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5876891Z \u001b[36;1m  flag=${entry:0:1}; path=${entry:2}\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5877056Z \u001b[36;1m  if [ \"$flag\" = \"S\" ]; then\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5877222Z \u001b[36;1m    printf '%s\\0' \"$path\" >> \"$LIST.stale\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5877385Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5877498Z \u001b[36;1mdone < \"$LIST\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5877639Z \u001b[36;1mif [ -s \"$LIST.stale\" ]; then\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5877892Z \u001b[36;1m  echo \"::warning::clearing $(tr -cd '\\0' < \"$LIST.stale\" | wc -c) stale skip-worktree path(s)\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5878213Z \u001b[36;1m  xargs -0 -r -- git update-index --no-skip-worktree < \"$LIST.stale\" \\\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5878489Z \u001b[36;1m    || echo \"::warning::could not clear every stale skip-worktree bit\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5878693Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5878805Z \u001b[36;1m: > \"$LIST.missing\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5878956Z \u001b[36;1mwhile IFS= read -r -d '' path; do\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5879157Z \u001b[36;1m  [ -e \"$path\" ] || printf '%s\\0' \"$path\" >> \"$LIST.missing\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5879354Z \u001b[36;1mdone < <(cut -z -c3- \"$LIST\")\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5879511Z \u001b[36;1mif [ -s \"$LIST.missing\" ]; then\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5879804Z \u001b[36;1m  echo \"::warning::restoring $(tr -cd '\\0' < \"$LIST.missing\" | wc -c) tracked path(s) missing from the working tree\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5880104Z \u001b[36;1m  while IFS= read -r -d '' path; do\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5880353Z \u001b[36;1m    git checkout --force HEAD -- \"$path\" || echo \"::warning::could not restore $path\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5880602Z \u001b[36;1m  done < \"$LIST.missing\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5880741Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5880873Z \u001b[36;1mrm -f \"$LIST\" \"$LIST.stale\" \"$LIST.missing\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5881047Z \u001b[36;1mif [ -n \"$REQUIRED\" ]; then\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5881203Z \u001b[36;1m  for f in $REQUIRED; do\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5881347Z \u001b[36;1m    if [ ! -e \"$f\" ]; then\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5881577Z \u001b[36;1m      echo \"::error::$f missing from $PWD after recovery - stale runner workspace\"\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5881834Z \u001b[36;1m      exit 2\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5881955Z \u001b[36;1m    fi\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5882066Z \u001b[36;1m  done\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5882220Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5898090Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:46.5898293Z ##[endgroup]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:47.7621003Z ##[end-action id=__self.__run;outcome=success;conclusion=success;duration_ms=1178]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:47.7667463Z ##[group]Run python3 tools/reap_web_tmp_scripts.py \\"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:47.7667926Z \u001b[36;1mpython3 tools/reap_web_tmp_scripts.py \\\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:47.7668285Z \u001b[36;1m  --dir /findtorontoevents.ca \\\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:47.7668593Z \u001b[36;1m  --dir /tdotevent.ca \\\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:47.7668877Z \u001b[36;1m  --min-age-minutes 120\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:47.7690318Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:47.7690576Z env:"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:47.7691259Z   FTP_HOST: ***"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:47.7691494Z   FTP_USER: ***"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:47.7691725Z   FTP_PASS: ***"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:47.7691931Z ##[endgroup]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.5897038Z === ***"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.5897428Z  ***/findtorontoevents.ca:"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.5898749Z    LIST /findtorontoevents.ca -> 263 name(s)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.5899147Z    LIST /findtorontoevents.ca/_sync_tmp -> 0 name(s)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.5899544Z  ***/tdotevent.ca:"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.5899784Z    LIST /tdotevent.ca -> 271 name(s)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.5900164Z    LIST /tdotevent.ca/_sync_tmp -> 0 name(s)"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.5900591Z    keep-list: /findtorontoevents.ca/_fwd_read_tmp.php present, 309 min old"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.5901097Z    keep-list: /tdotevent.ca/_fwd_read_tmp.php present, 680 min old"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.5901385Z "}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.5901498Z ============================================================"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.5901959Z keep-list (deployed by design, never deleted): _fwd_read_tmp.php, _db_read_tmp.php"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.5902621Z signal: FTPS LIST before and after the sweep; HTTP status is not consulted"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.5903044Z ============================================================"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.6025245Z ##[group]Run python3 tools/reap_web_tmp_scripts.py \\"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.6025711Z \u001b[36;1mpython3 tools/reap_web_tmp_scripts.py \\\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.6026039Z \u001b[36;1m  --dir . \\\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.6026281Z \u001b[36;1m  --min-age-minutes 120\u001b[0m"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.6048928Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.6049186Z env:"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.6049478Z   FTP_HOST: ***"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.6049740Z   FTP_USER: ***"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.6049977Z   FTP_PASS: ***"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:03:48.6050190Z ##[endgroup]"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.6947572Z === ***"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.6974730Z ##[error]***: timed out"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.6983112Z "}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.6983424Z ============================================================"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.6984161Z keep-list (deployed by design, never deleted): _fwd_read_tmp.php, _db_read_tmp.php"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.6984830Z signal: FTPS LIST before and after the sweep; HTTP status is not consulted"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.6985508Z ============================================================"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.7031157Z ##[error]Process completed with exit code 1."}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.7177804Z Post job cleanup."}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.7677698Z [command]/usr/bin/git version"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.7711896Z git version 2.43.0"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.7726851Z Copying '/home/eaguiar2015/.gitconfig' to '/home/eaguiar2015/gx10-runner-3/_work/_temp/994d76d6-1e69-4813-8da0-a58899f9e293/.gitconfig'"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.7734681Z Temporarily overriding HOME='/home/eaguiar2015/gx10-runner-3/_work/_temp/994d76d6-1e69-4813-8da0-a58899f9e293' before making global git config changes"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.7735559Z Adding repository directory to the temporary git global config as a safe directory"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.7737090Z [command]/usr/bin/git config --global --add safe.directory /home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.7784291Z Removing SSH command configuration"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.7787803Z [command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.7831926Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8211476Z Removing HTTP extra header"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8214964Z [command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8261819Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8638567Z Removing includeIf entries pointing to credentials config files"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8642535Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8680365Z includeif.gitdir:/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git.path"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8682322Z includeif.gitdir:/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git/worktrees/*.path"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8683076Z includeif.gitdir:/github/workspace/.git.path"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8683471Z includeif.gitdir:/github/workspace/.git/worktrees/*.path"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8686672Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git.path"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8720280Z /home/eaguiar2015/gx10-runner-3/_work/_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8731294Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git.path \\/home\\/eaguiar2015\\/gx10\\-runner\\-3\\/_work\\/_temp\\/git\\-credentials\\-3b59023d\\-ce45\\-4add\\-a593\\-f96f2da46418\\.config"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8780479Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git/worktrees/*.path"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8827971Z /home/eaguiar2015/gx10-runner-3/_work/_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8830111Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git/worktrees/*.path \\/home\\/eaguiar2015\\/gx10\\-runner\\-3\\/_work\\/_temp\\/git\\-credentials\\-3b59023d\\-ce45\\-4add\\-a593\\-f96f2da46418\\.config"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8878372Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8914521Z /github/runner_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8929379Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \\/github\\/runner_temp\\/git\\-credentials\\-3b59023d\\-ce45\\-4add\\-a593\\-f96f2da46418\\.config"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.8964407Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.9003611Z /github/runner_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.9009833Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \\/github\\/runner_temp\\/git\\-credentials\\-3b59023d\\-ce45\\-4add\\-a593\\-f96f2da46418\\.config"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.9040450Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.9381910Z Removing credentials config '/home/eaguiar2015/gx10-runner-3/_work/_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config'"}
+{"job": "0_Delete leftover temp PHP scripts.txt", "line": "2026-12-25T00:04:53.9554670Z Cleaning up orphan processes"}
+{"job": "Delete leftover temp PHP scripts", "line": "﻿2026-12-25T00:04:53.7177789Z Post job cleanup."}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.7677666Z [command]/usr/bin/git version"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.7711863Z git version 2.43.0"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.7726830Z Copying '/home/eaguiar2015/.gitconfig' to '/home/eaguiar2015/gx10-runner-3/_work/_temp/994d76d6-1e69-4813-8da0-a58899f9e293/.gitconfig'"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.7734672Z Temporarily overriding HOME='/home/eaguiar2015/gx10-runner-3/_work/_temp/994d76d6-1e69-4813-8da0-a58899f9e293' before making global git config changes"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.7735555Z Adding repository directory to the temporary git global config as a safe directory"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.7737085Z [command]/usr/bin/git config --global --add safe.directory /home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.7784273Z Removing SSH command configuration"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.7787797Z [command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.7831802Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8211447Z Removing HTTP extra header"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8214956Z [command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8261788Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8638539Z Removing includeIf entries pointing to credentials config files"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8642527Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8680342Z includeif.gitdir:/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git.path"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8682302Z includeif.gitdir:/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git/worktrees/*.path"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8683074Z includeif.gitdir:/github/workspace/.git.path"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8683468Z includeif.gitdir:/github/workspace/.git/worktrees/*.path"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8686666Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git.path"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8720267Z /home/eaguiar2015/gx10-runner-3/_work/_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8731282Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git.path \\/home\\/eaguiar2015\\/gx10\\-runner\\-3\\/_work\\/_temp\\/git\\-credentials\\-3b59023d\\-ce45\\-4add\\-a593\\-f96f2da46418\\.config"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8780429Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git/worktrees/*.path"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8827942Z /home/eaguiar2015/gx10-runner-3/_work/_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8830101Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git/worktrees/*.path \\/home\\/eaguiar2015\\/gx10\\-runner\\-3\\/_work\\/_temp\\/git\\-credentials\\-3b59023d\\-ce45\\-4add\\-a593\\-f96f2da46418\\.config"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8878352Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8914497Z /github/runner_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8928792Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \\/github\\/runner_temp\\/git\\-credentials\\-3b59023d\\-ce45\\-4add\\-a593\\-f96f2da46418\\.config"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.8964390Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.9003588Z /github/runner_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.9009826Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \\/github\\/runner_temp\\/git\\-credentials\\-3b59023d\\-ce45\\-4add\\-a593\\-f96f2da46418\\.config"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.9040441Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.9381884Z Removing credentials config '/home/eaguiar2015/gx10-runner-3/_work/_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config'"}
+{"job": "Delete leftover temp PHP scripts", "line": "﻿2026-12-25T00:04:53.9554653Z Cleaning up orphan processes"}
+{"job": "Delete leftover temp PHP scripts", "line": "﻿2026-12-25T00:03:42.9243815Z Current runner version: '2.338.2'"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:42.9248078Z Runner name: 'gx10-arm64-linux-3'"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:42.9248606Z Runner group name: 'Default'"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:42.9249208Z Machine name: 'gx10-c9b9'"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:42.9250801Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:42.9252373Z Contents: read"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:42.9252734Z Metadata: read"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:42.9253152Z ##[endgroup]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:42.9254347Z Secret source: Actions"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:42.9254944Z Cache mode: write"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:42.9255414Z Prepare workflow directory"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:42.9520880Z Prepare all required actions"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:42.9561625Z Getting action download info"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.2435219Z Download action repository 'actions/checkout@v7' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.5929057Z Complete job name: Delete leftover temp PHP scripts"}
+{"job": "Delete leftover temp PHP scripts", "line": "﻿2026-12-25T00:03:43.6708550Z ##[group]Run rc=0"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6708967Z \u001b[36;1mrc=0\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6709371Z \u001b[36;1mif [ -n \"${GITHUB_WORKSPACE:-}\" ] && [ -d \"$GITHUB_WORKSPACE/.git\" ]; then\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6709838Z \u001b[36;1m  (\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6710120Z \u001b[36;1m    set -e\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6710420Z \u001b[36;1m    cd \"$GITHUB_WORKSPACE\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6711062Z \u001b[36;1m    echo \"reset: $([ -d .git ] && echo present) sparse=$([ \"$(git config --local --bool core.sparseCheckout 2>/dev/null)\" = \"true\" ] && echo yes || echo no)\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6711714Z \u001b[36;1m    git reset --hard -q\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6712047Z \u001b[36;1m    git clean -ffdxq\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6712518Z \u001b[36;1m    git ls-files -v | awk '/^S/{print substr($0,3)}' | while IFS= read -r p; do\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6713017Z \u001b[36;1m      git update-index --no-skip-worktree -- \"$p\" || :\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6713404Z \u001b[36;1m    done\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6713820Z \u001b[36;1m    if [ \"$(git config --local --bool core.sparseCheckout 2>/dev/null)\" = \"true\" ]; then\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6714327Z \u001b[36;1m      git sparse-checkout disable\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6714671Z \u001b[36;1m    fi\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6714947Z \u001b[36;1m  ) || rc=$?\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6715233Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6715623Z \u001b[36;1m# scripts/lint_workflow_masking.py --fail-on-new fails a workflow whose\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6716178Z \u001b[36;1m# continue-on-error step never emits a ::warning (a \"silent masker\").\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6716724Z \u001b[36;1m# This reset is best effort by design, but its failure must stay visible.\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6717176Z \u001b[36;1mif [ \"$rc\" -ne 0 ]; then\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6718008Z \u001b[36;1m  echo \"::warning file=.github/workflows/db-sync-tmp-reaper.yml,title=runner workspace reset failed::rc=$rc - the reused workspace may still hold files from a previous run; the following checkout is the real gate\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6718835Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6719108Z \u001b[36;1mexit 0\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6736568Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6737040Z ##[endgroup]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:43.6845797Z reset: present sparse=no"}
+{"job": "Delete leftover temp PHP scripts", "line": "﻿2026-12-25T00:03:44.4350249Z ##[group]Run actions/checkout@v7"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.4351099Z with:"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.4351836Z   repository: eltonaguiar/findtorontoevents_antigravity.ca"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.4357405Z   token: ***"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.4358004Z   ssh-strict: true"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.4358567Z   ssh-user: git"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.4359145Z   persist-credentials: true"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.4359780Z   clean: true"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.4360360Z   sparse-checkout-cone-mode: true"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.4361050Z   fetch-depth: 1"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.4361618Z   fetch-tags: false"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.4362320Z   show-p<redacted> true"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.4362914Z   lfs: false"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.4363444Z   submodules: false"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.4364026Z   set-safe-directory: true"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.4364712Z   allow-unsafe-p<redacted> false"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.4365394Z ##[endgroup]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5115089Z Syncing repository: eltonaguiar/findtorontoevents_antigravity.ca"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5118803Z ##[group]Getting Git version info"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5120405Z Working directory is '/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca'"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5122592Z [command]/usr/bin/git version"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5123337Z git version 2.43.0"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5125457Z ##[endgroup]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5130453Z Copying '/home/eaguiar2015/.gitconfig' to '/home/eaguiar2015/gx10-runner-3/_work/_temp/ffe64e09-a428-48f9-b2c4-b7615421dc82/.gitconfig'"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5132947Z Temporarily overriding HOME='/home/eaguiar2015/gx10-runner-3/_work/_temp/ffe64e09-a428-48f9-b2c4-b7615421dc82' before making global git config changes"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5134883Z Adding repository directory to the temporary git global config as a safe directory"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5136913Z [command]/usr/bin/git config --global --add safe.directory /home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5140065Z [command]/usr/bin/git config --local --get remote.origin.url"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5163184Z https://github.com/eltonaguiar/findtorontoevents_antigravity.ca"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5170527Z ##[group]Removing previously created refs, to avoid conflicts"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5172459Z [command]/usr/bin/git rev-p<redacted> --symbolic-full-name --verify --quiet HEAD"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5192644Z refs/heads/main"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5196011Z [command]/usr/bin/git checkout --detach"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5756579Z HEAD is now at b9c5e943 Rapid Fire scan 2026-12-24 23:39 UTC [skip ci]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5825027Z [command]/usr/bin/git branch --delete --force main"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5868559Z Deleted branch main (was b9c5e943)."}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5915515Z ##[endgroup]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.5916249Z [command]/usr/bin/git submodule status"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.6237522Z ##[group]Cleaning the repository"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.6240357Z [command]/usr/bin/git clean -ffdx"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.6831711Z [command]/usr/bin/git reset --hard HEAD"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.7931609Z HEAD is now at b9c5e943 Rapid Fire scan 2026-12-24 23:39 UTC [skip ci]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.7953628Z ##[endgroup]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.7954692Z ##[group]Disabling automatic garbage collection"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.7962284Z [command]/usr/bin/git config --local gc.auto 0"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.7990449Z ##[endgroup]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.7991538Z ##[group]Setting up auth"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.7992384Z Removing SSH command configuration"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.7993488Z [command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.8013404Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.8355760Z Removing HTTP extra header"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.8358211Z [command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.8393218Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.8730524Z Removing includeIf entries pointing to credentials config files"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.8732917Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.8762410Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.9096191Z [command]/usr/bin/git config --file /home/eaguiar2015/gx10-runner-3/_work/_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config http.https://github.com/.extraheader AUTHORIZATION: basic ***"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.9140810Z [command]/usr/bin/git config --local includeIf.gitdir:/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git.path /home/eaguiar2015/gx10-runner-3/_work/_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.9169480Z [command]/usr/bin/git config --local includeIf.gitdir:/home/eaguiar2015/gx10-runner-3/_work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/.git/worktrees/*.path /home/eaguiar2015/gx10-runner-3/_work/_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.9197473Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.9240268Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-3b59023d-ce45-4add-a593-f96f2da46418.config"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.9264350Z ##[endgroup]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.9266158Z ##[group]Fetching the repository"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:44.9270970Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --p<redacted> --no-recurse-submodules --depth=1 origin +2690e4ebbe76e28276b1480afb8b76c4703e2527:refs/remotes/origin/main"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:45.2501547Z From https://github.com/eltonaguiar/findtorontoevents_antigravity.ca"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:45.2504250Z  + b9c5e943...2690e4eb 2690e4ebbe76e28276b1480afb8b76c4703e2527 -> origin/main  (forced update)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:45.2533280Z [command]/usr/bin/git branch --list --remote origin/main"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:45.2565315Z   origin/main"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:45.2574606Z [command]/usr/bin/git rev-p<redacted> refs/remotes/origin/main"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:45.2606703Z 2690e4ebbe76e28276b1480afb8b76c4703e2527"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:45.2613318Z ##[endgroup]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:45.2614973Z ##[group]Determining the checkout info"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:45.2616765Z ##[endgroup]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:45.2618042Z [command]/usr/bin/git sparse-checkout disable"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:45.2889230Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:45.2938158Z ##[group]Checking out the ref"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:45.2940283Z [command]/usr/bin/git checkout --p<redacted> --force -B main refs/remotes/origin/main"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.3937050Z Updating files:   0% (2/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4673985Z Updating files:   1% (3/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4677745Z Updating files:   2% (5/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4678962Z Updating files:   3% (8/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4694133Z Updating files:   4% (10/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4694460Z Updating files:   5% (12/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4695346Z Updating files:   6% (15/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4719106Z Updating files:   7% (17/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4721394Z Updating files:   8% (20/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4743306Z Updating files:   9% (22/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4753377Z Updating files:  10% (24/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4898679Z Updating files:  11% (27/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4899443Z Updating files:  12% (29/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4899649Z Updating files:  13% (32/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4899797Z Updating files:  14% (34/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4904281Z Updating files:  15% (36/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4904551Z Updating files:  16% (39/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4905466Z Updating files:  17% (41/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4920973Z Updating files:  18% (44/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4938781Z Updating files:  19% (46/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4939319Z Updating files:  20% (48/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4939864Z Updating files:  21% (51/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4940190Z Updating files:  22% (53/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4940476Z Updating files:  23% (56/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4940761Z Updating files:  24% (58/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4941030Z Updating files:  25% (60/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4941301Z Updating files:  26% (63/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4941568Z Updating files:  27% (65/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4996530Z Updating files:  28% (68/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.4997456Z Updating files:  29% (70/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5022903Z Updating files:  30% (72/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5028945Z Updating files:  31% (75/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5031508Z Updating files:  32% (77/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5035519Z Updating files:  33% (80/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5036585Z Updating files:  34% (82/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5037481Z Updating files:  35% (84/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5040275Z Updating files:  36% (87/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5040679Z Updating files:  37% (89/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5041561Z Updating files:  38% (92/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5045035Z Updating files:  39% (94/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5046803Z Updating files:  40% (96/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5049585Z Updating files:  41% (99/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5051191Z Updating files:  42% (101/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5055998Z Updating files:  43% (104/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5056332Z Updating files:  44% (106/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5059274Z Updating files:  45% (108/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5059437Z Updating files:  46% (111/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5063018Z Updating files:  47% (113/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5064326Z Updating files:  48% (116/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5064468Z Updating files:  49% (118/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5067069Z Updating files:  50% (120/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5067233Z Updating files:  51% (123/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5070170Z Updating files:  52% (125/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5070312Z Updating files:  53% (128/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5071133Z Updating files:  54% (130/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5072049Z Updating files:  55% (132/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5075963Z Updating files:  56% (135/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5076742Z Updating files:  57% (137/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5076909Z Updating files:  58% (140/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5077061Z Updating files:  59% (142/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5077207Z Updating files:  60% (144/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5078313Z Updating files:  61% (147/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5078457Z Updating files:  62% (149/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5079232Z Updating files:  63% (152/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5080259Z Updating files:  64% (154/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5081453Z Updating files:  65% (156/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5085149Z Updating files:  66% (159/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5085915Z Updating files:  67% (161/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5089827Z Updating files:  68% (164/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5090625Z Updating files:  69% (166/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5094112Z Updating files:  70% (168/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5095028Z Updating files:  71% (171/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5095195Z Updating files:  72% (173/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5095374Z Updating files:  73% (176/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5095841Z Updating files:  74% (178/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5098545Z Updating files:  75% (180/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5098764Z Updating files:  76% (183/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5103918Z Updating files:  77% (185/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5105011Z Updating files:  78% (188/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5105262Z Updating files:  79% (190/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5105416Z Updating files:  80% (192/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5105595Z Updating files:  81% (195/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5105737Z Updating files:  82% (197/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5105878Z Updating files:  83% (200/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5106019Z Updating files:  84% (202/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5106561Z Updating files:  85% (204/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5107364Z Updating files:  86% (207/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5109143Z Updating files:  87% (209/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5112941Z Updating files:  88% (212/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5113200Z Updating files:  89% (214/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5117534Z Updating files:  90% (216/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5117797Z Updating files:  91% (219/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5118538Z Updating files:  92% (221/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5118800Z Updating files:  93% (224/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5118960Z Updating files:  94% (226/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5122592Z Updating files:  95% (228/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5122856Z Updating files:  96% (231/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5129337Z Updating files:  97% (233/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5132039Z Updating files:  98% (236/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5133124Z Updating files:  99% (238/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5133408Z Updating files: 100% (240/240)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5133920Z Updating files: 100% (240/240), done."}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5387577Z Warning: you are leaving 1 commit behind, not connected to"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5388133Z any of your branches:"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5388316Z "}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5388485Z   b9c5e943 Rapid Fire scan 2026-12-24 23:39 UTC [skip ci]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5388746Z "}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5388959Z If you want to keep it by creating a new branch, this may be a good time"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5389353Z to do so with:"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5389489Z "}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5389667Z  git branch <new-branch-name> b9c5e943"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5389878Z "}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5397319Z Switched to a new branch 'main'"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5397722Z branch 'main' set up to track 'origin/main'."}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5421723Z ##[endgroup]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5486797Z [command]/usr/bin/git log -1 --format=%H"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5516407Z 2690e4ebbe76e28276b1480afb8b76c4703e2527"}
+{"job": "Delete leftover temp PHP scripts", "line": "﻿2026-12-25T00:03:46.5717023Z Prepare all required actions"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5802384Z ##[group]Run ./.github/actions/recover-workspace"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5802596Z with:"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5802753Z   required-files: tools/reap_web_tmp_scripts.py"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5802933Z ##[endgroup]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5836416Z ##[start-action display=Clear stale skip-worktree bits and restore missing tracked files;id=__self.__run]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5866350Z ##[group]Run set -euo pipefail"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5866600Z \u001b[36;1mset -euo pipefail\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5866805Z \u001b[36;1m# Why: on a reused self-hosted workspace a previous job can leave\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5867086Z \u001b[36;1m# skip-worktree bits set in the index. `git clean`/`reset --hard`\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5867355Z \u001b[36;1m# skip those paths, so every later actions/checkout reports\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5867630Z \u001b[36;1m# \"Path '...' not uptodate; will not remove from working tree\" and the\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5867910Z \u001b[36;1m# tree stays short of files that exist at HEAD (runs 50782954650,\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5868223Z \u001b[36;1m# 50769586078, 50766971098 on 2026-12-21: checkout \"succeeded\", then\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5868501Z \u001b[36;1m# python could not open tools/coingecko_adv_fetcher.py).\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5868726Z \u001b[36;1mREQUIRED=\"tools/reap_web_tmp_scripts.py\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5868970Z \u001b[36;1m# State 2: an empty or unborn index. Nothing here can be materialised\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5869248Z \u001b[36;1m# from HEAD, and a no-op would let the job run against a blank tree\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5869528Z \u001b[36;1m# (runner-b was observed on 2026-12-21 with 0 index entries). Rebuild\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5869815Z \u001b[36;1m# the tree from the remote tip, then fail closed if it is still blank.\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5870157Z \u001b[36;1mif [ -z \"$(git rev-p<redacted> --verify -q HEAD)\" ] || [ \"$(git ls-files -z | tr -cd '\\0' | wc -c)\" -eq 0 ]; then\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5870601Z \u001b[36;1m  echo \"::warning::workspace index is empty or unborn in $PWD - rebuilding the tree from origin/${GITHUB_REF_NAME:-main}\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5870966Z \u001b[36;1m  git fetch --depth=1 origin \"${GITHUB_REF_NAME:-main}\" \\\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5871232Z \u001b[36;1m    && git checkout --force -B \"${GITHUB_REF_NAME:-main}\" FETCH_HEAD \\\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5871461Z \u001b[36;1m    && git reset --hard FETCH_HEAD \\\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5871706Z \u001b[36;1m    || echo \"::warning::tree rebuild from origin/${GITHUB_REF_NAME:-main} failed\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5871939Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5872167Z \u001b[36;1mif [ \"$(git ls-files -z | tr -cd '\\0' | wc -c)\" -eq 0 ]; then\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5872510Z \u001b[36;1m  echo \"::error::workspace index still empty after recovery in $PWD - refusing to run against a blank tree\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5872794Z \u001b[36;1m  exit 2\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5872910Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5873096Z \u001b[36;1m# State 1: stale skip-worktree bits. git clean / reset --hard skip those\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5873398Z \u001b[36;1m# paths, so every later actions/checkout reports \"not uptodate; will not\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5873676Z \u001b[36;1m# remove\" and files that exist at HEAD stay absent on disk.\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5874116Z \u001b[36;1mif git config --bool core.sparseCheckout >/dev/null 2>&1; then\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5874350Z \u001b[36;1m  git sparse-checkout disable\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5874498Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5874679Z \u001b[36;1m# Paths are handled NUL-delimited: `git ls-files` C-quotes non-ASCII\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5874959Z \u001b[36;1m# paths (this repo has 26, plus a file named with an emoji), and a\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5875230Z \u001b[36;1m# quoted string is not a pathspec. One failing path never aborts the\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5875488Z \u001b[36;1m# rest. A clean tree writes nothing and restores nothing.\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5875733Z \u001b[36;1mLIST=\"$RUNNER_TEMP/recover-workspace-p<redacted>"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5876017Z \u001b[36;1mgit ls-files -z -v > \"$LIST\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5876286Z \u001b[36;1m: > \"$LIST.stale\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5876498Z \u001b[36;1mwhile IFS= read -r -d '' entry; do\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5876889Z \u001b[36;1m  flag=${entry:0:1}; path=${entry:2}\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5877055Z \u001b[36;1m  if [ \"$flag\" = \"S\" ]; then\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5877220Z \u001b[36;1m    printf '%s\\0' \"$path\" >> \"$LIST.stale\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5877383Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5877496Z \u001b[36;1mdone < \"$LIST\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5877637Z \u001b[36;1mif [ -s \"$LIST.stale\" ]; then\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5877890Z \u001b[36;1m  echo \"::warning::clearing $(tr -cd '\\0' < \"$LIST.stale\" | wc -c) stale skip-worktree path(s)\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5878211Z \u001b[36;1m  xargs -0 -r -- git update-index --no-skip-worktree < \"$LIST.stale\" \\\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5878487Z \u001b[36;1m    || echo \"::warning::could not clear every stale skip-worktree bit\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5878691Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5878803Z \u001b[36;1m: > \"$LIST.missing\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5878954Z \u001b[36;1mwhile IFS= read -r -d '' path; do\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5879150Z \u001b[36;1m  [ -e \"$path\" ] || printf '%s\\0' \"$path\" >> \"$LIST.missing\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5879352Z \u001b[36;1mdone < <(cut -z -c3- \"$LIST\")\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5879510Z \u001b[36;1mif [ -s \"$LIST.missing\" ]; then\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5879802Z \u001b[36;1m  echo \"::warning::restoring $(tr -cd '\\0' < \"$LIST.missing\" | wc -c) tracked path(s) missing from the working tree\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5880102Z \u001b[36;1m  while IFS= read -r -d '' path; do\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5880351Z \u001b[36;1m    git checkout --force HEAD -- \"$path\" || echo \"::warning::could not restore $path\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5880600Z \u001b[36;1m  done < \"$LIST.missing\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5880738Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5880871Z \u001b[36;1mrm -f \"$LIST\" \"$LIST.stale\" \"$LIST.missing\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5881046Z \u001b[36;1mif [ -n \"$REQUIRED\" ]; then\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5881201Z \u001b[36;1m  for f in $REQUIRED; do\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5881345Z \u001b[36;1m    if [ ! -e \"$f\" ]; then\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5881573Z \u001b[36;1m      echo \"::error::$f missing from $PWD after recovery - stale runner workspace\"\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5881832Z \u001b[36;1m      exit 2\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5881953Z \u001b[36;1m    fi\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5882064Z \u001b[36;1m  done\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5882218Z \u001b[36;1mfi\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5898086Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:46.5898291Z ##[endgroup]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:47.7620986Z ##[end-action id=__self.__run;outcome=success;conclusion=success;duration_ms=1178]"}
+{"job": "Delete leftover temp PHP scripts", "line": "﻿2026-12-25T00:03:47.7667455Z ##[group]Run python3 tools/reap_web_tmp_scripts.py \\"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:47.7667923Z \u001b[36;1mpython3 tools/reap_web_tmp_scripts.py \\\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:47.7668283Z \u001b[36;1m  --dir /findtorontoevents.ca \\\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:47.7668591Z \u001b[36;1m  --dir /tdotevent.ca \\\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:47.7668875Z \u001b[36;1m  --min-age-minutes 120\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:47.7690310Z shell: /usr/bin/bash -e {0}"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:47.7690573Z env:"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:47.7691256Z   FTP_HOST: ***"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:47.7691492Z   FTP_USER: ***"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:47.7691723Z   FTP_PASS: ***"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:47.7691929Z ##[endgroup]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.5897013Z === ***"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.5897425Z  ***/findtorontoevents.ca:"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.5898737Z    LIST /findtorontoevents.ca -> 263 name(s)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.5899143Z    LIST /findtorontoevents.ca/_sync_tmp -> 0 name(s)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.5899540Z  ***/tdotevent.ca:"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.5899781Z    LIST /tdotevent.ca -> 271 name(s)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.5900088Z    LIST /tdotevent.ca/_sync_tmp -> 0 name(s)"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.5900589Z    keep-list: /findtorontoevents.ca/_fwd_read_tmp.php present, 309 min old"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.5901095Z    keep-list: /tdotevent.ca/_fwd_read_tmp.php present, 680 min old"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.5901381Z "}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.5901496Z ============================================================"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.5901957Z keep-list (deployed by design, never deleted): _fwd_read_tmp.php, _db_read_tmp.php"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.5902613Z signal: FTPS LIST before and after the sweep; HTTP status is not consulted"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.5903042Z ============================================================"}
+{"job": "Delete leftover temp PHP scripts", "line": "﻿2026-12-25T00:03:48.6025231Z ##[group]Run python3 tools/reap_web_tmp_scripts.py \\"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.6025708Z \u001b[36;1mpython3 tools/reap_web_tmp_scripts.py \\\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.6026037Z \u001b[36;1m  --dir . \\\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.6026279Z \u001b[36;1m  --min-age-minutes 120\u001b[0m"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.6048921Z shell: /usr/bin/bash -e {0}"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.6049184Z env:"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.6049475Z   FTP_HOST: ***"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.6049738Z   FTP_USER: ***"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.6049975Z   FTP_PASS: ***"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:48.6050188Z ##[endgroup]"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.6947541Z === ***"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.6974702Z ##[error]***: timed out"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.6983090Z "}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.6983420Z ============================================================"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.6984157Z keep-list (deployed by design, never deleted): _fwd_read_tmp.php, _db_read_tmp.php"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.6984826Z signal: FTPS LIST before and after the sweep; HTTP status is not consulted"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.6985382Z ============================================================"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:04:53.7031139Z ##[error]Process completed with exit code 1."}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:00:59.0000000Z Requested labels: gx10"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:00:59.0000000Z Job defined at: eltonaguiar/findtorontoevents_antigravity.ca/.github/workflows/db-sync-tmp-reaper.yml@refs/heads/main"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:00:59.0000000Z Waiting for a runner to pick up this job..."}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:00:59.0000000Z Evaluating reap.if"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:00:59.0000000Z Evaluating: success()"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:00:59.0000000Z Result: true"}
+{"job": "Delete leftover temp PHP scripts", "line": "2026-12-25T00:03:41.9570000Z Job is about to start running on the runner: gx10-arm64-linux-3"}
