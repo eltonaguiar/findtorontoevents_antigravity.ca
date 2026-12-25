@@ -155,6 +155,7 @@ jobs:
                     })
         except Exception as e:
             print(f'Failed to convert spike results: {e}')
+            sys.exit(1)
 
         output = {'picks': picks, 'updated_at': datetime.datetime.utcnow().isoformat(), 'source': 'live_spike_trader'}
         with open('data/spike_trader_active.json', 'w') as f:
