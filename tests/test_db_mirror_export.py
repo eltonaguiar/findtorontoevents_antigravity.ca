@@ -445,3 +445,179 @@ def test_connect_only_passes_read_timeout_when_asked(monkeypatch):
     dme.connect("h", "u", "p", "d", read_timeout=900)
     assert "read_timeout" not in calls[0]
     assert calls[1]["read_timeout"] == 900
+
+
+# --- dropped MySQL connection: reconnect and retry once --------------------------
+#
+# Run 51744465525 (2026-12-25 07:05Z): ejaguiar1_stocks exported some tables, then
+# the 50webs session was dropped; 306 following tables in that database each failed
+# with ``OperationalError: MySQL Connection not available`` even though the runner
+# could still open a fresh connection to mysql.50webs.com (it did for the next
+# database in the same run).
+
+
+class OperationalError(Exception):
+    """Name matches mysql.connector.errors.OperationalError."""
+
+
+class _DropConn(_Conn):
+    """Behaves like _Conn until ``fail_on`` SHOW CREATE/SELECT queries have run;
+    every query after that raises OperationalError, like a server closing an idle
+    session mid-export. ``fail_after`` counts table-export queries, not the plan."""
+    table_queries = ("SHOW CREATE TABLE", "SELECT")
+
+    def __init__(self, *a, fail_after=0, fail_all=False, **kw):
+        super().__init__(*a, **kw)
+        self.remaining = fail_after
+        self.fail_all = fail_all
+        self.closed = False
+        self.reopened = False
+
+    def cursor(self, buffered=None, raw=None):
+        conn = self
+
+        class _C(_Cursor):
+            def execute(self, sql, params=None):
+                is_plan = "information_schema" in sql
+                if not is_plan and sql.startswith(conn.table_queries):
+                    if conn.fail_all or conn.remaining <= 0:
+                        raise OperationalError("MySQL Connection not available")
+                    conn.remaining -= 1
+                return super().execute(sql, params)
+
+        return _C(self, buffered, raw)
+
+    def close(self):
+        self.closed = True
+
+
+def test_a_dropped_connection_is_reopened_and_the_table_retried(tmp_path):
+    """After a socket error the lane opens a fresh connection and finishes the table."""
+    plan = [("t1", 10), ("t2", 10), ("t3", 10)]
+    cols = {t: [("id", "int")] for t, _ in plan}
+    # t1 exports completely (SHOW CREATE + SELECT = 2 queries); then the session
+    # is dropped, so t2's SHOW CREATE fails and the lane must reconnect.
+    main_conn = _DropConn(plan=plan, columns=cols, rows=[[(1,)]], fail_after=2)
+    fresh = _Conn(plan=plan, columns=cols, rows=[[(2,)], [(3,)]])
+    opened = []
+
+    def connect_fn():
+        opened.append(fresh)
+        return fresh
+
+    report = dme.export_database(
+        main_conn, "db1", tmp_path, 1 << 20, None, 0,
+        log=lambda *_: None, workers=1, connect_fn=connect_fn)
+
+    assert report["errors"] == [], report["errors"]
+    assert report["exported"] == ["t1", "t2", "t3"]
+    assert report["reconnects"] == 1
+    assert opened, "a fresh connection must be opened after the drop"
+    assert main_conn.closed, "the dead connection must be closed before reconnecting"
+    sql = _decode(tmp_path / "db1.b64gz")
+    assert "INSERT INTO `t1`" in sql and "INSERT INTO `t2`" in sql and "INSERT INTO `t3`" in sql
+
+
+def test_a_dead_connection_that_stays_dead_is_reported_once(tmp_path):
+    """One retry per table, then the error is reported - never an infinite loop."""
+    plan = [("t1", 10)]
+    cols = {"t1": [("id", "int")]}
+    main_conn = _DropConn(plan=plan, columns=cols, rows=[], fail_after=0)
+    fresh = _DropConn(plan=plan, columns=cols, rows=[], fail_all=True)
+    calls = []
+
+    def connect_fn():
+        calls.append(1)
+        return fresh
+
+    report = dme.export_database(
+        main_conn, "db1", tmp_path, 1 << 20, None, 0,
+        log=lambda *_: None, workers=1, connect_fn=connect_fn)
+
+    assert report["exported"] == []
+    assert len(calls) == 1, "exactly one retry per table"
+    assert report["reconnects"] == 1
+    assert any("OperationalError: MySQL Connection not available" in e
+               for e in report["errors"]), report["errors"]
+    assert not list(tmp_path.iterdir())
+
+
+def test_a_non_connection_error_is_not_retried(tmp_path):
+    """Only a dropped connection is retried; an ordinary error stays a plain error."""
+    class _BoomCursor(_Cursor):
+        def execute(self, sql, params=None):
+            if sql.startswith("SHOW CREATE TABLE"):
+                raise ValueError("bad SQL")
+            return super().execute(sql, params)
+
+    class _BoomConn(_Conn):
+        def cursor(self, buffered=None, raw=None):
+            return _BoomCursor(self, buffered, raw)
+
+    plan = [("t1", 10)]
+    conn = _BoomConn(plan=plan, columns={"t1": [("id", "int")]})
+    calls = []
+    report = dme.export_database(
+        conn, "db1", tmp_path, 1 << 20, None, 0,
+        log=lambda *_: None, workers=1,
+        connect_fn=lambda: calls.append(1) or _Conn())
+
+    assert report["reconnects"] == 0
+    assert calls == []
+    assert any("ValueError: bad SQL" in e for e in report["errors"]), report["errors"]
+
+
+def test_an_auth_error_is_not_retried(tmp_path):
+    """1045 (access denied) will fail the same way per table; do not mask it as a drop."""
+    class _AuthError(Exception):
+        errno = 1045
+
+    class _AuthCursor(_Cursor):
+        def execute(self, sql, params=None):
+            if sql.startswith("SHOW CREATE TABLE"):
+                raise _AuthError("Access denied for user")
+            return super().execute(sql, params)
+
+    class _AuthConn(_Conn):
+        def cursor(self, buffered=None, raw=None):
+            return _AuthCursor(self, buffered, raw)
+
+    plan = [("t1", 10)]
+    conn = _AuthConn(plan=plan, columns={"t1": [("id", "int")]})
+    calls = []
+    report = dme.export_database(
+        conn, "db1", tmp_path, 1 << 20, None, 0,
+        log=lambda *_: None, workers=1,
+        connect_fn=lambda: calls.append(1) or _Conn())
+
+    assert report["reconnects"] == 0
+    assert calls == []
+    assert any("_AuthError: Access denied" in e for e in report["errors"]), report["errors"]
+
+
+def test_a_big_database_reconnects_on_its_single_lane(tmp_path):
+    """ejaguiar1_stocks is >= BIG_DB_TABLES so lanes == 1; the reconnect path must
+    work there too (run 51744465525 failed 306 tables in that exact configuration)."""
+    plan = [("t%03d" % i, 10) for i in range(dme.BIG_DB_TABLES + 10)]
+    cols = {t: [("id", "int")] for t, _ in plan}
+    main_conn = _DropConn(plan=plan, columns=cols,
+                           rows=[[(1,)] for _ in plan], fail_after=2)
+    fresh = _DropConn(plan=plan, columns=cols,
+                       rows=[[(1,)] for _ in range(len(plan) - 1)],
+                       fail_after=10_000)
+    opened = []
+
+    def connect_fn():
+        opened.append(fresh)
+        return fresh
+
+    report = dme.export_database(
+        main_conn, "ejaguiar1_stocks", tmp_path, 1 << 20, None, 0,
+        log=lambda *_: None, workers=4, connect_fn=connect_fn)
+
+    assert report["workers"] == 1
+    assert report["errors"] == [], report["errors"]
+    assert len(report["exported"]) == len(plan)
+    assert report["reconnects"] == 1
+    assert opened == [fresh]
+    assert fresh.closed, "the reopened connection must be closed at the end"
