@@ -109,6 +109,29 @@ class TableTimeout(Exception):
     """A single table burned its wall-clock allowance, or the socket hung."""
 
 
+def _is_connection_error(exc: BaseException) -> bool:
+    """True when ``exc`` means the MySQL socket died, so a reconnect can recover.
+
+    mysql.connector raises ``OperationalError("MySQL Connection not available")``
+    when the server has dropped the connection mid-export (run 51744465525:
+    ``ejaguiar1_stocks`` lost its socket while reading one table and every
+    following table in that database failed with that exact error). The process
+    still holds the host and credentials, so a fresh connection usually works.
+
+    Authentication and privilege errors (1044, 1045, 1049) are NOT connection
+    errors: retrying them per table would only re-fail identically.
+    """
+    if isinstance(exc, (ConnectionError, TimeoutError)):
+        return True
+    name = type(exc).__name__
+    if name in ("ReadTimeoutError", "WriteTimeoutError"):
+        return True
+    if name in ("OperationalError", "InterfaceError"):
+        errno = getattr(exc, "errno", None)
+        return errno not in (1044, 1045, 1049)
+    return False
+
+
 class _GzB64Sink:
     """A binary sink that base64-encodes what it receives in :data:`B64_SLICE` slices.
 
@@ -356,6 +379,7 @@ def export_database(conn, schema: str, out_dir: Path, max_table_bytes: int,
         "hung": False,
         "tables": 0,
         "workers": 1,
+        "reconnects": 0,
     }
     final_path = out_dir / ("%s.b64gz" % schema)
     part_b64 = out_dir / (".%s.b64gz.part" % schema)
@@ -408,11 +432,17 @@ def export_database(conn, schema: str, out_dir: Path, max_table_bytes: int,
         def _lane_conn():
             """This thread's connection.
 
-            Single-lane mode uses the one passed in. Parallel lanes each take one
+            Single-lane mode uses the one passed in (reopening via connect_fn if
+            it was dropped after a socket error). Parallel lanes each take one
             connection: the first lane takes the caller's, the rest are opened via
             connect_fn and closed in the finally block.
             """
+            nonlocal conn
             if lanes <= 1:
+                if conn is None:
+                    conn = connect_fn()
+                    with conn_lock:
+                        extra_conns.append(conn)
                 return conn
             existing = getattr(thread_local, "conn", None)
             if existing is not None:
@@ -428,45 +458,77 @@ def export_database(conn, schema: str, out_dir: Path, max_table_bytes: int,
             thread_local.conn = opened
             return opened
 
+        def _drop_lane_conn() -> None:
+            """Forget this thread's connection after a socket error so the next
+            table opens a fresh one instead of reusing a dead socket."""
+            nonlocal conn
+            if lanes <= 1:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                conn = None
+                return
+            current = getattr(thread_local, "conn", None)
+            if current is None:
+                return
+            thread_local.conn = None
+            with conn_lock:
+                if current in extra_conns:
+                    extra_conns.remove(current)
+            try:
+                current.close()
+            except Exception:
+                pass
+
         def _fetch_one(table: str) -> tuple[str, str, str, int]:
             """Dump one table to its own .part file.
 
             Returns ``(table, err, create_sql, rows)``; ``err`` is ``""`` on success,
             ``"stopped"``, ``"budget"``, ``"hung:<message>"`` or an error string.
+
+            A dead MySQL socket (``MySQL Connection not available`` and friends) is
+            retried once on a fresh connection: the host dropped the session, not
+            the table. Measured in run 51744465525: after ``ejaguiar1_stocks`` lost
+            its socket, 306 following tables failed with that error in one pass.
             """
             if stop.is_set():
                 return table, "stopped", "", 0
             if deadline is not None and time.monotonic() > deadline:
                 return table, "budget", "", 0
-            try:
-                lane = _lane_conn()
-                cur = lane.cursor()
-            except Exception as exc:
-                return table, "%s: %s" % (type(exc).__name__, exc), "", 0
-            try:
-                with _alarm(table_timeout_s):
-                    columns = insert_columns(cur, schema, table)
-                    cur.execute("SHOW CREATE TABLE `%s`" % table)
-                    create_row = cur.fetchone()
-            except TableTimeout as exc:
-                return table, "hung:%s" % exc, "", 0
-            except Exception as exc:
-                return table, "%s: %s" % (type(exc).__name__, exc), "", 0
-            finally:
-                cur.close()
-            if not create_row:
-                return table, "SHOW CREATE TABLE returned nothing", "", 0
-            part_sql = out_dir / (".%s.%s.sql.part" % (schema, table))
-            try:
-                with _alarm(table_timeout_s):
-                    rows, _part_bytes = dump_table(lane, table, columns, part_sql, deadline)
-            except TableTimeout as exc:
-                part_sql.unlink(missing_ok=True)
-                return table, "hung:%s" % exc, "", 0
-            except Exception as exc:
-                part_sql.unlink(missing_ok=True)
-                return table, "%s: %s" % (type(exc).__name__, exc), "", 0
-            return table, "", create_row[1], rows
+            can_reconnect = lanes > 1 or connect_fn is not None
+            for attempt in range(2):
+                try:
+                    lane = _lane_conn()
+                    cur = lane.cursor()
+                    try:
+                        with _alarm(table_timeout_s):
+                            columns = insert_columns(cur, schema, table)
+                            cur.execute("SHOW CREATE TABLE `%s`" % table)
+                            create_row = cur.fetchone()
+                    finally:
+                        cur.close()
+                    if not create_row:
+                        return table, "SHOW CREATE TABLE returned nothing", "", 0
+                    part_sql = out_dir / (".%s.%s.sql.part" % (schema, table))
+                    try:
+                        with _alarm(table_timeout_s):
+                            rows, _part_bytes = dump_table(lane, table, columns,
+                                                           part_sql, deadline)
+                    except Exception:
+                        part_sql.unlink(missing_ok=True)
+                        raise
+                    return table, "", create_row[1], rows
+                except TableTimeout as exc:
+                    return table, "hung:%s" % exc, "", 0
+                except Exception as exc:
+                    if attempt == 0 and can_reconnect and _is_connection_error(exc):
+                        with conn_lock:
+                            report["reconnects"] += 1
+                        _drop_lane_conn()
+                        continue
+                    return table, "%s: %s" % (type(exc).__name__, exc), "", 0
+            return table, "connection retry exhausted", "", 0
 
         def _results():
             """Yield ``(table, err, create_sql, rows)`` in plan order.
@@ -610,6 +672,9 @@ def _summarise(report: dict, tables_total: int, max_table_bytes: int) -> None:
     if report["skipped_budget"]:
         print("   %s: %d table(s) not started, export budget spent"
               % (name, len(report["skipped_budget"])))
+    if report.get("reconnects"):
+        print("   %s: %d reconnect(s) after a dropped MySQL connection"
+              % (name, report["reconnects"]))
     if report["errors"]:
         print("   %s: partial - %s" % (name, "; ".join(report["errors"][:3])))
 
