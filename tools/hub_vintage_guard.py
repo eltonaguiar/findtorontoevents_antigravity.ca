@@ -113,6 +113,77 @@ def _parse_iso_string(s: str) -> _dt.datetime | None:
 MARKER_KEYS = ("generated_at", "as_of", "run_ts", "last_checked")
 
 
+# Row-identity keys for list-of-objects publishers (active_picks.json). A
+# whole-file publisher replaces every row, so staleness is visible in WHICH rows
+# it carries even when both copies agree on their newest stamp.
+ROW_ID_KEYS = ("id", "pick_id", "signal_id", "trade_id", "row_key")
+ROW_COMPOSITE_KEYS = ("ticker", "date")
+
+
+def _row_keys(raw: str):
+    """{row identity: that row's newest marker}, or None without a usable key."""
+    try:
+        data = json.loads(raw)
+    except Exception:
+        return None
+    if not isinstance(data, list) or not data:
+        return None
+    rows = [r for r in data if isinstance(r, dict)]
+    if len(rows) != len(data):
+        return None
+
+    def _ident(row):
+        for k in ROW_ID_KEYS:
+            if k in row:
+                return "%s" % row[k]
+        if all(k in row for k in ROW_COMPOSITE_KEYS):
+            return "|".join("%s" % row[k] for k in ROW_COMPOSITE_KEYS)
+        return None
+
+    out = {}
+    for row in rows:
+        ident = _ident(row)
+        if ident is None:
+            return None
+        stamp = None
+        for k in MARKER_KEYS:
+            v = row.get(k)
+            dt = _parse_iso_string(v) if isinstance(v, str) else None
+            if dt is not None and (stamp is None or dt > stamp):
+                stamp = dt
+        if ident not in out or (stamp is not None and (out[ident] is None or stamp > out[ident])):
+            out[ident] = stamp
+    return out
+
+
+def row_set_reversion(local_raw: str, remote_raw: str):
+    """(rows the working copy DROPS that `ref` still holds,
+        rows the working copy RESURRECTS that `ref` deleted, with an older marker)
+
+    Both are the signature of a stale whole-file overlay. Measured 2026-12-24:
+    copy-trader commit 51f8bef9671c resurrected 26 deleted
+    atr_percentile_gate_scanner rows (last_checked 19:03:36Z) and dropped 19
+    rows another producer had just added, while both copies agreed on the
+    newest last_checked - so a marker-max comparison alone passed the reversion.
+
+    None when either side carries no row identity to compare.
+    """
+    local = _row_keys(local_raw)
+    remote = _row_keys(remote_raw)
+    if local is None or remote is None:
+        return None
+    newest = max((v for v in remote.values() if v is not None), default=None)
+    if newest is None:
+        return None
+    dropped = len(set(remote) - set(local))
+    resurrected = sum(
+        1 for ident in set(local) - set(remote)
+        if local[ident] is not None and local[ident] < newest
+    )
+    return (dropped, resurrected)
+
+
+
 def _json_marker_max(raw: str) -> _dt.datetime | None:
     """Freshness marker of a JSON document, or None when it carries none."""
     try:
@@ -282,7 +353,39 @@ def stale_json_paths(repo: str, ref: str, candidates: list[str]) -> list[str]:
                 % (p, local_dt.isoformat(), ref, remote_dt.isoformat()),
                 file=sys.stderr,
             )
+            continue
+        # Same-or-newer stamp is not enough: a stale working tree can carry a
+        # NEWER marker while still reverting rows another producer owns.
+        verdict = _row_set_stale(repo, ref, p)
+        if verdict is not None:
+            dropped, resurrected = verdict
+            stale.append(p)
+            print(
+                "hub-vintage-guard: skip %s: working copy drops %d row(s) %s still holds and resurrects %d row(s) it deleted"
+                % (p, dropped, ref, resurrected),
+                file=sys.stderr,
+            )
     return stale
+
+
+def _row_set_stale(repo: str, ref: str, path: str):
+    """Row-set verdict for one path, or None when it cannot be judged."""
+    full = os.path.join(repo, path)
+    if not os.path.exists(full):
+        return None
+    try:
+        with open(full, "r", encoding="utf-8", errors="replace") as f:
+            local_raw = f.read()
+    except Exception:
+        return None
+    try:
+        remote_raw = read_blob(repo, ref, path)
+    except Exception:
+        return None
+    verdict = row_set_reversion(local_raw, remote_raw)
+    if verdict is None or verdict == (0, 0):
+        return None
+    return verdict
 
 
 def stale_paths(repo: str, ref: str, extra_candidates: list[str] | None = None) -> int:
