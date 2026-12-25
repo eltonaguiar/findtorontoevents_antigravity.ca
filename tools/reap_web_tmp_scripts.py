@@ -61,6 +61,14 @@ is used because the GitHub API is rate-limited from this fleet's boxes anyway.
 They are reported on every run, with their age, so the exposure stays visible instead of
 silently accepted.
 
+A directory may also be the FTP account root (``--dir .``). On 50webs the login
+directory is NOT the web root: it is the level above ``/findtorontoevents.ca`` and
+``/tdotevent.ca``, and its listing holds those docroot directories plus the MySQL
+archive. Sweeping it is safe because the only names ever deleted are the fixed
+:data:`DEFAULT_NAMES` (and ``*.php`` inside :data:`DEFAULT_SUBTREES`): directories are
+never candidates, and ``MDTM`` on a directory answers 550 ("I can only retrieve regular
+files") so the age check can never clear one anyway.
+
 Exit code is 1 only when the exposure is provably not being reaped: a host that cannot
 be reached or refuses the login after one retry, or a candidate that is STILL LISTED
 after the sweep. Per-file 550s (absent) and delete refusals are warnings.

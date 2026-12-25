@@ -136,13 +136,23 @@ jobs:
           required-files: tools/reap_web_tmp_scripts.py
 
       # 50webs origin: every docroot the sync, the bidirectional sync or the forward
-      # ingest has ever uploaded into. /findtorontoevents.ca and /tdotevent.ca are both
-      # confirmed exposure sites (403 / 21 B measured on both, 2026-12-24T20:23Z, T20:28Z).
+      # ingest has ever uploaded into, PLUS the account root itself. /findtorontoevents.ca
+      # and /tdotevent.ca are both confirmed exposure sites (403 / 21 B measured on both,
+      # 2026-12-24T20:23Z, T20:28Z).
+      #
+      # `.` IS the 50webs account root (the FTP login directory, PWD `/`): it is NOT a
+      # web root - forward-observations-ingest.yml:126-129 had to `cd findtorontoevents.ca`
+      # because uploading to the login dir 404s. On 50webs the login dir has been written
+      # by transient probes (a `_zzops_root_marker.php` appeared at 2026-12-24T21:23:44Z
+      # and was gone in the next listing), so it is swept too. It is safe because the
+      # tool only ever deletes the fixed names in DEFAULT_NAMES (and *.php inside
+      # _sync_tmp); the docroot directories that share the listing are never candidates.
+      #
       # No `continue-on-error`: the tool exits non-zero only when it could NOT check a
       # host (after one retry) or when a name is STILL LISTED after its delete - i.e.
       # when the exposure is provably not being reaped. A green tick that checked
       # nothing would be a lie about the one thing this job asserts.
-      - name: Reap 50webs docroots
+      - name: Reap 50webs account root and docroots
         if: always()
         env:
           # FTP_HOST takes FTP_USERNAME_50WEBS + FTP_PASSWORD_50WEBS. Pairing it with
@@ -152,6 +162,7 @@ jobs:
           FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
         run: |
           python3 tools/reap_web_tmp_scripts.py \
+            --dir . \
             --dir /findtorontoevents.ca \
             --dir /tdotevent.ca \
             --min-age-minutes 120

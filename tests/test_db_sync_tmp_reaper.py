@@ -93,6 +93,43 @@ def _target(files, dirs=("/www",), **kw):
     return target, ftp
 
 
+class _AccountRootFTP(_FakeFTP):
+    """The 50webs login directory, as measured on the live server (2026-12-25).
+
+    ``PWD`` is ``/`` and ``NLST .`` answers ``./name`` entries that include the
+    docroot directories; ``MDTM`` on a directory answers
+    ``550 I can only retrieve regular files`` and ``DELE`` on one answers 550 too.
+    """
+
+    def __init__(self, files, dirs=(), **kw):
+        super().__init__(files, **kw)
+        self.dirs = set(dirs)
+        self.rmd_calls = []
+
+    def nlst(self, base):
+        if base in (".", ""):
+            return ["./."] + ["./.."] + ["./" + d for d in sorted(self.dirs)] \
+                + ["./" + f for f in self.files]
+        if base in self.dirs:
+            raise __import__("ftplib").error_perm("550 %s: No such file or directory" % base)
+        return super().nlst(base)
+
+    def sendcmd(self, cmd):
+        path = cmd[5:]
+        if path in self.dirs:
+            raise __import__("ftplib").error_perm("550 I can only retrieve regular files")
+        return super().sendcmd(cmd)
+
+    def delete(self, path):
+        if path in self.dirs:
+            raise __import__("ftplib").error_perm("550 Could not delete %s" % path)
+        super().delete(path)
+
+    def rmd(self, base):
+        self.rmd_calls.append(base)
+        raise __import__("ftplib").error_perm("550 Could not remove directory")
+
+
 # -- the name set ------------------------------------------------------------
 def test_every_deployed_name_is_swept_including_the_echo_stubs():
     """ops-ftp-names.yml posts `<?php echo "ok"; ?>` under db_export_tmp.php itself."""
@@ -111,6 +148,77 @@ def test_the_forward_ingest_endpoint_is_never_deleted_but_is_reported():
     assert [p for p, _age in target.keep_listed] == ["/www/_fwd_read_tmp.php",
                                                      "/www/_db_read_tmp.php"]
     assert all(age is not None for _p, age in target.keep_listed)
+
+
+# -- the 50webs account root -------------------------------------------------
+def test_the_account_root_is_swept_by_name_and_directories_are_never_touched():
+    """`.` is the 50webs login dir (PWD `/`), one level above every served docroot.
+
+    Measured 2026-12-25 on ftps2.50webs.com: NLST . lists ./findtorontoevents.ca,
+    ./tdotevent.ca, ./mysqlbackup and 4 root files; MDTM on a directory answers
+    `550 I can only retrieve regular files`. Only DEFAULT_NAMES may be deleted there.
+    """
+    ftp = _AccountRootFTP(
+        {
+            "db_export_tmp.php": OLD,          # DEFAULT_NAMES -> swept
+            "_probe.php": OLD,                 # DEFAULT_NAMES -> swept
+            "_fwd_read_tmp.php": OLD,          # KEEP -> never deleted, reported
+            "_db_read_tmp.php": OLD,           # KEEP -> never deleted, reported
+            "siteaudit-report-20261224.html": OLD,   # root artifact -> untouched
+            "sitemap.xml": OLD,                      # unrelated name -> untouched
+            ".htaccess": OLD,                        # dotfile -> untouched
+            "another_php_file.php": OLD,             # any other .php -> untouched
+        },
+        dirs=("findtorontoevents.ca", "tdotevent.ca", "mysqlbackup"),
+    )
+    target = reap.Target("h", "u", "p", ["."], min_age_minutes=120)
+    target.ftp = ftp
+    target.reap()
+
+    assert sorted(ftp.deleted) == ["_probe.php", "db_export_tmp.php"]
+    # The docroot directories share the listing and are never candidates.
+    assert not any(p in ftp.dirs for p in ftp.deleted)
+    assert ftp.dirs == {"findtorontoevents.ca", "tdotevent.ca", "mysqlbackup"}
+    assert [p for p, _age in target.keep_listed] == ["_fwd_read_tmp.php", "_db_read_tmp.php"]
+    assert all(age is not None for _p, age in target.keep_listed)
+    assert target.still_present == []
+    assert target.failures == []
+
+
+def test_a_young_file_at_the_account_root_is_kept_but_an_old_one_is_swept():
+    import time
+    ftp = _AccountRootFTP(
+        {"db_export_tmp.php": time.time() - 60, "_db_export_tmp.php": OLD},
+        dirs=("findtorontoevents.ca", "tdotevent.ca"),
+    )
+    target = reap.Target("h", "u", "p", ["."], min_age_minutes=120)
+    target.ftp = ftp
+    target.reap()
+    assert ftp.deleted == ["_db_export_tmp.php"]
+    assert target.kept == ["db_export_tmp.php"]
+    assert target.still_present == []
+
+
+def test_a_directory_at_the_account_root_named_like_a_candidate_is_kept_not_deleted():
+    """Even a directory named `db_export_tmp.php` cannot be deleted: MDTM says 550."""
+    ftp = _AccountRootFTP({}, dirs=("db_export_tmp.php", "findtorontoevents.ca"))
+    target = reap.Target("h", "u", "p", ["."], min_age_minutes=120)
+    target.ftp = ftp
+    target.reap()
+    assert ftp.deleted == []
+    assert "db_export_tmp.php" in target.kept
+
+
+def test_the_account_root_does_not_try_to_remove_a_missing_subtree():
+    """`_sync_tmp` is absent at the 50webs root (550) - nothing may be rmd'd."""
+    ftp = _AccountRootFTP({"db_export_tmp.php": OLD},
+                           dirs=("findtorontoevents.ca", "tdotevent.ca"))
+    target = reap.Target("h", "u", "p", ["."], min_age_minutes=120)
+    target.ftp = ftp
+    target.reap()
+    assert "findtorontoevents.ca" not in ftp.rmd_calls
+    assert "tdotevent.ca" not in ftp.rmd_calls
+    assert ftp.deleted == ["db_export_tmp.php"]
 
 
 # -- the age guard -----------------------------------------------------------
@@ -275,6 +383,28 @@ def test_the_workflow_sweeps_both_50webs_docroots_and_the_mirror_root():
     assert all(s.get("if") == "always()" for s in reap_steps)
     # And no `continue-on-error`: an unreachable host means the exposure is not being reaped.
     assert not any("continue-on-error" in s for s in reap_steps)
+
+
+def test_the_50webs_pass_sweeps_the_account_root_too():
+    """The FTP login dir (`.`) is one level above both docroots and must be swept.
+
+    Before this, only /findtorontoevents.ca and /tdotevent.ca were passed, so a
+    DEFAULT_NAMES leftover at the 50webs account root could never be reached.
+    """
+    doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    steps = doc["jobs"]["reap"]["steps"]
+    webs = [s for s in steps if "reap_web_tmp_scripts.py" in s.get("run", "")
+            and "FTP_USERNAME_50WEBS" in str(s.get("env", {}))]
+    assert len(webs) == 1
+    run = webs[0]["run"]
+    assert "--dir ." in run
+    assert "--dir /findtorontoevents.ca" in run
+    assert "--dir /tdotevent.ca" in run
+    assert "--min-age-minutes 120" in run
+    # No globbing / name overrides: the fixed DEFAULT_NAMES (plus KEEP reporting)
+    # and the _sync_tmp subtree only.
+    assert "--name" not in run
+    assert "--subtree" not in run
 
 
 def test_the_workflow_never_references_the_other_hosts_ftp_secrets():
