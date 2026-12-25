@@ -1,10 +1,10 @@
 # FOREX cost - London/NY overlap measurement (20261225)
 
-**Status: `BLOCKED_NO_REPRESENTATIVE_SESSION`** - block reason `ALL_PAIRS_FROZEN_OR_WIDE` - generated 2026-12-25T15:06:27.779370+00:00
+**Status: `BLOCKED_NO_REPRESENTATIVE_SESSION`** - block reason `INSUFFICIENT_SAMPLES` - generated 2026-12-25T15:56:35.109516+00:00
 
 - **Endpoint:** `https://api.tiingo.com/tiingo/fx/top` via [`tools/fx_cost_sampler.py`](../../tools/fx_cost_sampler.py)
 - **Session check:** weekday Friday 15:xx UTC inside 13:00-16:00 UTC -> `LONDON_NY_OVERLAP` (in-window: True)
-- **Sampling:** 30 polls, 20.0s apart, target n>=30 plausible quotes per pair
+- **Sampling:** 10 polls, 20.0s apart, target n>=30 plausible quotes per pair
 - **Commission:** `COMMISSION_UNKNOWN` - Tiingo top-of-book exposes bid/ask only; a retail commission cannot be determined from this feed and is NOT assumed zero. Round-trip cost here is SPREAD ONLY.
 - **Strategy verdict:** `BLOCKED_NO_REPRESENTATIVE_SESSION` - no representative session -> no verdict move
 - **Verdict moves by this tool:** none by default - a blocked run changes no verdict; a measured run may write NOT_INVESTABLE or HUMAN_REVIEW_REQUIRED, never INVESTABLE, and never edits the programme tally
@@ -25,18 +25,18 @@
 
 | pair | n | min | p25 | median | p75 | max | mean | sd | distinct spreads | distinct mids | max identical run | median quote age s | verdict | rule |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| eurusd | 30 | 7.651 | 7.651 | 7.651 | 7.651 | 7.651 | 7.651 | 0.000 | 1 | 1 | 30 | 25948.3 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
-| gbpusd | 30 | 6.096 | 6.096 | 6.096 | 6.096 | 6.096 | 6.096 | 0.000 | 1 | 1 | 30 | 25948.6 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
-| usdjpy | 30 | 5.004 | 5.004 | 5.004 | 5.004 | 5.004 | 5.004 | 0.000 | 1 | 1 | 30 | 24803.5 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
-| audusd | 30 | 12.878 | 12.878 | 12.878 | 12.878 | 12.878 | 12.878 | 0.000 | 1 | 1 | 30 | 26430.7 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
-| usdcad | 30 | 6.619 | 6.619 | 6.619 | 6.619 | 6.619 | 6.619 | 0.000 | 1 | 1 | 30 | 27741.3 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
-| usdchf | 30 | 20.359 | 20.359 | 20.359 | 20.359 | 20.359 | 20.359 | 0.000 | 1 | 1 | 30 | 26381.4 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
-| eurgbp | 30 | 22.584 | 22.584 | 22.584 | 22.584 | 22.584 | 22.584 | 0.000 | 1 | 1 | 30 | 25948.7 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
-| eurjpy | 30 | 9.987 | 9.987 | 9.987 | 9.987 | 9.987 | 9.987 | 0.000 | 1 | 1 | 30 | 28722.4 | **FROZEN** | distinct_spreads=1 < 3 (max(3, 10% of n=30)) |
+| eurusd | 5 | 7.651 | 7.651 | 7.651 | 7.651 | 7.651 | 7.651 | 0.000 | 1 | 1 | 5 | 28704.3 | **INSUFFICIENT_N** | n=5 < min_samples=30 |
+| gbpusd | 5 | 6.096 | 6.096 | 6.096 | 6.096 | 6.096 | 6.096 | 0.000 | 1 | 1 | 5 | 28704.6 | **INSUFFICIENT_N** | n=5 < min_samples=30 |
+| usdjpy | 5 | 5.004 | 5.004 | 5.004 | 5.004 | 5.004 | 5.004 | 0.000 | 1 | 1 | 5 | 27559.4 | **INSUFFICIENT_N** | n=5 < min_samples=30 |
+| audusd | 5 | 12.878 | 12.878 | 12.878 | 12.878 | 12.878 | 12.878 | 0.000 | 1 | 1 | 5 | 29186.7 | **INSUFFICIENT_N** | n=5 < min_samples=30 |
+| usdcad | 5 | 6.619 | 6.619 | 6.619 | 6.619 | 6.619 | 6.619 | 0.000 | 1 | 1 | 5 | 30497.3 | **INSUFFICIENT_N** | n=5 < min_samples=30 |
+| usdchf | 5 | 20.359 | 20.359 | 20.359 | 20.359 | 20.359 | 20.359 | 0.000 | 1 | 1 | 5 | 29137.4 | **INSUFFICIENT_N** | n=5 < min_samples=30 |
+| eurgbp | 5 | 22.584 | 22.584 | 22.584 | 22.584 | 22.584 | 22.584 | 0.000 | 1 | 1 | 5 | 28704.7 | **INSUFFICIENT_N** | n=5 < min_samples=30 |
+| eurjpy | 5 | 9.987 | 9.987 | 9.987 | 9.987 | 9.987 | 9.987 | 0.000 | 1 | 1 | 5 | 31478.4 | **INSUFFICIENT_N** | n=5 < min_samples=30 |
 
 ## Aggregate
 
-- verdict counts: `{'FROZEN': 8}`
+- verdict counts: `{'INSUFFICIENT_N': 8}`
 - representative pairs: 0 / 8
 - **decision cost:** None bp
 - USD-major median-of-medians: None bp
@@ -61,6 +61,6 @@
 
 ## Provenance
 
-- raw samples: `reports/cost_measurement_forex/fx_overlap_samples_20261225T1506Z.json`
+- raw samples: `reports/cost_measurement_forex/fx_overlap_samples_20261225T1556Z.json`
 - does not overwrite: reports/cost_measurement_forex/FOREX_COST_20261122.json, reports/cost_measurement_forex/FOREX_COST_20261122.md, reports/cost_measurement_forex/fx_top_of_book_samples.json, reports/cost_measurement_forex/fx_top_of_book_samples_window2.json
 - kept previous artifact: no
