@@ -32,6 +32,7 @@ import argparse
 import datetime as _dt
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 
@@ -117,11 +118,147 @@ MARKER_KEYS = ("generated_at", "as_of", "run_ts", "last_checked")
 # whole-file publisher replaces every row, so staleness is visible in WHICH rows
 # it carries even when both copies agree on their newest stamp.
 ROW_ID_KEYS = ("id", "pick_id", "signal_id", "trade_id", "row_key")
-ROW_COMPOSITE_KEYS = ("ticker", "date")
+# Text fields that make a row identifiable when it has no id.
+ROW_COMPOSITE_TEXT_KEYS = ("source_system", "strategy", "symbol", "ticker", "date")
+
+# Row-level freshness stamps, newest wins. `last_checked` is the guard's own
+# marker; created_at/discovered_at/timestamp/entry_time are the lifecycle
+# stamps read by alpha_engine/prune_active_picks.is_expired. A row carrying
+# only created_at/timestamp is still dated (previously it got None).
+ROW_STAMP_KEYS = ("last_checked", "created_at", "discovered_at", "timestamp", "entry_time")
+
+# The guard lives in tools/; the identity convention and the pruner live in
+# alpha_engine/. Resolve the repo root from this file so both are importable
+# under `python tools/...` and when the guard is copied into a test repo.
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+try:
+    from alpha_engine.prune_active_picks import is_expired as _prune_is_expired
+except Exception:  # pragma: no cover - isolated checkout without alpha_engine
+    _prune_is_expired = None
+try:
+    from alpha_engine.active_picks_store import pick_identity as _pick_identity
+except Exception:  # pragma: no cover - isolated checkout without alpha_engine
+    _pick_identity = None
 
 
-def _row_keys(raw: str):
-    """{row identity: that row's newest marker}, or None without a usable key."""
+def _row_identity(row):
+    """Stable identity tuple for one row, or None when the row identifies nothing.
+
+    Uses the repo's identity convention (alpha_engine/active_picks_store.py
+    pick_identity): an explicit id wins; otherwise the composite
+    source_system|strategy|symbol|direction|price. ``ticker``/``date`` are
+    appended so non-pick list publishers (which carry those instead of symbol)
+    are covered too. A present-but-null or empty id is ignored - it used to
+    collapse every such row into the identity "None". A row with no id and no
+    composite field at all is skipped by the caller rather than abandoning the
+    whole file.
+    """
+    if not isinstance(row, dict):
+        return None
+    ticker = str(row.get("ticker") or "").strip().upper()
+    date = str(row.get("date") or "").strip()
+    for k in ROW_ID_KEYS:
+        v = row.get(k)
+        if v is not None and str(v).strip() != "":
+            return ("id", k, str(v), ticker, date)
+    has_composite = any(
+        row.get(k) is not None and str(row.get(k)).strip() != ""
+        for k in ROW_COMPOSITE_TEXT_KEYS
+    )
+    if not has_composite:
+        return None
+    if _pick_identity is not None:
+        return tuple(_pick_identity(row)) + (ticker, date)
+    raw_dir = str(row.get("direction") or row.get("signal_type") or "LONG").upper()
+    direction = "SHORT" if raw_dir in ("SHORT", "SELL") else "LONG"
+    price = 0.0
+    for field in ("entry_price", "entry", "price"):
+        try:
+            value = float(row.get(field))
+        except (TypeError, ValueError):
+            continue
+        if value:
+            price = round(value, 8)
+            break
+    return (
+        "composite",
+        str(row.get("source_system") or "").strip().lower(),
+        str(row.get("strategy") or "").strip().lower(),
+        str(row.get("symbol") or "").strip().upper(),
+        direction,
+        price,
+        ticker,
+        date,
+    )
+
+
+def _row_stamp(row) -> _dt.datetime | None:
+    """Newest row-level freshness stamp, or None when the row carries none."""
+    stamp = None
+    for k in ROW_STAMP_KEYS:
+        v = row.get(k)
+        dt = _parse_iso_string(v) if isinstance(v, str) else None
+        if dt is not None and (stamp is None or dt > stamp):
+            stamp = dt
+    return stamp
+
+
+def _row_stamps(row) -> dict:
+    """{stamp field: parsed datetime} for the stamp fields this row carries."""
+    out = {}
+    for k in ROW_STAMP_KEYS:
+        v = row.get(k)
+        dt = _parse_iso_string(v) if isinstance(v, str) else None
+        if dt is not None:
+            out[k] = dt
+    return out
+
+
+def _newest_by_field(rows) -> dict:
+    """{stamp field: newest value carried by `rows` for that field}."""
+    horizon = {}
+    for row in rows:
+        for k, dt in _row_stamps(row).items():
+            if k not in horizon or dt > horizon[k]:
+                horizon[k] = dt
+    return horizon
+
+
+def _row_is_superseded(row, added_horizon, local_horizon) -> bool:
+    """True when the local copy added rows and the dropped row is no newer than
+    them in every stamp field it carries.
+
+    A rolling publisher (bybit_picks, coinglass_picks, momentum_picks) replaces
+    its whole batch with a newer one: the rows it drops are older than the rows
+    it added, so they are superseded, not lost. A stale overlay drops rows it
+    never saw, which are newer than what it carries - the incident 51f8bef9671c
+    dropped rows stamped 21:19Z while the newest row it added was 19:03Z.
+    Requiring the added rows to dominate the dropped one is what separates the
+    two; a drop with no added rows, or whose dropped row is newer than anything
+    added, still counts. A row with no stamp cannot be proven superseded.
+    """
+    if not added_horizon:
+        return False
+    stamps = _row_stamps(row)
+    if not stamps:
+        return False
+    for k, dt in stamps.items():
+        ref = added_horizon.get(k)
+        if ref is None:
+            ref = local_horizon.get(k)
+        if ref is None or dt > ref:
+            return False
+    return True
+
+
+def _index_rows(raw: str):
+    """{row identity: row}, or None when the document is not a list of objects.
+
+    Rows with no identity are skipped individually; a file is only unjudgeable
+    when it is not a list of objects or not one row can be identified.
+    """
     try:
         data = json.loads(raw)
     except Exception:
@@ -131,34 +268,49 @@ def _row_keys(raw: str):
     rows = [r for r in data if isinstance(r, dict)]
     if len(rows) != len(data):
         return None
-
-    def _ident(row):
-        for k in ROW_ID_KEYS:
-            if k in row:
-                return "%s" % row[k]
-        if all(k in row for k in ROW_COMPOSITE_KEYS):
-            return "|".join("%s" % row[k] for k in ROW_COMPOSITE_KEYS)
-        return None
-
     out = {}
     for row in rows:
-        ident = _ident(row)
+        ident = _row_identity(row)
         if ident is None:
-            return None
-        stamp = None
-        for k in MARKER_KEYS:
-            v = row.get(k)
-            dt = _parse_iso_string(v) if isinstance(v, str) else None
-            if dt is not None and (stamp is None or dt > stamp):
-                stamp = dt
-        if ident not in out or (stamp is not None and (out[ident] is None or stamp > out[ident])):
-            out[ident] = stamp
-    return out
+            continue
+        prev = out.get(ident)
+        if prev is None:
+            out[ident] = row
+            continue
+        prev_stamp = _row_stamp(prev)
+        stamp = _row_stamp(row)
+        if stamp is not None and (prev_stamp is None or stamp > prev_stamp):
+            out[ident] = row
+    return out or None
 
 
-def row_set_reversion(local_raw: str, remote_raw: str):
+def _row_keys(raw: str):
+    """{row identity: that row's newest stamp}, or None without a usable row."""
+    indexed = _index_rows(raw)
+    if indexed is None:
+        return None
+    return {ident: _row_stamp(row) for ident, row in indexed.items()}
+
+
+def row_is_expired(row, now: _dt.datetime) -> bool:
+    """True when alpha_engine/prune_active_picks.is_expired would expire this row.
+
+    The pruner is the single source of truth ("Expiry, not erasure",
+    active_picks_store.merge_write prune_expired=True). When that module is
+    absent (an isolated checkout with no alpha_engine) nothing is treated as
+    expired, which can only make the guard more cautious, never let a revert through.
+    """
+    if _prune_is_expired is None or not isinstance(row, dict):
+        return False
+    try:
+        return bool(_prune_is_expired(row, now))
+    except Exception:
+        return False
+
+
+def row_set_reversion(local_raw: str, remote_raw: str, now: _dt.datetime | None = None):
     """(rows the working copy DROPS that `ref` still holds,
-        rows the working copy RESURRECTS that `ref` deleted, with an older marker)
+        rows the working copy RESURRECTS that `ref` deleted, with an older stamp)
 
     Both are the signature of a stale whole-file overlay. Measured 2026-12-24:
     copy-trader commit 51f8bef9671c resurrected 26 deleted
@@ -166,22 +318,46 @@ def row_set_reversion(local_raw: str, remote_raw: str):
     rows another producer had just added, while both copies agreed on the
     newest last_checked - so a marker-max comparison alone passed the reversion.
 
-    None when either side carries no row identity to compare.
+    Only rows that are still LIVE count as dropped: rows the pruner would expire
+    (expires_at in the past, or past the asset-class hold window) are excluded,
+    because pruning them is the house policy ("Expiry, not erasure",
+    active_picks_store.merge_write prune_expired=True) and must not be refused.
+    Rows superseded by strictly newer rows the local copy added are excluded too
+    (see _row_is_superseded): that is a rolling publisher, not a reversion.
+
+    None when the rows cannot be identified or nothing was lost.
     """
-    local = _row_keys(local_raw)
-    remote = _row_keys(remote_raw)
-    if local is None or remote is None:
+    local_rows = _index_rows(local_raw)
+    remote_rows = _index_rows(remote_raw)
+    if local_rows is None or remote_rows is None:
         return None
-    newest = max((v for v in remote.values() if v is not None), default=None)
-    if newest is None:
+    remote_newest = max(
+        (s for s in (_row_stamp(r) for r in remote_rows.values()) if s is not None),
+        default=None,
+    )
+    if remote_newest is None:
         return None
-    dropped = len(set(remote) - set(local))
+    when = now if now is not None else _dt.datetime.now(_dt.timezone.utc)
+    added_rows = [row for ident, row in local_rows.items() if ident not in remote_rows]
+    added_horizon = _newest_by_field(added_rows)
+    local_horizon = _newest_by_field(local_rows.values())
+    dropped = sum(
+        1
+        for ident, row in remote_rows.items()
+        if ident not in local_rows
+        and not row_is_expired(row, when)
+        and not _row_is_superseded(row, added_horizon, local_horizon)
+    )
+    if dropped == 0:
+        return None
     resurrected = sum(
-        1 for ident in set(local) - set(remote)
-        if local[ident] is not None and local[ident] < newest
+        1
+        for ident, row in local_rows.items()
+        if ident not in remote_rows
+        and _row_stamp(row) is not None
+        and _row_stamp(row) < remote_newest
     )
     return (dropped, resurrected)
-
 
 
 def _json_marker_max(raw: str) -> _dt.datetime | None:
@@ -329,11 +505,17 @@ def run(repo: str, ref: str, apply: bool, amend: bool) -> int:
 
 
 def stale_json_paths(repo: str, ref: str, candidates: list[str]) -> list[str]:
-    """Caller-supplied whole-file JSON publishers whose on-disk copy carries a
-    freshness marker older than `ref`'s blob of the SAME path.
+    """Caller-supplied whole-file JSON publishers whose on-disk copy is older
+    than, or reverts rows of, `ref`'s blob of the SAME path.
 
-    Files without a marker, absent at `ref`, or not older than it are left
-    alone: they are what the caller intends to publish.
+    Two independent tests, either one refuses the copy:
+      * freshness marker: the disk copy's generated_at / as_of / run_ts /
+        last_checked predates `ref`'s;
+      * row set: the disk copy drops still-live rows `ref` holds (or resurrects
+        rows `ref` deleted) - evaluated even when neither side carries a
+        marker, so a file whose rows only carry created_at / timestamp is judged.
+    A file that is not a list of objects with identities, or that only adds
+    rows or prunes expired ones, is what the caller intends to publish.
     """
     stale: list[str] = []
     for p in candidates:
@@ -341,12 +523,8 @@ def stale_json_paths(repo: str, ref: str, candidates: list[str]) -> list[str]:
         if not p or not p.lower().endswith(".json"):
             continue
         local_dt = _json_vintage(repo, p)
-        if local_dt is None:
-            continue
         remote_dt = ref_json_vintage(repo, ref, p)
-        if remote_dt is None:
-            continue
-        if local_dt < remote_dt:
+        if local_dt is not None and remote_dt is not None and local_dt < remote_dt:
             stale.append(p)
             print(
                 "hub-vintage-guard: skip %s: working copy vintage %s is older than %s blob vintage %s"
@@ -354,8 +532,9 @@ def stale_json_paths(repo: str, ref: str, candidates: list[str]) -> list[str]:
                 file=sys.stderr,
             )
             continue
-        # Same-or-newer stamp is not enough: a stale working tree can carry a
-        # NEWER marker while still reverting rows another producer owns.
+        # Same-or-newer stamp (or no marker at all) is not enough: a stale
+        # working tree can carry a NEWER marker while still reverting rows
+        # another producer owns.
         verdict = _row_set_stale(repo, ref, p)
         if verdict is not None:
             dropped, resurrected = verdict

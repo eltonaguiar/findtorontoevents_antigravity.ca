@@ -298,3 +298,191 @@ def test_json_file_that_reverts_rows_is_stale_even_with_an_equal_stamp(tmp_path)
     result = run_guard(worker, "--stale-paths", "--json-file", rel)
     assert result.returncode == 0, result.stderr
     assert rel not in result.stdout.split()
+
+
+def _load_guard():
+    """Import tools/hub_vintage_guard.py as a module for unit-level checks."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("hub_vintage_guard_under_test", GUARD)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_unidentified_rows_do_not_disable_the_row_set_check(tmp_path):
+    """Issue #2745 defect 1: real atr_percentile_gate_scanner rows
+    (alpha_engine/proven_edge_strategies.py) carry only
+    `symbol`/`strategy`/`source_system`/`entry_price`/`direction` - no
+    id/ticker/date. _row_keys() used to return None for the whole file as soon as
+    one such row existed, making the row-set check a no-op on real
+    active_picks.json (4/52 such rows at PR #2742 head, 26/93 at incident
+    51f8bef9671c)."""
+    guard = _load_guard()
+    atr_only = json.dumps([{"symbol": "ETHUSDT", "strategy": "atr_percentile_gate_scanner"}])
+    keys = guard._row_keys(atr_only)
+    assert keys is not None and len(keys) == 1
+
+    fresh = "2026-12-24T21:20:00+00:00"
+    old = "2026-12-24T19:03:36+00:00"
+
+    # origin: 48 id rows + 19 id rows another producer added; no ATR rows
+    origin_rows = [{"id": "ct-%02d" % i, "last_checked": fresh} for i in range(48)] + \
+        [{"id": "tr-%02d" % i, "last_checked": fresh} for i in range(19)]
+    # stale overlay: same 48 id rows, 26 ATR rows with NO id key, 19 new rows absent
+    atr_rows = [
+        {
+            "symbol": "SYM%02d" % i,
+            "strategy": "atr_percentile_gate_scanner",
+            "source_system": "proven_edge",
+            "direction": "BUY",
+            "entry_price": 100.0 + i,
+            "last_checked": old,
+        }
+        for i in range(26)
+    ]
+    stale_rows = [{"id": "ct-%02d" % i, "last_checked": fresh} for i in range(48)] + atr_rows
+    verdict = guard.row_set_reversion(json.dumps(stale_rows), json.dumps(origin_rows))
+    assert verdict is not None
+    assert verdict[0] == 19, verdict
+
+    # On a real repo: origin has the 67-row copy, the worker's disk the 74-row one.
+    worker = seed_remote(tmp_path)
+    rel = "alpha_engine/data/active_picks.json"
+    path = worker / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(origin_rows), encoding="utf-8")
+    git(worker, "add", "--", rel)
+    git(worker, "commit", "-m", "origin: rows + added rows")
+    git(worker, "push", "origin", "main")
+    path.write_text(json.dumps(stale_rows), encoding="utf-8")
+    write_family(worker, fresh, 106791)  # hub current: only the extra file reverts
+
+    result = run_guard(worker, "--stale-paths", "--json-file", rel)
+
+    assert result.returncode == 0, result.stderr
+    assert rel in result.stdout.split()
+    assert "drops 19 row(s)" in result.stderr
+
+
+def test_pruning_expired_rows_is_not_a_reversion(tmp_path):
+    """Issue #2745 defect 2: a publisher that prunes expired rows
+    (active_picks_store.merge_write prune_expired=True, copy-trader-intelligence.yml
+    Step 3) must not be refused as if it dropped live rows. The pruner
+    (alpha_engine.prune_active_picks.is_expired) is the single source of truth."""
+    guard = _load_guard()
+    expired_row = {
+        "id": "ml_enhanced_BNBUSDT_15m_B_lightgbm::BNBUSDT::2026-07-11",
+        "last_checked": "2026-12-25T02:00:00+00:00",
+        "expires_at": "2026-07-11T11:54:49+00:00",
+    }
+    fresh_row = {"id": "fresh_one", "last_checked": "2026-12-25T02:00:00+00:00"}
+    remote = json.dumps([expired_row, fresh_row])
+    local = json.dumps([fresh_row])
+    assert guard.row_set_reversion(local, remote) is None
+
+    # A prune plus one new fresh row is also fine.
+    added = {"id": "new_one", "last_checked": "2026-12-25T02:55:00+00:00"}
+    assert guard.row_set_reversion(json.dumps([fresh_row, added]), remote) is None
+
+    # But dropping a live row that is newer than everything the local copy
+    # carries alongside the prune is still a reversion.
+    live_row = {"id": "live_one", "last_checked": "2026-12-25T02:58:00+00:00"}
+    verdict = guard.row_set_reversion(
+        json.dumps([fresh_row, added]), json.dumps([expired_row, fresh_row, live_row])
+    )
+    assert verdict is not None and verdict[0] == 1, verdict
+
+    # Same via the CLI on a real repo: origin holds the expired row, disk pruned it.
+    worker = seed_remote(tmp_path)
+    rel = "alpha_engine/data/active_picks.json"
+    path = worker / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(remote, encoding="utf-8")
+    git(worker, "add", "--", rel)
+    git(worker, "commit", "-m", "origin: row with expired pick")
+    git(worker, "push", "origin", "main")
+    path.write_text(local, encoding="utf-8")
+    write_family(worker, "2026-12-25T02:00:00+00:00", 106791)
+    result = run_guard(worker, "--stale-paths", "--json-file", rel)
+    assert result.returncode == 0, result.stderr
+    assert rel not in result.stdout.split()
+
+
+def test_null_or_empty_id_falls_back_to_composite_not_the_string_none():
+    """Issue #2745 smaller finding: id present but null/empty used to become the
+    identity "None"/"", collapsing every such row into one key."""
+    guard = _load_guard()
+    stamp = "2026-12-25T02:00:00+00:00"
+    rows = [
+        {"id": None, "symbol": "AAA", "strategy": "s1", "entry_price": 1.0, "last_checked": stamp},
+        {"id": None, "symbol": "BBB", "strategy": "s1", "entry_price": 2.0, "last_checked": stamp},
+        {"id": "real", "symbol": "CCC", "strategy": "s1", "entry_price": 3.0, "last_checked": stamp},
+    ]
+    keys = guard._row_keys(json.dumps(rows))
+    assert keys is not None and len(keys) == 3
+    assert "None" not in keys and "" not in keys
+
+    # Dropping one of the two null-id rows is still detected.
+    verdict = guard.row_set_reversion(json.dumps(rows[1:]), json.dumps(rows))
+    assert verdict is not None and verdict[0] == 1, verdict
+
+
+def test_ticker_date_composite_does_not_collide_across_strategies():
+    """Issue #2745 smaller finding: two strategies sharing ticker+date used to
+    collapse to one identity; null ticker/date used to become "None|None"."""
+    guard = _load_guard()
+    remote = [
+        {"ticker": "AAPL", "date": "2026-12-24", "strategy": "momentum", "last_checked": "2026-12-25T02:00:00Z"},
+        {"ticker": "AAPL", "date": "2026-12-24", "strategy": "mean_reversion", "last_checked": "2026-12-25T02:00:00Z"},
+    ]
+    keys = guard._row_keys(json.dumps(remote))
+    assert keys is not None and len(keys) == 2
+    verdict = guard.row_set_reversion(json.dumps(remote[:1]), json.dumps(remote))
+    assert verdict is not None and verdict[0] == 1, verdict
+
+    nulls = [
+        {"ticker": None, "date": None, "strategy": "a", "last_checked": "2026-12-25T02:00:00Z"},
+        {"ticker": None, "date": None, "strategy": "b", "last_checked": "2026-12-25T02:00:00Z"},
+    ]
+    null_keys = guard._row_keys(json.dumps(nulls))
+    assert null_keys is not None and len(null_keys) == 2
+    assert not any("None" in "|".join(map(str, k)) for k in null_keys)
+
+
+def test_created_at_and_timestamp_rows_are_dated_and_judged(tmp_path):
+    """Issue #2745 smaller findings: rows carrying only created_at/timestamp used
+    to get stamp None, so they were never counted as resurrected; a file with no
+    MARKER_KEYS value also skipped the row-set check entirely."""
+    guard = _load_guard()
+    local_row = {"id": "origin_only", "last_checked": "2026-12-25T02:00:00+00:00"}
+    # locally-added old row stamped ONLY via created_at
+    old_row = {"id": "old_row", "created_at": "2026-12-24T18:00:00+00:00"}
+    verdict = guard.row_set_reversion(
+        json.dumps([local_row, old_row]), json.dumps([local_row])
+    )
+    assert verdict is None  # add-only, nothing dropped
+    # drop a live origin row stamped after local's newest -> reversion; old_row counts
+    dropped_row = {"id": "dropped_row", "last_checked": "2026-12-25T02:30:00+00:00"}
+    verdict = guard.row_set_reversion(
+        json.dumps([local_row, old_row]), json.dumps([local_row, dropped_row])
+    )
+    assert verdict == (1, 1), verdict
+
+    # marker-less file reaches the row-set check through stale_json_paths.
+    rel = "alpha_engine/data/active_picks.json"
+    remote_rows = [local_row, dropped_row]
+    worker = seed_remote(tmp_path)
+    path = worker / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(remote_rows), encoding="utf-8")
+    git(worker, "add", "--", rel)
+    git(worker, "commit", "-m", "origin: marker-less rows")
+    git(worker, "push", "origin", "main")
+    path.write_text(json.dumps([local_row, old_row]), encoding="utf-8")
+    write_family(worker, "2026-12-25T02:00:00+00:00", 106791)
+
+    result = run_guard(worker, "--stale-paths", "--json-file", rel)
+
+    assert result.returncode == 0, result.stderr
+    assert rel in result.stdout.split()
