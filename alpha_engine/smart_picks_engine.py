@@ -2601,6 +2601,43 @@ def _fmt_btc_price(value):
     return f"${value:,.0f}"
 
 
+def _fmt_num(value, spec=".4g"):
+    """Format a numeric summary field, ``n/a`` when missing or non-numeric.
+
+    Regression for issue #2738 (run 51700178621, 2026-12-25): a DOTUSDT
+    SHORT pick had ``tp=None`` and the summary print after the save raised
+    ``TypeError: unsupported format string passed to NoneType.__format__``.
+    Same root cause as the missing BTC price handled by ``_fmt_btc_price``:
+    optional pick fields must never turn a completed run red.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return "n/a"
+    try:
+        return format(value, spec)
+    except (TypeError, ValueError):
+        return "n/a"
+
+
+def _format_pick_lines(pick):
+    """The two per-pick summary lines printed by ``__main__``.
+
+    ``pick`` may be any mapping; missing or None entry/live/tp/sl/pnl fields
+    render as ``n/a`` instead of raising.
+    """
+    entry = _fmt_num(pick.get("entry"))
+    live = _fmt_num(pick.get("live"))
+    tp = _fmt_num(pick.get("tp"))
+    sl = _fmt_num(pick.get("sl"))
+    pnl = _fmt_num(pick.get("pnl_pct"), "+.2f")
+    tp_left = _fmt_num(pick.get("tp_remaining_pct"), ".0f")
+    age = _fmt_num(pick.get("age_hours"), ".1f")
+    risk_note = pick.get("risk_note") or ""
+    return (
+        f"       Entry: {entry}  Live: {live}  TP: {tp}  SL: {sl}",
+        f"       PnL: {pnl}% | TP left: {tp_left}% | Age: {age}h | {risk_note}",
+    )
+
+
 if __name__ == "__main__":
     result = run()
     if not result: print("No smart picks generated."); sys.exit(1)
@@ -2613,8 +2650,8 @@ if __name__ == "__main__":
         print(f"\n--- {tier_label} ({len(tier_list)}) ---")
         for i, p in enumerate(tier_list, 1):
             print(f"  #{i}  {p['symbol']} {p['direction']}  --  Score {p['smart_score']}/100")
-            print(f"       Entry: {p['entry']:.4g}  Live: {p['live']:.4g}  TP: {p['tp']:.4g}  SL: {p['sl']:.4g}")
-            print(f"       PnL: {p['pnl_pct']:+.2f}% | TP left: {p['tp_remaining_pct']:.0f}% | Age: {p['age_hours']:.1f}h | {p['risk_note']}")
+            for _line in _format_pick_lines(p):
+                print(_line)
             print(f"       {p['explanation']}")
     print(f"\nExcluded: {result['excluded_reasons']}")
     print(f"Total scored: {result['total_scored']} | Showing {len(result['picks'])} across 3 tiers")
