@@ -46,6 +46,8 @@ PUBLISHED_PASSWORD = "admin" + "elton" + "2016"
 # Shadows the real extension, which php -n does not load. num_rows 0 is "no such
 # user", so any inert case legitimately answers "User not found".
 MYSQLI_STUB = r"""<?php
+define('MYSQLI_REPORT_OFF', 0);
+function mysqli_report($flags) { return true; }
 class mysqli_result_stub {
     public $num_rows = 0;
     public function fetch_assoc() { return null; }
