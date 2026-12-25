@@ -176,7 +176,17 @@ jobs:
         env:
           FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
           FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
+          # 2026-12-25 (Home-149): the repo has no DB_PASSWORDS_JSON secret, so reading
+          # only that secret produced an empty string and json.loads() died with
+          # JSONDecodeError before anything was written. The 50webs credential sources
+          # that DO exist are the same ones the other 50webs deploys use (db-sync-to-mirror,
+          # db-sync-bidirectional, deploy-fc-api-hotfix): the FINDTORONTOEVENTS_DB_CREDENTIALS
+          # map {db: [user, password]}, legacy DB_PASSWORDS_JSON {db: password}, and the
+          # per-database secrets DB_PASS_STOCKS / SPORTS_DB_PASS.
+          DB_CREDENTIALS_JSON: ${{ secrets.FINDTORONTOEVENTS_DB_CREDENTIALS }}
           DB_PASSWORDS_JSON: ${{ secrets.DB_PASSWORDS_JSON }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
+          SPORTS_DB_PASS: ${{ secrets.SPORTS_DB_PASS }}
           FREECRYPTO_API_KEY: ${{ secrets.FREECRYPTO_API_KEY }}
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
           THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
@@ -192,14 +202,65 @@ jobs:
           echo "=== Writing 50webs db_config.php ==="
           python3 - <<'PYEOF'
           import os, json
-          creds       = json.loads(os.environ['DB_PASSWORDS_JSON'])
+
+          def _clean(value):
+              return (value or "").strip()
+
+          def _json_map(name):
+              raw = _clean(os.environ.get(name, ""))
+              if not raw:
+                  return None
+              try:
+                  parsed = json.loads(raw)
+              except ValueError as exc:
+                  print(f"::warning::{name} is not valid JSON ({type(exc).__name__}) - ignoring it")
+                  return None
+              return parsed if isinstance(parsed, dict) else None
+
+          # Sources, in order of preference:
+          #   1. DB_PASSWORDS_JSON                 {db: password}            (canonical, absent today)
+          #   2. DB_CREDENTIALS_JSON               {ejaguiar1_<db>: [user, password]} (50webs map)
+          #   3. per-database secrets              DB_PASS_STOCKS / SPORTS_DB_PASS
+          flat = _json_map('DB_PASSWORDS_JSON')
+          cred_map = _json_map('DB_CREDENTIALS_JSON')
+
+          def _flat(key):
+              return _clean(flat.get(key)) if flat else ''
+
+          def _mapped(db):
+              entry = (cred_map or {}).get(db)
+              if isinstance(entry, list) and len(entry) >= 2:
+                  return _clean(entry[1])
+              if isinstance(entry, str):
+                  return _clean(entry)
+              return ''
+
+          stocks_pw = (_flat('stocks') or _mapped('ejaguiar1_stocks')
+                        or _clean(os.environ.get('DB_PASS_STOCKS', '')))
+          sports_pw = (_flat('sportsbet') or _mapped('ejaguiar1_sportsbet')
+                        or _clean(os.environ.get('SPORTS_DB_PASS', '')))
           admin_key   = os.environ.get('LIVE_MONITOR_KEY', '')
           odds_key    = os.environ.get('THE_ODDS_API_KEY', '')
           odds_io_key = os.environ.get('ODDS_API_IO_KEY', '')
           massive_key = os.environ.get('MASSIVE_API_KEY', '')
           fmp_key     = os.environ.get('FMP_API_KEY', '')
-          stocks_pw   = creds['stocks']
-          sports_pw   = creds['sportsbet']
+          print(f"50webs credentials: stocks={'yes' if stocks_pw else 'MISSING'} "
+                f"sportsbet={'yes' if sports_pw else 'MISSING'}")
+          if not stocks_pw:
+              print("::error title=50webs stocks DB password missing::"
+                    "set FINDTORONTOEVENTS_DB_CREDENTIALS (ejaguiar1_stocks) or DB_PASS_STOCKS - "
+                    "refusing to overwrite live-monitor/api/db_config.php with an unusable password")
+              raise SystemExit(1)
+          if not sports_pw:
+              print("::error title=50webs sportsbet DB password missing::"
+                    "set FINDTORONTOEVENTS_DB_CREDENTIALS (ejaguiar1_sportsbet) or SPORTS_DB_PASS - "
+                    "refusing to overwrite live-monitor/api/db_config.php with an unusable password")
+              raise SystemExit(1)
+          def _php(value):
+              # PHP single-quoted string: escape backslash then quote.
+              return value.replace('\\', '\\\\').replace("'", "\\'")
+          stocks_pw = _php(stocks_pw)
+          sports_pw = _php(sports_pw)
           # 2026-12-08: literals removed (public repo leak). See the GoDaddy block above.
           freecrypto_key = os.environ.get('FREECRYPTO_API_KEY', '')
           finnhub_key    = os.environ.get('FINNHUB_API_KEY', '')
