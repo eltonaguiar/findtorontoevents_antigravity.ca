@@ -113,9 +113,9 @@ class FixedSignalAggregator:
             'crypto_ml_edge': 'crypto_ml_edge/data/active_picks.json',
             'claude_gainer': 'claude_gainer_ml/tracker/claude_live_picks.json',
             
-            # Velocity-based strategies (activated for surge detection)
-            'velocity_rsi': 'signal_aggregator/strategies/rsi_velocity.py',
-            'velocity_zscore': 'signal_aggregator/strategies/zscore_velocity.py',
+            # Velocity strategies (rsi_velocity.py, zscore_velocity.py) are Python
+            # modules that need OHLCV price_data, not JSON data files. They are not
+            # data sources; wiring them needs a historical-price feed.
             'dna_genome': 'genome/active_picks.json',
             'ml_battleground': 'ml_battleground/data/live_signals.json',
             'quantum_fusion': 'quantum_fusion_report.json'
@@ -129,9 +129,7 @@ class FixedSignalAggregator:
             'crypto_ml_edge': 'https://raw.githubusercontent.com/eltonaguiar/findtorontoevents_antigravity.ca/main/crypto_ml_edge/data/active_picks.json',
             'claude_gainer': 'https://raw.githubusercontent.com/eltonaguiar/findtorontoevents_antigravity.ca/main/claude_gainer_ml/tracker/claude_live_picks.json',
             
-            # Velocity-based strategies (activated for surge detection)
-            'velocity_rsi': 'signal_aggregator/strategies/rsi_velocity.py',
-            'velocity_zscore': 'signal_aggregator/strategies/zscore_velocity.py',
+            # Velocity strategies are not remote JSON feeds (see LOCAL_SYSTEM_PATHS note).
             'dna_genome': 'https://raw.githubusercontent.com/eltonaguiar/findtorontoevents_antigravity.ca/main/genome/active_picks.json'
         }
         
