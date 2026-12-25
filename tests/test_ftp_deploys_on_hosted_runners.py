@@ -49,6 +49,9 @@ MOVED = (
     "kimi-feb172026-live.yml",
     "deploy-competition-to-site.yml",
     "db-sync-to-mirror.yml",
+    "deploy-fte-index.yml",
+    "docroot-retire.yml",
+    "ops-htaccess-audit.yml",
 )
 
 
@@ -78,3 +81,20 @@ def test_ftp_workflow_runs_on_github_hosted_runner(name: str) -> None:
 def test_mirror_site_is_the_proven_hosted_ftp_deploy() -> None:
     """The evidence this change relies on: mirror-site.yml runs on ubuntu-latest."""
     assert _job_runs_on(WORKFLOW_DIR / "mirror-site.yml") == ["ubuntu-latest"]
+
+
+def test_db_backup_email_stays_on_gx10() -> None:
+    """Exemption: the GoDaddy DB backup needs gx10's allowlisted static IP.
+
+    It connects directly to the GoDaddy cPanel MySQL host
+    (p3plzcpnl508313.prod.phx3.secureserver.net:3306) with the database
+    credentials, which are restricted by source IP; a GitHub-hosted runner has
+    no allowlisted address. Do not move it to ubuntu-latest.
+    """
+    labels = _job_runs_on(WORKFLOW_DIR / "db-backup-email.yml")
+    assert labels, "db-backup-email.yml has no jobs with runs-on"
+    for label in labels:
+        assert "gx10" in label, (
+            f"db-backup-email.yml: runs-on={label!r} — it must stay on the gx10 "
+            "pool (GoDaddy MySQL IP allowlist), not a GitHub-hosted runner"
+        )

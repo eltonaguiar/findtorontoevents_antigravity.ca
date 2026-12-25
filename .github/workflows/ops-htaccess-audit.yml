@@ -1,6 +1,6 @@
 name: Ops - htaccess audit (read-only)
 
-# Ownership: hermes-desktop. Dispatch-only, gx10 pool.
+# Ownership: hermes-desktop. Dispatch-only, GitHub-hosted runner.
 # Read-only audit of the .htaccess on both origins. Answers two questions:
 #   1. Is either file hijacked (cloaking RewriteRule, injected redirect, eval/base64 payload,
 #      SEO doorway, user-agent sniffing, ErrorDocument to an external host)?
@@ -15,9 +15,12 @@ permissions:
 
 jobs:
   audit:
-    runs-on: [self-hosted, gx10]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y lftp
+
       - name: Profile both .htaccess files
         env:
           SRC_H: ${{ secrets.FTP_SERVER_50WEBS }}
