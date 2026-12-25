@@ -49,6 +49,9 @@ MOVED = (
     "kimi-feb172026-live.yml",
     "deploy-competition-to-site.yml",
     "db-sync-to-mirror.yml",
+    "deploy-fte-index.yml",
+    "docroot-retire.yml",
+    "ops-htaccess-audit.yml",
 )
 
 
@@ -75,6 +78,26 @@ def test_ftp_workflow_runs_on_github_hosted_runner(name: str) -> None:
         assert "gx10" not in label and "self-hosted" not in label
 
 
+
+
+def test_db_backup_email_stays_on_gx10() -> None:
+    """db-backup-email.yml must stay on gx10: it connects directly to GoDaddy MySQL
+    (p3plzcpnl508313.prod.phx3.secureserver.net:3306), which is IP-allowlisted.
+    GitHub-hosted runners have rotating IPs and cannot be whitelisted.
+    """
+    path = WORKFLOW_DIR / "db-backup-email.yml"
+    assert path.is_file(), f"{path} exists"
+    labels = _job_runs_on(path)
+    # It should have runs-on containing gx10 (self-hosted, gx10)
+    assert labels, f"{path} has no jobs with runs-on"
+    # At least one label should contain gx10 or self-hosted
+    has_gx10_or_sh = any('gx10' in label or 'self-hosted' in label for label in labels)
+    assert has_gx10_or_sh, (
+        f"db-backup-email.yml: runs-on={labels!r} — expected to stay on gx10 "
+        f"for direct GoDaddy MySQL access (IP allowlisted); "
+        f"no gx10/self-hosted label found. "
+        f"If moved to ubuntu-latest, the MySQL IP allowlist would need updating."
+    )
 def test_mirror_site_is_the_proven_hosted_ftp_deploy() -> None:
     """The evidence this change relies on: mirror-site.yml runs on ubuntu-latest."""
     assert _job_runs_on(WORKFLOW_DIR / "mirror-site.yml") == ["ubuntu-latest"]

@@ -1,240 +1,133 @@
 name: Deploy findtorontoevents.ca core site
-on:
-  workflow_dispatch:
+true:
   push:
-    branches: [main]
+    branches:
+    - main
     paths:
-      - 'TORONTOEVENTS_ANTIGRAVITY/index.html'
-      - 'TORONTOEVENTS_ANTIGRAVITY/next_htaccess'
-      - '.github/workflows/deploy-fte-index.yml'
+    - TORONTOEVENTS_ANTIGRAVITY/index.html
+    - TORONTOEVENTS_ANTIGRAVITY/next_htaccess
+    - .github/workflows/deploy-fte-index.yml
+  workflow_dispatch: null
   workflow_run:
-    workflows: ["Scrape events"]
-    types: [completed]
-
-# 2026-11-16: deploy-fte-events-json.yml declared group fte-ftp-deploy but this
-# file declared nothing, so serialization was one-sided; both STOR
-# next/events.json + last_update.json on every "Scrape events" run.
-#
-# 2026-12-08 SPLIT + QUEUE. The group stays shared with
-# deploy-fte-events-json.yml only, because those two write the SAME remote paths
-# (findtorontoevents.ca/next/events.json and /last_update.json): concurrent STORs
-# there can let a stale run win the last write. deploy-fte-integrations.yml
-# uploads only /integrations/index.html, which overlaps neither, so it moved to
-# its own group instead of waiting behind two unrelated deploys.
-#
-# queue: max — the default `queue: single` keeps ONE pending run and a newer
-# trigger cancels and replaces it. The replaced run never creates a job, so it
-# reports nothing at all; the deploy that was dropped left the site serving the
-# previous JSON. queue: max holds 100 pending runs (FIFO by enqueue time), so a
-# second deploy waits instead of vanishing.
+    types:
+    - completed
+    workflows:
+    - Scrape events
 concurrency:
-  group: fte-ftp-deploy
   cancel-in-progress: false
+  group: fte-ftp-deploy
   queue: max
-
 permissions:
   contents: read
-
 jobs:
   deploy:
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
-    runs-on: [self-hosted, gx10]
-    timeout-minutes: 10
-
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion
+      == 'success' }}
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: main
-
-      - name: Inject dynamic deploy version into index.html
-        run: |
-          VERSION="$(date -u +%Y-%m-%d)-$(git rev-parse --short HEAD)"
-          echo "Deploy version: ${VERSION}"
-          sed -i "s/2026-01-29-parallel-fix/${VERSION}/g" TORONTOEVENTS_ANTIGRAVITY/index.html
-          # Keep the "Updated daily" date in sync with the actual deploy date.
-          DEPLOY_DATE="$(date -u '+%b %e, %Y' | sed 's/  / /')"
-          sed -i "s/Updated daily • [A-Z][a-z][a-z] [0-9]\{1,2\}, [0-9]\{4\}/Updated daily • ${DEPLOY_DATE}/g" TORONTOEVENTS_ANTIGRAVITY/index.html
-          echo "Updated daily date set to: ${DEPLOY_DATE}"
-
-      - name: Validate site payload before FTP upload
-        run: |
-          python3 - <<'PY'
-          import json
-          import re
-          from pathlib import Path
-
-          # 2026-04-18: changed from bare `marker in text` substring check to
-          # line-anchored regex. The old check fired on the bare string
-          # '=======' anywhere in the file, which false-positives on event
-          # descriptions that include visual separator lines of equals signs
-          # (e.g. "...call 833-MUSCLE-M=======================Muscle Men..."
-          # in French translation dividers). Real conflict markers are always
-          # at the start of a line with specific formatting.
-          _MARKER_RE = re.compile(r"^(<<<<<<< |=======$|>>>>>>> )", re.MULTILINE)
-
-          def _has_markers(text: str) -> bool:
-              return _MARKER_RE.search(text) is not None
-
-          def load_json(path: Path):
-              text = path.read_text(encoding="utf-8")
-              if _has_markers(text):
-                  raise SystemExit(f"{path} contains unresolved git conflict markers")
-              return json.loads(text)
-
-          index_path = Path("TORONTOEVENTS_ANTIGRAVITY/index.html")
-          if not index_path.is_file():
-              raise SystemExit(f"Missing site HTML: {index_path}")
-          index_text = index_path.read_text(encoding="utf-8")
-          if _has_markers(index_text):
-              raise SystemExit(f"{index_path} contains unresolved git conflict markers")
-
-          root_events = load_json(Path("events.json"))
-          next_events_path = Path("next/events.json")
-          if not next_events_path.is_file():
-              raise SystemExit("Missing next/events.json; frontend fetches /next/events.json in production")
-          next_events = load_json(next_events_path)
-          if len(root_events) != len(next_events):
-              raise SystemExit(
-                  f"events.json ({len(root_events)}) and next/events.json ({len(next_events)}) differ"
-              )
-
-          last_update = Path("last_update.json")
-          if last_update.is_file():
-              load_json(last_update)
-
-          print(f"Validated payload: index.html + {len(root_events)} events + next/events.json parity OK")
-          PY
-
-      - name: Upload core site files to findtorontoevents.ca (50webs FTP)
-        env:
-          FTP_HOST: ${{ secrets.FTP_HOST }}
-          FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
-          FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
-        run: |
-          python3 - <<'PY'
-          import ftplib
-          import os
-          import sys
-          from pathlib import Path
-
-          host = os.environ.get("FTP_HOST", "")
-          user = os.environ.get("FTP_USER", "")
-          pw = os.environ.get("FTP_PASS", "")
-          if not all([host, user, pw]):
-              print("Missing FTP credentials")
-              sys.exit(1)
-
-          uploads = [
-              (Path("TORONTOEVENTS_ANTIGRAVITY/index.html"), "findtorontoevents.ca/index.html", True),
-              (Path("events.json"), "findtorontoevents.ca/events.json", False),
-              (Path("events.json"), "findtorontoevents.ca/next/events.json", False),
-          ]
-          # next_htaccess in the repo is uploaded as `.htaccess` to the next/
-          # directory on 50webs. It enables Apache mod_deflate for
-          # application/json so the 16 MB events.json doesn't time out the
-          # React fetch hook on mobile. See file header for full rationale.
-          next_htaccess = Path("TORONTOEVENTS_ANTIGRAVITY/next_htaccess")
-          if next_htaccess.is_file():
-              uploads.append((next_htaccess, "findtorontoevents.ca/next/.htaccess", False))
-          last_update = Path("last_update.json")
-          if last_update.is_file():
-              uploads.append((last_update, "findtorontoevents.ca/last_update.json", False))
-
-          def ensure_dir(ftp, remote_dir: str):
-              ftp.cwd("/")
-              for part in remote_dir.split("/"):
-                  if not part:
-                      continue
-                  try:
-                      ftp.cwd(part)
-                  except ftplib.error_perm:
-                      ftp.mkd(part)
-                      ftp.cwd(part)
-
-          print(f"Connecting to {host}...")
-          import time
-          # 2026-12-10: a stalled shared host used to fail the whole deploy on the first attempt.
-          # torontoevent.net connected fine from the same runners minutes apart - the difference
-          # between the workflows that survive and the ones that fail is retry.
-          ftp = None
-          for _attempt in range(1, 4):
-              try:
-                  ftp = ftplib.FTP(host, timeout=30)
-                  ftp.login(user, pw)
-                  break
-              except Exception as _e:
-                  print(f"connect attempt {_attempt}/3 failed: {_e}")
-                  ftp = None
-                  if _attempt == 3:
-                      raise
-                  time.sleep(10)
-
-
-          for local_path, remote_path, backup in uploads:
-              if not local_path.is_file():
-                  raise SystemExit(f"Missing local file for deploy: {local_path}")
-              remote_dir, remote_name = remote_path.rsplit("/", 1)
-              ensure_dir(ftp, remote_dir)
-              if backup:
-                  try:
-                      with open("/tmp/fte_core_backup.bin", "wb") as f:
-                          ftp.retrbinary(f"RETR {remote_name}", f.write)
-                      with open("/tmp/fte_core_backup.bin", "rb") as f:
-                          ftp.storbinary(f"STOR {remote_name}.bak", f)
-                      print(f"Backup created: {remote_path}.bak")
-                  except Exception as exc:
-                      print(f"Backup skipped for {remote_path}: {exc}")
-              with open(local_path, "rb") as f:
-                  ftp.storbinary(f"STOR {remote_name}", f)
-              print(f"Uploaded {local_path} -> /{remote_path} ({local_path.stat().st_size} bytes)")
-
-          ftp.quit()
-          print("Core site deploy complete")
-          PY
-
-      - name: Verify deployment
-        run: |
-          sleep 5
-          python3 - <<'PY'
-          import hashlib
-          import json
-          import time
-          import urllib.request
-          from pathlib import Path
-
-          def sha256_bytes(payload: bytes) -> str:
-              return hashlib.sha256(payload).hexdigest()
-
-          def fetch(url: str) -> bytes:
-              # 2026-04-18: dropped `Cache-Control: no-cache` request header.
-              # 50webs CDN returned HTTP 412 Precondition Failed when that
-              # header was present (run 24611185333). The query-string
-              # cache-bust below is sufficient to defeat caching. Also added
-              # a real User-Agent because some WAFs block bare urllib.
-              req = urllib.request.Request(
-                  url,
-                  headers={"User-Agent": "github-actions-deploy-verify/1.0"},
-              )
-              with urllib.request.urlopen(req, timeout=60) as resp:
-                  return resp.read()
-
-          cache_bust = f"?_={int(time.time())}"
-          local_index = Path("TORONTOEVENTS_ANTIGRAVITY/index.html").read_bytes()
-          remote_index = fetch("https://findtorontoevents.ca/index.html" + cache_bust)
-          local_events = Path("events.json").read_bytes()
-          remote_events = fetch("https://findtorontoevents.ca/next/events.json" + cache_bust)
-
-          index_match = sha256_bytes(local_index) == sha256_bytes(remote_index)
-          events_match = sha256_bytes(local_events) == sha256_bytes(remote_events)
-
-          print(f"index.html sha256 local={sha256_bytes(local_index)} remote={sha256_bytes(remote_index)}")
-          print(f"events.json sha256 local={sha256_bytes(local_events)} remote={sha256_bytes(remote_events)}")
-          print(f"events.json local_count={len(json.loads(local_events))} remote_count={len(json.loads(remote_events))}")
-
-          if not index_match:
-              raise SystemExit("Remote index.html does not match local TORONTOEVENTS_ANTIGRAVITY/index.html")
-          if not events_match:
-              raise SystemExit("Remote /next/events.json does not match local events.json")
-
-          print("findtorontoevents.ca core site matches repo payload")
-          PY
+    - uses: actions/checkout@v7
+      with:
+        ref: main
+    - name: Install lftp
+      run: sudo apt-get update && sudo apt-get install -y lftp
+    - name: Inject dynamic deploy version into index.html
+      run: "VERSION=\"$(date -u +%Y-%m-%d)-$(git rev-parse --short HEAD)\"\necho \"\
+        Deploy version: ${VERSION}\"\nsed -i \"s/2026-01-29-parallel-fix/${VERSION}/g\"\
+        \ TORONTOEVENTS_ANTIGRAVITY/index.html\n# Keep the \"Updated daily\" date\
+        \ in sync with the actual deploy date.\nDEPLOY_DATE=\"$(date -u '+%b %e, %Y'\
+        \ | sed 's/  / /')\"\nsed -i \"s/Updated daily \u2022 [A-Z][a-z][a-z] [0-9]\\\
+        {1,2\\}, [0-9]\\{4\\}/Updated daily \u2022 ${DEPLOY_DATE}/g\" TORONTOEVENTS_ANTIGRAVITY/index.html\n\
+        echo \"Updated daily date set to: ${DEPLOY_DATE}\"\n"
+    - name: Validate site payload before FTP upload
+      run: "python3 - <<'PY'\nimport json\nimport re\nfrom pathlib import Path\n\n\
+        # 2026-04-18: changed from bare `marker in text` substring check to\n# line-anchored\
+        \ regex. The old check fired on the bare string\n# '=======' anywhere in the\
+        \ file, which false-positives on event\n# descriptions that include visual\
+        \ separator lines of equals signs\n# (e.g. \"...call 833-MUSCLE-M=======================Muscle\
+        \ Men...\"\n# in French translation dividers). Real conflict markers are always\n\
+        # at the start of a line with specific formatting.\n_MARKER_RE = re.compile(r\"\
+        ^(<<<<<<< |=======$|>>>>>>> )\", re.MULTILINE)\n\ndef _has_markers(text: str)\
+        \ -> bool:\n    return _MARKER_RE.search(text) is not None\n\ndef load_json(path:\
+        \ Path):\n    text = path.read_text(encoding=\"utf-8\")\n    if _has_markers(text):\n\
+        \        raise SystemExit(f\"{path} contains unresolved git conflict markers\"\
+        )\n    return json.loads(text)\n\nindex_path = Path(\"TORONTOEVENTS_ANTIGRAVITY/index.html\"\
+        )\nif not index_path.is_file():\n    raise SystemExit(f\"Missing site HTML:\
+        \ {index_path}\")\nindex_text = index_path.read_text(encoding=\"utf-8\")\n\
+        if _has_markers(index_text):\n    raise SystemExit(f\"{index_path} contains\
+        \ unresolved git conflict markers\")\n\nroot_events = load_json(Path(\"events.json\"\
+        ))\nnext_events_path = Path(\"next/events.json\")\nif not next_events_path.is_file():\n\
+        \    raise SystemExit(\"Missing next/events.json; frontend fetches /next/events.json\
+        \ in production\")\nnext_events = load_json(next_events_path)\nif len(root_events)\
+        \ != len(next_events):\n    raise SystemExit(\n        f\"events.json ({len(root_events)})\
+        \ and next/events.json ({len(next_events)}) differ\"\n    )\n\nlast_update\
+        \ = Path(\"last_update.json\")\nif last_update.is_file():\n    load_json(last_update)\n\
+        \nprint(f\"Validated payload: index.html + {len(root_events)} events + next/events.json\
+        \ parity OK\")\nPY\n"
+    - env:
+        FTP_HOST: ${{ secrets.FTP_HOST }}
+        FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}
+        FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
+      name: Upload core site files to findtorontoevents.ca (50webs FTP)
+      run: "python3 - <<'PY'\nimport ftplib\nimport os\nimport sys\nfrom pathlib import\
+        \ Path\n\nhost = os.environ.get(\"FTP_HOST\", \"\")\nuser = os.environ.get(\"\
+        FTP_USER\", \"\")\npw = os.environ.get(\"FTP_PASS\", \"\")\nif not all([host,\
+        \ user, pw]):\n    print(\"Missing FTP credentials\")\n    sys.exit(1)\n\n\
+        uploads = [\n    (Path(\"TORONTOEVENTS_ANTIGRAVITY/index.html\"), \"findtorontoevents.ca/index.html\"\
+        , True),\n    (Path(\"events.json\"), \"findtorontoevents.ca/events.json\"\
+        , False),\n    (Path(\"events.json\"), \"findtorontoevents.ca/next/events.json\"\
+        , False),\n]\n# next_htaccess in the repo is uploaded as `.htaccess` to the\
+        \ next/\n# directory on 50webs. It enables Apache mod_deflate for\n# application/json\
+        \ so the 16 MB events.json doesn't time out the\n# React fetch hook on mobile.\
+        \ See file header for full rationale.\nnext_htaccess = Path(\"TORONTOEVENTS_ANTIGRAVITY/next_htaccess\"\
+        )\nif next_htaccess.is_file():\n    uploads.append((next_htaccess, \"findtorontoevents.ca/next/.htaccess\"\
+        , False))\nlast_update = Path(\"last_update.json\")\nif last_update.is_file():\n\
+        \    uploads.append((last_update, \"findtorontoevents.ca/last_update.json\"\
+        , False))\n\ndef ensure_dir(ftp, remote_dir: str):\n    ftp.cwd(\"/\")\n \
+        \   for part in remote_dir.split(\"/\"):\n        if not part:\n         \
+        \   continue\n        try:\n            ftp.cwd(part)\n        except ftplib.error_perm:\n\
+        \            ftp.mkd(part)\n            ftp.cwd(part)\n\nprint(f\"Connecting\
+        \ to {host}...\")\nimport time\n# 2026-12-10: a stalled shared host used to\
+        \ fail the whole deploy on the first attempt.\n# torontoevent.net connected\
+        \ fine from the same runners minutes apart - the difference\n# between the\
+        \ workflows that survive and the ones that fail is retry.\nftp = None\nfor\
+        \ _attempt in range(1, 4):\n    try:\n        ftp = ftplib.FTP(host, timeout=30)\n\
+        \        ftp.login(user, pw)\n        break\n    except Exception as _e:\n\
+        \        print(f\"connect attempt {_attempt}/3 failed: {_e}\")\n        ftp\
+        \ = None\n        if _attempt == 3:\n            raise\n        time.sleep(10)\n\
+        \n\nfor local_path, remote_path, backup in uploads:\n    if not local_path.is_file():\n\
+        \        raise SystemExit(f\"Missing local file for deploy: {local_path}\"\
+        )\n    remote_dir, remote_name = remote_path.rsplit(\"/\", 1)\n    ensure_dir(ftp,\
+        \ remote_dir)\n    if backup:\n        try:\n            with open(\"/tmp/fte_core_backup.bin\"\
+        , \"wb\") as f:\n                ftp.retrbinary(f\"RETR {remote_name}\", f.write)\n\
+        \            with open(\"/tmp/fte_core_backup.bin\", \"rb\") as f:\n     \
+        \           ftp.storbinary(f\"STOR {remote_name}.bak\", f)\n            print(f\"\
+        Backup created: {remote_path}.bak\")\n        except Exception as exc:\n \
+        \           print(f\"Backup skipped for {remote_path}: {exc}\")\n    with\
+        \ open(local_path, \"rb\") as f:\n        ftp.storbinary(f\"STOR {remote_name}\"\
+        , f)\n    print(f\"Uploaded {local_path} -> /{remote_path} ({local_path.stat().st_size}\
+        \ bytes)\")\n\nftp.quit()\nprint(\"Core site deploy complete\")\nPY\n"
+    - name: Verify deployment
+      run: "sleep 5\npython3 - <<'PY'\nimport hashlib\nimport json\nimport time\n\
+        import urllib.request\nfrom pathlib import Path\n\ndef sha256_bytes(payload:\
+        \ bytes) -> str:\n    return hashlib.sha256(payload).hexdigest()\n\ndef fetch(url:\
+        \ str) -> bytes:\n    # 2026-04-18: dropped `Cache-Control: no-cache` request\
+        \ header.\n    # 50webs CDN returned HTTP 412 Precondition Failed when that\n\
+        \    # header was present (run 24611185333). The query-string\n    # cache-bust\
+        \ below is sufficient to defeat caching. Also added\n    # a real User-Agent\
+        \ because some WAFs block bare urllib.\n    req = urllib.request.Request(\n\
+        \        url,\n        headers={\"User-Agent\": \"github-actions-deploy-verify/1.0\"\
+        },\n    )\n    with urllib.request.urlopen(req, timeout=60) as resp:\n   \
+        \     return resp.read()\n\ncache_bust = f\"?_={int(time.time())}\"\nlocal_index\
+        \ = Path(\"TORONTOEVENTS_ANTIGRAVITY/index.html\").read_bytes()\nremote_index\
+        \ = fetch(\"https://findtorontoevents.ca/index.html\" + cache_bust)\nlocal_events\
+        \ = Path(\"events.json\").read_bytes()\nremote_events = fetch(\"https://findtorontoevents.ca/next/events.json\"\
+        \ + cache_bust)\n\nindex_match = sha256_bytes(local_index) == sha256_bytes(remote_index)\n\
+        events_match = sha256_bytes(local_events) == sha256_bytes(remote_events)\n\
+        \nprint(f\"index.html sha256 local={sha256_bytes(local_index)} remote={sha256_bytes(remote_index)}\"\
+        )\nprint(f\"events.json sha256 local={sha256_bytes(local_events)} remote={sha256_bytes(remote_events)}\"\
+        )\nprint(f\"events.json local_count={len(json.loads(local_events))} remote_count={len(json.loads(remote_events))}\"\
+        )\n\nif not index_match:\n    raise SystemExit(\"Remote index.html does not\
+        \ match local TORONTOEVENTS_ANTIGRAVITY/index.html\")\nif not events_match:\n\
+        \    raise SystemExit(\"Remote /next/events.json does not match local events.json\"\
+        )\n\nprint(\"findtorontoevents.ca core site matches repo payload\")\nPY\n"
+    timeout-minutes: 10
