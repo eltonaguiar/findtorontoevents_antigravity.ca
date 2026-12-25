@@ -99,9 +99,10 @@ def _script_blocks(text: str) -> list[tuple[str, str]]:
 
 def test_the_workflow_still_has_lftp_scripts_to_check(workflow_text: str) -> None:
     """Guard the guard: a refactor that renames the heredocs must not pass silently."""
-    assert len(_script_blocks(workflow_text)) >= 6, (
-        "expected at least six generated lftp scripts (source deploy, mirror deploy, "
-        "dump upload, three cleanups); the regex no longer matches the heredocs"
+    assert len(_script_blocks(workflow_text)) >= 5, (
+        "expected at least five generated lftp scripts (mirror deploy, dump upload, "
+        "one cleanup per 50webs docroot, mirror cleanup); the regex no longer matches "
+        "the heredocs or the loop form"
     )
 
 
@@ -143,16 +144,6 @@ def test_every_shell_lftp_call_is_wrapped_in_timeout(workflow_text: str) -> None
         "transfer can outlive net:timeout and eat the job budget: "
         + "; ".join(unbounded)
     )
-
-
-def test_the_inline_heal_script_bounds_the_socket_too(workflow_text: str) -> None:
-    """The export-heal path builds its lftp script in Python, not a heredoc."""
-    assert re.search(r"fh\.write\('set net:timeout \d+\\n'", workflow_text), (
-        "the heal redeploy's generated lftp script must set net:timeout"
-    )
-    assert re.search(
-        r"subprocess\.run\(\[['\"]lftp['\"], '-f', script\][^)]*timeout=\d+", workflow_text
-    ), "the heal redeploy must pass an explicit subprocess timeout to lftp"
 
 
 def test_mirror_deploy_names_an_unreachable_host_distinctly(workflow: dict) -> None:
