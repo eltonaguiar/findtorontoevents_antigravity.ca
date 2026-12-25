@@ -303,6 +303,65 @@ def test_shard_tables_writes_bounded_part_files_with_one_ddl(tmp_path, monkeypat
     assert len(results["big.part002.sql.gz"]["sha256"]) == 64
 
 
+def test_configure_session_raises_net_timeouts(tmp_path, monkeypatch):
+    cur = FakeCursor(["big"], [(c, None, None, None, None, None, None) for c in ("id", "symbol")],
+                      {"big": [(1, "x")]})
+    monkeypatch.setattr(gdd, "mc", types.SimpleNamespace(connect=lambda **kw: FakeConn(cur)))
+
+    gdd.dump_db("db", "host", 3306, "u", "p", str(tmp_path), per_table=True,
+                 tables=["big"])
+
+    sets = [s for s in cur.executed if s.startswith("SET SESSION")]
+    assert "SET SESSION net_read_timeout = 600" in sets
+    assert "SET SESSION net_write_timeout = 600" in sets
+
+
+def test_is_connection_lost_matches_the_50webs_disconnect_errors():
+    e1158 = Exception("1158 (08S01): Got an error reading communication packets")
+    e2013 = Exception("2013: Lost connection to MySQL server during query")
+    e2006 = Exception("2006 (HY000): MySQL server has gone away")
+    assert gdd.is_connection_lost(e1158)
+    assert gdd.is_connection_lost(e2013)
+    assert gdd.is_connection_lost(e2006)
+    assert not gdd.is_connection_lost(Exception("Access denied for user"))
+
+
+def test_reconnect_and_resume_after_a_server_side_disconnect(tmp_path, monkeypatch):
+    # First connection dies after shard 1; the retry must resume at shard 2 (not redo shard 1)
+    # and the finished dump must be the complete 7 rows.
+    rows = [(i, "x") for i in range(1, 8)]
+
+    class DyingCursor(ShardCursor):
+        def __init__(self, table, rows):
+            super().__init__(table, rows)
+            self.calls = 0
+
+        def fetchmany(self, n):
+            self.calls += 1
+            if self.calls > 2:       # shard 1 read 2 batches, then the server drops us
+                raise Exception("1158 (08S01): Got an error reading communication packets")
+            return super().fetchmany(n)
+
+    conns = []
+
+    def connect(**kw):
+        cur = DyingCursor("big", rows) if not conns else ShardCursor("big", rows)
+        conns.append(cur)
+        return FakeConn(cur)
+
+    monkeypatch.setattr(gdd, "mc", types.SimpleNamespace(connect=connect))
+    monkeypatch.setattr(gdd.time, "sleep", lambda s: None)
+
+    results = gdd.dump_db("db", "host", 3306, "u", "p", str(tmp_path), per_table=True,
+                           shard_tables=["big"], shard_rows=3)
+
+    assert len(conns) == 2
+    assert sorted(results) == ["big.part001.sql.gz", "big.part002.sql.gz", "big.part003.sql.gz"]
+    assert sum(r["rows"] for r in results.values()) == 7
+    # shard 2 was not re-written from the dead connection, and total rows are exact
+    assert _read_dump(tmp_path / "db__big" / "big.part002.sql.gz").count("INSERT INTO") == 1
+
+
 def test_shards_refuse_a_table_without_a_primary_key(tmp_path, monkeypatch):
     class NoPk(ShardCursor):
         def execute(self, sql):

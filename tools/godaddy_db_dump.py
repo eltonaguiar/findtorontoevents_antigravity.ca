@@ -46,6 +46,10 @@ BATCH = 500
 SHARD_ROWS = 2_000_000       # rows per shard for a table too large to hold as one file
 MANIFEST_NAME = "_manifest.json"
 DEFAULT_MIN_FREE_MB = 512     # refuse to keep writing a dump when the filesystem gets this tight
+SESSION_NET_TIMEOUT = 600     # seconds; server default net_write_timeout is 60
+CONNECT_ATTEMPTS = 3          # transient connect failures (timeout, 1158/2006/2013)
+CONNECT_RETRY_SECONDS = 10
+MAX_RECONNECTS = 3            # server-side disconnect mid-dump: reconnect and resume
 
 
 def parse_creds_file(path):
@@ -114,6 +118,32 @@ def sql_value(v):
     return "'" + s + "'"
 
 
+def configure_session(cur, seconds=SESSION_NET_TIMEOUT):
+    """Raise this session's net read/write timeout above the server default (60 s).
+
+    mysql.50webs.com ships net_write_timeout=60 / net_read_timeout=30. When the server cannot
+    push the next packet to a client that is slow to consume a large result set (two backup
+    jobs sharing the gx10 runner, or any loaded client), it aborts the connection and the dump
+    dies mid-shard with `OperationalError: 1158 (08S01): Got an error reading communication
+    packets` or `InterfaceError: 2013: Lost connection to MySQL server during query`. Both
+    failures were observed on the 231M-row at_local_picks dump; SET SESSION is permitted for
+    the ejaguiar1_stocks account (verified 2026-12-25).
+    """
+    for name in ("net_read_timeout", "net_write_timeout"):
+        cur.execute(f"SET SESSION {name} = {int(seconds)}")
+
+
+def is_connection_lost(exc):
+    """True for the server-side disconnects that a retry can recover from (1158/2006/2013)."""
+    code = getattr(exc, "errno", None)
+    if code in (1158, 2006, 2013):
+        return True
+    text = str(exc)
+    return any(s in text for s in ("1158 (08S01)", "2006 (HY000)", "2013 (HY000)",
+                                    "Got an error reading communication packets",
+                                    "Lost connection to MySQL server"))
+
+
 def _write_header(fh, db, host, table=None):
     fh.write(f"-- dump of `{db}`" + (f".`{table}`" if table else "") + f" from {host}\n")
     fh.write("-- generated " + time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()) + "\n")
@@ -173,32 +203,44 @@ def _sha256(path):
     return h.hexdigest()
 
 
-def _dump_table_in_shards(cur, db, host, outdir, table, shard_rows, guard):
+def _dump_table_in_shards(cur, db, host, outdir, table, shard_rows, guard, state=None):
     """Dump `table` as consecutive primary-key range shards into outdir/<db>__<table>/.
 
     Returns {shard_name: {rows, columns, file, bytes}}. Sharding is by the table's first
     column (its primary key, `id` in practice) using keyset pagination: every shard is a
     separate file that stands alone, so a partial run loses one shard instead of a 2 GB file
     the runner could never hold.
-    """
-    cur.execute(f"SHOW KEYS FROM `{table}` WHERE Key_name = 'PRIMARY'")
-    pk = cur.fetchall()
-    if not pk:
-        raise RuntimeError(f"`{table}` has no primary key; sharding needs one (use --per-table)")
-    key = pk[0][4]
 
-    cur.execute(f"SELECT MIN(`{key}`), MAX(`{key}`), COUNT(*) FROM `{table}`")
-    lo, _hi, total = cur.fetchone()
-    if not total:
-        print(f"::warning title=Empty table::{db}.{table} has no rows; nothing to shard")
-        return {}
+    `state` (optional dict) carries the completed shards so a caller that reconnects after a
+    server-side disconnect resumes at the next shard instead of starting over.
+    """
+    state = state if state is not None else {}
+    if state.get("index"):
+        entries = state["entries"]
+        cursor_at = state["cursor_at"]
+        key = state["key"]
+        total = state["total"]
+        index = state["index"]
+    else:
+        cur.execute(f"SHOW KEYS FROM `{table}` WHERE Key_name = 'PRIMARY'")
+        pk = cur.fetchall()
+        if not pk:
+            raise RuntimeError(f"`{table}` has no primary key; sharding needs one (use --per-table)")
+        key = pk[0][4]
+
+        cur.execute(f"SELECT MIN(`{key}`), MAX(`{key}`), COUNT(*) FROM `{table}`")
+        lo, _hi, total = cur.fetchone()
+        if not total:
+            print(f"::warning title=Empty table::{db}.{table} has no rows; nothing to shard")
+            return {}
+        entries = {}
+        cursor_at = lo - 1
+        index = 0
+        state.update(entries=entries, cursor_at=cursor_at, key=key, total=total, index=index)
     cols = None
     shard_dir = os.path.join(outdir, f"{db}__{table}")
     os.makedirs(shard_dir, exist_ok=True)
 
-    entries = {}
-    cursor_at = lo - 1
-    index = 0
     while True:
         index += 1
         name = f"{table}.part{index:03d}.sql.gz"
@@ -241,18 +283,46 @@ def _dump_table_in_shards(cur, db, host, outdir, table, shard_rows, guard):
         entries[name] = {"table": table, "rows": written, "columns": len(cols),
                          "file": f"{db}__{table}/{name}",
                          "bytes": os.path.getsize(path)}
+        state.update(cursor_at=cursor_at, index=index)
         print(f"    {table} shard {index:03d}: {written} rows  "
               f"{os.path.getsize(path)/1048576:.1f} MB  up to {key}={cursor_at}")
     return entries
 
 
+def _connect(host, port, user, password, db, attempts=CONNECT_ATTEMPTS):
+    """mc.connect + configure_session, retrying transient connection errors a few times."""
+    last = None
+    for attempt in range(1, attempts + 1):
+        try:
+            conn = mc.connect(host=host, port=port, user=user, password=password, database=db,
+                               connection_timeout=20, use_pure=True, autocommit=True)
+            cur = conn.cursor()
+            configure_session(cur)
+            cur.close()
+            return conn
+        except Exception as e:  # noqa: BLE001
+            last = e
+            if not is_connection_lost(e) and "timed out" not in str(e).lower() \
+                    and "Can't connect" not in str(e):
+                raise
+            print(f"::warning title=MySQL connect attempt {attempt}/{attempts} failed::"
+                  f"{type(e).__name__}: {str(e)[:160]}")
+            if attempt < attempts:
+                time.sleep(CONNECT_RETRY_SECONDS)
+    raise last
+
+
 def dump_db(db, host, port, user, password, outdir, per_table=False, tables=None, exclude=(),
-            min_free_mb=DEFAULT_MIN_FREE_MB, shard_tables=None, shard_rows=SHARD_ROWS):
+            min_free_mb=DEFAULT_MIN_FREE_MB, shard_tables=None, shard_rows=SHARD_ROWS,
+            max_reconnects=MAX_RECONNECTS):
     """Write this database's dump(s) into outdir.
 
     Returns {table: {"rows", "file", "bytes", "sha256"}} — one entry per dumped table, or one
     entry per shard for tables listed in `shard_tables`. Raises on a connection, read or
     out-of-space error.
+
+    A server-side disconnect during a sharded dump (`1158`/`2006`/`2013`) is retried by
+    reconnecting and resuming at the next uncompleted shard, at most `max_reconnects` times.
     """
     if mc is None:
         raise RuntimeError("mysql.connector is not installed")
@@ -264,8 +334,7 @@ def dump_db(db, host, port, user, password, outdir, per_table=False, tables=None
             raise RuntimeError(
                 f"out of space: {free}MB free on the dump filesystem, floor is {min_free_mb}MB "
                 f"(stopped inside `{table}` after {written} rows)")
-    conn = mc.connect(host=host, port=port, user=user, password=password, database=db,
-                      connection_timeout=20, use_pure=True, autocommit=True)
+    conn = _connect(host, port, user, password, db)
     cur = conn.cursor()
     results = {}
     try:
@@ -287,8 +356,28 @@ def dump_db(db, host, port, user, password, outdir, per_table=False, tables=None
                 # consecutive primary-key shards, in its own subdirectory, so each write is
                 # bounded and a full disk costs one shard, not the whole table.
                 if table in shards:
-                    results.update(_dump_table_in_shards(cur, db, host, outdir, table,
-                                                         shard_rows, guard))
+                    state = {}
+                    reconnects = 0
+                    while True:
+                        try:
+                            results.update(_dump_table_in_shards(
+                                cur, db, host, outdir, table, shard_rows, guard, state=state))
+                            break
+                        except Exception as e:  # noqa: BLE001
+                            if not is_connection_lost(e) or reconnects >= max_reconnects:
+                                raise
+                            reconnects += 1
+                            print(f"::warning title=Connection lost during {table}::"
+                                  f"{type(e).__name__}: {str(e)[:160]} - reconnecting "
+                                  f"({reconnects}/{max_reconnects}) and resuming at shard "
+                                  f"{state.get('index', 0) + 1}")
+                            try:
+                                cur.close()
+                                conn.close()
+                            except Exception:  # noqa: BLE001
+                                pass
+                            conn = _connect(host, port, user, password, db)
+                            cur = conn.cursor()
                     continue
                 path = os.path.join(outdir, f"{db}__{table}.sql.gz")
                 try:
