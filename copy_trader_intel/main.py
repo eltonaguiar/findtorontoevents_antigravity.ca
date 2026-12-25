@@ -1723,8 +1723,12 @@ def main():
                 def _infer_owner(row):
                     src = str((row or {}).get("source_system") or "").lower()
                     return "copy_trader_intel" if src.startswith("copy_") or src.startswith("clone_") else ""
-            _ct_clean = [p for p in ct_all
-                         if _infer_owner(p) == "copy_trader_intel"]
+            # Hand the store only rows that passed feed hygiene: ct_all is raw
+            # file data (measured 2026-12-25: all 211 rows lacked entry_time,
+            # which sanitize normally fills), and merge_write does not sanitize.
+            _ct_clean = sanitize_active_picks(
+                [p for p in ct_all if _infer_owner(p) == "copy_trader_intel"],
+                "copy_trader_intel_store_write")
             try:
                 from alpha_engine.active_picks_store import merge_write as _ap_merge
                 _stats = _ap_merge(owner="copy_trader_intel", incoming=_ct_clean)
