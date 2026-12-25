@@ -250,6 +250,10 @@ jobs:
               python3 "$TOOL" verify-script --scope "$scope" --root "$root"
               echo "bye"
             } > "$T/verify.script"
+            # gate-compensated: lftp's exit code is not the verdict; the next line runs
+            # tools/ftp_docroot_retire.py check over the log, which exits 3 when any target was
+            # never listed (session died) and 1 when a deleted path survived or a redirect is
+            # missing; `rc=1` below turns that into a failing step.
             lftp -f "$T/verify.script" > "$log" 2>&1 || true
             echo "=== after: $scope ${root:+/$root} ==="
             cat "$log"

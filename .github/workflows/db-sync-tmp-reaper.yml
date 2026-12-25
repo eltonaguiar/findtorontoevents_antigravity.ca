@@ -90,7 +90,9 @@ concurrency:
 jobs:
   reap:
     name: "Delete leftover temp PHP scripts"
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    # 2026-12-25: ubuntu-latest (was vars.ACTIONS_RUNNER_LABEL == gx10); the reset/recover
+    # steps below are no-ops on a fresh hosted runner and kept for safety.
+    runs-on: ubuntu-latest
     # An FTP round-trip per name per docroot: seconds when nothing is there. The cap only
     # bounds a host that stops answering; a cancelled tick is harmless because the next
     # one is ten minutes away.

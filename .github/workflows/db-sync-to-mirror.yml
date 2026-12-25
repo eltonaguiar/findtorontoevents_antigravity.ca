@@ -71,7 +71,9 @@ concurrency:
 jobs:
   sync-databases:
     name: "Sync databases to torontoevent.net"
-    runs-on: ${{ vars.ACTIONS_RUNNER_LABEL || 'ubuntu-latest' }}
+    # 2026-12-25: ubuntu-latest (was vars.ACTIONS_RUNNER_LABEL == gx10). The reused-workspace
+    # reset/recover steps below are no-ops on a fresh hosted runner and kept for safety.
+    runs-on: ubuntu-latest
     # 2026-12-24: was 45. Runs 252 (2026-12-23) and 253 (2026-12-24) were both
     # killed at exactly 45m0s inside "Export databases", so Upload and Import
     # were SKIPPED and nothing was mirrored for two straight days - and GitHub
