@@ -304,30 +304,25 @@ def max_drawdown_pct_of_equity(returns: list[float], risk_per_sd: float = FIXED_
 max_drawdown_pct_of_profits = max_drawdown_pct_of_equity
 
 
-# The closes a source is judged on. Kept in one place so the gate query and the
-# diagnosis query can never drift apart.
-CLOSED_STATUSES = ("LOST", "SL_HIT", "TP_HIT", "WON", "WIN", "EXPIRED", "LOSS")
-_CLOSED_IN = ", ".join("'%s'" % s for s in CLOSED_STATUSES)
-
-# 2026-12-24 (issue #2620): TIME_EXIT is a real close that the gate never saw.
-# 146,212 of 170,961 closed rows (85.5%) resolve as TIME_EXIT, so every verdict in
-# this file was being computed on the 14.5% of closes that hit a bracket. That is
-# a real blind spot, but adding TIME_EXIT to CLOSED_STATUSES would silently
-# re-decide live verdicts: check_source() builds its HARD_STOP / DEMOTE_TO_PAPER /
-# ALERT call from DIAGNOSIS_SQL, which filters on _CLOSED_IN, so the same change
-# that reveals the missing closes also moves n, wr, rolling_sharpe and
-# drawdown_path_sigma for every source at once. A monitor must not change who it
-# stops as a side effect of a reporting fix.
+# The closes a source is judged on. Kept in one place so the gate query, the
+# strategy breakdown and the status mix can never drift apart.
 #
-# So the two sets are deliberately separate:
-#   CLOSED_STATUSES          -> the gate and the verdict. UNCHANGED by this commit.
-#   DIAGNOSIS_CLOSED_STATUSES -> report-only surfaces (the status mix), where a
-#                                reader needs to see the closes the gate ignores.
-# When the owner has the numbers and wants TIME_EXIT to drive the verdict, the
-# change is one line here plus a re-read of every verdict, not a silent one.
-DIAGNOSIS_ONLY_STATUSES = ("TIME_EXIT",)
-DIAGNOSIS_CLOSED_STATUSES = CLOSED_STATUSES + DIAGNOSIS_ONLY_STATUSES
-_DIAGNOSIS_CLOSED_IN = ", ".join("'%s'" % s for s in DIAGNOSIS_CLOSED_STATUSES)
+# 2026-12-25 (issue #2620): TIME_EXIT is a real close and was missing from this
+# list. Measured live on ejaguiar1_stocks.trading_picks: TIME_EXIT 146,428 /
+# TP_HIT 8,425 / LOST 7,049 / SL_HIT 4,379 / EXPIRED 2,545 / OPEN 2,303 - the
+# only closed statuses the resolver writes are TP_HIT, LOST, SL_HIT, EXPIRED and
+# TIME_EXIT, and TIME_EXIT alone was 85.6% of them. Without it the gate judged
+# every source on the minority of closes that hit a bracket, and the "last 100
+# closes" window could span months. TIME_EXIT is now judged like any other close.
+#
+# WON / WIN / LOSS are legacy labels the canonicalizer maps away
+# (tools/standardize_statuses.py, audit_trail/mysql_client.canonical_close_status)
+# and which no resolver writes today (0 rows live). They are kept here so a
+# legacy row written by an older sync is still counted as a close rather than
+# treated as open.
+CLOSED_STATUSES = ("LOST", "SL_HIT", "TP_HIT", "WON", "WIN", "EXPIRED", "LOSS",
+                    "TIME_EXIT")
+_CLOSED_IN = ", ".join("'%s'" % s for s in CLOSED_STATUSES)
 
 LIVENESS_SQL = """SELECT source_system, DATEDIFF(NOW(), MAX(created_at)) AS days_since_pick
                   FROM trading_picks GROUP BY source_system"""
@@ -378,23 +373,20 @@ STRATEGY_SQL = ("SELECT strategy, COUNT(*) AS n, AVG(pnl_pct) AS avg_pnl_pct, "
 # not the same fix. Over the same window as the verdict, like the strategy
 # breakdown.
 #
-# Measured, not asserted (live ejaguiar1_stocks.trading_picks, 2026-12-24;
-# reproducible with the SQL below): non_crypto_consensus's gate-counted last 100
-# closes are exactly LOST n=99 (0 wins, avg -0.14%) and TP_HIT n=1 (1 win,
-# avg +4.52%) - no third status appears - and those 100 closes span
-# 2026-05-06..2026-12-22 over 9 distinct close days, so "last 100 closes" is a
-# sparse label history, not a recent sample. 24,491 of the source's 24,721
-# closed rows carry TIME_EXIT, which CLOSED_STATUSES does not include (see
-# issue #2620). Table-wide, status 'WON', 'WIN' and 'LOSS' are never written, so
-# a mix line naming them names a status the resolver does not emit.
+# Measured, not asserted (live ejaguiar1_stocks.trading_picks, 2026-12-25;
+# reproducible with the SQL below): with TIME_EXIT in CLOSED_STATUSES (issue
+# #2620), non_crypto_consensus's last 100 closes are TIME_EXIT n=98 (0 wins,
+# avg 0%), LOST n=1 (0 wins, avg -3.47%) and TP_HIT n=1 (1 win, avg +4.52%),
+# spanning 2026-12-21..2026-12-24 over 4 distinct close days. Before #2620 the
+# same window was LOST n=99 + TP_HIT n=1 spanning 2026-05-06..2026-12-22 over 9
+# days - seven months of history presented as "last 100 closes". Table-wide,
+# status 'WON', 'WIN' and 'LOSS' are never written, so a mix line naming them
+# names a status the resolver does not emit.
 STATUS_SQL = ("SELECT status, COUNT(*) AS n, AVG(pnl_pct) AS avg_pnl_pct, "
               "SUM(CASE WHEN pnl_pct > 0 THEN 1 ELSE 0 END) AS wins "
               "FROM (SELECT status, pnl_pct FROM trading_picks "
               "WHERE source_system=%s AND pnl_pct IS NOT NULL "
-              # 2026-12-24 (#2620): report-only, so this one uses the WIDER set.
-              # TIME_EXIT closes are counted here precisely because the gate
-              # above does not count them - the mix is how a reader sees that.
-              "AND status IN (" + _DIAGNOSIS_CLOSED_IN + ") "
+              "AND status IN (" + _CLOSED_IN + ") "
               "ORDER BY closed_at DESC LIMIT %s) AS gate_window "
               "GROUP BY status ORDER BY n DESC")
 

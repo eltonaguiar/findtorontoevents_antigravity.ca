@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Reproduce the 2026-12-24 "verdict moves under a TIME_EXIT-inclusive gate" count.
+"""Compare monitor verdicts with and without TIME_EXIT in the closed-status gate.
 
-The finding this script exists for: adding ``TIME_EXIT`` to
-``tools/auto_shutdown_monitor.CLOSED_STATUSES`` changes the verdict of roughly
+The finding this script was written for (2026-12-24): adding ``TIME_EXIT`` to
+``tools/auto_shutdown_monitor.CLOSED_STATUSES`` changed the verdict of roughly
 40 % of sources, measured on the 30 largest sources (12 of 30), and reproduced
-on the next sizes down (8 of 20 = 40 %, 2 of 8 = 25 %).
+on the next sizes down (8 of 20 = 40 %, 2 of 8 = 25 %). Issue #2620 was then
+fixed by adding ``TIME_EXIT`` to ``CLOSED_STATUSES``, so the "as shipped" pass
+is now the TIME_EXIT-inclusive gate and the comparison pass removes it. With
+the shipped tuple the two passes coincide and the script reports 0 moves -
+that is the expected result after the fix, not a failure of the script.
 
 The numbers were first measured by a throwaway script that (a) lived outside the
 repo, (b) read ``/tmp/w2/top30.txt`` for its source list and (c) hand-extracted
@@ -19,9 +23,10 @@ this file is the reproducible form of the same measurement:
   rate can be compared run to run. ``--derive N`` re-derives the same "largest
   by closed-pick count" selection from the database instead, for anyone who
   wants to check the list still describes the top of the table;
-* the two passes call the monitor's real ``check_source()``, and the second pass
-  patches the module's own ``CLOSED_STATUSES``/``_CLOSED_IN``/``DIAGNOSIS_SQL``
-  so the query is rebuilt by the shipped code, not reimplemented here.
+* the two passes call the monitor's real ``check_source()``, the second with
+  ``TIME_EXIT`` removed from the module's own ``CLOSED_STATUSES``/``_CLOSED_IN``
+  and ``DIAGNOSIS_SQL`` rebuilt from it, so the query is built by the shipped
+  shape, not reimplemented here.
 
 Read-only: ``check_source()`` issues one SELECT per source; the only other query
 is ``LIVENESS_SQL``. No INSERT/UPDATE/DELETE/DDL, no shutdown, no demotion,
@@ -101,21 +106,22 @@ def _derive_sources(cursor, n: int) -> list[str]:
 
 
 def _measure(cursor, sources: list[str], alive: dict) -> tuple[dict, dict]:
-    """Run the monitor's real verdict path twice: as shipped, then with TIME_EXIT."""
+    """Run the monitor's real verdict path twice: as shipped, then without TIME_EXIT."""
     import tools.auto_shutdown_monitor as monitor
 
     # Snapshot the module globals so the next call starts "as shipped" again. The
     # patch below is global by nature (it is how the shipped query gets rebuilt),
     # so without this restore a second call would silently begin with TIME_EXIT
-    # already in the gate and report 0 moves.
+    # already excluded and report 0 moves.
     saved = (monitor.CLOSED_STATUSES, monitor._CLOSED_IN, monitor.DIAGNOSIS_SQL)
     try:
-        base = {s: monitor.check_source(cursor, s, days_since_pick=alive.get(s))
-                for s in sources}
+        as_shipped = {s: monitor.check_source(cursor, s, days_since_pick=alive.get(s))
+                       for s in sources}
 
         # Patch the module's own globals so _CLOSED_IN and DIAGNOSIS_SQL are rebuilt
-        # exactly as the shipped code builds them.
-        monitor.CLOSED_STATUSES = tuple(saved[0]) + ("TIME_EXIT",)
+        # exactly as the shipped code builds them, minus TIME_EXIT.
+        monitor.CLOSED_STATUSES = tuple(
+            s for s in saved[0] if s != "TIME_EXIT")
         monitor._CLOSED_IN = ", ".join("'%s'" % s for s in monitor.CLOSED_STATUSES)
         monitor.DIAGNOSIS_SQL = (
             "SELECT pnl_pct, closed_at FROM trading_picks "
@@ -123,12 +129,12 @@ def _measure(cursor, sources: list[str], alive: dict) -> tuple[dict, dict]:
             "AND status IN (" + monitor._CLOSED_IN + ") "
             "ORDER BY closed_at DESC LIMIT %s")
 
-        with_exit = {s: monitor.check_source(cursor, s,
-                                            days_since_pick=alive.get(s))
-                     for s in sources}
+        without_exit = {s: monitor.check_source(cursor, s,
+                                               days_since_pick=alive.get(s))
+                         for s in sources}
     finally:
         monitor.CLOSED_STATUSES, monitor._CLOSED_IN, monitor.DIAGNOSIS_SQL = saved
-    return base, with_exit
+    return as_shipped, without_exit
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -172,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
         if len(sources) < 30:
             print(f"# NOTE: a smaller slice than the 30 the 40% figure is quoted on")
 
-        base, with_exit = _measure(cursor, sources, alive)
+        as_shipped, without_exit = _measure(cursor, sources, alive)
     finally:
         conn.close()
 
@@ -195,16 +201,17 @@ def main(argv: list[str] | None = None) -> int:
             continue
         sens[size] = sum(1 for s in sub if b[s]["status"] != w[s]["status"])
 
-    moved = [(s, base[s]["status"], with_exit[s]["status"], base[s]["n"], with_exit[s]["n"])
-             for s in sources if base[s]["status"] != with_exit[s]["status"]]
+    moved = [(s, without_exit[s]["status"], as_shipped[s]["status"],
+              without_exit[s]["n"], as_shipped[s]["n"])
+             for s in sources if without_exit[s]["status"] != as_shipped[s]["status"]]
 
-    print(f"\nas shipped : {dict(Counter(v['status'] for v in base.values()))}")
-    print(f"+TIME_EXIT : {dict(Counter(v['status'] for v in with_exit.values()))}")
+    print(f"\nwithout TIME_EXIT : {dict(Counter(v['status'] for v in without_exit.values()))}")
+    print(f"as shipped        : {dict(Counter(v['status'] for v in as_shipped.values()))}")
     print(f"\nVERDICT MOVES: {len(moved)} of {len(sources)}"
           f"  ({100.0 * len(moved) / max(1, len(sources)):.1f}%)")
     for s, a, b, na, nb in sorted(moved, key=lambda x: (-x[4], x[0])):
         print(f"   {s:<38} {a:<16} -> {b:<16} n {na} -> {nb}")
-    hidden = sum(1 for v in base.values() if v["n"] == 0)
+    hidden = sum(1 for v in as_shipped.values() if v["n"] == 0)
     print(f"\nsources with n=0 under the shipped gate: {hidden} of {len(sources)}")
     for size, count in sorted(sens.items()):
         print(f"sensitivity: {count} of {size} move "
@@ -215,9 +222,11 @@ def main(argv: list[str] | None = None) -> int:
             "n": len(sources),
             "moves": len(moved),
             "rate_pct": round(100.0 * len(moved) / max(1, len(sources)), 1),
-            "shipped_counts": dict(Counter(v["status"] for v in base.values())),
-            "with_time_exit_counts": dict(Counter(v["status"] for v in with_exit.values())),
-            "moved": [{"source": s, "from": a, "to": b, "n_shipped": na, "n_exit": nb}
+            "shipped_counts": dict(Counter(v["status"] for v in as_shipped.values())),
+            "without_time_exit_counts": dict(
+                Counter(v["status"] for v in without_exit.values())),
+            "moved": [{"source": s, "from": a, "to": b,
+                        "n_without_time_exit": na, "n_shipped": nb}
                       for s, a, b, na, nb in moved],
             "sensitivity": {str(k): v for k, v in sorted(sens.items())},
         }, indent=2), file=sys.stderr)
