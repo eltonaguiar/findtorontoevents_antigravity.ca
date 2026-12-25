@@ -6,7 +6,9 @@ ini_set('display_errors', '0');
 // query error throws mysqli_sql_exception; under error_reporting(0) that is a 500
 // with an empty body. The API code assumes the pre-8.1 contract (query() returns
 // false). Same setting as db_test.php and diag_list_state.php.
-mysqli_report(MYSQLI_REPORT_OFF);
+if (function_exists('mysqli_report') && defined('MYSQLI_REPORT_OFF')) {
+    mysqli_report(MYSQLI_REPORT_OFF);
+}
 if (!headers_sent()) {
     header('Content-Type: application/json');
 }

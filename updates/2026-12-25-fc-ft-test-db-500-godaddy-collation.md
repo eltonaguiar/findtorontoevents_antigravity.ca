@@ -62,10 +62,14 @@ temp URL now falls through to the SPA (same as a random nonexistent URL).
 - `favcreators/docs/api/ensure_tables.php` — all 7 `CREATE TABLE` statements now use
   `COLLATE=utf8mb4_unicode_ci` (works on MariaDB 10.11 and MySQL 8; verified on the host).
   The tables already exist on every host, so this only changes what a fresh install creates.
-- `favcreators/docs/api/db_connect.php` — `mysqli_report(MYSQLI_REPORT_OFF);`, matching
-  `db_test.php:8` and `diag_list_state.php:82`. Restores the pre-PHP-8.1 contract that the
+- `favcreators/docs/api/db_connect.php` — `if (function_exists('mysqli_report') && defined('MYSQLI_REPORT_OFF')) { mysqli_report(MYSQLI_REPORT_OFF); }`,
+  matching `db_test.php:8` and `diag_list_state.php:82`. Restores the pre-PHP-8.1 contract that the
   API code is written against (`$conn->query()` returns `false` instead of throwing); without
-  it any query error on PHP 8.3 is an empty 500.
+  it any query error on PHP 8.3 is an empty 500. The guard keeps `db_connect.php` loadable
+  where the mysqli extension is absent (e.g. `tests/test_fc_admin_bootstrap_env.py` runs the
+  real `login.php` under `php -n` with a mysqli stub that does not define the constant).
+- `tests/test_fc_admin_bootstrap_env.py` — `MYSQLI_STUB` now defines `MYSQLI_REPORT_OFF` and
+  `function mysqli_report($flags) { return true; }`, since the stub shadows the extension.
 - `tests/test_fc_api_include_scope.py` — two new tests:
   `test_ensure_tables_sql_is_mariadb_compatible` (no `utf8mb4_0900_ai_ci`,
   `COLLATE=utf8mb4_unicode_ci` present) and `test_db_connect_disables_mysqli_exceptions`
@@ -77,7 +81,9 @@ already uploaded to all six served dirs by `deploy-fc-api-hotfix.yml`.
 ## Verification
 
 - `actionlint -shellcheck= .github/workflows/deploy-fc-api-hotfix.yml` → rc 0
-- `python -m pytest -q tests/test_fc_api_include_scope.py tests/test_deploy_covers_fixed_endpoints.py tests/test_deploy_fc_api_lists_unique.py tests/test_diag_endpoints_gated.py tests/test_fc_admin_bootstrap_env.py tests/test_sync_changelog_coalesce.py tests/test_2330_files_only_deploy.py` → 38 passed, 13 skipped (the skipped ones need PHP CLI on the runner)
+- `python -m pytest -q tests/test_fc_api_include_scope.py tests/test_deploy_covers_fixed_endpoints.py tests/test_deploy_fc_api_lists_unique.py tests/test_diag_endpoints_gated.py tests/test_fc_admin_bootstrap_env.py tests/test_sync_changelog_coalesce.py tests/test_2330_files_only_deploy.py` → 38 passed, 13 skipped (Windows Python without PHP CLI on PATH; the skipped ones need PHP)
 - `wsl -e php -l` on `ensure_tables.php`, `db_connect.php`, `ft_test_db.php` → no syntax errors
+- `wsl` PHP 8.3.6: `PHP_BINARY=/usr/bin/php python3 -m pytest -q tests/test_fc_admin_bootstrap_env.py` → before the stub fix, 5 failed / 1 passed (`login.php answered HTTP 500`); after, 6 passed
+- `PHP_BINARY=/usr/bin/php python3 -m pytest -q tests/test_fc_api_include_scope.py tests/test_deploy_covers_fixed_endpoints.py tests/test_deploy_fc_api_lists_unique.py tests/test_diag_endpoints_gated.py tests/test_fc_admin_bootstrap_env.py` → 31 passed
 - Against the pre-fix files (`origin/main`), `tests/test_fc_api_include_scope.py` → 2 failed, 6 passed, naming both new invariants
 - Hosted-runner probe on torontoevent.net: fixed copy → HTTP 200 / 412 B / `database="connected"`; production copy → HTTP 500 / 0 B
