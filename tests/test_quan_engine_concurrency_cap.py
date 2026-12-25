@@ -27,45 +27,55 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "alpha_engine"))
 
+# `quan_engine` is in audit_trail.quality_gates.BLOCKED_SOURCE_SYSTEMS, so the
+# integrator now refuses it before any pick reaches the concurrency cap. These
+# tests stage their picks under an unblocked source name instead and only use
+# the quan_engine normalizer to build a well-formed pick.
+TEST_SOURCE_NAME = "integrator_cap_test_source"
+TEST_SOURCE_PATH = "genome/data/active_picks.json"
+
 
 @pytest.fixture
 def integrator(monkeypatch, tmp_path):
     """Import / re-import the integrator module with REPO_ROOT redirected to a
-    temp dir so we can stage fake quan_engine source files without touching
-    the real repo data.
+    temp dir so we can stage fake source files without touching the real repo
+    data.
     """
-    # Create a fake quan_engine source file with two raw picks for the same
-    # symbol+direction. We can't rely on REPO_ROOT (parent of alpha_engine)
-    # because the integrator resolves it from __file__. Instead we monkeypatch
-    # the module attribute after import.
     import isolated_signal_integrator as iso  # noqa: E402  imported lazily
 
     importlib.reload(iso)
     monkeypatch.setattr(iso, "REPO_ROOT", tmp_path)
+    # Redirect the single source the tests stage to an unblocked name so the
+    # BLOCKED_SOURCE_SYSTEMS guard does not pre-empt the concurrency cap.
+    monkeypatch.setattr(
+        iso, "SOURCES", [(TEST_SOURCE_PATH, None, TEST_SOURCE_NAME)]
+    )
+    _base_normalizer = iso._normalize_quan_engine
+
+    def _normalize_cap_test_pick(pick: dict) -> dict | None:
+        normalized = _base_normalizer(pick)
+        if normalized is not None:
+            normalized["source_system"] = TEST_SOURCE_NAME
+        return normalized
+
+    monkeypatch.setitem(iso._NORMALIZERS, TEST_SOURCE_NAME, _normalize_cap_test_pick)
     return iso
 
 
 def _stage_quan_source(tmp_path: Path, picks: list[dict]) -> None:
-    """Write fake ``quan_engine/data/active_signals.json`` under ``tmp_path``.
-
-    The integrator reads ``quan_engine/data/active_signals.json`` (the first
-    SOURCES entry) with json key ``active_picks``.
-    """
-    target = tmp_path / "quan_engine" / "data" / "active_signals.json"
+    """Write fake ``genome/data/active_picks.json`` under ``tmp_path``."""
+    target = tmp_path / TEST_SOURCE_PATH
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps({"active_picks": picks}))
+    target.write_text(json.dumps(picks))
 
 
 def _make_quan_pick(symbol: str, direction: str = "LONG", entry: float = 1.0,
                      seed: str = "") -> dict:
-    """Minimal raw quan_engine pick that survives the integrator's quality
-    gates (CRYPTO USDT symbol, confidence >= 0.50, ACTIVE status).
+    """Minimal raw pick that survives the integrator's quality gates
+    (CRYPTO USDT symbol, confidence >= 0.50, ACTIVE status).
     The ``seed`` field is just used to make confidence values vary across
     picks — the dedup key is (symbol, direction) so two raw picks for the
     same pair end up needing the concurrency cap to gate them.
-
-    Uses quan_engine_position (not quan_engine_scalp which is retired)
-    so picks survive the blocklist gate.
     """
     return {
         "symbol": symbol,
@@ -109,7 +119,7 @@ class TestConcurrencyCapDefaultOff:
         existing = [{
             "symbol": "BTCUSDT",
             "direction": "LONG",
-            "source_system": "quan_engine",
+            "source_system": TEST_SOURCE_NAME,
             "status": "ACTIVE",
         }]
         # New pick for ETHUSDT (different dedup key) should still pass even
@@ -142,7 +152,7 @@ class TestConcurrencyCapEnforced:
         existing = [{
             "symbol": "BTCUSDT",
             "direction": "LONG",
-            "source_system": "quan_engine",
+            "source_system": TEST_SOURCE_NAME,
             "status": "ACTIVE",
         }]
         # Stage a SHORT raw pick — different dedup key from existing (LONG),
@@ -165,7 +175,7 @@ class TestConcurrencyCapEnforced:
         existing = [{
             "symbol": "BTCUSDT",
             "direction": "LONG",
-            "source_system": "quan_engine",
+            "source_system": TEST_SOURCE_NAME,
             "status": "ACTIVE",
         }]
         # Two new SHORT raw picks — dedup key (BTCUSDT, SHORT) collapses
@@ -188,7 +198,7 @@ class TestConcurrencyCapEnforced:
         existing = [{
             "symbol": "BTCUSDT",
             "direction": "LONG",
-            "source_system": "quan_engine",
+            "source_system": TEST_SOURCE_NAME,
             "status": "CLOSED",  # already closed — does not occupy a slot
         }]
         _stage_quan_source(tmp_path, [
@@ -215,9 +225,9 @@ class TestConcurrencyCapEnforced:
             _make_quan_pick("BTCUSDT", "SHORT", 50000.0),
         ])
         out = integrator.integrate_isolated_signals(existing_picks=existing)
-        # genome's open BTCUSDT does not count against quan_engine's cap.
+        # genome's open BTCUSDT does not count against the test source's cap.
         assert len(out) == 1
-        assert out[0]["source_system"] == "quan_engine"
+        assert out[0]["source_system"] == TEST_SOURCE_NAME
 
 
 class TestEntryTimeBackfill:

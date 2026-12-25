@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -33,6 +34,20 @@ except ImportError:
     except ImportError:
         def is_blocked_pick(_pick): return False
         def pick_block_reason(_pick): return ""
+
+# Repo root must be importable so audit_trail.quality_gates (the single
+# BLOCKED_SOURCE_SYSTEMS source of truth) loads in every invocation mode:
+# workflow with PYTHONPATH, `python alpha_engine/isolated_signal_integrator.py`,
+# or tests that only add alpha_engine/ to sys.path.
+_REPO_ROOT_STR = str(Path(__file__).resolve().parent.parent)
+if _REPO_ROOT_STR not in sys.path:
+    sys.path.insert(0, _REPO_ROOT_STR)
+
+try:
+    from audit_trail.quality_gates import is_blocked_source_system
+except Exception:
+    # Fail-open but loud: _blocked_source_reason warns once when consulted.
+    is_blocked_source_system = None
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -146,6 +161,32 @@ def _load_kill_list() -> set[str]:
         return killed
     except Exception:
         return set()
+
+
+_BLOCKED_SOURCE_WARNED = False
+
+
+def _blocked_source_reason(name: str) -> str:
+    """Return the BLOCKED_SOURCE_SYSTEMS reason for `name`, or '' if allowed.
+
+    Uses audit_trail.quality_gates.is_blocked_source_system (the existing
+    helper, which folds case/separators) so the list is never duplicated here.
+    If the gate module could not be imported, warn once and fail open.
+    """
+    global _BLOCKED_SOURCE_WARNED
+    if not name:
+        return ""
+    if is_blocked_source_system is None:
+        if not _BLOCKED_SOURCE_WARNED:
+            print(
+                "  [INTEGRATOR] WARNING: BLOCKED_SOURCE_SYSTEMS gate unavailable "
+                "(audit_trail.quality_gates.is_blocked_source_system not importable)"
+            )
+            _BLOCKED_SOURCE_WARNED = True
+        return ""
+    if is_blocked_source_system(str(name)):
+        return f"BLOCKED_SOURCE_SYSTEMS: {name}"
+    return ""
 
 
 def _safe_float(val: Any, default: float | None = None) -> float | None:
@@ -611,11 +652,24 @@ def integrate_isolated_signals(existing_picks: list[dict]) -> list[dict]:
     _capped_total = 0  # picks rejected by the per-symbol concurrency cap
 
     for rel_path, json_key, source_name in SOURCES:
-        src_stats = {"loaded": 0, "passed": 0, "filtered": 0, "dupes": 0}
+        src_stats = {"loaded": 0, "passed": 0, "filtered": 0, "dupes": 0, "blocked": 0}
         stats[source_name] = src_stats
 
         file_path = REPO_ROOT / rel_path
         if not file_path.exists():
+            continue
+
+        # BLOCKED_SOURCE_SYSTEMS gate: a source proven to be a loser in
+        # audit_trail/quality_gates.py must never enter the pipeline through
+        # this integrator, even though passes_active_gate would later hide it.
+        # Checked before loading so blocked files cost nothing and the reason
+        # is visible in the integrator log.
+        _source_block_reason = _blocked_source_reason(source_name)
+        if _source_block_reason:
+            print(
+                f"  [INTEGRATOR] Skipping source {source_name} ({rel_path}): "
+                f"{_source_block_reason}"
+            )
             continue
 
         # Load JSON
@@ -656,6 +710,23 @@ def integrate_isolated_signals(existing_picks: list[dict]) -> list[dict]:
             normalized = normalizer(raw_pick.copy())
             if not normalized:
                 src_stats["filtered"] += 1
+                continue
+
+            # Defense-in-depth: the SOURCES tuple name can differ from the
+            # source_system carried by the pick (some normalizers pass the raw
+            # value through). Refuse either spelling so a blocked source cannot
+            # ride in on an allowed file.
+            _pick_block_reason = (
+                _blocked_source_reason(normalized.get("source_system") or "")
+                or _blocked_source_reason(raw_pick.get("source_system") or "")
+            )
+            if _pick_block_reason:
+                src_stats["blocked"] += 1
+                src_stats["filtered"] += 1
+                print(
+                    f"  [INTEGRATOR] Blocked pick {normalized.get('symbol', '?')} "
+                    f"from {source_name}: {_pick_block_reason}"
+                )
                 continue
 
             symbol = normalized.get("symbol", "")
@@ -788,13 +859,15 @@ def integrate_isolated_signals(existing_picks: list[dict]) -> list[dict]:
     total_passed = sum(s["passed"] for s in stats.values())
     total_filtered = sum(s["filtered"] for s in stats.values())
     total_dupes = sum(s["dupes"] for s in stats.values())
+    total_blocked = sum(s["blocked"] for s in stats.values())
 
     if _stale_ids:
         print(f"  [INTEGRATOR] Re-derived {_stale_ids} stale id(s) whose embedded "
               f"symbol disagreed with the pick's own symbol")
     print(f"  [INTEGRATOR] Scanned {len(SOURCES)} sources: "
           f"{total_loaded} loaded, {total_passed} passed, "
-          f"{total_filtered} filtered, {total_dupes} dupes")
+          f"{total_filtered} filtered, {total_dupes} dupes, "
+          f"{total_blocked} blocked")
     if _max_concurrent > 0:
         print(
             f"  [INTEGRATOR] MAX_CONCURRENT_PER_SYMBOL={_max_concurrent} active; "
@@ -804,7 +877,8 @@ def integrate_isolated_signals(existing_picks: list[dict]) -> list[dict]:
     for src, s in stats.items():
         if s["loaded"] > 0:
             print(f"    {src}: {s['loaded']} loaded -> {s['passed']} passed "
-                  f"({s['filtered']} filtered, {s['dupes']} dupes)")
+                  f"({s['filtered']} filtered, {s['dupes']} dupes)" +
+                  (f", {s['blocked']} blocked" if s.get("blocked") else ""))
 
     return new_picks
 
