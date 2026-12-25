@@ -1,6 +1,6 @@
 # Fleet trial registry (R6)
 
-Generated 2026-12-25T22:02:43Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (933 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
+Generated 2026-12-25T22:19:50Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (933 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
 
 Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED / INSUFFICIENT_DATA. Each row also keeps `raw_verdict` from its source in the JSON. `n/a` means the source did not report that field; nothing is estimated.
 
@@ -27,6 +27,8 @@ Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PA
 | KILLED | 757 |
 | PARKED | 0 |
 | INSUFFICIENT_DATA | 67 |
+
+`counts.live_lab_rows` in the JSON is the INGEST count: every row read from the dated `live_lab_trials_*.json` snapshots (22), whatever source group the row carries. The `live_lab` source group above holds 18 of them; the remaining 4 rows keep the singleton groups their snapshot rows carry (H116-H119: OMS-1 arena, OMS-1, FUT-1, XM-1) because their H ids collide with live-lab trials 116-119. So live_lab_rows = live_lab group rows + those rows, and both numbers are correct: they count different things.
 
 Input snapshots (sha256[:16]):
 - `agent_tab_hypotheses_2026-12-15.json` 8e1a9a33928f7f4c (4664 bytes)

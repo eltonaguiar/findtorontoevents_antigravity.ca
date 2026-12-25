@@ -152,7 +152,13 @@ def load_rows():
             "source_group": "edge_rounds", "date": (e.get("ts") or "")[:10],
         })
     # 5. optional dated live-lab snapshots: docs/trial_registry_inputs/live_lab_trials_*.json
-    live_lab_n = 0
+    # live_lab_ingest_n counts every row INGESTED from these snapshots, whatever
+    # source_group the snapshot row carries. It is deliberately not the size of the
+    # `live_lab` source group: 4 rows (H116-H119 from the 2026-12-24 snapshot) keep
+    # their own singleton group ('OMS-1 arena, h116', 'OMS-1, h117', 'FUT-1, h118',
+    # 'XM-1, h119') because their H ids collide with live-lab trials 116-119. So
+    # live_lab_rows = by_source_group['live_lab'] + those rows (22 = 18 + 4 here).
+    live_lab_ingest_n = 0
     for fn in sorted(os.listdir(INP)):
         if not (fn.startswith("live_lab_trials_") and fn.endswith(".json")):
             continue
@@ -172,10 +178,10 @@ def load_rows():
                 if r.get(opt) is not None:
                     row[opt] = r[opt]
             rows.append(row)
-            live_lab_n += 1
+            live_lab_ingest_n += 1
     counts = {"ledger_tested_cells": ledger_tested, "agent_tab_rows": agent_tabs_n,
               "registered_forward_rows": prereg_n, "edge_rounds_rows": len(er),
-              "live_lab_rows": live_lab_n}
+              "live_lab_rows": live_lab_ingest_n}
     return rows, counts, L
 
 
@@ -245,6 +251,15 @@ def main(argv=None):
     md.append("|---|---:|")
     for k in TAXONOMY:
         md.append("| %s | %d |" % (k, by_verdict.get(k, 0)))
+    md.append("")
+    md.append("`counts.live_lab_rows` in the JSON is the INGEST count: every row read from the dated "
+              "`live_lab_trials_*.json` snapshots (%d), whatever source group the row carries. The "
+              "`live_lab` source group above holds %d of them; the remaining %d rows keep the "
+              "singleton groups their snapshot rows carry (H116-H119: OMS-1 arena, OMS-1, FUT-1, "
+              "XM-1) because their H ids collide with live-lab trials 116-119. So "
+              "live_lab_rows = live_lab group rows + those rows, and both numbers are correct: they "
+              "count different things." % (counts["live_lab_rows"], by_group.get("live_lab", 0),
+                                          counts["live_lab_rows"] - by_group.get("live_lab", 0)))
     md.append("")
     md.append("Input snapshots (sha256[:16]):")
     for k, v in inputs_meta.items():
