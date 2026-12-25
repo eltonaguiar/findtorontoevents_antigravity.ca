@@ -402,9 +402,16 @@ jobs:
           # actually differ from HEAD, plus source_freshness.json when producers
           # also changed.
           #
-          # Not committed by design: active_picks.json / scan_metadata.json
-          # (gitignored). unified_trader_research.json / aggregator_trader_database.json
-          # have no live writer — do not re-add until wired.
+          # Paths below are alpha_engine/data/* and ARE committed: the alpha_engine
+          # copy of active_picks.json is tracked on main and NOT gitignored, and this
+          # workflow owns a slice of it through active_picks_store.merge_write.
+          # (The copy_trader_intel/data/active_picks.json copy IS gitignored and must
+          # never be listed here.) Removing the alpha_engine entry would silently stop
+          # copy-trader picks from being published - on 2026-12-25 this comment read
+          # "not committed by design" right above that entry and invited exactly that.
+          # scan_metadata.json is gitignored and is not listed.
+          # unified_trader_research.json / aggregator_trader_database.json have no
+          # live writer - do not re-add until wired.
           _ct_ae_files="
           alpha_engine/data/active_picks.json
           alpha_engine/data/portfolio_copytrader.json
