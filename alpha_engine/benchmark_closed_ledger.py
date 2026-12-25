@@ -364,7 +364,13 @@ def benchmark_ledger(
 ) -> dict[str, Any]:
     """Benchmark one (strategy, asset_class) closed ledger. Never raises."""
     notes: list[str] = []
-    rets = [float(r["pnl_pct"]) / 100.0 for r in rows]
+    # Closed ledgers carry pnl_pct in mixed units (fraction canonical in
+    # alpha_engine/data/closed_picks.json, percent in legacy/other ledgers).
+    # Shared helper infers the unit from entry/exit prices; falls back to
+    # percent for rows without prices (historic convention here).
+    from alpha_engine.pnl_units import PERCENT, to_fraction
+    rets = [float(v) for v in (to_fraction(r, default=PERCENT) for r in rows)
+            if v is not None]
     n = len(rets)
     wins = sum(1 for r in rets if r > 0)
     out: dict[str, Any] = {
@@ -420,7 +426,9 @@ def benchmark_ledger(
         p1 = _asof_close(bdates, bcloses, d1)
         if p0 is None or p1 is None or p0 <= 0:
             continue
-        fr = float(r["pnl_pct"]) / 100.0
+        fr = to_fraction(r, default=PERCENT)
+        if fr is None:
+            continue
         trade_rets.append(fr)
         bench_rets.append(p1 / p0 - 1.0)
         ei = bisect.bisect_left(bdates, d0)

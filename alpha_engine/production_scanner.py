@@ -929,17 +929,16 @@ DIVERSITY_QUOTA_PCT = 0.50
 
 
 def normalize_pnl_format(picks: list[dict]) -> list[dict]:
-    """Ensure pnl_pct is always in decimal format (0.05 = 5%, not 5.0).
+    """Ensure pnl_pct is always in FRACTION format (0.05 = 5%, not 5.0).
 
     Some strategies write pnl_pct as percentages (e.g., -62.18 meaning -62.18%)
-    while others use decimals (e.g., -0.026 meaning -2.6%). This normalizes all
-    to decimal format at load time.
+    while others use fractions (e.g., -0.026 meaning -2.6%). Delegates to the
+    shared alpha_engine.pnl_units helper, which uses the pick's entry/exit
+    prices (direction-aware) to disambiguate small values and falls back to
+    ``abs(value) > 1.0 -> percent`` when prices are unavailable.
     """
-    for p in picks:
-        pnl = p.get("pnl_pct")
-        if pnl is not None and abs(pnl) > 1.0:
-            # Likely percentage format, convert to decimal
-            p["pnl_pct"] = round(pnl / 100.0, 6)
+    from alpha_engine.pnl_units import FRACTION, normalize_picks
+    normalize_picks(picks, target=FRACTION, default=FRACTION)
     return picks
 
 

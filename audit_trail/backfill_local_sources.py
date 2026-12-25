@@ -65,6 +65,17 @@ try:
 except Exception:  # pragma: no cover - defensive for partial checkouts
     _symbol_class = None  # type: ignore[assignment]
 
+# at_signal_outcomes stores pnl_pct in PERCENT (honest_kill_switch, money_ready
+# and build_pf_registry all treat it that way), while several source ledgers
+# write a FRACTION (alpha_engine/data/closed_picks.json canonical, multi_asset,
+# ...). Convert with the shared helper at this merge boundary so a fraction row
+# is not recorded as a 100x-too-small outcome.
+try:
+    from alpha_engine.pnl_units import PERCENT as _PNL_PERCENT, to_percent as _pnl_to_percent
+except Exception:  # pragma: no cover - defensive for partial checkouts
+    _pnl_to_percent = None  # type: ignore[assignment]
+    _PNL_PERCENT = "percent"
+
 # Classes the canonical classifier may return that this table can hold. Anything
 # else (notably mutual_fund, which is not in the canonical enum) is treated as
 # "no opinion" so the legacy heuristics below still get a chance.
@@ -466,6 +477,11 @@ def load_json_picks(cur, filepath, source_system, is_closed=False):
             if outcome:
                 closed_at = p.get("closed_at", p.get("exit_timestamp", p.get("resolved_at",
                              p.get("close_date", p.get("timestamp")))))
+                if _pnl_to_percent is not None and pnl is not None:
+                    _probe = dict(p)
+                    _probe.update({"pnl_pct": pnl, "entry_price": entry,
+                                   "exit_price": exit_price, "direction": direction})
+                    pnl = _pnl_to_percent(_probe, default=_PNL_PERCENT)
                 out_row = _build_outcome_row(
                     symbol, direction, entry, tp, sl, exit_price,
                     outcome, pnl, source_system, strategy, ts, closed_at,

@@ -56,6 +56,11 @@ import numpy as np
 
 from alpha_engine.strategy_suppression import is_row_killed, is_strategy_killed, load_kill_list
 from alpha_engine.phase_timing import timed_phase
+from alpha_engine.pnl_units import (
+    FRACTION,
+    normalize_picks as _normalize_picks_pnl,
+    to_fraction as _pnl_to_fraction,
+)
 
 
 # --- Freshness gate (Task: stale signal re-dating prevention) ---
@@ -410,10 +415,10 @@ def run_white_reality_check(closed_picks_path: Path = None) -> dict[str, float]:
     strat_returns: dict[str, list[float]] = defaultdict(list)
     for p in picks:
         strat = p.get("strategy", "")
-        pnl = p.get("pnl_pct")
+        pnl = _pnl_to_fraction(p, default=FRACTION)
         symbol = str(p.get("symbol", "") or "").upper()
         if strat and pnl is not None and symbol not in OUTLIER_SYMBOLS:
-            strat_returns[strat].append(float(pnl) / 100.0)
+            strat_returns[strat].append(pnl)
 
     n_strategies_tested = max(len(strat_returns), 1)
     results: dict[str, float] = {}
@@ -957,13 +962,12 @@ def load_closed_picks() -> list[dict]:
             if not p.get("closed_at") and p.get("last_checked"):
                 p["closed_at"] = p["last_checked"]
                 dirty = True
-        # Normalize pnl_pct: some strategies write percentages (e.g. -62.18)
-        # instead of decimals (e.g. -0.6218). Standardize to decimal format.
-        for p in picks:
-            pnl = p.get('pnl_pct')
-            if pnl is not None and abs(pnl) > 1.0:
-                p['pnl_pct'] = round(pnl / 100.0, 6)
-                dirty = True
+        # Normalize pnl_pct to the ledger's canonical FRACTION unit (0.03 == 3%).
+        # Legacy percent rows (rapid_fire, active_picks_sync, universal_price_enricher)
+        # are detected from the pick's entry/exit prices via alpha_engine.pnl_units;
+        # rows without usable prices fall back to abs(value) > 1.0 -> percent.
+        if _normalize_picks_pnl(picks, target=FRACTION, default=FRACTION):
+            dirty = True
         # Normalize confidence: some strategies write percentages (e.g. 62.7)
         # instead of decimals (e.g. 0.627). Standardize to 0.0-1.0.
         for p in picks:
@@ -996,6 +1000,10 @@ ARCHIVE_DEDUP_TAIL_LINES = 1000
 
 def save_closed_picks(picks: list[dict]):
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+    # Closed picks written to disk carry the canonical FRACTION pnl_pct unit.
+    # Normalize in place before A9 emitter-dedup so dedup keys and archived rows
+    # all agree with the on-disk contract.
+    _normalize_picks_pnl(picks, target=FRACTION, default=FRACTION)
     # A9 (2026-05-17): emitter/resolver idempotency. Re-emissions get a FRESH
     # id every cycle, so the id-dedup below cannot catch them -- 41% of the
     # ledger was duplicate re-emissions (reports/pf_registry_2026-05-17.md).
@@ -1248,6 +1256,23 @@ def fetch_current_prices(symbols: list[str]) -> dict[str, dict]:
 # Pick validation
 # ---------------------------------------------------------------------------
 
+def _resolve_signal_type(pick: dict) -> str:
+    """Return the canonical BUY/SELL signal type for a pick.
+
+    Prefer an explicit ``signal_type``; otherwise map ``direction``
+    (LONG/BUY -> BUY, SHORT/SELL -> SELL). Without this fallback a SHORT
+    pick that carries only ``direction`` (e.g. feature_signals rows) was
+    treated as BUY in MFE/MAE, TP/SL gating and PnL, inverting its outcome.
+    """
+    raw = str(pick.get("signal_type") or "").upper().strip()
+    if raw in ("BUY", "LONG", "SELL", "SHORT"):
+        return "SELL" if raw in ("SELL", "SHORT") else "BUY"
+    raw_dir = str(pick.get("direction") or pick.get("side") or "").upper().strip()
+    if raw_dir in ("SELL", "SHORT"):
+        return "SELL"
+    return "BUY"
+
+
 def validate_picks(active: list[dict], prices: dict[str, dict]) -> tuple[list[dict], list[dict], list[dict]]:
     """
     Validate all active picks against current prices.
@@ -1278,7 +1303,7 @@ def validate_picks(active: list[dict], prices: dict[str, dict]) -> tuple[list[di
             continue
         tp = pick.get("take_profit")
         sl = pick.get("stop_loss")
-        signal_type = pick.get("signal_type", "BUY")
+        signal_type = _resolve_signal_type(pick)
         category = pick.get("category", "crypto")
 
         # Track MFE/MAE (max favorable/adverse excursion)
@@ -2220,8 +2245,9 @@ def run_generation():
                 # Gather per-trade returns for this strategy from closed picks
                 _strat_returns = []
                 for _cp in closed:
-                    if _cp.get("strategy") == _strat_name and isinstance(_cp.get("pnl_pct"), (int, float)):
-                        _strat_returns.append(float(_cp["pnl_pct"]) / 100.0)
+                    _cp_pnl = _pnl_to_fraction(_cp, default=FRACTION)
+                    if _cp.get("strategy") == _strat_name and _cp_pnl is not None:
+                        _strat_returns.append(_cp_pnl)
                 if len(_strat_returns) < 20:
                     continue  # Not enough trades for DSR
                 _stats = returns_stats(_strat_returns)
