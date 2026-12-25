@@ -421,6 +421,14 @@ jobs:
           success  = []
           failed   = []
 
+          # 2026-12-25: run 51754598012 imported 6 of 7 databases, then the 366 MB
+          # ejaguiar1_stocks dump (1.67 GB of SQL) outlived the 300 s per-request timeout on
+          # all 3 attempts (read timeout x2, then HTTP 503). The runner now accepts
+          # ?offset=<byte offset in the SQL stream>&chunk_bytes=<budget> and stops at a table
+          # boundary, so the loop below imports a big database in several bounded requests
+          # instead of one that cannot finish. Small databases still go in a single request.
+          IMPORT_CHUNK_BYTES = 300 * 1024 * 1024
+
           dump_files = sorted(dump_dir.glob("*.b64gz"))
           if not dump_files:
               print(" No dump files found  nothing to import")
@@ -449,32 +457,49 @@ jobs:
               size_kb = dump_file.stat().st_size / 1024
               print(f"\n Importing {dbname} ({size_kb:.1f} KB)...")
 
-              url = f"{import_url}?db={dbname}&file=1"
+              offset = 0
+              chunk_no = 0
               result = None
 
-              for attempt in range(3):
-                  try:
-                      status, raw = call(url, timeout=300)
-                      print(f"  HTTP {status}, {len(raw)} bytes")
-                      result = json.loads(raw)
-                      # Print full response for debugging
-                      print(f"  Response: {json.dumps(result)}")
-                      break
-                  except Exception as e:
-                      print(f"  Attempt {attempt+1} for {dbname} failed: {e}")
-                      if attempt == 2:
-                          failed.append(f"{dbname}: {e}")
-                      else:
-                          time.sleep(10)
+              while True:
+                  chunk_no += 1
+                  url = (f"{import_url}?db={dbname}&file=1"
+                         f"&offset={offset}&chunk_bytes={IMPORT_CHUNK_BYTES}")
+                  result = None
 
-              if result:
-                  if result.get('status') == 'ok':
-                      success.append(dbname)
-                      print(f"   {dbname}  OK (method={result.get('method')}, sql={result.get('sql_bytes')} bytes)")
-                  else:
+                  for attempt in range(3):
+                      try:
+                          status, raw = call(url, timeout=300)
+                          print(f"  HTTP {status}, {len(raw)} bytes")
+                          result = json.loads(raw)
+                          # Print full response for debugging
+                          print(f"  Response: {json.dumps(result)}")
+                          break
+                      except Exception as e:
+                          print(f"  Attempt {attempt+1} for {dbname} failed: {e}")
+                          if attempt == 2:
+                              failed.append(f"{dbname}: {e}")
+                          else:
+                              time.sleep(10)
+
+                  if result is None:
+                      break
+                  if result.get('status') != 'ok':
                       err = result.get('errors', result.get('error', 'unknown'))
                       failed.append(f"{dbname}: {err}")
                       print(f"   {dbname}  {err}")
+                      break
+
+                  next_offset = result.get('next_offset')
+                  if (result.get('done')
+                          or not isinstance(next_offset, int)
+                          or next_offset <= offset):
+                      success.append(dbname)
+                      print(f"   {dbname}  OK (method={result.get('method')}, sql={result.get('sql_bytes')} bytes)")
+                      break
+
+                  print(f"   {dbname}  chunk {chunk_no} OK (offset {offset} -> {next_offset})")
+                  offset = next_offset
 
           print(f"\n{'='*50}")
           print(f" Synced: {len(success)} databases")
