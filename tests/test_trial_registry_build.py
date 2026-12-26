@@ -156,3 +156,67 @@ def test_full_input_warns_and_counts_every_newer_snapshot(tmp_path, capsys):
     out = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
     assert out["counts"]["stale_live_lab_rows"] == expected
     assert out["counts"]["undated_live_lab_rows"] == 0
+
+
+# --- the remaining silent-pass paths (fail on main, pass on the fix) -----------------
+
+def test_ledger_without_cells_is_a_clear_error_naming_the_file(tmp_path, capsys):
+    """L.get("cells", []) silently dropped every ledger row (905 rows, exit 0, no notice)."""
+    mod, inp = _builder(tmp_path)
+    p = inp / "audit3_ledger_2026-12-15.json"
+    mod.LEDGER = str(p)          # the builder computes LEDGER at import; point it at the copy
+    doc = json.loads(p.read_text(encoding="utf-8"))
+    doc.pop("cells")
+    p.write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(SystemExit) as ei:
+        mod.main([])
+    msg = str(ei.value)
+    assert msg.startswith("ERROR:") and p.name in msg and '"cells"' in msg
+    assert "Traceback" not in capsys.readouterr().err
+    assert not (tmp_path / "out.json").exists()
+
+
+def test_missing_ledger_snapshot_names_the_live_fallback(tmp_path, capsys):
+    """A missing dated ledger snapshot fell back to the live ledger with no notice anywhere."""
+    mod, inp = _builder(tmp_path)
+    (inp / "audit3_ledger_2026-12-15.json").unlink()
+    mod.LEDGER_SNAPSHOT = str(inp / "audit3_ledger_2026-12-15.json")
+    live = tmp_path / "audit3_ledger.json"
+    live.write_text(json.dumps({"generated_at": "2026-12-24T00:00:00Z", "cells": []}), encoding="utf-8")
+    mod.LEDGER_LIVE = str(live)
+    mod.LEDGER = mod.LEDGER_SNAPSHOT if os.path.exists(mod.LEDGER_SNAPSHOT) else mod.LEDGER_LIVE
+    assert mod.main([]) == 0
+    err = capsys.readouterr().err
+    assert "INFO: ledger input" in err
+    assert "audit3_ledger.json" in err and "LIVE" in err and "audit3_ledger_2026-12-15.json" in err
+    out = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
+    assert out["inputs"]["audit3_ledger.json"]["dated_snapshot"] is False
+    assert out["inputs"]["audit3_ledger.json"]["path"] == "audit3_ledger.json"
+
+
+def test_snapshot_without_as_of_is_named_in_the_warn(tmp_path, capsys):
+    """No as_of: rows were ingested but never compared, and the file was never mentioned."""
+    mod, inp = _builder(tmp_path)
+    p = inp / "live_lab_trials_2026-12-26_ext_H213.json"
+    doc = json.loads(p.read_text(encoding="utf-8"))
+    doc.pop("as_of")
+    p.write_text(json.dumps(doc), encoding="utf-8")
+    assert mod.main([]) == 0
+    err = capsys.readouterr().err
+    assert "WARN" in err and p.name in err and "no as_of" in err
+    out = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
+    assert out["counts"]["undated_live_lab_rows"] == len(doc["rows"])
+
+
+def test_two_snapshots_with_the_same_date_warn(tmp_path, capsys):
+    """Two snapshots dated the same day: both ingested, nothing said about it."""
+    mod, inp = _builder(tmp_path)
+    src = inp / "live_lab_trials_2026-12-26_ext_H213.json"
+    copy = inp / "live_lab_trials_2026-12-26_ext_H213_copy.json"
+    shutil.copy(src, copy)
+    assert mod.main([]) == 0
+    err = capsys.readouterr().err
+    assert "WARN" in err and "more than one live-lab snapshot" in err
+    assert src.name in err and copy.name in err
+    out = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
+    assert out["counts"]["duplicate_date_extra_rows"] == 1
