@@ -9,23 +9,23 @@
    "agent_tabs": 8,
    "audit3_ledger": 65,
    "edge_rounds": 835,
-   "live_lab": 35,
+   "live_lab": 38,
    "registered_forward": 3
   },
   "by_verdict": {
    "FORWARD": 2,
    "INSUFFICIENT_DATA": 67,
    "KILLED": 757,
-   "NOT_PROVEN": 124
+   "NOT_PROVEN": 127
   },
   "edge_rounds_rows": 835,
   "ledger_tested_cells": 65,
-  "live_lab_rows": 39,
+  "live_lab_rows": 42,
   "registered_forward_rows": 3,
-  "total_rows": 950
+  "total_rows": 953
  },
  "definition": "A row is a tested hypothesis as its source reported it. audit3 ledger rows are strategy cells with n >= required_n; agent-tab rows are hypothesis-result rows copied from the tracker tabs; registered rows are preregistered forward slots; edge-harness rows are the hash-chained registry (one row per family+variant). N and DSR are copied verbatim; 'n/a' means the source did not report it.",
- "generated_at_utc": "2026-12-26T05:12:54Z",
+ "generated_at_utc": "2026-12-26T05:54:54Z",
  "inputs": {
   "agent_tab_hypotheses_2026-12-15.json": {
    "bytes": 4664,
@@ -83,6 +83,10 @@
   "live_lab_trials_2026-12-26_ext_H218.json": {
    "bytes": 2364,
    "sha256_16": "4677f1785d5db12e"
+  },
+  "live_lab_trials_2026-12-26_ext_H219-H221.json": {
+   "bytes": 6055,
+   "sha256_16": "fa0fe739efb54a8a"
   },
   "registered_forward_2026-12-15.json": {
    "bytes": 2665,
@@ -11569,6 +11573,48 @@
    "note": "Live-lab trial 217 (Koda-Trader, 2026-12-26). PASS 4 of 4 gates -> raw_verdict PASS. ID/COUNTER: id H218, counter N=217 (H217 was consumed by the CRYPTO:xs-lowvol renumber) - never derive N from an id. FAMILY: a different ARM from the closed H215 (CRYPTO:xs-momentum-4-neutral): same 28-day weekly ranking, but the book is fully invested long-only (top 3/8, bottom 1/8, middle 1/4 each) against a same-exposure EW benchmark, instead of a dollar-neutral long/short book; H215's kill rule covered variants of the neutral book (leg size, coin list, lookback, frequency), not a different portfolio construction. It is NOT independent evidence: the same ranking drove H215, whose mechanism gates (c) and (d) already passed, so H215's result is prior evidence that applies here and the 4/4 must be discounted. The taxonomy has no PASS word, so the builder's tax() maps raw_verdict PASS to NOT_PROVEN by fallback - correct in substance (p 0.007-0.035 vs Bonferroni 0.0230%, nothing promoted, promotion still blocked on a point-in-time universe), but the fallback is silent and MAP could carry an explicit 'PASS': 'NOT_PROVEN' entry.",
    "raw_verdict": "PASS",
    "source": "research/h218/h218_results.json (goldmine, sha256 9f1429a370355750205308bd922fd9b21cdea9d7d9d69d3b964dbe297d4d6f54); book net SR +1.1105 vs EW 4-coin basket +1.0117; gates (a) PASS, (b) PASS, (c) PASS, (d) PASS; verify_h218 23/23 OK (0 mismatches); OOS 2407 bars 2020-05-11..2026-12-12",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-26",
+   "dsr": "n/a (not reported by source; gate-based verdict, 2 of 4 gates pass)",
+   "family": "EQUITY6:xs-momentum-tilt-6",
+   "hypothesis": "Trial 218 / H219: EQUITY6 CROSS-SECTIONAL MOMENTUM TILT, 6 STOCKS, FULLY INVESTED: top name 1/3, bottom 0, others 1/6 each of AAPL/AMZN/JPM/MSFT/NVDA/XOM by 126-day return, monthly, gross 1.0, zero parameters",
+   "hypothesis_id": "H219",
+   "n": "2248",
+   "note": "Live-lab trial 218 (Koda-Trader, 2026-12-26). FAIL 2 of 4 gates (a, d PASS; b, c FAIL) -> raw_verdict FAIL. ID/COUNTER: id H219, counter N=218 (H217 was consumed by the CRYPTO:xs-lowvol renumber) - never derive N from an id. FAMILY: EQUITY6:xs-momentum-tilt-6 (queue item 100), a new family, not a re-open: H199-H203 tested top-2 momentum / low-vol / dual / vol-target selection on the same 6 stocks (all FAIL, gate b always), while this keeps the benchmark's full exposure and only tilts inside it. Kill rule fires: family closes, no variant queued. Paper only, nothing promoted. Cross-roster context: H218 (4 coins) PASS, H219 (6 stocks) FAIL, H220 (8 coins) FAIL, H221 (27 ETFs) FAIL - the 4-coin PASS remains the single exception.",
+   "raw_verdict": "FAIL",
+   "source": "research/h219/h219_results.json (goldmine, sha256 d2c6a822773a90a6fbf48ee9b3131ad19c4bf1cd1ddc78b8a63bfb0ad41259f5; prereg research/h219/PREREG_H219.md sha256 a028925fbb998232b3bbe64c1508358b8b76f864cc4f3ae55dd0862da7f3ed46); book net SR +1.1683 vs EW 6-stock basket +1.0800; gates (a) PASS, (b) FAIL, (c) FAIL, (d) PASS; verify_h219 23/23 OK (0 mismatches); OOS 2248 bars 2018-01-02..2026-12-10",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-26",
+   "dsr": "n/a (not reported by source; gate-based verdict, 2 of 4 gates pass)",
+   "family": "CRYPTO:xs-momentum-tilt-8",
+   "hypothesis": "Trial 219 / H220: CRYPTO CROSS-SECTIONAL MOMENTUM TILT, 8 COINS, FULLY INVESTED: top coin 2/8, bottom 0, other six 1/8 each of BTC/ETH/ADA/SOL/DOGE/XRP/LTC/BCH by 28-day return, weekly, gross 1.0, zero parameters",
+   "hypothesis_id": "H220",
+   "n": "2407",
+   "note": "Live-lab trial 219 (Koda-Trader, 2026-12-26). FAIL 2 of 4 gates (a, d PASS; b, c FAIL) -> raw_verdict FAIL. ID/COUNTER: id H220, counter N=219 - never derive N from an id. FAMILY: CRYPTO:xs-momentum-tilt-8 (queue item 101, amended before sealing to data_proof because the data/ 8-coin grid was 1,812 bars, below the 2,000-bar power floor). AMENDMENT AFTER THE FIRST PUBLICATION: the H220 COMS note and livelab section said 'OOS 2,407 bars (no IS split)' and 'data starts 2020-04-10, so no in-sample split'; that is wrong - the panel starts 2020-05-11, which is after 2018-01-01, so all 2,407 panel bars are out-of-sample and the 31 common-grid bars 2020-04-10..2020-05-10 (2,439 grid bars - 2,407 panel bars - 1) are the 28-bar lookback warm-up, not in-sample. The IS count in h220_results.json is is_bars 0, which is correct; only the prose was wrong. Kill rule fires: family closes, no variant queued. Paper only, nothing promoted.",
+   "raw_verdict": "FAIL",
+   "source": "research/h220/h220_results.json (goldmine, sha256 48958da5081e974a6e7e820f507bc364d233567ea1fd3381163001458a101cf1; prereg research/h220/PREREG_H220.md sha256 00855958cc3b7e1a0bf7ffd56cbfc9dd5a361bb5ff1347896307bca5e74eb0db); book net SR +1.0247 vs EW 8-coin basket +0.9615; gates (a) PASS, (b) FAIL, (c) FAIL, (d) PASS; verify_h220 25/25 OK (0 mismatches); OOS 2407 bars 2020-05-11..2026-12-12",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-26",
+   "dsr": "n/a (not reported by source; gate-based verdict, 1 of 4 gates pass)",
+   "family": "ETF:xs-momentum-tilt-27",
+   "hypothesis": "Trial 220 / H221: ETF CROSS-SECTIONAL MOMENTUM TILT, 27 ETFs, FULLY INVESTED: top 3 at 2/27, bottom 3 at 0, other 21 at 1/27 by 126-day return, monthly, gross 1.0, zero parameters",
+   "hypothesis_id": "H221",
+   "n": "2249",
+   "note": "Live-lab trial 220 (Koda-Trader, 2026-12-26). FAIL 1 of 4 gates (only a PASS; b, c, d FAIL) -> raw_verdict FAIL. ID/COUNTER: id H221, counter N=220 - never derive N from an id. FAMILY: ETF:xs-momentum-tilt-27 (queue item 102), first breadth test of the same-exposure tilt on a 27-ETF cross-asset roster (data_deep; no adjclose column, close used as is - declared limitation). Kill rule fires: family closes, no variant queued. Paper only, nothing promoted. Note the placebo gate (d) fails here too, which did not happen in H219/H220.",
+   "raw_verdict": "FAIL",
+   "source": "research/h221/h221_results.json (goldmine, sha256 00d36cf581a47a7c1beef7ce21a72e473dba2661478d4a3b1726f4775b46d962; prereg research/h221/PREREG_H221.md sha256 a3bd802590dd775f9f03336e507402334980cacd6ed2c45bf601488177286c03); book net SR +0.7714 vs EW 27-ETF basket +0.7541; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify_h221 25/25 OK (0 mismatches); OOS 2249 bars 2018-01-02..2026-12-11",
    "source_group": "live_lab",
    "verdict": "NOT_PROVEN"
   }
