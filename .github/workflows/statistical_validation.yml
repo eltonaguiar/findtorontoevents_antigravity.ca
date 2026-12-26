@@ -56,18 +56,31 @@ jobs:
         exit "${PIPESTATUS[0]}"
 
     - name:  Commit results
+      # *.log is gitignored, so `git add statistical_validation.log` exited 1 and
+      # (bash -e) killed this step before the report or the result JSON were ever
+      # staged. Stage only what exists, and run on failure too so a failed
+      # validation still commits its report. The log goes up as an artifact.
+      if: always()
       run: |
         git config --local user.email "validator@statistical.ai"
         git config --local user.name " Statistical Validator"
 
-        # Exact paths only: the report/result/log are written by the step above.
-        git add statistical_validation.log \
-                STATISTICAL_VALIDATION_REPORT.md \
-                alpha_engine/data/statistical_validation_result.json
+        for f in STATISTICAL_VALIDATION_REPORT.md \
+                 alpha_engine/data/statistical_validation_result.json; do
+          if [ -f "$f" ]; then git add -- "$f"; else echo "::warning::$f was not written"; fi
+        done
 
         git diff --cached --quiet || git commit -m "Statistical validation run $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
 
         bash .github/scripts/safe_push.sh
+
+    - name: Upload validation log
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: statistical-validation-log
+        path: statistical_validation.log
+        if-no-files-found: ignore
 
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)
