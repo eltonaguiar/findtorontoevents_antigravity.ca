@@ -1,6 +1,6 @@
 # Fleet trial registry (R6)
 
-Generated 2026-12-26T09:27:28Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (955 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
+Generated 2026-12-26T13:44:02Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (955 rows). For every source group but `edge_rounds` one row = one tested hypothesis, so multiplicity is counted once, not per agent; `edge_rounds` rows are cumulative round snapshots (see its section), not one trial each.
 
 Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED / INSUFFICIENT_DATA. Each row also keeps `raw_verdict` from its source in the JSON. `n/a` means the source did not report that field; nothing is estimated.
 
@@ -196,44 +196,44 @@ Trials run by the live lab that the 2026-12-15 inputs do not carry, from the dat
 
 ## Edge-harness rounds (hash-chained trial registry)
 
-Snapshot of antigravity_review_Nov192026 `docs/trial_registry.jsonl` (835 rows, 34 families, chain_valid=True, trials_reported=119879). One family per row below; the full per-variant rows are in `docs/TRIAL_REGISTRY.json` (source group `edge_rounds`). Verdict column counts use the canonical taxonomy (source words: KILL, UNPROVEN, NOT_RUN).
+Snapshot of antigravity_review_Nov192026 `docs/trial_registry.jsonl` (835 rows, 34 families, chain_valid=True, trials_reported=119879). `trials_reported` is ROUND-LEVEL, not a trial count: the summary adds up each family's cumulative counter once per family-round. The latest snapshot per family carries 17289 trials in total. One family per row below; the full per-variant rows are in `docs/TRIAL_REGISTRY.json` (source group `edge_rounds`). Verdict column counts use the canonical taxonomy (source words: KILL, UNPROVEN, NOT_RUN).
 
-| family | variants | rounds | N (trials_total) | verdicts | first/last date |
+| family | variants | rounds | N (latest trials_total) | verdicts | first/last date |
 |---|---:|---:|---:|---|---|
-| CM-BB-NG | 26 | 13 | 10710 | KILLED 26 | 2026-12-07 |
-| CM-DONCH-GC | 28 | 14 | 11438 | KILLED 28 | 2026-12-07 |
-| CM-TSMOM-CL | 42 | 14 | 16425 | KILLED 42 | 2026-12-07 |
-| CM-ZREV-ZC | 13 | 13 | 5528 | KILLED 13 | 2026-12-07 |
-| CMDT-CL-TSMOM | 6 | 1 | 210 | KILLED 6 | 2026-12-04 |
-| CMDT-GC-DONCH | 2 | 1 | 12 | KILLED 2 | 2026-12-04 |
-| CMDT-GC-RSI | 8 | 1 | 344 | KILLED 8 | 2026-12-04 |
-| CMDT-SI-DONCH | 3 | 1 | 138 | KILLED 3 | 2026-12-04 |
-| CR-DONCH-BTC | 26 | 13 | 10900 | KILLED 26 | 2026-12-07 |
-| CR-MA-SOL | 26 | 13 | 10528 | KILLED 26 | 2026-12-07 |
-| CR-TSMOM-BTC | 42 | 14 | 16932 | KILLED 42 | 2026-12-07 |
-| CR-ZREV-ETH | 28 | 14 | 10764 | KILLED 28 | 2026-12-07 |
-| CRYPTO-BTC-MA | 8 | 1 | 184 | KILLED 8 | 2026-12-04 |
-| CRYPTO-BTC-ZREV | 2 | 1 | 22 | KILLED 2 | 2026-12-04 |
-| CRYPTO-ETH-TSMOM | 6 | 1 | 174 | KILLED 6 | 2026-12-04 |
-| EQ-BB-IWM | 52 | 13 | 21776 | KILLED 52 | 2026-12-08 |
-| EQ-DONCH-QQQ | 24 | 12 | 10000 | KILLED 24 | 2026-12-08 |
-| EQ-MA-SPY | 48 | 12 | 19400 | KILLED 48 | 2026-12-08 |
-| EQ-SPY-VOLREG | 2 | 1 | 26 | KILLED 2 | 2026-12-04 |
-| EQ-XS-MOM | 24 | 12 | 8582 | NOT_PROVEN 24 | 2026-12-07 |
-| FX-DONCH-EURGBP | 26 | 13 | 11106 | KILLED 26 | 2026-12-08 |
-| FX-EURUSD-MA | 4 | 1 | 16 | KILLED 4 | 2026-12-04 |
-| FX-MA-EURUSD | 88 | 11 | 35440 | KILLED 88 | 2026-12-07 |
-| FX-TSMOM-EURUSD | 36 | 12 | 14958 | KILLED 36 | 2026-12-08 |
-| FX-ZREV-GBPJPY | 4 | 1 | 136 | INSUFFICIENT_DATA 4 | 2026-12-04 |
-| FX-ZREV-USDJPY | 44 | 11 | 20408 | KILLED 44 | 2026-12-08 |
-| IX-BB-IWM | 22 | 11 | 9080 | KILLED 22 | 2026-12-08 |
-| IX-DONCH-QQQ | 24 | 12 | 9510 | KILLED 24 | 2026-12-07 |
-| IX-RSI-IWM | 11 | 11 | 4360 | KILLED 11 | 2026-12-08 |
-| IX-VOLREG-SPY | 22 | 11 | 9032 | KILLED 22 | 2026-12-08 |
-| RATES-TLT-TSMOM | 3 | 1 | 27 | KILLED 3 | 2026-12-04 |
-| RB-MA-ZN | 60 | 15 | 24016 | INSUFFICIENT_DATA 60 | 2026-12-08 |
-| RB-TSMOM-TLT | 45 | 15 | 17922 | KILLED 45 | 2026-12-08 |
-| RB-VOLREG-TLT | 30 | 15 | 12008 | KILLED 30 | 2026-12-08 |
+| CM-BB-NG | 2 | 13 | 739 | KILLED 26 | 2026-12-07 |
+| CM-DONCH-GC | 2 | 14 | 742 | KILLED 28 | 2026-12-07 |
+| CM-TSMOM-CL | 3 | 14 | 697 | KILLED 42 | 2026-12-07 |
+| CM-ZREV-ZC | 1 | 13 | 740 | KILLED 13 | 2026-12-07 |
+| CMDT-CL-TSMOM | 6 | 1 | 35 | KILLED 6 | 2026-12-04 |
+| CMDT-GC-DONCH | 2 | 1 | 6 | KILLED 2 | 2026-12-04 |
+| CMDT-GC-RSI | 8 | 1 | 43 | KILLED 8 | 2026-12-04 |
+| CMDT-SI-DONCH | 3 | 1 | 46 | KILLED 3 | 2026-12-04 |
+| CR-DONCH-BTC | 2 | 13 | 734 | KILLED 26 | 2026-12-07 |
+| CR-MA-SOL | 2 | 13 | 732 | KILLED 26 | 2026-12-07 |
+| CR-TSMOM-BTC | 3 | 14 | 737 | KILLED 42 | 2026-12-07 |
+| CR-ZREV-ETH | 2 | 14 | 691 | KILLED 28 | 2026-12-07 |
+| CRYPTO-BTC-MA | 8 | 1 | 23 | KILLED 8 | 2026-12-04 |
+| CRYPTO-BTC-ZREV | 2 | 1 | 11 | KILLED 2 | 2026-12-04 |
+| CRYPTO-ETH-TSMOM | 6 | 1 | 29 | KILLED 6 | 2026-12-04 |
+| EQ-BB-IWM | 4 | 13 | 762 | KILLED 52 | 2026-12-08 |
+| EQ-DONCH-QQQ | 2 | 12 | 758 | KILLED 24 | 2026-12-08 |
+| EQ-MA-SPY | 4 | 12 | 756 | KILLED 48 | 2026-12-08 |
+| EQ-SPY-VOLREG | 2 | 1 | 13 | KILLED 2 | 2026-12-04 |
+| EQ-XS-MOM | 2 | 12 | 716 | NOT_PROVEN 24 | 2026-12-07 |
+| FX-DONCH-EURGBP | 2 | 13 | 771 | KILLED 26 | 2026-12-08 |
+| FX-EURUSD-MA | 4 | 1 | 4 | KILLED 4 | 2026-12-04 |
+| FX-MA-EURUSD | 8 | 11 | 730 | KILLED 88 | 2026-12-07 |
+| FX-TSMOM-EURUSD | 3 | 12 | 765 | KILLED 36 | 2026-12-08 |
+| FX-ZREV-GBPJPY | 4 | 1 | 34 | INSUFFICIENT_DATA 4 | 2026-12-04 |
+| FX-ZREV-USDJPY | 4 | 11 | 769 | KILLED 44 | 2026-12-08 |
+| IX-BB-IWM | 2 | 11 | 750 | KILLED 22 | 2026-12-08 |
+| IX-DONCH-QQQ | 2 | 12 | 708 | KILLED 24 | 2026-12-07 |
+| IX-RSI-IWM | 1 | 11 | 748 | KILLED 11 | 2026-12-08 |
+| IX-VOLREG-SPY | 2 | 11 | 752 | KILLED 22 | 2026-12-08 |
+| RATES-TLT-TSMOM | 3 | 1 | 9 | KILLED 3 | 2026-12-04 |
+| RB-MA-ZN | 4 | 15 | 747 | INSUFFICIENT_DATA 60 | 2026-12-08 |
+| RB-TSMOM-TLT | 3 | 15 | 745 | KILLED 45 | 2026-12-08 |
+| RB-VOLREG-TLT | 2 | 15 | 747 | KILLED 30 | 2026-12-08 |
 
 ## Notes and limits
 
