@@ -40,8 +40,13 @@ jobs:
           cur.execute('SELECT id, symbol, entry_price, direction, take_profit, stop_loss FROM simulation_picks WHERE status=\"OPEN\"')
           resolved = 0
           unresolved = 0
+          errored = 0
           for r in cur.fetchall():
               pid, sym, entry, d, tp, sl = r[0], r[1], float(r[2] or 0), r[3], float(r[4] or 0), float(r[5] or 0)
+              if entry <= 0:
+                  errored += 1
+                  print(f'::warning title=simulation-resolver::pick {pid} {sym} has entry_price {entry} - pnl undefined, left OPEN')
+                  continue
               try:
                   t = yfinance.Ticker(sym)
                   hist = t.history(period='14d')
@@ -57,12 +62,23 @@ jobs:
                   cur.execute('UPDATE simulation_picks SET exit_price=%s, pnl_pct=%s, status=%s, resolved_at=%s WHERE id=%s',
                               (price, round(pnl,4), status, datetime.now(timezone.utc).isoformat(), pid))
                   resolved += 1
-              except: pass
+              except Exception as exc:
+                  errored += 1
+                  print(f'::warning title=simulation-resolver::pick {pid} {sym} could not be resolved: {exc!r}')
           conn.commit()
-          print(f'Resolved {resolved} picks ({unresolved} unresolved)')
+          print(f'Resolved {resolved} picks ({unresolved} unresolved, {errored} errored)')
           conn.close()
+          if errored:
+              print(f'::error title=simulation-resolver::{errored} pick(s) could not be resolved and stay OPEN - see warnings above')
+              raise SystemExit(1)
           "
       - name: Update webpage
+        # 2026-12-26: the echo used to print "Webpage refresh triggered" even when the
+        # request failed (`curl ... || true`), so the log claimed a refresh that never
+        # happened. Report what actually occurred; the refresh stays non-fatal.
         run: |
-          curl -s "https://findtorontoevents.ca/audit/hedge_fund_simulation_20260524.html" > /dev/null || true
-          echo "Webpage refresh triggered"
+          if curl -fsS --max-time 30 -o /dev/null "https://findtorontoevents.ca/audit/hedge_fund_simulation_20260524.html"; then
+            echo "Webpage refresh triggered"
+          else
+            echo "::warning title=simulation-resolver::webpage refresh request failed (non-fatal - the resolver output is already saved)"
+          fi
