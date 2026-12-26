@@ -6,7 +6,10 @@ import os
 # API endpoint for storing intelligence data
 API_BASE = "https://findtorontoevents.ca/live-monitor/api"
 INTEL_API = f"{API_BASE}/world_class_intelligence.php"
-ADMIN_KEY = "livetrader2026"
+# 2026-12-25 (#2781): prefer the SM_ADMIN_KEY env var (same convention as
+# scripts/config.py) so a rotated key reaches these writers; the old literal
+# stays as the fallback until the owner retires it.
+ADMIN_KEY = (os.environ.get("SM_ADMIN_KEY") or "").strip() or "livetrader2026"
 
 # Custom headers to bypass ModSecurity WAF (blocks python-requests User-Agent)
 API_HEADERS = {"User-Agent": "WorldClassIntelligence/1.0"}

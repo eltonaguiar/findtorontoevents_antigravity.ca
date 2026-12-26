@@ -30,22 +30,34 @@ from config import INTEL_API, ADMIN_KEY, API_HEADERS, STOCK_SYMBOLS, CRYPTO_SYMB
 
 
 def store_metric(metric_name, asset_class, symbol, value, label, metadata=None):
-    """Store a metric via PHP API."""
+    """Store a metric via PHP API.
+
+    2026-12-25 (#2781): this used to be `requests.post(...)` inside `try/except: pass`,
+    so an HTTP error or a {"ok": false} response (e.g. a rejected key) silently
+    discarded the write while the step exited 0. worldclass-intelligence runs this
+    as a required step, so a store failure must raise.
+    """
+    data = {
+        "action": "store",
+        "key": ADMIN_KEY,
+        "metric_name": metric_name,
+        "asset_class": asset_class,
+        "symbol": symbol,
+        "metric_value": str(value),
+        "metric_label": label,
+    }
+    if metadata:
+        data["metadata"] = json.dumps(metadata)
+    resp = requests.post(INTEL_API, data=data, headers=API_HEADERS, timeout=10)
+    if resp.status_code >= 400:
+        raise RuntimeError(f"store {metric_name} ({symbol}) failed: HTTP {resp.status_code} {resp.text[:200]}")
     try:
-        data = {
-            "action": "store",
-            "key": ADMIN_KEY,
-            "metric_name": metric_name,
-            "asset_class": asset_class,
-            "symbol": symbol,
-            "metric_value": str(value),
-            "metric_label": label,
-        }
-        if metadata:
-            data["metadata"] = json.dumps(metadata)
-        requests.post(INTEL_API, data=data, headers=API_HEADERS, timeout=10)
-    except Exception:
-        pass
+        result = resp.json()
+    except ValueError as exc:
+        raise RuntimeError(f"store {metric_name} ({symbol}) returned non-JSON: {resp.text[:200]}") from exc
+    if not result.get("ok"):
+        raise RuntimeError(f"store {metric_name} ({symbol}) rejected: {result.get('error', result)}")
+    return result
 
 
 # ════════════════════════════════════════════════════════════════
@@ -361,6 +373,7 @@ def main():
     print("=" * 60)
 
     all_results = {}
+    stored_composites = 0
 
     # Process stocks
     print("\n--- Stock Universe ---")
@@ -378,6 +391,7 @@ def main():
                 # Store composite
                 store_metric("wq_alpha_composite", "STOCK", ticker,
                            composite, label, alphas)
+                stored_composites += 1
 
                 # Store individual alphas that have strong signals
                 for alpha_name, value in alphas.items():
@@ -405,10 +419,14 @@ def main():
 
                 store_metric("wq_alpha_composite", "CRYPTO", ticker.replace("-USD", "USD"),
                            composite, label, alphas)
+                stored_composites += 1
             else:
                 print("no signal")
         else:
             print("no data")
+
+    if stored_composites == 0:
+        raise SystemExit("no symbol produced an alpha composite - no data fetched or nothing stored")
 
     # Summary: rank stocks by composite alpha
     print(f"\n{'=' * 60}")

@@ -28,39 +28,56 @@ except ImportError:
 from config import INTEL_API, ADMIN_KEY, API_HEADERS
 
 
-def store_metric(metric_name, asset_class, value, label, metadata=None):
-    """Store a metric via PHP API."""
+class StoreError(RuntimeError):
+    """A write to world_class_intelligence.php failed or was rejected."""
+
+
+def _post_intel(data, what):
+    """POST to the intelligence API and fail loud on any non-ok answer.
+
+    2026-12-25 (#2781): store_metric/store_batch used to swallow exceptions and
+    return False, and every caller ignored the return value, so a rejected write
+    left the step green. worldclass-intelligence runs this as a required step.
+    """
+    resp = requests.post(INTEL_API, data=data, headers=API_HEADERS, timeout=15)
+    if resp.status_code >= 400:
+        raise StoreError(f"{what} failed: HTTP {resp.status_code} {resp.text[:200]}")
     try:
-        data = {
-            "action": "store",
-            "key": ADMIN_KEY,
-            "metric_name": metric_name,
-            "asset_class": asset_class,
-            "metric_value": str(value),
-            "metric_label": label,
-        }
-        if metadata:
-            data["metadata"] = json.dumps(metadata)
-        resp = requests.post(INTEL_API, data=data, headers=API_HEADERS, timeout=15)
-        return resp.json().get("ok", False)
-    except Exception as e:
-        print(f"  Store error: {e}")
-        return False
+        result = resp.json()
+    except ValueError as exc:
+        raise StoreError(f"{what} returned non-JSON: {resp.text[:200]}") from exc
+    if not result.get("ok"):
+        raise StoreError(f"{what} rejected: {result.get('error', result)}")
+    return result
+
+
+def store_metric(metric_name, asset_class, value, label, metadata=None):
+    """Store a metric via PHP API. Raises StoreError when the write fails."""
+    data = {
+        "action": "store",
+        "key": ADMIN_KEY,
+        "metric_name": metric_name,
+        "asset_class": asset_class,
+        "metric_value": str(value),
+        "metric_label": label,
+    }
+    if metadata:
+        data["metadata"] = json.dumps(metadata)
+    result = _post_intel(data, f"store {metric_name}")
+    print(f"  Stored {metric_name}: {result}")
+    return result
 
 
 def store_batch(metrics):
-    """Store multiple metrics at once."""
-    try:
-        data = {
-            "action": "store_batch",
-            "key": ADMIN_KEY,
-            "metrics": json.dumps(metrics)
-        }
-        resp = requests.post(INTEL_API, data=data, headers=API_HEADERS, timeout=15)
-        return resp.json().get("ok", False)
-    except Exception as e:
-        print(f"  Batch store error: {e}")
-        return False
+    """Store multiple metrics at once. Raises StoreError when the write fails."""
+    data = {
+        "action": "store_batch",
+        "key": ADMIN_KEY,
+        "metrics": json.dumps(metrics)
+    }
+    result = _post_intel(data, f"store_batch ({len(metrics)} metrics)")
+    print(f"  Stored batch of {len(metrics)} metrics: {result}")
+    return result
 
 
 # ════════════════════════════════════════════════════════════════
@@ -397,6 +414,8 @@ def main():
     # ──── FRED Macro Overlay ────
     print("\n--- FRED Macro Overlay ---")
     indicators = fetch_fred_via_yahoo()
+    if not indicators:
+        raise SystemExit("no macro indicators fetched - refusing to store a neutral placeholder score")
     macro_score, macro_label, components = compute_macro_score(indicators)
     print(f"  Macro Score: {macro_score}/100 ({macro_label})")
     print(f"  Components: {components}")

@@ -404,16 +404,19 @@ def run_bundle_analysis():
         logger.info("  REC: %s", rec)
     logger.info("=" * 60)
 
-    # Post to API
-    post_result = post_to_api('update_bundles', output)
-    if post_result.get('ok'):
-        logger.info("Bundle data saved")
-    else:
-        logger.warning("API post: %s", post_result.get('error', 'unknown'))
-
     # Print JSON
     print("\n--- BUNDLE JSON OUTPUT ---")
     print(json.dumps(output, indent=2, default=str))
+
+    # Post to API. 2026-12-25 (#2781): this used to log a warning and return
+    # success when the post was rejected - worldclass-intelligence run
+    # 51778121137 logged "POST update_bundles: Error - Forbidden" (the workflow
+    # step had no SM_ADMIN_KEY env / the server rejected the key) and the step
+    # still exited 0. A rejected bundle write must fail the step.
+    post_result = post_to_api('update_bundles', output)
+    if not post_result.get('ok'):
+        raise SystemExit(f"API post failed: {post_result.get('error', 'unknown')}")
+    logger.info("Bundle data saved")
 
     return output
 
