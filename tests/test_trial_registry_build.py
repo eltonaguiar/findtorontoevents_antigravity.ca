@@ -66,6 +66,45 @@ def test_rows_have_fields_and_taxonomy():
     assert "Live-lab trials" in md
 
 
+def _load_builder():
+    """Import tools/trial_registry_build.py by path (it is a script, not a package)."""
+    import importlib.util
+    p = os.path.join(ROOT, "tools", "trial_registry_build.py")
+    spec = importlib.util.spec_from_file_location("trial_registry_build", p)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_empty_edge_snapshot_warns_instead_of_crashing():
+    """An empty edge-rounds snapshot must warn, not crash: max() on no rows needs a default.
+
+    Edge-rounds rows are 0 and, since there is no edge date to compare against, every
+    live-lab row from a dated snapshot is reported stale (warn only: nothing dropped).
+    """
+    import shutil, tempfile
+    b = _load_builder()
+    inp = os.path.join(ROOT, "docs", "trial_registry_inputs")
+    with tempfile.TemporaryDirectory() as tmp:
+        for fn in os.listdir(inp):
+            if fn.startswith("live_lab_trials_"):
+                shutil.copy(os.path.join(inp, fn), tmp)
+        for fn in ("agent_tab_hypotheses_2026-12-15.json", "registered_forward_2026-12-15.json"):
+            shutil.copy(os.path.join(inp, fn), tmp)
+        open(os.path.join(tmp, "edge_rounds_registry_2026-12-15.jsonl"), "w").close()
+        old = b.INP
+        b.INP = tmp
+        try:
+            rows, counts, L, stale_info = b.load_rows()
+        finally:
+            b.INP = old
+    assert counts["edge_rounds_rows"] == 0, counts
+    assert stale_info["edge_ts"] == "" and stale_info["edge_max"] == 0, stale_info
+    assert counts["stale_live_lab_rows"] == counts["live_lab_rows"], counts
+    assert not [r for r in rows if r["source_group"] == "edge_rounds"]
+
+
 if __name__ == "__main__":
     test_rows_have_fields_and_taxonomy()
+    test_empty_edge_snapshot_warns_instead_of_crashing()
     print("PASS trial registry invariants")
