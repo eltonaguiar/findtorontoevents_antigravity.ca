@@ -9,23 +9,23 @@
    "agent_tabs": 8,
    "audit3_ledger": 65,
    "edge_rounds": 835,
-   "live_lab": 22,
+   "live_lab": 33,
    "registered_forward": 3
   },
   "by_verdict": {
    "FORWARD": 2,
    "INSUFFICIENT_DATA": 67,
    "KILLED": 757,
-   "NOT_PROVEN": 111
+   "NOT_PROVEN": 122
   },
   "edge_rounds_rows": 835,
   "ledger_tested_cells": 65,
-  "live_lab_rows": 26,
+  "live_lab_rows": 37,
   "registered_forward_rows": 3,
-  "total_rows": 937
+  "total_rows": 948
  },
  "definition": "A row is a tested hypothesis as its source reported it. audit3 ledger rows are strategy cells with n >= required_n; agent-tab rows are hypothesis-result rows copied from the tracker tabs; registered rows are preregistered forward slots; edge-harness rows are the hash-chained registry (one row per family+variant). N and DSR are copied verbatim; 'n/a' means the source did not report it.",
- "generated_at_utc": "2026-12-25T23:58:31Z",
+ "generated_at_utc": "2026-12-26T04:44:09Z",
  "inputs": {
   "agent_tab_hypotheses_2026-12-15.json": {
    "bytes": 4664,
@@ -53,12 +53,28 @@
    "sha256_16": "c65a80d9911e7a0c"
   },
   "live_lab_trials_2026-12-25.json": {
-   "bytes": 12203,
-   "sha256_16": "01ecd489b07676ac"
+   "bytes": 12536,
+   "sha256_16": "49c8e9cb4e6f1fd9"
   },
   "live_lab_trials_2026-12-25_ext_H201-H204.json": {
    "bytes": 4065,
    "sha256_16": "c7345b4729b12719"
+  },
+  "live_lab_trials_2026-12-26_ext_H205-H212.json": {
+   "bytes": 7760,
+   "sha256_16": "e28780cd3dbdfa48"
+  },
+  "live_lab_trials_2026-12-26_ext_H213.json": {
+   "bytes": 1694,
+   "sha256_16": "615423a46e2be2a8"
+  },
+  "live_lab_trials_2026-12-26_ext_H214.json": {
+   "bytes": 1641,
+   "sha256_16": "2bbc193178f50748"
+  },
+  "live_lab_trials_2026-12-26_ext_H215.json": {
+   "bytes": 1680,
+   "sha256_16": "a8df96a61fcc5f6c"
   },
   "registered_forward_2026-12-15.json": {
    "bytes": 2665,
@@ -11171,13 +11187,14 @@
   },
   {
    "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "correction_note": "2026-12-26 renumber: hypothesis_id H191 -> H216 (XLP cash-leg trial holds H191). Replaces, never joins, the H191 CRYPTO:xs-lowvol row in live_lab_trials_2026-12-25.json.",
    "date": "2026-12-25",
    "dsr": "n/a (not reported by source; gate-based verdict, only a PASS)",
    "family": "CRYPTO:xs-lowvol",
-   "hypothesis": "Trial 191 / H191: CRYPTO cross-sectional LOW-VOL SELECTION: 16 USDT pairs, weekly, long the 4 lowest 28-day-vol coins, equal weight",
-   "hypothesis_id": "H191",
+   "hypothesis": "Trial 191 / H216: CRYPTO cross-sectional LOW-VOL SELECTION: 16 USDT pairs, weekly, long the 4 lowest 28-day-vol coins, equal weight",
+   "hypothesis_id": "H216",
    "n": "2184",
-   "note": "Live-lab trial 191 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. CORRECTED numbers (2026-12-25 20:12Z rework after Zephyr-GX10 verification; the first run's +0.6502 / 0 of 4 is superseded by +0.6723 / 1 of 4 - only (a) PASS). Family CRYPTO:xs-lowvol closes. COUNTER 191 IS SHARED with the XLP row above (two families, one counter).",
+   "note": "Live-lab trial 191 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. CORRECTED numbers (2026-12-25 20:12Z rework after Zephyr-GX10 verification; the first run's +0.6502 / 0 of 4 is superseded by +0.6723 / 1 of 4 - only (a) PASS). Family CRYPTO:xs-lowvol closes. ID CORRECTED 2026-12-26: recorded as H191 but that id belongs to CROSS:sector-cash-rotation-xlp (sealed 19:43Z, first); this family is renumbered H216. The TRIAL COUNTER 191 is shared by both runs and unchanged.",
    "raw_verdict": "FAIL",
    "source": "notes/2026-12-25/h191_results-CORRECTED-2012z.json (CORRECTED run, supersedes research/h191/h191_results.json); book net SR +0.6723 vs EW-16 basket B&H +0.6615; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify 97/97 OK; OOS 2184 bars",
    "source_group": "live_lab",
@@ -11362,6 +11379,160 @@
    "note": "Live-lab trial 204 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. Family CROSS:sma200-exposure-matched closes.",
    "raw_verdict": "FAIL",
    "source": "research/h204/h204_results.json (goldmine); book net SR +0.4680 vs matched-exposure +0.7662; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h204 8/8 OK (0 mismatches); OOS 2248 bars",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-26",
+   "dsr": "n/a (not reported by source; gate-based verdict, 1 of 4 gates pass)",
+   "family": "EQUITY6:voltarget20-momentum-top2",
+   "hypothesis": "Trial 205 / H205: EQUITY6 MOMENTUM TOP-2 WITH A 20-DAY VOLATILITY TARGET: top-2 of 6 mega-caps by 126-day return, exposure scaled by s = min(1, 0.10 / max(0.05, 20-day realised vol of the EW-6 basket * sqrt(252))), monthly, long-only, leverage 0-1 only",
+   "hypothesis_id": "H205",
+   "n": "2248",
+   "note": "Live-lab trial 205 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family EQUITY6:voltarget20-momentum-top2 closes.",
+   "raw_verdict": "FAIL",
+   "source": "research/h205/h205_results.json (goldmine); book net SR +1.0302 vs EW-6 +1.0800; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify_h205 40/40 OK (0 mismatches); OOS 2248 bars 2018-01-02..2026-12-10",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-26",
+   "dsr": "0.0000 (DSR, SR -0.1752 vs SR0 2.0676, N 206 trials)",
+   "family": "CROSS:sector-longshort",
+   "hypothesis": "Trial 206 / H206: SECTOR LONG/SHORT SPREAD vs SPY BUY-AND-HOLD: dollar-neutral top-3 long / bottom-3 short of 9 SPDR sectors by 60-day return (monthly decisions, gross exposure 2, zero parameters), daily",
+   "hypothesis_id": "H206",
+   "n": "2248",
+   "note": "Live-lab trial 206 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family CROSS:sector-longshort closes.",
+   "raw_verdict": "FAIL",
+   "source": "research/h206/h206_results.json (goldmine); book net SR -0.1752 vs SPY buy-and-hold +0.7662; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h206 28/28 OK (0 mismatches); OOS 2248 bars 2018-01-02..2026-12-10",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-26",
+   "dsr": "n/a (not reported by source; gate-based verdict, 2 of 4 gates pass)",
+   "family": "TIME:volmanaged-spy",
+   "hypothesis": "Trial 207 / H207: VOLATILITY-MANAGED SPY: SPY exposure scaled monthly by s = min(1, 0.10 / max(0.05, 20-day realised vol of SPY * sqrt(252))), long-only, leverage 0-1 only, zero parameters",
+   "hypothesis_id": "H207",
+   "n": "2248",
+   "note": "Live-lab trial 207 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family TIME:volmanaged-spy closes.",
+   "raw_verdict": "FAIL",
+   "source": "research/h207/h207_results.json (goldmine); book net SR +0.8089 vs SPY buy-and-hold +0.7662; gates (a) PASS, (b) FAIL, (c) PASS, (d) FAIL; verify_h207 38/38 OK (0 mismatches); OOS 2248 bars 2018-01-02..2026-12-10",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-26",
+   "dsr": "n/a (not reported by source; gate-based verdict, 2 of 4 gates pass)",
+   "family": "CROSS:minvar-spy-tlt-gld",
+   "hypothesis": "Trial 208 / H208: THREE-ASSET MINIMUM-VARIANCE SPY/TLT/GLD EXPOSURE TIMING: long-only minimum-variance weights over 3 assets by 60-day sample covariance, monthly decisions, always invested, zero parameters, daily",
+   "hypothesis_id": "H208",
+   "n": "2248",
+   "note": "Live-lab trial 208 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family CROSS:minvar-spy-tlt-gld closes.",
+   "raw_verdict": "FAIL",
+   "source": "research/h208/h208_results.json (goldmine); book net SR +0.9135 vs EW-3 +0.8389; gates (a) PASS, (b) FAIL, (c) FAIL, (d) PASS; verify_h208 24/24 OK (0 mismatches); OOS 2248 bars 2018-01-02..2026-12-10",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-26",
+   "dsr": "0.0000 (DSR, SR 0.4627 vs SR0 2.0439, N 209 trials)",
+   "family": "CROSS:tsmom-longshort-4asset",
+   "hypothesis": "Trial 209 / H209: CROSS-ASSET TIME-SERIES MOMENTUM, LONG/SHORT: 12-month sign on SPY, TLT, GLD, DBC (+1/4 if 12-month return > 0, -1/4 if < 0, else 0), monthly decisions, daily marks, zero parameters",
+   "hypothesis_id": "H209",
+   "n": "2248",
+   "note": "Live-lab trial 209 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family CROSS:tsmom-longshort-4asset closes.",
+   "raw_verdict": "FAIL",
+   "source": "research/h209/h209_results.json (goldmine); book net SR +0.4627 vs EW-4 +0.8993; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h209 25/25 OK (0 mismatches); OOS 2248 bars 2018-01-02..2026-12-10",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-26",
+   "dsr": "n/a (not reported by source; gate-based verdict, 1 of 4 gates pass)",
+   "family": "EQUITY:xs-1m-reversal-wide",
+   "hypothesis": "Trial 210 / H210: CROSS-SECTIONAL 1-MONTH REVERSAL, WIDE ROSTER: bottom 20 of ~197 US large caps by 21-day return, monthly, long-only, always invested, zero parameters",
+   "hypothesis_id": "H210",
+   "n": "2254",
+   "note": "Live-lab trial 210 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family EQUITY:xs-1m-reversal-wide closes.",
+   "raw_verdict": "FAIL",
+   "source": "research/h210/h210_results.json (goldmine); book net SR +0.6379 vs EW roster +0.7939; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify_h210 25/25 OK (0 mismatches); OOS 2254 bars 2018-01-02..2026-12-18",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-26",
+   "dsr": "n/a (not reported by source; gate-based verdict, 1 of 4 gates pass)",
+   "family": "EQUITY:xs-invvol-wide",
+   "hypothesis": "Trial 211 / H211: EQUITY WIDE-ROSTER INVERSE-VOLATILITY WEIGHTING: all ~198 US large caps, weights proportional to 1 / 60-day realised volatility, monthly, long-only, always invested, zero parameters",
+   "hypothesis_id": "H211",
+   "n": "2254",
+   "note": "Live-lab trial 211 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family EQUITY:xs-invvol-wide closes.",
+   "raw_verdict": "FAIL",
+   "source": "research/h211/h211_results.json (goldmine); book net SR +0.7728 vs EW roster +0.7939; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify_h211 25/25 OK (0 mismatches); OOS 2254 bars 2018-01-02..2026-12-18",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-26",
+   "dsr": "n/a (not reported by source; gate-based verdict, 0 of 4 gates pass)",
+   "family": "COMMODITY:xs-12-1-momentum-12",
+   "hypothesis": "Trial 212 / H212: COMMODITY CROSS-SECTIONAL 12-1 MOMENTUM, LONG TOP-3: top 3 of 12 liquid futures contracts by 252-day return, monthly, long-only, always invested, zero parameters",
+   "hypothesis_id": "H212",
+   "n": "2251",
+   "note": "Live-lab trial 212 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family COMMODITY:xs-12-1-momentum-12 closes.",
+   "raw_verdict": "FAIL",
+   "source": "research/h212/h212_results.json (goldmine); book net SR +0.1564 vs EW-12 roster +0.7286; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h212 24/24 OK (0 mismatches); OOS 2251 bars 2018-01-02..2026-12-10",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-26",
+   "dsr": "n/a (not reported by source; gate-based verdict, 0 of 4 gates pass)",
+   "family": "EQUITY:xs-bab-wide",
+   "hypothesis": "Trial 213 / H213: WIDE-ROSTER BETTING-AGAINST-BETA, DOLLAR-NEUTRAL: long the 20 lowest-volatility and short the 20 highest-volatility of the eligible wide US large-cap roster (60-day vol), monthly, gross exposure 2.0, zero parameters",
+   "hypothesis_id": "H213",
+   "n": "2254",
+   "note": "Live-lab trial 213 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family EQUITY:xs-bab-wide closes.",
+   "raw_verdict": "FAIL",
+   "source": "research/h213/h213_results.json (goldmine, sha256 6d3d330f907b8c1a7c47f36011f88fc81cbe9b7f73868d8c045d05484e08bc7b); book net SR -0.4983 vs EW roster +0.7939; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h213 30/30 OK (0 mismatches); OOS 2254 bars 2018-01-02..2026-12-18",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-26",
+   "dsr": "n/a (not reported by source; gate-based verdict, 0 of 4 gates pass)",
+   "family": "FOREX:xs-momentum-4",
+   "hypothesis": "Trial 214 / H214: FOREX CROSS-SECTIONAL MOMENTUM, MARKET-NEUTRAL: long the top of 4 majors by 126-day return, short the bottom, monthly, gross 1.0, zero parameters",
+   "hypothesis_id": "H214",
+   "n": "2328",
+   "note": "Live-lab trial 214 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family FOREX:xs-momentum-4 closes.",
+   "raw_verdict": "FAIL",
+   "source": "research/h214/h214_results.json (goldmine, sha256 f044bf6f965b8c6c7ba6580faa1f009c69a0d8609a216eb2ab351f2aebe96d00); book net SR -0.5900 vs EW-4 pairs +0.0914; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h214 22/22 OK (0 mismatches); OOS 2328 bars 2018-01-01..2026-12-10",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-26",
+   "dsr": "n/a (not reported by source; gate-based verdict, 3 of 4 gates pass)",
+   "family": "CRYPTO:xs-momentum-4-neutral",
+   "hypothesis": "Trial 215 / H215: CRYPTO CROSS-SECTIONAL MOMENTUM, MARKET-NEUTRAL, 4 COINS: long the top of BTC/ETH/ADA/SOL by 28-day return, short the bottom, weekly, gross 1.0, zero parameters",
+   "hypothesis_id": "H215",
+   "n": "2407",
+   "note": "Live-lab trial 215 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family CRYPTO:xs-momentum-4-neutral closes.",
+   "raw_verdict": "FAIL",
+   "source": "research/h215/h215_results.json (goldmine, sha256 97aff43f2c9d4c51c3b62847d9bc23acb598fbf09f78b1d16b5a72fb0c350f28); book net SR +0.7266 vs EW 4-coin basket +1.0117; gates (a) PASS, (b) FAIL, (c) PASS, (d) PASS; verify_h215 22/22 OK (0 mismatches); OOS 2407 bars 2020-05-11..2026-12-12",
    "source_group": "live_lab",
    "verdict": "NOT_PROVEN"
   }
