@@ -342,3 +342,105 @@ def test_two_snapshots_with_the_same_date_warn(tmp_path, capsys):
     assert src.name in err and copy.name in err
     out = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
     assert out["counts"]["duplicate_date_extra_rows"] == 1
+
+
+# --- --check must compare the COMMITTED registry with a fresh rebuild (fail on main) -----
+
+def _built(tmp_path):
+    """Run a real build into tmp, returning (mod, inp, out_json path) with out.json written."""
+    mod, inp = _builder(tmp_path)
+    assert mod.main([]) == 0
+    return mod, inp, tmp_path / "out.json"
+
+
+def test_check_passes_when_committed_matches_rebuild(tmp_path, capsys):
+    """--check on a matching committed file exits 0 (generated_at_utc is the only ignored field)."""
+    mod, _, out_json = _built(tmp_path)
+    doc = json.loads(out_json.read_text(encoding="utf-8"))
+    doc["generated_at_utc"] = "1999-01-01T00:00:00Z"     # timestamp only: not drift
+    out_json.write_text(json.dumps(doc), encoding="utf-8")
+    capsys.readouterr()
+    assert mod.main(["--check"]) == 0
+    assert "matches a fresh rebuild" in capsys.readouterr().out
+
+
+def test_check_fails_when_committed_registry_is_placeholder(tmp_path, capsys):
+    """--check exited 0 with the committed registry replaced by {"rows": 0}; it must fail now."""
+    mod, _, out_json = _built(tmp_path)
+    out_json.write_text('{"rows": 0}', encoding="utf-8")
+    capsys.readouterr()
+    assert mod.main(["--check"]) == 1
+    err = capsys.readouterr().err
+    assert "DRIFT" in err and out_json.name in err
+    assert "missing from committed registry" in err and "counts" in err
+    assert "rows: committed=0 rebuilt=" in err
+
+
+def test_check_fails_when_one_row_drifts(tmp_path, capsys):
+    """A single edited row in the committed registry must be named by index, exit 1, write nothing."""
+    mod, _, out_json = _built(tmp_path)
+    doc = json.loads(out_json.read_text(encoding="utf-8"))
+    original = doc["rows"][0]["verdict"]
+    doc["rows"][0]["verdict"] = "PROVEN" if original != "PROVEN" else "KILLED"
+    out_json.write_text(json.dumps(doc), encoding="utf-8")
+    before = out_json.read_text(encoding="utf-8")
+    capsys.readouterr()
+    assert mod.main(["--check"]) == 1
+    err = capsys.readouterr().err
+    assert "DRIFT" in err and "rows[0]" in err
+    assert out_json.read_text(encoding="utf-8") == before     # --check never writes
+
+
+def test_check_fails_when_count_drifts(tmp_path, capsys):
+    """A stale summary count (all rows intact) is drift too."""
+    mod, _, out_json = _built(tmp_path)
+    doc = json.loads(out_json.read_text(encoding="utf-8"))
+    doc["counts"]["total_rows"] = len(doc["rows"]) + 1
+    out_json.write_text(json.dumps(doc), encoding="utf-8")
+    capsys.readouterr()
+    assert mod.main(["--check"]) == 1
+    err = capsys.readouterr().err
+    assert "DRIFT" in err and "counts.total_rows" in err
+
+
+def test_check_fails_on_missing_or_corrupt_committed_registry(tmp_path, capsys):
+    """A missing or unreadable committed file is an error naming the file, exit 2."""
+    mod, _, out_json = _built(tmp_path)
+    out_json.write_text("not json", encoding="utf-8")
+    capsys.readouterr()
+    assert mod.main(["--check"]) == 2
+    err = capsys.readouterr().err
+    assert "CHECK FAIL" in err and out_json.name in err and "cannot read" in err
+    out_json.unlink()
+    capsys.readouterr()
+    assert mod.main(["--check"]) == 2
+    assert "CHECK FAIL" in capsys.readouterr().err
+
+
+def test_edge_max_warning_uses_family_n_not_row_max(tmp_path, capsys):
+    """edge_max must be the largest FAMILY N (last row per family), not max() over every row.
+
+    An earlier cumulative snapshot that carries a higher counter than its family's last row
+    (a restatement / correction) made the old max() print a larger number than the family table.
+    """
+    mod, inp = _builder(tmp_path)
+    p = inp / "edge_rounds_registry_2026-12-15.jsonl"
+    er = [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
+    # inflate the FIRST snapshot row only: its family's last row still has the real counter
+    er[0]["trials_total"] = 9999
+    p.write_text("".join(json.dumps(e) + "\n" for e in er), encoding="utf-8")
+    last = {}
+    for e in er:
+        last[e["family"]] = int(e.get("trials_total") or 0)
+    expected = max(last.values())
+    assert expected != 9999
+    assert mod.main([]) == 0
+    err = capsys.readouterr().err
+    assert "WARN" in err and "not in the multiplicity denominator" in err
+    assert "edge max family N %d" % expected in err
+    assert "9999" not in err
+    md = (tmp_path / "out.md").read_text(encoding="utf-8")
+    assert "max family N %d" % expected in md and "9999" not in md
+    out = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
+    # the family table and the warning agree on the same number
+    assert "| %s |" % max(last, key=lambda f: last[f]) in md
