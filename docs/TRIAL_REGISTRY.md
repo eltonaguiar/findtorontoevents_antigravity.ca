@@ -1,6 +1,6 @@
 # Fleet trial registry (R6)
 
-Generated 2026-12-25T23:58:31Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (937 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
+Generated 2026-12-26T04:21:49Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (945 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
 
 Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED / INSUFFICIENT_DATA. Each row also keeps `raw_verdict` from its source in the JSON. `n/a` means the source did not report that field; nothing is estimated.
 
@@ -15,20 +15,20 @@ Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PA
 | agent_tabs | 8 |
 | audit3_ledger | 65 |
 | edge_rounds | 835 |
-| live_lab | 22 |
+| live_lab | 30 |
 | registered_forward | 3 |
-| **total** | **937** |
+| **total** | **945** |
 
 | verdict | rows |
 |---|---:|
 | PROVEN | 0 |
 | FORWARD | 2 |
-| NOT_PROVEN | 111 |
+| NOT_PROVEN | 119 |
 | KILLED | 757 |
 | PARKED | 0 |
 | INSUFFICIENT_DATA | 67 |
 
-`counts.live_lab_rows` in the JSON is the INGEST count: every row read from the dated `live_lab_trials_*.json` snapshots (26), whatever source group the row carries. The `live_lab` source group above holds 22 of them; the remaining 4 rows keep the singleton groups their snapshot rows carry (H116-H119: OMS-1 arena, OMS-1, FUT-1, XM-1) because their H ids collide with live-lab trials 116-119. So live_lab_rows = live_lab group rows + those rows, and both numbers are correct: they count different things.
+`counts.live_lab_rows` in the JSON is the INGEST count: every row read from the dated `live_lab_trials_*.json` snapshots (34), whatever source group the row carries. The `live_lab` source group above holds 30 of them; the remaining 4 rows keep the singleton groups their snapshot rows carry (H116-H119: OMS-1 arena, OMS-1, FUT-1, XM-1) because their H ids collide with live-lab trials 116-119. So live_lab_rows = live_lab group rows + those rows, and both numbers are correct: they count different things.
 
 Input snapshots (sha256[:16]):
 - `agent_tab_hypotheses_2026-12-15.json` 8e1a9a33928f7f4c (4664 bytes)
@@ -38,6 +38,7 @@ Input snapshots (sha256[:16]):
 - `live_lab_trials_2026-12-24.json` c65a80d9911e7a0c (11687 bytes)
 - `live_lab_trials_2026-12-25.json` 01ecd489b07676ac (12203 bytes)
 - `live_lab_trials_2026-12-25_ext_H201-H204.json` c7345b4729b12719 (4065 bytes)
+- `live_lab_trials_2026-12-26_ext_H205-H212.json` e28780cd3dbdfa48 (7760 bytes)
 - `registered_forward_2026-12-15.json` 0c79dc28dcede94e (2665 bytes)
 - `audit3_ledger.json` 33a6f3cc3d2b5a75 (747541 bytes)
 
@@ -166,6 +167,14 @@ Trials run by the live lab that the 2026-12-15 inputs do not carry, from the dat
 | H202 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 202 / H202: EQUITY6 MOMENTUM TOP-2 WITH A 10% VOLATILITY TARGET: top-2 of the 6 mega-caps by 126-day return scaled by s = min(1, 0.10/max(0.05, 60-day EW-6 realised vol*sqrt(252))); monthly, long-only, leverage 0-1 only | EQUITY6:voltarget-momentum-top2 | 2248 | n/a (not reported by source; gate-based verdict, 1 of 4 gates pass) | NOT_PROVEN | research/h202/h202_results.json (goldmine); book net SR +0.9621 vs EW basket +1.0800; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify_h202 40/40 OK (0 mismatches); OOS 2248 bars | Live-lab trial 202 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. Family EQUITY6:voltarget-momentum-top2 closes. |
 | H203 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 203 / H203: CROSS-SECTIONAL 12-1 MOMENTUM ON THE WIDE 197-NAME ROSTER: top 20 by 12-month return skipping the last month, equal weight, monthly, long-only, always invested | EQUITY:xs-12-1-momentum-wide | 2254 | n/a (not reported by source; gate-based verdict, 2 of 4 gates pass) | NOT_PROVEN | research/h203/h203_results.json (goldmine); book net SR +0.8249 vs EW basket +0.7939; gates (a) PASS, (b) FAIL, (c) PASS, (d) FAIL; verify_h203 29/29 OK (0 mismatches); OOS 2254 bars | Live-lab trial 203 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. Family EQUITY:xs-12-1-momentum-wide closes. |
 | H204 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 204 / H204: SMA200 EXPOSURE TIMING vs A MATCHED-EXPOSURE BENCHMARK: hold SPY while close > its 200-day mean, else cash at 0, monthly, long-only, zero parameters | CROSS:sma200-exposure-matched | 2248 | 0.0000 (DSR, SR 0.4680 vs SR0 2.0615, N 204 trials) | NOT_PROVEN | research/h204/h204_results.json (goldmine); book net SR +0.4680 vs matched-exposure +0.7662; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h204 8/8 OK (0 mismatches); OOS 2248 bars | Live-lab trial 204 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. Family CROSS:sma200-exposure-matched closes. |
+| H205 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 205 / H205: EQUITY6 MOMENTUM TOP-2 WITH A 20-DAY VOLATILITY TARGET: top-2 of 6 mega-caps by 126-day return, exposure scaled by s = min(1, 0.10 / max(0.05, 20-day realised vol of the EW-6 basket * sqrt(252))), monthly, long-only, leverage 0-1 only | EQUITY6:voltarget20-momentum-top2 | 2248 | n/a (not reported by source; gate-based verdict, 1 of 4 gates pass) | NOT_PROVEN | research/h205/h205_results.json (goldmine); book net SR +1.0302 vs EW-6 +1.0800; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify_h205 40/40 OK (0 mismatches); OOS 2248 bars 2018-01-02..2026-12-10 | Live-lab trial 205 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family EQUITY6:voltarget20-momentum-top2 closes. |
+| H206 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 206 / H206: SECTOR LONG/SHORT SPREAD vs SPY BUY-AND-HOLD: dollar-neutral top-3 long / bottom-3 short of 9 SPDR sectors by 60-day return (monthly decisions, gross exposure 2, zero parameters), daily | CROSS:sector-longshort | 2248 | 0.0000 (DSR, SR -0.1752 vs SR0 2.0676, N 206 trials) | NOT_PROVEN | research/h206/h206_results.json (goldmine); book net SR -0.1752 vs SPY buy-and-hold +0.7662; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h206 28/28 OK (0 mismatches); OOS 2248 bars 2018-01-02..2026-12-10 | Live-lab trial 206 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family CROSS:sector-longshort closes. |
+| H207 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 207 / H207: VOLATILITY-MANAGED SPY: SPY exposure scaled monthly by s = min(1, 0.10 / max(0.05, 20-day realised vol of SPY * sqrt(252))), long-only, leverage 0-1 only, zero parameters | TIME:volmanaged-spy | 2248 | n/a (not reported by source; gate-based verdict, 2 of 4 gates pass) | NOT_PROVEN | research/h207/h207_results.json (goldmine); book net SR +0.8089 vs SPY buy-and-hold +0.7662; gates (a) PASS, (b) FAIL, (c) PASS, (d) FAIL; verify_h207 38/38 OK (0 mismatches); OOS 2248 bars 2018-01-02..2026-12-10 | Live-lab trial 207 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family TIME:volmanaged-spy closes. |
+| H208 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 208 / H208: THREE-ASSET MINIMUM-VARIANCE SPY/TLT/GLD EXPOSURE TIMING: long-only minimum-variance weights over 3 assets by 60-day sample covariance, monthly decisions, always invested, zero parameters, daily | CROSS:minvar-spy-tlt-gld | 2248 | n/a (not reported by source; gate-based verdict, 2 of 4 gates pass) | NOT_PROVEN | research/h208/h208_results.json (goldmine); book net SR +0.9135 vs EW-3 +0.8389; gates (a) PASS, (b) FAIL, (c) FAIL, (d) PASS; verify_h208 24/24 OK (0 mismatches); OOS 2248 bars 2018-01-02..2026-12-10 | Live-lab trial 208 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family CROSS:minvar-spy-tlt-gld closes. |
+| H209 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 209 / H209: CROSS-ASSET TIME-SERIES MOMENTUM, LONG/SHORT: 12-month sign on SPY, TLT, GLD, DBC (+1/4 if 12-month return > 0, -1/4 if < 0, else 0), monthly decisions, daily marks, zero parameters | CROSS:tsmom-longshort-4asset | 2248 | 0.0000 (DSR, SR 0.4627 vs SR0 2.0439, N 209 trials) | NOT_PROVEN | research/h209/h209_results.json (goldmine); book net SR +0.4627 vs EW-4 +0.8993; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h209 25/25 OK (0 mismatches); OOS 2248 bars 2018-01-02..2026-12-10 | Live-lab trial 209 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family CROSS:tsmom-longshort-4asset closes. |
+| H210 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 210 / H210: CROSS-SECTIONAL 1-MONTH REVERSAL, WIDE ROSTER: bottom 20 of ~197 US large caps by 21-day return, monthly, long-only, always invested, zero parameters | EQUITY:xs-1m-reversal-wide | 2254 | n/a (not reported by source; gate-based verdict, 1 of 4 gates pass) | NOT_PROVEN | research/h210/h210_results.json (goldmine); book net SR +0.6379 vs EW roster +0.7939; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify_h210 25/25 OK (0 mismatches); OOS 2254 bars 2018-01-02..2026-12-18 | Live-lab trial 210 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family EQUITY:xs-1m-reversal-wide closes. |
+| H211 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 211 / H211: EQUITY WIDE-ROSTER INVERSE-VOLATILITY WEIGHTING: all ~198 US large caps, weights proportional to 1 / 60-day realised volatility, monthly, long-only, always invested, zero parameters | EQUITY:xs-invvol-wide | 2254 | n/a (not reported by source; gate-based verdict, 1 of 4 gates pass) | NOT_PROVEN | research/h211/h211_results.json (goldmine); book net SR +0.7728 vs EW roster +0.7939; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify_h211 25/25 OK (0 mismatches); OOS 2254 bars 2018-01-02..2026-12-18 | Live-lab trial 211 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family EQUITY:xs-invvol-wide closes. |
+| H212 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 212 / H212: COMMODITY CROSS-SECTIONAL 12-1 MOMENTUM, LONG TOP-3: top 3 of 12 liquid futures contracts by 252-day return, monthly, long-only, always invested, zero parameters | COMMODITY:xs-12-1-momentum-12 | 2251 | n/a (not reported by source; gate-based verdict, 0 of 4 gates pass) | NOT_PROVEN | research/h212/h212_results.json (goldmine); book net SR +0.1564 vs EW-12 roster +0.7286; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h212 24/24 OK (0 mismatches); OOS 2251 bars 2018-01-02..2026-12-10 | Live-lab trial 212 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family COMMODITY:xs-12-1-momentum-12 closes. |
 
 ## Edge-harness rounds (hash-chained trial registry)
 
