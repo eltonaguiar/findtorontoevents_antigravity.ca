@@ -6,9 +6,11 @@ import os
 # API endpoint for storing intelligence data
 API_BASE = "https://findtorontoevents.ca/live-monitor/api"
 INTEL_API = f"{API_BASE}/world_class_intelligence.php"
-# 2026-12-25 (#2781): prefer the SM_ADMIN_KEY env var (same convention as
-# scripts/config.py) so a rotated key reaches these writers; the old literal
-# stays as the fallback until the owner retires it.
+# 2026-12-25 (#2781): prefer the SM_ADMIN_KEY env var (as scripts/config.py does)
+# so a rotated key reaches these writers. Unlike scripts/config.py, which has no
+# literal fallback, the old published literal stays as fallback until the owner
+# retires it - so a missing secret still authenticates these 4 writers, while the
+# workflow's init/kelly/alpha_decay steps fail on the missing secret.
 ADMIN_KEY = (os.environ.get("SM_ADMIN_KEY") or "").strip() or "livetrader2026"
 
 # Custom headers to bypass ModSecurity WAF (blocks python-requests User-Agent)

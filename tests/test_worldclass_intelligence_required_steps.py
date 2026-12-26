@@ -18,10 +18,11 @@ These tests pin the three halves of the fix:
 """
 from __future__ import annotations
 
-import importlib
+import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import types
@@ -33,6 +34,10 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "worldclass-intelligence.yml"
 SCRIPTS_DIR = REPO_ROOT / "scripts"
+# Unique module-name prefix so loading a script never collides with, or
+# registers under, the bare stems (`config`, `utils`, `hmm_regime`, ...) that
+# other test files already hold in sys.modules.
+_MODULE_PREFIX = "_wt2781_under_test_"
 
 REQUIRED_STEPS = {
     "Initialize intelligence tables": "init_tables",
@@ -117,9 +122,91 @@ def test_optional_dashboard_step_is_optional_and_labelled():
     assert "continue-on-error" not in dashboard
     assert "::warning" in dashboard["run"]
     assert "optional" in dashboard["run"].lower()
+    assert "except (ValueError, OSError)" in dashboard["run"]
     # and it is NOT one of the required outcome inputs
     summary_env = _steps()[SUMMARY_STEP].get("env") or {}
     assert all("dashboard" not in v for v in summary_env.values())
+
+
+def _bash_executable() -> str:
+    if os.name == "nt":
+        for candidate in (
+            r"C:\Program Files\Git\bin\bash.exe",
+            r"C:\Program Files\Git\usr\bin\bash.exe",
+        ):
+            if Path(candidate).exists():
+                return candidate
+    bash = shutil.which("bash")
+    assert bash, "bash is required to execute the workflow's run blocks"
+    return bash
+
+
+def _run_dashboard_step(tmp_path, curl_body: str, curl_exit: int = 0):
+    """Execute the workflow's Intelligence Dashboard Summary run block against a fake curl.
+
+    A bash function shadows curl (Git Bash prepends its own /ucrt64/bin ahead of
+    any injected PATH entry, so a fake curl on disk would not be picked up).
+    """
+    run = _steps()[OPTIONAL_STEP]["run"]
+    assert "python3 -" in run
+    run = run.rstrip("\n") + "\n"
+
+    fake_curl = (
+        "curl() {\n"
+        "  out=''\n"
+        "  while [ \"$#\" -gt 0 ]; do\n"
+        "    if [ \"$1\" = '-o' ]; then out=\"$2\"; shift 2; continue; fi\n"
+        "    shift\n"
+        "  done\n"
+        "  cat > \"$out\" <<'WT2781_BODY'\n"
+        f"{curl_body}WT2781_BODY\n"
+        f"  return {curl_exit}\n"
+        "}\n"
+    )
+
+    runner_temp = tmp_path / "runner_temp"
+    runner_temp.mkdir()
+    env = dict(os.environ)
+    env["RUNNER_TEMP"] = str(runner_temp)
+    proc = subprocess.run(
+        [_bash_executable(), "-c", fake_curl + run],
+        text=True,
+        capture_output=True,
+        env=env,
+    )
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def test_dashboard_step_warns_and_exits_zero_on_http_200_non_json(tmp_path):
+    rc, out, err = _run_dashboard_step(tmp_path, "<html>502 Bad Gateway</html>\n")
+    assert rc == 0, f"optional dashboard step must not redden the job; got rc={rc}\\n{out}\\n{err}"
+    assert "::warning title=worldclass dashboard::" in out
+    assert "non-JSON" in out
+    assert "Traceback" not in out + err
+    assert "JSONDecodeError" not in out + err
+
+
+def test_dashboard_step_warns_and_exits_zero_on_json_error_body(tmp_path):
+    rc, out, err = _run_dashboard_step(tmp_path, '{"ok": false, "error": "db down"}\n')
+    assert rc == 0, out + err
+    assert "::warning title=worldclass dashboard::regime endpoint returned error: db down" in out
+    assert "Traceback" not in out + err
+
+
+def test_dashboard_step_warns_and_exits_zero_when_curl_fails(tmp_path):
+    rc, out, err = _run_dashboard_step(tmp_path, "", curl_exit=22)
+    assert rc == 0, out + err
+    assert "::warning title=worldclass dashboard::could not read regime dashboard" in out
+
+
+def test_dashboard_step_prints_regimes_and_does_not_warn_on_success(tmp_path):
+    body = json.dumps({"ok": True, "regimes": {"STOCK": {"regime": "bull", "confidence": 0.8}}})
+    rc, out, err = _run_dashboard_step(tmp_path, body + "\n")
+    assert rc == 0, out + err
+    assert "  STOCK:" in out
+    assert "    regime: bull" in out
+    assert "::warning" not in out
+    assert "Traceback" not in out + err
 
 
 def test_bundle_consolidation_passes_the_admin_key():
@@ -244,8 +331,37 @@ class _Resp:
         return self._payload
 
 
+def _load_module(monkeypatch, path: Path, unique_name: str):
+    """Execute ``path`` under ``unique_name`` without mutating sys.modules.
+
+    The script may do ``from config import ...`` / ``from utils import ...``,
+    so ``scripts/worldclass`` (or ``scripts``) is on sys.path during exec and
+    the ``config``/``utils`` sys.modules entries are restored in ``finally``.
+    The module itself is never registered in sys.modules: it is created with
+    ``spec_from_file_location`` + ``exec_module`` under a private name, so a
+    pre-existing ``sys.modules['hmm_regime']`` (e.g. tests/test_hmm_regime_ingest_payload.py
+    importing scripts/hmm_regime.py at collection time) is neither read nor
+    overwritten, and nothing leaks at process exit.
+    """
+    saved_path = list(sys.path)
+    saved = {n: sys.modules.pop(n, None) for n in ("config", "utils")}
+    monkeypatch.syspath_prepend(str(path.parent))
+    spec = importlib.util.spec_from_file_location(unique_name, path)
+    assert spec is not None and spec.loader is not None, f"cannot load {path}"
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path[:] = saved_path
+        for n in ("config", "utils"):
+            sys.modules.pop(n, None)
+            if saved[n] is not None:
+                sys.modules[n] = saved[n]
+    return module
+
+
 def _load_worldclass(monkeypatch, stem):
-    """Import scripts/worldclass/<stem>.py with the heavy optional deps stubbed."""
+    """Import scripts/worldclass/<stem>.py in isolation with heavy deps stubbed."""
     for name in ("yfinance", "hmmlearn", "hmmlearn.hmm"):
         if name not in sys.modules:
             mod = types.ModuleType(name)
@@ -254,17 +370,11 @@ def _load_worldclass(monkeypatch, stem):
             if name == "hmmlearn.hmm":
                 mod.GaussianHMM = object
             monkeypatch.setitem(sys.modules, name, mod)
-    saved_path = list(sys.path)
-    saved = {n: sys.modules.pop(n, None) for n in ("config", "utils")}
-    monkeypatch.syspath_prepend(str(SCRIPTS_DIR / "worldclass"))
-    try:
-        return importlib.import_module(stem)
-    finally:
-        sys.path[:] = saved_path
-        for n in ("config", "utils"):
-            sys.modules.pop(n, None)
-            if saved[n] is not None:
-                sys.modules[n] = saved[n]
+    return _load_module(
+        monkeypatch,
+        SCRIPTS_DIR / "worldclass" / f"{stem}.py",
+        f"{_MODULE_PREFIX}{stem}",
+    )
 
 
 @pytest.mark.parametrize("stem,call", [
@@ -291,21 +401,36 @@ def test_macro_intelligence_store_batch_raises_on_rejected_write(monkeypatch):
 
 
 def test_signal_bundles_raises_when_update_bundles_is_rejected(monkeypatch):
-    saved = {n: sys.modules.pop(n, None) for n in ("config", "utils")}
-    monkeypatch.syspath_prepend(str(SCRIPTS_DIR))
-    try:
-        mod = importlib.import_module("signal_bundles")
-    finally:
-        sys.path[:] = [p for p in sys.path if p != str(SCRIPTS_DIR)]
-        for n in ("config", "utils"):
-            sys.modules.pop(n, None)
-            if saved[n] is not None:
-                sys.modules[n] = saved[n]
+    mod = _load_module(
+        monkeypatch,
+        SCRIPTS_DIR / "signal_bundles.py",
+        f"{_MODULE_PREFIX}signal_bundles",
+    )
     monkeypatch.setattr(mod, "call_api", lambda *a, **k: {"ok": True, "signals": []})
     monkeypatch.setattr(mod, "post_to_api", lambda *a, **k: {"ok": False, "error": "Forbidden"})
     with pytest.raises(SystemExit) as exc:
         mod.run_bundle_analysis()
     assert "Forbidden" in str(exc.value)
+
+
+def test_loading_worldclass_modules_does_not_clobber_or_leak_sys_modules(monkeypatch):
+    pre_existing = types.ModuleType("hmm_regime")
+    pre_existing.marker = "pre-existing scripts/hmm_regime.py"
+    pre_config = types.ModuleType("config")
+    monkeypatch.setitem(sys.modules, "hmm_regime", pre_existing)
+    monkeypatch.setitem(sys.modules, "config", pre_config)
+    leaked = ("macro_intelligence", "worldquant_alphas", "meta_labeling", "signal_bundles")
+    for name in leaked:
+        assert name not in sys.modules, f"test precondition: {name} already imported"
+
+    mod = _load_worldclass(monkeypatch, "hmm_regime")
+
+    assert mod.__name__ == f"{_MODULE_PREFIX}hmm_regime"
+    assert hasattr(mod, "requests")
+    assert sys.modules["hmm_regime"] is pre_existing
+    assert sys.modules["config"] is pre_config
+    for name in leaked:
+        assert name not in sys.modules, f"{name} leaked into sys.modules"
 
 
 def test_meta_labeling_post_intel_raises_on_rejected_write(monkeypatch):

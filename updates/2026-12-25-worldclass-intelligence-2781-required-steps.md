@@ -129,10 +129,13 @@ $ python scripts/lint_workflow_masking.py --fail-on-new
 masking exit=0
 
 $ python -m pytest tests/test_worldclass_intelligence_required_steps.py -q
-23 passed in 3.37s
+28 passed in 3.79s
 
-$ python -m pytest tests/test_lint_workflow_masking.py tests/test_workflow_lint_gate.py tests/test_schedule_guard_invariant.py tests/test_gha_workflow_census_branch.py -q
-57 passed in 7.97s
+$ PYTHONPATH=<yfinance stub> python -m pytest tests/test_hmm_regime_ingest_payload.py tests/test_worldclass_intelligence_required_steps.py -q
+31 passed in 4.72s
+
+$ PYTHONPATH=<yfinance stub> python -m pytest tests/test_hmm_regime_ingest_payload.py tests/test_worldclass_intelligence_required_steps.py tests/test_lint_workflow_masking.py tests/test_workflow_lint_gate.py tests/test_schedule_guard_invariant.py tests/test_gha_workflow_census_branch.py -q
+88 passed in 11.57s
 ```
 
 The summary script was also run with the repository's Git bash against synthetic outcome environments:
@@ -144,6 +147,21 @@ pass `bash -n`.
 The pre-existing `tests/test_hmm_regime_ingest_payload.py` cannot be collected on this machine because
 `yfinance` is not installed (`ModuleNotFoundError: No module named 'yfinance'`); that is unrelated to this
 change and the file was not modified.
+
+## Review follow-up (PR #2783 review comment 8084914184)
+
+- **Test isolation (medium):** `tests/test_worldclass_intelligence_required_steps.py` now loads every script
+  with `importlib.util.spec_from_file_location` under a private name (`_wt2781_under_test_<stem>`) and never
+  registers it in `sys.modules`; `config`/`utils`/`sys.path` are restored in `finally`. Previously
+  `_load_worldclass` called `importlib.import_module("hmm_regime")`, which collided with the pre-existing
+  `tests/test_hmm_regime_ingest_payload.py` (which keeps `scripts/hmm_regime.py` as `sys.modules['hmm_regime']`
+  at collection time), causing 2 failures when both files ran in one pytest process, and leaked 5 modules at
+  exit. A new test pins the non-clobber/non-leak behaviour.
+- **Dashboard JSON parse (low):** the `Intelligence Dashboard Summary` python block wraps `json.load` in
+  `try/except (ValueError, OSError)` and prints `::warning title=worldclass dashboard::...` + `sys.exit(0)` on
+  a non-JSON/unreadable body; non-dict JSON is also handled. Tests now execute the workflow's real `run` block
+  against a shadowed `curl` function and assert exit code 0, the warnings, and no traceback for: HTTP 200
+  non-JSON, `{"ok": false}`, curl failure, and a successful regime body.
 
 ## Not changed / follow-ups
 

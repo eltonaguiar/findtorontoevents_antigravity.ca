@@ -295,14 +295,23 @@ jobs:
         fi
         python3 - "$RUNNER_TEMP/regime.json" <<'PY'
         import json, sys
-        d = json.load(open(sys.argv[1]))
-        if not d.get("ok"):
-            print(f"::warning title=worldclass dashboard::regime endpoint returned error: {d.get('error', 'unknown')} (optional, non-fatal)")
+        try:
+            with open(sys.argv[1], encoding="utf-8", errors="replace") as fh:
+                d = json.load(fh)
+        except (ValueError, OSError) as exc:
+            print(f"::warning title=worldclass dashboard::regime dashboard returned non-JSON/unreadable body ({exc}) (optional, non-fatal)")
+            sys.exit(0)
+        if not isinstance(d, dict) or not d.get("ok"):
+            err = d.get("error", "unknown") if isinstance(d, dict) else f"unexpected JSON type {type(d).__name__}"
+            print(f"::warning title=worldclass dashboard::regime endpoint returned error: {err} (optional, non-fatal)")
             sys.exit(0)
         for asset, info in (d.get("regimes") or {}).items():
             print(f"  {asset}:")
-            for k, v in info.items():
-                print(f"    {k}: {v}")
+            if isinstance(info, dict):
+                for k, v in info.items():
+                    print(f"    {k}: {v}")
+            else:
+                print(f"    {info}")
         PY
 
     # Runs even when a required step failed: the required steps' own outcomes are read
