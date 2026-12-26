@@ -313,7 +313,7 @@ jobs:
       - name: Stamp trust tiers on active picks
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python -m audit_trail.stamp_pick_quality alpha_engine/data/active_picks.json || echo 'Trust-tier stamping failed (non-fatal)'
+        run: python -m audit_trail.stamp_pick_quality alpha_engine/data/active_picks.json || { echo "::error title=trust-tier stamping::stamp_pick_quality failed - active_picks.json was NOT stamped"; exit 1; }
 
       #  ML Strategy Reviver
       - name: ML Strategy Reviver
@@ -347,7 +347,7 @@ jobs:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/polymarket_merger.py || echo "Polymarket merger failed (non-fatal)"
+        run: python alpha_engine/polymarket_merger.py || { echo "::error title=polymarket merger::merge failed - active_picks.json was NOT updated with Polymarket picks"; exit 1; }
 
       #  Kalshi: multi-timeframe crypto consensus signals 
       - name: Run Kalshi signals
@@ -361,14 +361,14 @@ jobs:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/prediction_market_consensus.py || echo "Prediction market consensus failed (non-fatal)"
+        run: python alpha_engine/prediction_market_consensus.py || { echo "::error title=prediction market consensus::consensus failed - active_picks.json was NOT updated"; exit 1; }
 
       #  Prediction Market Agents: quality-gated cross-market consensus into active picks
       - name: Run Prediction Market Agent Orchestrator
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python -m prediction_market_agents.orchestrator || echo "Prediction market agents failed (non-fatal)"
+        run: python -m prediction_market_agents.orchestrator || { echo "::error title=prediction market agents::orchestrator failed - its picks were NOT merged into active_picks.json"; exit 1; }
 
       #  PM Macro Overlay: Fed rate → FOREX/bond picks (IDEA-H Phase 1, 2026-06-06)
       - name: Run PM Macro Overlay (Fed rate correlation)
@@ -418,14 +418,14 @@ jobs:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/universal_price_enricher.py || echo "Universal price enricher failed (non-fatal)"
+        run: python alpha_engine/universal_price_enricher.py || { echo "::error title=price enricher::enricher failed - active_picks.json has no live prices"; exit 1; }
 
       #  TP/SL Filler: add ATR-based TP/SL to picks missing them 
       - name: Fill missing TP/SL (ATR-based)
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/tp_sl_filler.py || echo "TP/SL filler failed (non-fatal)"
+        run: python alpha_engine/tp_sl_filler.py || { echo "::error title=tp/sl filler::filler failed - active_picks.json is missing ATR TP/SL values"; exit 1; }
 
       #  Check Top Picks Outcome: resolve TP/SL hits with multi-source price check 
       - name: Check top picks outcomes
@@ -458,7 +458,7 @@ jobs:
           ap.write_text(json.dumps(data, indent=2))
           scored = sum(1 for p in picks if p.get('elite_score'))
           print(f'[ELITE] {scored}/{len(picks)} picks now scored')
-          " || echo "Elite scorer failed (non-fatal)"
+          " || { echo "::error title=elite scorer::elite_scorer failed - active_picks.json keeps its unscored values"; exit 1; }
 
       #  Enrich picks with RSI, VOL, regime, trust, HTF, strong signal 
       - name: Enrich picks (RSI, regime, trust)
@@ -570,7 +570,7 @@ jobs:
           else: data = picks
           ap.write_text(json.dumps(data, indent=2, default=str))
           print(f'[ENRICH] {enriched} picks got RSI/VOL, all {len(picks)} got regime/trust/HTF/strong')
-          " || echo "Enrichment failed (non-fatal)"
+          " || { echo "::error title=enrichment::enrichment failed - active_picks.json lacks RSI/regime/trust/HTF"; exit 1; }
 
       #  Score Floor: penalize low elite_score picks (keep all, adjust score) 
       # Philosophy: all picks reach dashboard, low scores sort lower
@@ -602,12 +602,12 @@ jobs:
               data = picks
           ap.write_text(json.dumps(data, indent=2))
           print(f'[SCORE FLOOR] {penalized}/{len(picks)} picks penalized (elite_score < 25), all {len(picks)} kept')
-          " || echo "Score floor filter failed (non-fatal)"
+          " || { echo "::error title=score floor::penalty pass failed - elite_score penalties were NOT applied"; exit 1; }
 
       #  Monte Carlo Quality Purge: remove picks from strategies with confirmed negative edge 
       - name: Monte Carlo Quality Purge
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
-        run: python alpha_engine/mc_quality_purge.py || echo "MC quality purge failed (non-fatal)"
+        run: python alpha_engine/mc_quality_purge.py || { echo "::error title=MC quality purge::purge failed - active_picks.json still holds confirmed-loser strategies"; exit 1; }
 
       #  Validate only 
       - name: Validate open picks
@@ -781,7 +781,7 @@ jobs:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/portfolio_monitor.py || echo "Portfolio monitor failed (non-fatal)"
+        run: python alpha_engine/portfolio_monitor.py || { echo "::error title=portfolio monitor::monitor failed - portfolio_insights.json was NOT written"; exit 1; }
 
       #  Auto-Tuner: evaluate + disable underperformers + boost winners
       # Module path was 'auto_tuner' (broken — file is at alpha_engine/auto_tuner.py).
@@ -798,7 +798,7 @@ jobs:
       #  Auto DNA Mutator: create inverse + amplification mutations 
       - name: Auto DNA Mutator (mutate before kill)
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
-        run: python alpha_engine/auto_dna_mutator.py || echo "Auto DNA Mutator failed (non-fatal)"
+        run: python alpha_engine/auto_dna_mutator.py || { echo "::error title=auto DNA mutator::mutator failed - active_picks.json mutations were NOT applied"; exit 1; }
 
       #  Walk-Forward Validation: detect overfitting per strategy 
       - name: Walk-Forward Validation
@@ -854,7 +854,7 @@ jobs:
           AUDIT_DB_USER: ejaguiar1_stocks
           AUDIT_DB_PASS: ${{ secrets.MYSQL_PASSWORD }}
           AUDIT_DB_NAME: ejaguiar1_stocks
-        run: python alpha_engine/audit_push.py 2>&1 || echo "Alpha audit push failed (non-fatal)"
+        run: python alpha_engine/audit_push.py 2>&1 || { echo "::error title=audit push::audit_push failed - the audit-trail DB did NOT get this cycle's picks"; exit 1; }
 
       #  Full MySQL Sync: sync ALL pick sources to ejaguiar1_stocks 
       - name: Full MySQL sync (all sources)
@@ -918,15 +918,40 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add alpha_engine/data/
-          git add prediction_market_agents/data/ 2>/dev/null || true
-          git add copy_trader_intel/data/polymarket_trader_profiles.json 2>/dev/null || true
-          git add copy_trader_intel/data/polymarket_picks.json 2>/dev/null || true
+          # 2026-12-26 (issue #2774): a masked `git add` here loses data silently. These
+          # paths are output of steps earlier in this job and are published by this
+          # commit, so a failing add (pathspec error, index lock) must fail the job.
+          # A path that does not exist is named as a warning instead (git add of a
+          # missing path exits 128, which is not the same thing as a lost write).
+          for _f in prediction_market_agents/data/ \
+                    copy_trader_intel/data/polymarket_trader_profiles.json \
+                    copy_trader_intel/data/polymarket_picks.json \
+                    alpha_engine/data/freshpicks_sent.json \
+                    data/freshpicks_gate_state.json; do
+            if [ -e "$_f" ]; then
+              git add -- "$_f" || { echo "::error title=commit results::git add failed for $_f"; exit 1; }
+            else
+              echo "::warning title=commit results::$_f does not exist - nothing to stage"
+            fi
+          done
           # Force-add trained ML model so it persists across CI runs
-          git add -f alpha_engine/data/rf_model.pkl 2>/dev/null || true
-          git add alpha_engine/data/freshpicks_sent.json 2>/dev/null || true
-          git add ml_crypto_predictor/enhanced_models/live_picks/all_picks_log.json 2>/dev/null || true
-          git add data/freshpicks_gate_state.json 2>/dev/null || true
-          git add data/audit_trail.db 2>/dev/null || true
+          if [ -e alpha_engine/data/rf_model.pkl ]; then
+            git add -f alpha_engine/data/rf_model.pkl || { echo "::error title=commit results::git add failed for alpha_engine/data/rf_model.pkl"; exit 1; }
+          else
+            echo "::warning title=commit results::alpha_engine/data/rf_model.pkl does not exist - nothing to stage"
+          fi
+          # Gitignored on purpose (**/*.db and the live_picks folder), so these are
+          # the only two paths that need -f; a failure to force-add them is a lost write.
+          if [ -e data/audit_trail.db ]; then
+            git add -f data/audit_trail.db || { echo "::error title=commit results::git add failed for data/audit_trail.db"; exit 1; }
+          else
+            echo "::warning title=commit results::data/audit_trail.db does not exist - nothing to stage"
+          fi
+          if [ -e ml_crypto_predictor/enhanced_models/live_picks/all_picks_log.json ]; then
+            git add -f ml_crypto_predictor/enhanced_models/live_picks/all_picks_log.json || { echo "::error title=commit results::git add failed for all_picks_log.json"; exit 1; }
+          else
+            echo "::warning title=commit results::all_picks_log.json does not exist - nothing to stage"
+          fi
 
           if git diff --cached --quiet; then
             echo "No changes to commit"
