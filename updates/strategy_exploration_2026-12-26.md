@@ -452,7 +452,7 @@ verdict: REGRESSION  |  previous: git:HEAD (2026-12-25T12:39:42.226221+00:00)  |
 --- Run complete at 2026-12-26T03:07:33.484612+00:00 ---
 
 **RUN FAILED — panel freshness: a row's latest exit moved backwards. This regen must not be published as a fresh hub; see docs/strategy_hub/panel_freshness.json and the section above.**
-# Strategy Exploration Run — 2026-12-26T12:53:03.927919+00:00
+# Strategy Exploration Run — 2026-12-26T13:24:09.569854+00:00
 
 ## 1. Refreshing cached data
 --- yfinance refresh ---
@@ -799,7 +799,7 @@ WORST OFFENDERS (top 10: DRIFT by gap, then NO_LEDGER by claim size, then SUBSET
 t basis of the published t: {"clustered": 73, "None": 123, "both": 97, "iid": 3}
 rows whose t_source label disagrees with the basis that reproduced it: 2
 DRIFT rows whose clustered stats are unreproducible because the ledger has no dates: 6
-refreshed manifest snapshot: hub_json 3d643bd1466651c7, trade_log 691b89748f11dfd1
+refreshed manifest snapshot: hub_json 60b7b9b5cb0e045d, trade_log 691b89748f11dfd1
 
 CANARY FAILED: 38 DRIFT + 0 NO_LEDGER rows do not reconcile with the hub's own ledger
 FAILED (exit 2)
@@ -888,7 +888,7 @@ Class performance:
   OPTIONS    n= 1235 mean=  0.2087 t=  0.81
 
 ### Data incident — panel freshness (not an off-by-one)
-verdict: REGRESSION  |  previous: git:HEAD (2026-12-25T12:39:42.226221+00:00)  |  current: 2026-12-26T13:11:09.846138+00:00
+verdict: REGRESSION  |  previous: git:HEAD (2026-12-25T12:39:42.226221+00:00)  |  current: 2026-12-26T13:48:52.583803+00:00
 1 closed trade(s) lost, 4 re-dated backwards, 1 re-dated forwards (panel advanced)
   lost by row: FX-02 x1
   re-dated by row: FX-02 x1, FX-09 x2, FX-10 x1
@@ -903,6 +903,6 @@ verdict: REGRESSION  |  previous: git:HEAD (2026-12-25T12:39:42.226221+00:00)  |
   RE-DATED  FX-09 GBPUSD=X entry 2026-12-24 -> 2026-12-23, exit 2026-12-25 -> 2026-12-24
   RE-DATED  FX-10 EURUSD=X entry 2026-12-24 -> 2026-12-24, exit 2026-12-25 -> 2026-12-24
 
---- Run complete at 2026-12-26T13:11:53.331496+00:00 ---
+--- Run complete at 2026-12-26T13:49:53.890358+00:00 ---
 
 **RUN FAILED — panel freshness: a row's latest exit moved backwards. This regen must not be published as a fresh hub; see docs/strategy_hub/panel_freshness.json and the section above.**
