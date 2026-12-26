@@ -1,6 +1,6 @@
 # ETF research P5 — SYNTHESIS swarm briefing
 
-You are one of 3 AI engines voting on the ETF research run at run_2026-12-19T06-34-36Z.
+You are one of 3 AI engines voting on the ETF research run at run_2026-12-26T06-37-15Z.
 
 P3 backtest + P4 cross-test are complete. Numbers are real (yfinance prices, SMA-crossover proxy of spec.entry, 5y window, 5bp round-trip costs) but the signal is SIMPLIFIED — spec.entry text is not yet parsed faithfully. A faithful-signal translator is queued for v3.
 
@@ -22,7 +22,7 @@ P3 backtest + P4 cross-test are complete. Numbers are real (yfinance prices, SMA
   - sizing: Risk-scale each trade to target 1% of portfolio equity per pair, using the 20-day rolling volatility of the spread to set position size.
   - universe: ['XLF', 'XLE']
   - regime: Skip trading on days when the VIX (proxy from ^VIX) exceeds 30 or when the 10-day average volume of either ETF falls below its 30-day median (liquidity filter).
-  - P3: PF=2.01 WR=58.3% MDD=19.7% Sharpe=0.42 n=12
+  - P3: PF=2.14 WR=66.7% MDD=19.7% Sharpe=0.46 n=12
   - P4: INDEPENDENT (max|ρ|=0.0 vs (no shipped strategies found))
   - notes: v3a REAL — yfinance prices for XLF (1255 bars). Signal: sma_cross (keyword-routed from spec.entry). LLM-driven signal translation queued for v3b.
 
@@ -74,7 +74,7 @@ If most candidates fail T2 floor (esp. n<100), the run-level verdict should be M
   "schema_version": "v1",
   "engine": "<your name>",
   "asset_class": "ETF",
-  "run_id": "run_2026-12-19T06-34-36Z",
+  "run_id": "run_2026-12-26T06-37-15Z",
   "synthesis": [
     {
       "spec_id": "<from list above>",
