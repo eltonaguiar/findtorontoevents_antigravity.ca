@@ -53,7 +53,19 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: |
-          git diff --quiet alpha_engine/data/precursor_picks.json alpha_engine/data/precursor_history.json alpha_engine/data/active_picks.json 2>/dev/null && echo "changed=false" >> $GITHUB_OUTPUT || echo "changed=true" >> $GITHUB_OUTPUT
+          set -uo pipefail
+          # 2026-12-26 (issue #2774): the old one-liner
+          #   git diff --quiet <paths> 2>/dev/null && echo changed=false || echo changed=true
+          # reported changed=true on a git ERROR (broken index, bad pathspec) and hid
+          # git's stderr, so Commit results ran against nothing. Only exit 1 from
+          # git diff means "differences"; anything else is a failure of this step.
+          rc=0
+          git diff --quiet -- alpha_engine/data/precursor_picks.json alpha_engine/data/precursor_history.json alpha_engine/data/active_picks.json || rc=$?
+          case "$rc" in
+            0) echo "changed=false" >> "$GITHUB_OUTPUT" ;;
+            1) echo "changed=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error title=winner-pattern::git diff failed (exit $rc) - cannot tell whether the scan output changed"; exit "$rc" ;;
+          esac
 
       - name: Commit results
         if: steps.changes.outputs.changed == 'true'
@@ -76,11 +88,17 @@ jobs:
             fi
           done
           TIMESTAMP=$(date -u +"%Y-%m-%d %H:%M UTC")
+          # Optional decoration only: the pick count in the commit message. A failure here
+          # is a warning, never a data loss, so it stays fail-open on purpose.
           PICK_COUNT=$(python3 -c "import json; d=json.load(open('alpha_engine/data/precursor_picks.json')); print(len(d))" 2>/dev/null) \
             || { echo "::warning title=winner-pattern::cannot read precursor_picks.json - the commit message omits the pick count"; PICK_COUNT="?"; }
           if git diff --cached --quiet; then
-            echo "::warning title=winner-pattern::check-for-changes said changed=true but nothing is staged (missing files: $missing) - nothing to commit"
-            exit 0
+            # 2026-12-26 (issue #2774): this used to be a warning + `exit 0`, so a
+            # scan whose outputs were missing or never staged stayed green and
+            # safe_push had nothing to push. Check for changes saw a diff, so an
+            # empty index means the scan output was lost - fail, do not shrug.
+            echo "::error title=winner-pattern::check-for-changes said changed=true but nothing is staged (missing files: $missing) - the scan output was NOT committed"
+            exit 1
           fi
           git commit -m "Winner pattern scan ${TIMESTAMP} - ${PICK_COUNT} picks [skip ci]" \
             || { echo "::error title=winner-pattern::commit failed - the scan output was NOT committed"; exit 1; }

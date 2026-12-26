@@ -331,8 +331,8 @@ def _fetch_btc_4h_regime() -> tuple[str, float]:
             elif approx_4h > 1.0:
                 return "bullish", round(approx_4h, 2)
             return "neutral", round(approx_4h, 2)
-    except Exception:
-        pass
+    except Exception as exc:  # noqa: BLE001 - regime is advisory: fall back, but say why
+        log.warning("BTC regime fallback failed (%s): using neutral 0.0%%", exc)
     return "neutral", 0.0
 
 
@@ -463,8 +463,8 @@ def generate_picks(candidates: list[dict]) -> list[dict]:
         try:
             active = json.loads(ACTIVE_PICKS_PATH.read_text(encoding="utf-8"))
             existing_ids = {p.get("id", "") for p in active}
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 - dedupe is re-done (and fails loud) in merge_into_active_picks
+            log.warning("could not read active_picks.json for id dedupe (%s); merge_into_active_picks will re-check", exc)
 
     picks = []
     for cand in candidates:
@@ -549,6 +549,28 @@ def generate_picks(candidates: list[dict]) -> list[dict]:
     return picks
 
 
+def _load_json_list(path: Path, what: str) -> list:
+    """Load a JSON list we are about to modify and write back.
+
+    A missing file is legitimately empty. A file that exists but cannot be read
+    is NOT: returning [] would make the next write replace real state with one
+    pick (2026-12-26, issue #2774), so it is raised instead.
+    """
+    if not path.exists():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001 - re-raised with context
+        raise RuntimeError(
+            f"{what} {path} exists but cannot be read ({exc}); refusing to overwrite it"
+        ) from exc
+    if not isinstance(data, list):
+        raise RuntimeError(
+            f"{what} {path} holds {type(data).__name__}, expected a list; refusing to overwrite it"
+        )
+    return data
+
+
 def _save_precursor_picks(picks: list[dict]) -> None:
     """Save current precursor picks to precursor_picks.json."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -560,12 +582,7 @@ def _save_precursor_picks(picks: list[dict]) -> None:
 
 def _append_to_history(picks: list[dict]) -> None:
     """Append picks to precursor_history.json for tracking accuracy over time."""
-    history = []
-    if PRECURSOR_HISTORY_PATH.exists():
-        try:
-            history = json.loads(PRECURSOR_HISTORY_PATH.read_text(encoding="utf-8"))
-        except Exception:
-            history = []
+    history = _load_json_list(PRECURSOR_HISTORY_PATH, "precursor history")
 
     history.extend(picks)
 
@@ -587,12 +604,7 @@ def merge_into_active_picks(picks: list[dict]) -> int:
     if not picks:
         return 0
 
-    active = []
-    if ACTIVE_PICKS_PATH.exists():
-        try:
-            active = json.loads(ACTIVE_PICKS_PATH.read_text(encoding="utf-8"))
-        except Exception:
-            active = []
+    active = _load_json_list(ACTIVE_PICKS_PATH, "active picks")
 
     # --- Inline quality gates ---
     STABLES = {"USDCUSDT", "USDTUSDT", "BUSDUSDT", "DAIUSDT", "FDUSDUSDT", "TUSDUSDT"}
@@ -611,8 +623,8 @@ def merge_into_active_picks(picks: list[dict]) -> int:
                     kill_list.add(_ks.lower())
                     if "::" in _ks:
                         kill_list.add(_kb)
-    except Exception:
-        pass
+    except Exception as exc:  # noqa: BLE001 - the whitelist is advisory, but never silent
+        log.warning("core_whitelist.json ignored (kill list not applied): %s", exc)
 
     existing_ids = {p.get("id", "") for p in active}
     added = 0
