@@ -97,7 +97,13 @@ jobs:
             ARGS="$ARGS --write"
           fi
           echo "python3 live-monitor/pinnacle_closing_capture.py $ARGS"
+          # Keep the capture's own exit status: exit 4 means closing lines were
+          # captured but the DB was unreachable and they were preserved to
+          # reports/sports_clv_preserved_last.json. It is reported below with
+          # its own marker and still fails the step (a capture that was not
+          # written must not look green), but it must not hide the stats check.
           python3 live-monitor/pinnacle_closing_capture.py $ARGS
+          CAPTURE_RC=$?
           # A capture that found events but landed none is a real failure, not noise.
           python3 - <<'PY'
           import json, sys
@@ -111,6 +117,11 @@ jobs:
                     % t['events_in_window'])
               sys.exit(1)
           PY
+          if [ "$CAPTURE_RC" = "4" ]; then
+            echo "::error title=CAPTURE_LOST_DB_UNREACHABLE::closing lines captured but not written (DB unreachable); preserved to reports/sports_clv_preserved_last.json for backfill"
+            exit 4
+          fi
+          exit "$CAPTURE_RC"
 
       - name: Upload capture report
         if: always()
@@ -120,6 +131,17 @@ jobs:
           path: reports/sports_clv_capture_last.json
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Upload preserved closing lines (DB unreachable)
+        # A closing line cannot be re-fetched after kickoff: if the DB was down,
+        # keep every captured leg on the artifact so it can be backfilled by hand.
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sports-clv-preserved
+          path: reports/sports_clv_preserved_last.json
+          if-no-files-found: ignore
+          retention-days: 30
 
   freshness:
     needs: capture
