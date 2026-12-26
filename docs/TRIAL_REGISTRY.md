@@ -1,6 +1,6 @@
 # Fleet trial registry (R6)
 
-Generated 2026-12-26T04:41:40Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (947 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
+Generated 2026-12-26T04:44:09Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (948 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
 
 Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED / INSUFFICIENT_DATA. Each row also keeps `raw_verdict` from its source in the JSON. `n/a` means the source did not report that field; nothing is estimated.
 
@@ -15,20 +15,20 @@ Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PA
 | agent_tabs | 8 |
 | audit3_ledger | 65 |
 | edge_rounds | 835 |
-| live_lab | 32 |
+| live_lab | 33 |
 | registered_forward | 3 |
-| **total** | **947** |
+| **total** | **948** |
 
 | verdict | rows |
 |---|---:|
 | PROVEN | 0 |
 | FORWARD | 2 |
-| NOT_PROVEN | 121 |
+| NOT_PROVEN | 122 |
 | KILLED | 757 |
 | PARKED | 0 |
 | INSUFFICIENT_DATA | 67 |
 
-`counts.live_lab_rows` in the JSON is the INGEST count: every row read from the dated `live_lab_trials_*.json` snapshots (36), whatever source group the row carries. The `live_lab` source group above holds 32 of them; the remaining 4 rows keep the singleton groups their snapshot rows carry (H116-H119: OMS-1 arena, OMS-1, FUT-1, XM-1) because their H ids collide with live-lab trials 116-119. So live_lab_rows = live_lab group rows + those rows, and both numbers are correct: they count different things.
+`counts.live_lab_rows` in the JSON is the INGEST count: every row read from the dated `live_lab_trials_*.json` snapshots (37), whatever source group the row carries. The `live_lab` source group above holds 33 of them; the remaining 4 rows keep the singleton groups their snapshot rows carry (H116-H119: OMS-1 arena, OMS-1, FUT-1, XM-1) because their H ids collide with live-lab trials 116-119. So live_lab_rows = live_lab group rows + those rows, and both numbers are correct: they count different things.
 
 Input snapshots (sha256[:16]):
 - `agent_tab_hypotheses_2026-12-15.json` 8e1a9a33928f7f4c (4664 bytes)
@@ -41,6 +41,7 @@ Input snapshots (sha256[:16]):
 - `live_lab_trials_2026-12-26_ext_H205-H212.json` e28780cd3dbdfa48 (7760 bytes)
 - `live_lab_trials_2026-12-26_ext_H213.json` 615423a46e2be2a8 (1694 bytes)
 - `live_lab_trials_2026-12-26_ext_H214.json` 2bbc193178f50748 (1641 bytes)
+- `live_lab_trials_2026-12-26_ext_H215.json` a8df96a61fcc5f6c (1680 bytes)
 - `registered_forward_2026-12-15.json` 0c79dc28dcede94e (2665 bytes)
 - `audit3_ledger.json` 33a6f3cc3d2b5a75 (747541 bytes)
 
@@ -179,6 +180,7 @@ Trials run by the live lab that the 2026-12-15 inputs do not carry, from the dat
 | H212 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 212 / H212: COMMODITY CROSS-SECTIONAL 12-1 MOMENTUM, LONG TOP-3: top 3 of 12 liquid futures contracts by 252-day return, monthly, long-only, always invested, zero parameters | COMMODITY:xs-12-1-momentum-12 | 2251 | n/a (not reported by source; gate-based verdict, 0 of 4 gates pass) | NOT_PROVEN | research/h212/h212_results.json (goldmine); book net SR +0.1564 vs EW-12 roster +0.7286; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h212 24/24 OK (0 mismatches); OOS 2251 bars 2018-01-02..2026-12-10 | Live-lab trial 212 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family COMMODITY:xs-12-1-momentum-12 closes. |
 | H213 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 213 / H213: WIDE-ROSTER BETTING-AGAINST-BETA, DOLLAR-NEUTRAL: long the 20 lowest-volatility and short the 20 highest-volatility of the eligible wide US large-cap roster (60-day vol), monthly, gross exposure 2.0, zero parameters | EQUITY:xs-bab-wide | 2254 | n/a (not reported by source; gate-based verdict, 0 of 4 gates pass) | NOT_PROVEN | research/h213/h213_results.json (goldmine, sha256 6d3d330f907b8c1a7c47f36011f88fc81cbe9b7f73868d8c045d05484e08bc7b); book net SR -0.4983 vs EW roster +0.7939; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h213 30/30 OK (0 mismatches); OOS 2254 bars 2018-01-02..2026-12-18 | Live-lab trial 213 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family EQUITY:xs-bab-wide closes. |
 | H214 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 214 / H214: FOREX CROSS-SECTIONAL MOMENTUM, MARKET-NEUTRAL: long the top of 4 majors by 126-day return, short the bottom, monthly, gross 1.0, zero parameters | FOREX:xs-momentum-4 | 2328 | n/a (not reported by source; gate-based verdict, 0 of 4 gates pass) | NOT_PROVEN | research/h214/h214_results.json (goldmine, sha256 f044bf6f965b8c6c7ba6580faa1f009c69a0d8609a216eb2ab351f2aebe96d00); book net SR -0.5900 vs EW-4 pairs +0.0914; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h214 22/22 OK (0 mismatches); OOS 2328 bars 2018-01-01..2026-12-10 | Live-lab trial 214 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family FOREX:xs-momentum-4 closes. |
+| H215 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 215 / H215: CRYPTO CROSS-SECTIONAL MOMENTUM, MARKET-NEUTRAL, 4 COINS: long the top of BTC/ETH/ADA/SOL by 28-day return, short the bottom, weekly, gross 1.0, zero parameters | CRYPTO:xs-momentum-4-neutral | 2407 | n/a (not reported by source; gate-based verdict, 3 of 4 gates pass) | NOT_PROVEN | research/h215/h215_results.json (goldmine, sha256 97aff43f2c9d4c51c3b62847d9bc23acb598fbf09f78b1d16b5a72fb0c350f28); book net SR +0.7266 vs EW 4-coin basket +1.0117; gates (a) PASS, (b) FAIL, (c) PASS, (d) PASS; verify_h215 22/22 OK (0 mismatches); OOS 2407 bars 2020-05-11..2026-12-12 | Live-lab trial 215 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family CRYPTO:xs-momentum-4-neutral closes. |
 
 ## Edge-harness rounds (hash-chained trial registry)
 
