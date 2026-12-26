@@ -99,7 +99,9 @@ def count_hybrid_repo(tmp_path):
     return _hybrid_repo(tmp_path, COUNT_HYBRID)
 
 
-def _hybrid_repo(tmp_path, hybrid):
+def _hybrid_repo(tmp_path, hybrid, pre_merge_payload=None):
+    """``pre_merge_payload`` overrides what this run had generated before the
+    merge; the default is the clean payload that the repair restores."""
     repo = tmp_path / "repo"
     (repo / "tools").mkdir(parents=True)
     (repo / ".github" / "scripts").mkdir(parents=True)
@@ -122,7 +124,7 @@ def _hybrid_repo(tmp_path, hybrid):
 
     # The commit this attempt started from: this run's freshly generated payload
     # (same row, newer timestamp -- a regeneration, not a no-op commit).
-    fresh = dict(CLEAN, generated_at="2026-12-09T09:00:00Z")
+    fresh = pre_merge_payload or dict(CLEAN, generated_at="2026-12-09T09:00:00Z")
     (repo / PAYLOAD).write_text(json.dumps(fresh, indent=2), encoding="utf-8")
     _git(repo, "commit", "-q", "-am", "chore: regenerate payload")
     pre_merge = _git(repo, "rev-parse", "HEAD").strip()
@@ -190,3 +192,29 @@ def test_count_mismatch_still_refuses_without_a_pre_merge_commit(count_hybrid_re
     result = _run(repo, BASH, str(repo / ".github/scripts" / HOOK.name), "1")
 
     assert result.returncode != 0, result.stdout + result.stderr
+
+
+def test_count_mismatch_refuses_when_the_pre_merge_copy_also_fails(tmp_path):
+    """Restoring is only safe if the restored copy passes `--check` itself.
+
+    Without the post-restore `--check` in the hook, a pre-merge payload that is
+    itself inconsistent is re-stamped, declared repaired (rc forced to 0) and
+    pushed -- exactly the payload the gate exists to reject.
+    """
+    repo, pre_merge = _hybrid_repo(
+        tmp_path, COUNT_HYBRID,
+        # The count disagrees with the rows before any merge happened (a
+        # different timestamp keeps the merge commit a real change).
+        pre_merge_payload=dict(COUNT_HYBRID, generated_at="2026-12-09T09:00:00Z"),
+    )
+
+    result = subprocess.run(
+        [BASH, str(repo / ".github/scripts" / HOOK.name), "1"],
+        cwd=str(repo), text=True, capture_output=True, timeout=120,
+        env={**os.environ, "PUSH_PRE_MERGE_HEAD": pre_merge},
+    )
+
+    assert result.returncode == 3, result.stdout + result.stderr
+    assert "the pre-merge payload also fails the label gate" in result.stdout
+    log = _git(repo, "log", "--oneline", "-1")
+    assert "re-stamp publication labels" not in log, "an unverifiable payload was committed"
