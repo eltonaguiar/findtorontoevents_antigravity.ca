@@ -88,14 +88,37 @@ def rows_of(doc, path):
     return rows
 
 
+def ledger_label(path):
+    """How the ledger is named in the output: repo-relative when it lives in the repo, else its name."""
+    rel = os.path.relpath(path, ROOT)
+    if rel.startswith(".."):
+        rel = os.path.basename(path)
+    return rel.replace(os.sep, "/")
+
+
 def load_rows():
     rows = []
     # 1. audit3 ledger tested cells
+    # Which ledger is read is a fact about the output, so it is always stated: the dated
+    # snapshot keeps the rebuild reproducible, and the live ledger drifts (48 tested cells
+    # on 2026-12-24 vs 65 in the snapshot). A silent fallback would change every count
+    # with nothing in the registry saying why.
+    ledger_is_snapshot = os.path.abspath(LEDGER) == os.path.abspath(LEDGER_SNAPSHOT)
+    print("INFO: ledger input: %s (%s)" % (
+        ledger_label(LEDGER),
+        "dated snapshot" if ledger_is_snapshot else
+        "LIVE ledger - the dated snapshot %s is missing" % os.path.basename(LEDGER_SNAPSHOT)),
+        file=sys.stderr)
     with open(LEDGER, encoding="utf-8") as fh:
         L = json.load(fh)
     # tested = the ledger's own tested set: every cell whose verdict is not INSUFFICIENT_N
     # (matches audit3_ledger.summary.n_cells_tested)
-    cells = [c for c in L.get("cells", [])
+    # A ledger without a cells list is a hard input error: L.get("cells", []) used to drop
+    # every ledger row with no notice at all (905 rows instead of 970, exit 0).
+    if not isinstance(L.get("cells"), list):
+        raise SystemExit("ERROR: %s has no \"cells\" list (valid JSON, wrong shape) - every ledger "
+                         "row would be dropped; fix the ledger; nothing was built." % os.path.basename(LEDGER))
+    cells = [c for c in L["cells"]
              if (c.get("n") or 0) > 0
              and (c.get("raw_verdict") or c.get("verdict")) != "INSUFFICIENT_N"]
     for c in cells:
@@ -180,6 +203,7 @@ def load_rows():
     live_lab_ingest_n = 0
     stale_live_lab = []   # (filename, as_of date, rows) for snapshots newer than the edge snapshot
     undated_live_lab = []  # (filename, as_of date, rows) whose staleness cannot be determined
+    live_snapshots = []    # (filename, as_of date, row keys) for the same-date check
     for fn in sorted(os.listdir(INP)):
         if not (fn.startswith("live_lab_trials_") and fn.endswith(".json")):
             continue
@@ -187,11 +211,16 @@ def load_rows():
         with open(p, encoding="utf-8") as fh:
             LL = json.load(fh)
         as_of = (LL.get("as_of") or "")[:10]
+        snap_rows = rows_of(LL, p)
+        # identity a row would have to repeat to be the same trial twice: no single field is
+        # stable (H ids are reused across files, see the H116-H119 note), so key on the tuple
+        live_snapshots.append((fn, as_of, [(r.get("hypothesis_id"), r.get("family"), r.get("hypothesis"),
+                                           str(r.get("n")), str(r.get("dsr"))) for r in snap_rows]))
         if not as_of or not edge_ts_known:
-            undated_live_lab.append((fn, as_of, len(rows_of(LL, p))))
+            undated_live_lab.append((fn, as_of, len(snap_rows)))
         elif as_of > edge_ts[:10]:
-            stale_live_lab.append((fn, as_of, len(rows_of(LL, p))))
-        for r in rows_of(LL, p):
+            stale_live_lab.append((fn, as_of, len(snap_rows)))
+        for r in snap_rows:
             row = {
                 "agent": r["agent"], "hypothesis": r["hypothesis"], "family": r["family"],
                 "n": str(r["n"]), "dsr": str(r["dsr"]),
@@ -211,14 +240,50 @@ def load_rows():
     if undated_live_lab:
         # WARN ONLY, same as below: with no edge ts (or no as_of) staleness cannot be
         # checked, and the honest state is "unknown", never "0 stale".
-        print("WARN: no edge-round ts is available (%s), so %d live-lab row(s) in %d snapshot(s) "
+        if not edge_ts_known:
+            why = "no edge-round ts is available (edge_ts is empty)"
+        else:
+            # the real cause here is the missing as_of, so name the snapshot(s), not the edge ts
+            why = "%d live-lab snapshot(s) have no as_of date (%s)" % (
+                len(undated_live_lab), ", ".join(fn for fn, _, _ in undated_live_lab))
+        print("WARN: %s, so %d live-lab row(s) in %d snapshot(s) "
               "cannot be checked for staleness against the multiplicity denominator "
               "(edge max trials_total %d): %s - warn only, registry still built." % (
-                  ("edge_ts is empty" if not edge_ts_known else "a live-lab snapshot has no as_of"),
-                  undated_live_lab_rows, len(undated_live_lab), edge_max,
+                  why, undated_live_lab_rows, len(undated_live_lab), edge_max,
                   ", ".join("%s (%d row(s), as_of %s)" % (fn, n, d or "missing")
                             for fn, d, n in undated_live_lab)),
               file=sys.stderr)
+    # Several snapshots can carry the SAME as_of date (one file per extension run). Every one
+    # is ingested, and nothing de-duplicates them: rows have no stable key (H ids are reused
+    # across files), so dropping rows could silently lose a real trial. Say it instead.
+    dup_dates = []
+    by_date = collections.defaultdict(list)
+    for fn, as_of, keys in live_snapshots:
+        if as_of:
+            by_date[as_of].append((fn, keys))
+    for as_of in sorted(by_date):
+        group = by_date[as_of]
+        if len(group) < 2:
+            continue
+        seen = collections.Counter()
+        for _, keys in group:
+            for k in set(keys):
+                seen[k] += 1
+        extra = sum(c - 1 for c in seen.values() if c > 1)
+        dup_dates.append((as_of, [fn for fn, _ in group], extra))
+    dup_date_extra_rows = sum(extra for _, _, extra in dup_dates)
+    # A WARN only when same-date snapshots actually repeat rows (a possible double count).
+    # Several files per date is the normal shape (one per extension run) and warns about nothing.
+    dup_dates_with_repeats = [x for x in dup_dates if x[2] > 0]
+    if dup_dates_with_repeats:
+        print("WARN: %d date(s) carry more than one live-lab snapshot with REPEATED rows: %s - "
+              "every snapshot is ingested (%d row(s) repeat in another snapshot of the same date); "
+              "no snapshot is de-duplicated, because rows have no stable key - warn only, "
+              "registry still built." % (
+                  len(dup_dates_with_repeats),
+                  ", ".join("%s: %d file(s) (%s), %d repeated row(s)" % (
+                      d, len(fs), ", ".join(fs), extra) for d, fs, extra in dup_dates_with_repeats),
+                  dup_date_extra_rows), file=sys.stderr)
     if stale_live_lab:
         # WARN ONLY: newer live-lab trials are missing from the edge-round multiplicity
         # denominator (always the flattering direction), but the snapshot is a pinned input
@@ -232,9 +297,11 @@ def load_rows():
     counts = {"ledger_tested_cells": ledger_tested, "agent_tab_rows": agent_tabs_n,
               "registered_forward_rows": prereg_n, "edge_rounds_rows": len(er),
               "live_lab_rows": live_lab_ingest_n, "stale_live_lab_rows": stale_live_lab_rows,
-              "undated_live_lab_rows": undated_live_lab_rows}
+              "undated_live_lab_rows": undated_live_lab_rows,
+              "duplicate_date_extra_rows": dup_date_extra_rows}
     stale_info = {"edge_ts": edge_ts, "edge_ts_known": edge_ts_known, "edge_max": edge_max,
-                  "files": stale_live_lab, "undated_files": undated_live_lab}
+                  "files": stale_live_lab, "undated_files": undated_live_lab,
+                  "duplicate_dates": dup_dates, "ledger_is_snapshot": ledger_is_snapshot}
     return rows, counts, L, stale_info
 
 
@@ -255,7 +322,9 @@ def main(argv=None):
         p = os.path.join(INP, fn)
         inputs_meta[fn] = {"sha256_16": sha(p), "bytes": os.path.getsize(p)}
     inputs_meta["audit3_ledger.json"] = {"sha256_16": sha(LEDGER), "bytes": os.path.getsize(LEDGER),
-                                         "generated_at": L.get("generated_at")}
+                                         "generated_at": L.get("generated_at"),
+                                         "path": ledger_label(LEDGER),
+                                         "dated_snapshot": stale_info["ledger_is_snapshot"]}
     gen = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     out = {
         "schema": "fleet-trial-registry/v1",
@@ -447,6 +516,15 @@ def main(argv=None):
     md.append("- Staleness (warn only): the edge-harness snapshot's newest round ts is %s (max trials_total %d); "
               "%s. Nothing is dropped and the build does not fail." % (
                   stale_info["edge_ts"] or "none", stale_info["edge_max"], stale_txt))
+    md.append("- Ledger input: `%s` (%s)." % (
+                  inputs_meta["audit3_ledger.json"]["path"],
+                  "dated snapshot" if stale_info["ledger_is_snapshot"] else
+                  "LIVE ledger, because the dated snapshot is missing"))
+    if stale_info["duplicate_dates"]:
+        md.append("- Same-date snapshots (warn only): %s. Every snapshot is ingested and none is "
+                  "de-duplicated (rows have no stable key)." % (
+                      "; ".join("%s: %d file(s), %d repeated row(s)" % (d, len(fs), extra)
+                                for d, fs, extra in stale_info["duplicate_dates"])))
     md.append("- Rebuild: `python tools/trial_registry_build.py`.")
     md.append("")
     with open(OUT_MD, "w", encoding="utf-8", newline="\n") as fh:
