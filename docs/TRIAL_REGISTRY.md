@@ -1,6 +1,6 @@
 # Fleet trial registry (R6)
 
-Generated 2026-12-26T07:28:09Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (954 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
+Generated 2026-12-26T09:27:28Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (955 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
 
 Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED / INSUFFICIENT_DATA. Each row also keeps `raw_verdict` from its source in the JSON. `n/a` means the source did not report that field; nothing is estimated.
 
@@ -15,20 +15,20 @@ Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PA
 | agent_tabs | 8 |
 | audit3_ledger | 65 |
 | edge_rounds | 835 |
-| live_lab | 39 |
+| live_lab | 40 |
 | registered_forward | 3 |
-| **total** | **954** |
+| **total** | **955** |
 
 | verdict | rows |
 |---|---:|
 | PROVEN | 0 |
 | FORWARD | 2 |
-| NOT_PROVEN | 128 |
+| NOT_PROVEN | 129 |
 | KILLED | 757 |
 | PARKED | 0 |
 | INSUFFICIENT_DATA | 67 |
 
-`counts.live_lab_rows` in the JSON is the INGEST count: every row read from the dated `live_lab_trials_*.json` snapshots (43), whatever source group the row carries. The `live_lab` source group above holds 39 of them; the remaining 4 rows keep the singleton groups their snapshot rows carry (H116-H119: OMS-1 arena, OMS-1, FUT-1, XM-1) because their H ids collide with live-lab trials 116-119. So live_lab_rows = live_lab group rows + those rows, and both numbers are correct: they count different things.
+`counts.live_lab_rows` in the JSON is the INGEST count: every row read from the dated `live_lab_trials_*.json` snapshots (44), whatever source group the row carries. The `live_lab` source group above holds 40 of them; the remaining 4 rows keep the singleton groups their snapshot rows carry (H116-H119: OMS-1 arena, OMS-1, FUT-1, XM-1) because their H ids collide with live-lab trials 116-119. So live_lab_rows = live_lab group rows + those rows, and both numbers are correct: they count different things.
 
 Input snapshots (sha256[:16]):
 - `agent_tab_hypotheses_2026-12-15.json` 8e1a9a33928f7f4c (4664 bytes)
@@ -46,6 +46,7 @@ Input snapshots (sha256[:16]):
 - `live_lab_trials_2026-12-26_ext_H218.json` 4677f1785d5db12e (2364 bytes)
 - `live_lab_trials_2026-12-26_ext_H219-H221.json` fa0fe739efb54a8a (6055 bytes)
 - `live_lab_trials_2026-12-26_ext_H224.json` 075e3c11b8c4f4e9 (2593 bytes)
+- `live_lab_trials_2026-12-26_ext_H233.json` a8b8a6dcb8843651 (2281 bytes)
 - `registered_forward_2026-12-15.json` 0c79dc28dcede94e (2665 bytes)
 - `audit3_ledger.json` 33a6f3cc3d2b5a75 (747541 bytes)
 
@@ -191,6 +192,7 @@ Trials run by the live lab that the 2026-12-15 inputs do not carry, from the dat
 | H220 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 219 / H220: CRYPTO CROSS-SECTIONAL MOMENTUM TILT, 8 COINS, FULLY INVESTED: top coin 2/8, bottom 0, other six 1/8 each of BTC/ETH/ADA/SOL/DOGE/XRP/LTC/BCH by 28-day return, weekly, gross 1.0, zero parameters | CRYPTO:xs-momentum-tilt-8 | 2407 | n/a (not reported by source; gate-based verdict, 2 of 4 gates pass) | NOT_PROVEN | research/h220/h220_results.json (goldmine, sha256 48958da5081e974a6e7e820f507bc364d233567ea1fd3381163001458a101cf1; prereg research/h220/PREREG_H220.md sha256 00855958cc3b7e1a0bf7ffd56cbfc9dd5a361bb5ff1347896307bca5e74eb0db); book net SR +1.0247 vs EW 8-coin basket +0.9615; gates (a) PASS, (b) FAIL, (c) FAIL, (d) PASS; verify_h220 25/25 OK (0 mismatches); OOS 2407 bars 2020-05-11..2026-12-12 | Live-lab trial 219 (Koda-Trader, 2026-12-26). FAIL 2 of 4 gates (a, d PASS; b, c FAIL) -> raw_verdict FAIL. ID/COUNTER: id H220, counter N=219 - never derive N from an id. FAMILY: CRYPTO:xs-momentum-tilt-8 (queue item 101, amended before sealing to data_proof because the data/ 8-coin grid was 1,812 bars, below the 2,000-bar power floor). AMENDMENT AFTER THE FIRST PUBLICATION: the H220 COMS note and livelab section said 'OOS 2,407 bars (no IS split)' and 'data starts 2020-04-10, so no in-sample split'; that is wrong - the panel starts 2020-05-11, which is after 2018-01-01, so all 2,407 panel bars are out-of-sample and the 31 common-grid bars 2020-04-10..2020-05-10 (2,439 grid bars - 2,407 panel bars - 1) are the 28-bar lookback warm-up, not in-sample. The IS count in h220_results.json is is_bars 0, which is correct; only the prose was wrong. Kill rule fires: family closes, no variant queued. Paper only, nothing promoted. |
 | H221 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 220 / H221: ETF CROSS-SECTIONAL MOMENTUM TILT, 27 ETFs, FULLY INVESTED: top 3 at 2/27, bottom 3 at 0, other 21 at 1/27 by 126-day return, monthly, gross 1.0, zero parameters | ETF:xs-momentum-tilt-27 | 2249 | n/a (not reported by source; gate-based verdict, 1 of 4 gates pass) | NOT_PROVEN | research/h221/h221_results.json (goldmine, sha256 00d36cf581a47a7c1beef7ce21a72e473dba2661478d4a3b1726f4775b46d962; prereg research/h221/PREREG_H221.md sha256 a3bd802590dd775f9f03336e507402334980cacd6ed2c45bf601488177286c03); book net SR +0.7714 vs EW 27-ETF basket +0.7541; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify_h221 25/25 OK (0 mismatches); OOS 2249 bars 2018-01-02..2026-12-11 | Live-lab trial 220 (Koda-Trader, 2026-12-26). FAIL 1 of 4 gates (only a PASS; b, c, d FAIL) -> raw_verdict FAIL. ID/COUNTER: id H221, counter N=220 - never derive N from an id. FAMILY: ETF:xs-momentum-tilt-27 (queue item 102), first breadth test of the same-exposure tilt on a 27-ETF cross-asset roster (data_deep; no adjclose column, close used as is - declared limitation). Kill rule fires: family closes, no variant queued. Paper only, nothing promoted. Note the placebo gate (d) fails here too, which did not happen in H219/H220. |
 | H224 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 223 / H224: RESIDUAL MOMENTUM, WIDE ROSTER: top 20 of ~198 US large caps by 252-day beta-adjusted residual return, equal weight, monthly, long-only, always invested, zero parameters | EQUITY:xs-residual-momentum-wide | 2254 | n/a (not reported by source; gate-based verdict, 3 of 4 gates pass) | NOT_PROVEN | research/h224/h224_results.json (goldmine, sha256 974c2fa0dcc1224586e631d9b7dcc427b4734d4f834377182112fee7351155fd; prereg research/h224/PREREG_H224.md sha256 6a12576ed3e60615ebfbcbff347feb071143b724dfd9e3c11e118558661ea405); book net SR +0.8972 vs EW roster basket +0.7939; gates (a) PASS, (b) FAIL, (c) PASS, (d) PASS; verify_h224 23/23 OK (0 mismatches); OOS 2254 bars 2018-01-02..2026-12-18 | Live-lab trial 223 (Koda-Trader, 2026-12-26). FAIL 3 of 4 gates (a, c, d PASS; b FAIL) -> raw_verdict FAIL. ID/COUNTER: id H224, counter N=223 (H224 is one above trial 223 since trial 217 = H218 after the H217 renumber) - never derive N from an id. FAMILY: EQUITY:xs-residual-momentum-wide, a new family (new signal on the data_eq_wide 198-name roster: 252-day residual return after removing each stock's beta to the roster's equal-weight market proxy). Distinct from H203 (same roster, RAW 12-1 momentum, FAIL 2 of 4, standing DO NOT RE-TEST on raw momentum), H210 (1-month reversal), H211 (inverse-vol weighting), H213 (BAB neutral). Kill rule fires: family tested once and closes, no variant queued. Paper only, nothing promoted. Survivorship caveat as in H203/H210/H211/H213: data_eq_wide is today's S&P 500 members that were in the index in 2004, not point-in-time. |
+| H233 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 232 / H233: WIDE-ROSTER TURN-OF-MONTH, LONG-ONLY WITH CASH, FULLY INVESTED IN THE WINDOW: hold the 198-name roster equal weight for the first 3 trading days of each month, cash otherwise, monthly, gross 0-1, zero parameters | EQUITY:tom-wide | 2254 | n/a (not reported by source; gate-based verdict, 0 of 4 gates pass) | NOT_PROVEN | research/h233/h233_results.json (goldmine, sha256 3314ee793fd43afdb8f6e67563846c76990c44c4069d82fcd0668362dfceb011; prereg research/h233/PREREG_H233.md sha256 fec30d6eda99a4d9c00c4bbd0df28a98626afd35848040b32dc089cec03526bf); book net SR +0.4759 vs EW roster basket +0.7941; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h233 30/30 OK (0 mismatches); OOS 2254 bars 2018-01-02..2026-12-18 | Live-lab trial 232 (Koda-Trader, 2026-12-26). FAIL 0 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H233, counter N=232 (one above since trial 217 = H218) - never derive N from an id. FAMILY: EQUITY:tom-wide, a new family (H1 tested the turn-of-month window on the five class baskets: no class beat buy-and-hold). Kill rule fires: family tested once and closes, no variant queued. Paper only, nothing promoted. Survivorship caveat as with every data_eq_wide arm (the roster is today's large caps). |
 
 ## Edge-harness rounds (hash-chained trial registry)
 
