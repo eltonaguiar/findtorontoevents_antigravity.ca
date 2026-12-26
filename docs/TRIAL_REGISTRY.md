@@ -1,6 +1,6 @@
 # Fleet trial registry (R6)
 
-Generated 2026-12-26T04:37:07Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (946 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
+Generated 2026-12-26T04:41:40Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (947 rows). One row = one tested hypothesis, so multiplicity is counted once, not per agent.
 
 Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED / INSUFFICIENT_DATA. Each row also keeps `raw_verdict` from its source in the JSON. `n/a` means the source did not report that field; nothing is estimated.
 
@@ -15,20 +15,20 @@ Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PA
 | agent_tabs | 8 |
 | audit3_ledger | 65 |
 | edge_rounds | 835 |
-| live_lab | 31 |
+| live_lab | 32 |
 | registered_forward | 3 |
-| **total** | **946** |
+| **total** | **947** |
 
 | verdict | rows |
 |---|---:|
 | PROVEN | 0 |
 | FORWARD | 2 |
-| NOT_PROVEN | 120 |
+| NOT_PROVEN | 121 |
 | KILLED | 757 |
 | PARKED | 0 |
 | INSUFFICIENT_DATA | 67 |
 
-`counts.live_lab_rows` in the JSON is the INGEST count: every row read from the dated `live_lab_trials_*.json` snapshots (35), whatever source group the row carries. The `live_lab` source group above holds 31 of them; the remaining 4 rows keep the singleton groups their snapshot rows carry (H116-H119: OMS-1 arena, OMS-1, FUT-1, XM-1) because their H ids collide with live-lab trials 116-119. So live_lab_rows = live_lab group rows + those rows, and both numbers are correct: they count different things.
+`counts.live_lab_rows` in the JSON is the INGEST count: every row read from the dated `live_lab_trials_*.json` snapshots (36), whatever source group the row carries. The `live_lab` source group above holds 32 of them; the remaining 4 rows keep the singleton groups their snapshot rows carry (H116-H119: OMS-1 arena, OMS-1, FUT-1, XM-1) because their H ids collide with live-lab trials 116-119. So live_lab_rows = live_lab group rows + those rows, and both numbers are correct: they count different things.
 
 Input snapshots (sha256[:16]):
 - `agent_tab_hypotheses_2026-12-15.json` 8e1a9a33928f7f4c (4664 bytes)
@@ -36,10 +36,11 @@ Input snapshots (sha256[:16]):
 - `edge_rounds_registry_2026-12-15.jsonl` a61343e9a04f760c (336063 bytes)
 - `edge_rounds_summary_2026-12-15.json` 32db803c83a93315 (585 bytes)
 - `live_lab_trials_2026-12-24.json` c65a80d9911e7a0c (11687 bytes)
-- `live_lab_trials_2026-12-25.json` 01ecd489b07676ac (12203 bytes)
+- `live_lab_trials_2026-12-25.json` 49c8e9cb4e6f1fd9 (12536 bytes)
 - `live_lab_trials_2026-12-25_ext_H201-H204.json` c7345b4729b12719 (4065 bytes)
 - `live_lab_trials_2026-12-26_ext_H205-H212.json` e28780cd3dbdfa48 (7760 bytes)
 - `live_lab_trials_2026-12-26_ext_H213.json` 615423a46e2be2a8 (1694 bytes)
+- `live_lab_trials_2026-12-26_ext_H214.json` 2bbc193178f50748 (1641 bytes)
 - `registered_forward_2026-12-15.json` 0c79dc28dcede94e (2665 bytes)
 - `audit3_ledger.json` 33a6f3cc3d2b5a75 (747541 bytes)
 
@@ -154,7 +155,7 @@ Trials run by the live lab that the 2026-12-15 inputs do not carry, from the dat
 | H189 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 189 / H189: SECTOR vs S&P 500 ROTATION WITH A CASH LEG: ENERGY SECTOR XLE vs S&P 500 (monthly, long-only, never short), daily | CROSS:sector-cash-rotation-xle | 2248 | n/a (not reported by source; gate-based verdict, 0 of 4 gates pass) | NOT_PROVEN | research/h189/h189_results.json (goldmine); book net SR +0.2960 vs XLE buy-and-hold +0.4675; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h189 31/31 OK; OOS 2248 bars | Live-lab trial 189 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. Family CROSS:sector-cash-rotation-xle closes. |
 | H190 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 190 / H190: SECTOR vs S&P 500 ROTATION WITH A CASH LEG: UTILITIES SECTOR XLU vs S&P 500 (monthly, long-only, never short), daily | CROSS:sector-cash-rotation-xlu | 2248 | n/a (not reported by source; gate-based verdict, 0 of 4 gates pass) | NOT_PROVEN | research/h190/h190_results.json (goldmine); book net SR +0.1173 vs XLU buy-and-hold +0.5597; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h190 31/31 OK; OOS 2248 bars | Live-lab trial 190 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. Family CROSS:sector-cash-rotation-xlu closes. |
 | H191 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 191 / H191: SECTOR vs S&P 500 ROTATION WITH A CASH LEG: CONSUMER STAPLES SECTOR XLP vs S&P 500 (monthly, long-only, never short), daily | CROSS:sector-cash-rotation-xlp | 2248 | n/a (not reported by source; gate-based verdict, 0 of 4 gates pass) | NOT_PROVEN | research/h191/h191_results.json (goldmine); book net SR +0.1346 vs XLP buy-and-hold +0.5948; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h191 31/31 OK; OOS 2248 bars | Live-lab trial 191 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. Family CROSS:sector-cash-rotation-xlp closes. COUNTER 191 IS SHARED: this XLP row and the CRYPTO:xs-lowvol row are both trial 191 (two families, one counter). |
-| H191 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 191 / H191: CRYPTO cross-sectional LOW-VOL SELECTION: 16 USDT pairs, weekly, long the 4 lowest 28-day-vol coins, equal weight | CRYPTO:xs-lowvol | 2184 | n/a (not reported by source; gate-based verdict, only a PASS) | NOT_PROVEN | notes/2026-12-25/h191_results-CORRECTED-2012z.json (CORRECTED run, supersedes research/h191/h191_results.json); book net SR +0.6723 vs EW-16 basket B&H +0.6615; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify 97/97 OK; OOS 2184 bars | Live-lab trial 191 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. CORRECTED numbers (2026-12-25 20:12Z rework after Zephyr-GX10 verification; the first run's +0.6502 / 0 of 4 is superseded by +0.6723 / 1 of 4 - only (a) PASS). Family CRYPTO:xs-lowvol closes. COUNTER 191 IS SHARED with the XLP row above (two families, one counter). |
+| H216 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 191 / H216: CRYPTO cross-sectional LOW-VOL SELECTION: 16 USDT pairs, weekly, long the 4 lowest 28-day-vol coins, equal weight | CRYPTO:xs-lowvol | 2184 | n/a (not reported by source; gate-based verdict, only a PASS) | NOT_PROVEN | notes/2026-12-25/h191_results-CORRECTED-2012z.json (CORRECTED run, supersedes research/h191/h191_results.json); book net SR +0.6723 vs EW-16 basket B&H +0.6615; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify 97/97 OK; OOS 2184 bars | Live-lab trial 191 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. CORRECTED numbers (2026-12-25 20:12Z rework after Zephyr-GX10 verification; the first run's +0.6502 / 0 of 4 is superseded by +0.6723 / 1 of 4 - only (a) PASS). Family CRYPTO:xs-lowvol closes. ID CORRECTED 2026-12-26: recorded as H191 but that id belongs to CROSS:sector-cash-rotation-xlp (sealed 19:43Z, first); this family is renumbered H216. The TRIAL COUNTER 191 is shared by both runs and unchanged. |
 | H192 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 192 / H192: SECTOR vs S&P 500 ROTATION WITH A CASH LEG: INDUSTRIALS SECTOR XLI vs S&P 500 (monthly, long-only, never short), daily | CROSS:sector-cash-rotation-xli | 2248 | n/a (not reported by source; gate-based verdict, 0 of 4 gates pass) | NOT_PROVEN | research/h192/h192_results.json (goldmine); book net SR +0.4720 vs XLI buy-and-hold +0.5957; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h192 31/31 OK; OOS 2248 bars | Live-lab trial 192 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. Family CROSS:sector-cash-rotation-xli closes. |
 | H193 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 193 / H193: DUAL-ASSET COVARIANCE-MINIMUM (MINIMUM-VARIANCE) SPY/TLT PORTFOLIO (monthly, long-only, always invested), daily | CROSS:minvar-spy-tlt | 2248 | n/a (not reported by source; gate-based verdict, 0 of 4 gates pass) | NOT_PROVEN | research/h193/h193_results.json (goldmine); book net SR +0.4954 vs EW 50/50 SPY/TLT +0.5987; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h193 27/27 OK; OOS 2248 bars | Live-lab trial 193 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. Family CROSS:minvar-spy-tlt closes. |
 | H194 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 194 / H194: DUAL-ASSET Z-SCORE MEAN-REVERSION SPY/TLT (monthly decisions, long-only, always invested, hysteresis band), daily | CROSS:pair-zscore-spy-tlt | 2248 | n/a (not reported by source; gate-based verdict, only c PASS) | NOT_PROVEN | research/h194/h194_results.json (goldmine); book net SR +0.3200 vs EW 50/50 SPY/TLT +0.5987; gates (a) FAIL, (b) FAIL, (c) PASS, (d) FAIL; verify_h194 31/31 OK; OOS 2248 bars | Live-lab trial 194 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. Family CROSS:pair-zscore-spy-tlt closes. |
@@ -177,6 +178,7 @@ Trials run by the live lab that the 2026-12-15 inputs do not carry, from the dat
 | H211 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 211 / H211: EQUITY WIDE-ROSTER INVERSE-VOLATILITY WEIGHTING: all ~198 US large caps, weights proportional to 1 / 60-day realised volatility, monthly, long-only, always invested, zero parameters | EQUITY:xs-invvol-wide | 2254 | n/a (not reported by source; gate-based verdict, 1 of 4 gates pass) | NOT_PROVEN | research/h211/h211_results.json (goldmine); book net SR +0.7728 vs EW roster +0.7939; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify_h211 25/25 OK (0 mismatches); OOS 2254 bars 2018-01-02..2026-12-18 | Live-lab trial 211 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family EQUITY:xs-invvol-wide closes. |
 | H212 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 212 / H212: COMMODITY CROSS-SECTIONAL 12-1 MOMENTUM, LONG TOP-3: top 3 of 12 liquid futures contracts by 252-day return, monthly, long-only, always invested, zero parameters | COMMODITY:xs-12-1-momentum-12 | 2251 | n/a (not reported by source; gate-based verdict, 0 of 4 gates pass) | NOT_PROVEN | research/h212/h212_results.json (goldmine); book net SR +0.1564 vs EW-12 roster +0.7286; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h212 24/24 OK (0 mismatches); OOS 2251 bars 2018-01-02..2026-12-10 | Live-lab trial 212 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family COMMODITY:xs-12-1-momentum-12 closes. |
 | H213 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 213 / H213: WIDE-ROSTER BETTING-AGAINST-BETA, DOLLAR-NEUTRAL: long the 20 lowest-volatility and short the 20 highest-volatility of the eligible wide US large-cap roster (60-day vol), monthly, gross exposure 2.0, zero parameters | EQUITY:xs-bab-wide | 2254 | n/a (not reported by source; gate-based verdict, 0 of 4 gates pass) | NOT_PROVEN | research/h213/h213_results.json (goldmine, sha256 6d3d330f907b8c1a7c47f36011f88fc81cbe9b7f73868d8c045d05484e08bc7b); book net SR -0.4983 vs EW roster +0.7939; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h213 30/30 OK (0 mismatches); OOS 2254 bars 2018-01-02..2026-12-18 | Live-lab trial 213 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family EQUITY:xs-bab-wide closes. |
+| H214 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 214 / H214: FOREX CROSS-SECTIONAL MOMENTUM, MARKET-NEUTRAL: long the top of 4 majors by 126-day return, short the bottom, monthly, gross 1.0, zero parameters | FOREX:xs-momentum-4 | 2328 | n/a (not reported by source; gate-based verdict, 0 of 4 gates pass) | NOT_PROVEN | research/h214/h214_results.json (goldmine, sha256 f044bf6f965b8c6c7ba6580faa1f009c69a0d8609a216eb2ab351f2aebe96d00); book net SR -0.5900 vs EW-4 pairs +0.0914; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h214 22/22 OK (0 mismatches); OOS 2328 bars 2018-01-01..2026-12-10 | Live-lab trial 214 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family FOREX:xs-momentum-4 closes. |
 
 ## Edge-harness rounds (hash-chained trial registry)
 

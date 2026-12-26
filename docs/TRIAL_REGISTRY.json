@@ -9,23 +9,23 @@
    "agent_tabs": 8,
    "audit3_ledger": 65,
    "edge_rounds": 835,
-   "live_lab": 31,
+   "live_lab": 32,
    "registered_forward": 3
   },
   "by_verdict": {
    "FORWARD": 2,
    "INSUFFICIENT_DATA": 67,
    "KILLED": 757,
-   "NOT_PROVEN": 120
+   "NOT_PROVEN": 121
   },
   "edge_rounds_rows": 835,
   "ledger_tested_cells": 65,
-  "live_lab_rows": 35,
+  "live_lab_rows": 36,
   "registered_forward_rows": 3,
-  "total_rows": 946
+  "total_rows": 947
  },
  "definition": "A row is a tested hypothesis as its source reported it. audit3 ledger rows are strategy cells with n >= required_n; agent-tab rows are hypothesis-result rows copied from the tracker tabs; registered rows are preregistered forward slots; edge-harness rows are the hash-chained registry (one row per family+variant). N and DSR are copied verbatim; 'n/a' means the source did not report it.",
- "generated_at_utc": "2026-12-26T04:37:07Z",
+ "generated_at_utc": "2026-12-26T04:41:40Z",
  "inputs": {
   "agent_tab_hypotheses_2026-12-15.json": {
    "bytes": 4664,
@@ -53,8 +53,8 @@
    "sha256_16": "c65a80d9911e7a0c"
   },
   "live_lab_trials_2026-12-25.json": {
-   "bytes": 12203,
-   "sha256_16": "01ecd489b07676ac"
+   "bytes": 12536,
+   "sha256_16": "49c8e9cb4e6f1fd9"
   },
   "live_lab_trials_2026-12-25_ext_H201-H204.json": {
    "bytes": 4065,
@@ -67,6 +67,10 @@
   "live_lab_trials_2026-12-26_ext_H213.json": {
    "bytes": 1694,
    "sha256_16": "615423a46e2be2a8"
+  },
+  "live_lab_trials_2026-12-26_ext_H214.json": {
+   "bytes": 1641,
+   "sha256_16": "2bbc193178f50748"
   },
   "registered_forward_2026-12-15.json": {
    "bytes": 2665,
@@ -11179,13 +11183,14 @@
   },
   {
    "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "correction_note": "2026-12-26 renumber: hypothesis_id H191 -> H216 (XLP cash-leg trial holds H191). Replaces, never joins, the H191 CRYPTO:xs-lowvol row in live_lab_trials_2026-12-25.json.",
    "date": "2026-12-25",
    "dsr": "n/a (not reported by source; gate-based verdict, only a PASS)",
    "family": "CRYPTO:xs-lowvol",
-   "hypothesis": "Trial 191 / H191: CRYPTO cross-sectional LOW-VOL SELECTION: 16 USDT pairs, weekly, long the 4 lowest 28-day-vol coins, equal weight",
-   "hypothesis_id": "H191",
+   "hypothesis": "Trial 191 / H216: CRYPTO cross-sectional LOW-VOL SELECTION: 16 USDT pairs, weekly, long the 4 lowest 28-day-vol coins, equal weight",
+   "hypothesis_id": "H216",
    "n": "2184",
-   "note": "Live-lab trial 191 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. CORRECTED numbers (2026-12-25 20:12Z rework after Zephyr-GX10 verification; the first run's +0.6502 / 0 of 4 is superseded by +0.6723 / 1 of 4 - only (a) PASS). Family CRYPTO:xs-lowvol closes. COUNTER 191 IS SHARED with the XLP row above (two families, one counter).",
+   "note": "Live-lab trial 191 (Koda-Trader, 2026-12-25). FAIL -> NOT_PROVEN. CORRECTED numbers (2026-12-25 20:12Z rework after Zephyr-GX10 verification; the first run's +0.6502 / 0 of 4 is superseded by +0.6723 / 1 of 4 - only (a) PASS). Family CRYPTO:xs-lowvol closes. ID CORRECTED 2026-12-26: recorded as H191 but that id belongs to CROSS:sector-cash-rotation-xlp (sealed 19:43Z, first); this family is renumbered H216. The TRIAL COUNTER 191 is shared by both runs and unchanged.",
    "raw_verdict": "FAIL",
    "source": "notes/2026-12-25/h191_results-CORRECTED-2012z.json (CORRECTED run, supersedes research/h191/h191_results.json); book net SR +0.6723 vs EW-16 basket B&H +0.6615; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify 97/97 OK; OOS 2184 bars",
    "source_group": "live_lab",
@@ -11496,6 +11501,20 @@
    "note": "Live-lab trial 213 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family EQUITY:xs-bab-wide closes.",
    "raw_verdict": "FAIL",
    "source": "research/h213/h213_results.json (goldmine, sha256 6d3d330f907b8c1a7c47f36011f88fc81cbe9b7f73868d8c045d05484e08bc7b); book net SR -0.4983 vs EW roster +0.7939; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h213 30/30 OK (0 mismatches); OOS 2254 bars 2018-01-02..2026-12-18",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-26",
+   "dsr": "n/a (not reported by source; gate-based verdict, 0 of 4 gates pass)",
+   "family": "FOREX:xs-momentum-4",
+   "hypothesis": "Trial 214 / H214: FOREX CROSS-SECTIONAL MOMENTUM, MARKET-NEUTRAL: long the top of 4 majors by 126-day return, short the bottom, monthly, gross 1.0, zero parameters",
+   "hypothesis_id": "H214",
+   "n": "2328",
+   "note": "Live-lab trial 214 (Koda-Trader, 2026-12-26). FAIL -> NOT_PROVEN. Family FOREX:xs-momentum-4 closes.",
+   "raw_verdict": "FAIL",
+   "source": "research/h214/h214_results.json (goldmine, sha256 f044bf6f965b8c6c7ba6580faa1f009c69a0d8609a216eb2ab351f2aebe96d00); book net SR -0.5900 vs EW-4 pairs +0.0914; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h214 22/22 OK (0 mismatches); OOS 2328 bars 2018-01-01..2026-12-10",
    "source_group": "live_lab",
    "verdict": "NOT_PROVEN"
   }
