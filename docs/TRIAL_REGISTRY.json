@@ -9,23 +9,23 @@
    "agent_tabs": 8,
    "audit3_ledger": 65,
    "edge_rounds": 835,
-   "live_lab": 38,
+   "live_lab": 39,
    "registered_forward": 3
   },
   "by_verdict": {
    "FORWARD": 2,
    "INSUFFICIENT_DATA": 67,
    "KILLED": 757,
-   "NOT_PROVEN": 127
+   "NOT_PROVEN": 128
   },
   "edge_rounds_rows": 835,
   "ledger_tested_cells": 65,
-  "live_lab_rows": 42,
+  "live_lab_rows": 43,
   "registered_forward_rows": 3,
-  "total_rows": 953
+  "total_rows": 954
  },
  "definition": "A row is a tested hypothesis as its source reported it. audit3 ledger rows are strategy cells with n >= required_n; agent-tab rows are hypothesis-result rows copied from the tracker tabs; registered rows are preregistered forward slots; edge-harness rows are the hash-chained registry (one row per family+variant). N and DSR are copied verbatim; 'n/a' means the source did not report it.",
- "generated_at_utc": "2026-12-26T05:54:54Z",
+ "generated_at_utc": "2026-12-26T06:19:36Z",
  "inputs": {
   "agent_tab_hypotheses_2026-12-15.json": {
    "bytes": 4664,
@@ -87,6 +87,10 @@
   "live_lab_trials_2026-12-26_ext_H219-H221.json": {
    "bytes": 6055,
    "sha256_16": "fa0fe739efb54a8a"
+  },
+  "live_lab_trials_2026-12-26_ext_H224.json": {
+   "bytes": 2593,
+   "sha256_16": "075e3c11b8c4f4e9"
   },
   "registered_forward_2026-12-15.json": {
    "bytes": 2665,
@@ -11615,6 +11619,20 @@
    "note": "Live-lab trial 220 (Koda-Trader, 2026-12-26). FAIL 1 of 4 gates (only a PASS; b, c, d FAIL) -> raw_verdict FAIL. ID/COUNTER: id H221, counter N=220 - never derive N from an id. FAMILY: ETF:xs-momentum-tilt-27 (queue item 102), first breadth test of the same-exposure tilt on a 27-ETF cross-asset roster (data_deep; no adjclose column, close used as is - declared limitation). Kill rule fires: family closes, no variant queued. Paper only, nothing promoted. Note the placebo gate (d) fails here too, which did not happen in H219/H220.",
    "raw_verdict": "FAIL",
    "source": "research/h221/h221_results.json (goldmine, sha256 00d36cf581a47a7c1beef7ce21a72e473dba2661478d4a3b1726f4775b46d962; prereg research/h221/PREREG_H221.md sha256 a3bd802590dd775f9f03336e507402334980cacd6ed2c45bf601488177286c03); book net SR +0.7714 vs EW 27-ETF basket +0.7541; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify_h221 25/25 OK (0 mismatches); OOS 2249 bars 2018-01-02..2026-12-11",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-26",
+   "dsr": "n/a (not reported by source; gate-based verdict, 3 of 4 gates pass)",
+   "family": "EQUITY:xs-residual-momentum-wide",
+   "hypothesis": "Trial 223 / H224: RESIDUAL MOMENTUM, WIDE ROSTER: top 20 of ~198 US large caps by 252-day beta-adjusted residual return, equal weight, monthly, long-only, always invested, zero parameters",
+   "hypothesis_id": "H224",
+   "n": "2254",
+   "note": "Live-lab trial 223 (Koda-Trader, 2026-12-26). FAIL 3 of 4 gates (a, c, d PASS; b FAIL) -> raw_verdict FAIL. ID/COUNTER: id H224, counter N=223 (H224 is one above trial 223 since trial 217 = H218 after the H217 renumber) - never derive N from an id. FAMILY: EQUITY:xs-residual-momentum-wide, a new family (new signal on the data_eq_wide 198-name roster: 252-day residual return after removing each stock's beta to the roster's equal-weight market proxy). Distinct from H203 (same roster, RAW 12-1 momentum, FAIL 2 of 4, standing DO NOT RE-TEST on raw momentum), H210 (1-month reversal), H211 (inverse-vol weighting), H213 (BAB neutral). Kill rule fires: family tested once and closes, no variant queued. Paper only, nothing promoted. Survivorship caveat as in H203/H210/H211/H213: data_eq_wide is today's S&P 500 members that were in the index in 2004, not point-in-time.",
+   "raw_verdict": "FAIL",
+   "source": "research/h224/h224_results.json (goldmine, sha256 974c2fa0dcc1224586e631d9b7dcc427b4734d4f834377182112fee7351155fd; prereg research/h224/PREREG_H224.md sha256 6a12576ed3e60615ebfbcbff347feb071143b724dfd9e3c11e118558661ea405); book net SR +0.8972 vs EW roster basket +0.7939; gates (a) PASS, (b) FAIL, (c) PASS, (d) PASS; verify_h224 23/23 OK (0 mismatches); OOS 2254 bars 2018-01-02..2026-12-18",
    "source_group": "live_lab",
    "verdict": "NOT_PROVEN"
   }
