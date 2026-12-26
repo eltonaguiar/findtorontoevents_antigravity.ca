@@ -229,15 +229,15 @@ def test_all_fail_no_snapshot_returns_empty(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Tests 10-13: funding rates are normalized to 8h before thresholding
+# Tests 10-15: funding rates are normalized to 8h before thresholding
 # ---------------------------------------------------------------------------
-def _scan_with(session, tmp_path, monkeypatch):
+def _scan_with(session, tmp_path, monkeypatch, history=()):
     """Run scan_funding_rate_arb against a fake session; return picks by symbol."""
     monkeypatch.setattr(fra, "OUTPUT_FILE", str(tmp_path / "funding_rate_picks.json"))
     monkeypatch.setattr(fra, "FETCH_FAILED", False)
     monkeypatch.setattr(fra.requests, "Session", lambda: session)
     monkeypatch.setattr(fra, "_fetch_spot_price", lambda _s, symbol: {"A4HUSDT": 10.0, "A8HUSDT": 20.0, "A1HUSDT": 1.0}.get(symbol))
-    monkeypatch.setattr(fra, "_fetch_funding_rate_history", lambda *_a, **_k: [])
+    monkeypatch.setattr(fra, "_fetch_funding_rate_history", lambda *_a, **_k: list(history))
     monkeypatch.setattr(fra.time, "sleep", lambda _s: None)
     picks = fra.scan_funding_rate_arb(verbose=False)
     return {p["symbol"]: p for p in picks}
@@ -299,6 +299,34 @@ def test_funding_info_failure_defaults_to_8h(tmp_path, monkeypatch):
     picks = _scan_with(session, tmp_path, monkeypatch)
     assert picks["A8HUSDT"]["funding_interval_hours"] == 8
     assert picks["A8HUSDT"]["funding_rate_8h"] == pytest.approx(-0.1)
+
+
+def test_4h_history_rows_normalized_before_consecutive_extreme(tmp_path, monkeypatch):
+    """History rows are per-period too: 0.0004/4h is 0.0008/8h, i.e. extreme.
+
+    Pre-fix each history row's raw rate was compared to the 8h threshold, so a
+    4h symbol's history was under-read 2x and consecutive_extreme stayed 0.
+    """
+    session = _premium_session(
+        [{"symbol": "A4HUSDT", "lastFundingRate": "-0.0006", "markPrice": "10"}],
+        funding_info=[{"symbol": "A4HUSDT", "fundingIntervalHours": 4}],
+    )
+    history = [{"fundingRate": "0.0004", "fundingTime": 1}] * 5
+    picks = _scan_with(session, tmp_path, monkeypatch, history=history)
+    assert picks["A4HUSDT"]["consecutive_extreme_periods"] == 5
+    # base confidence 0.0006*2*500 = 0.60, boosted +0.05 for >= 3 extreme periods
+    assert picks["A4HUSDT"]["confidence"] == pytest.approx(0.65)
+
+
+def test_8h_history_rows_compare_unchanged(tmp_path, monkeypatch):
+    """An 8h symbol's history keeps its old reading: 0.0004/8h is not extreme."""
+    session = _premium_session(
+        [{"symbol": "A8HUSDT", "lastFundingRate": "-0.001", "markPrice": "20"}],
+        funding_info=[{"symbol": "A8HUSDT", "fundingIntervalHours": 8}],
+    )
+    history = [{"fundingRate": "0.0004"}] * 5
+    picks = _scan_with(session, tmp_path, monkeypatch, history=history)
+    assert picks["A8HUSDT"]["consecutive_extreme_periods"] == 0
 
 
 def test_bybit_interval_hour_used_without_funding_info_call():

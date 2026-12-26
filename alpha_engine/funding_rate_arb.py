@@ -457,7 +457,11 @@ def scan_funding_rate_arb(verbose: bool = True) -> list[dict]:
                     h_rate = float(h.get("fundingRate", 0))
                 except (ValueError, TypeError):
                     break
-                if abs(h_rate) >= MIN_FUNDING_THRESHOLD:
+                # History rows are per-period too: normalize with the row's own
+                # interval when it carries one, else the symbol interval already
+                # resolved for the current rate, before the 8h threshold.
+                h_interval = _interval_from_item(h) or funding_interval_h
+                if abs(_normalize_to_8h(h_rate, h_interval)) >= MIN_FUNDING_THRESHOLD:
                     consecutive_extreme += 1
                 else:
                     break
