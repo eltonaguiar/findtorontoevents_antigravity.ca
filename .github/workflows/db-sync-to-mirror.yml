@@ -374,6 +374,29 @@ jobs:
           # the 90-minute job cap (runs 252/253 died at 45m inside the old step: Upload and
           # Import were skipped and the conclusion was `cancelled`, which fires no alert).
           python3 tools/db_mirror_export.py --budget-s 2400
+          # 2026-12-25: the export exits 0 as long as ONE database was written
+          # (tools/db_mirror_export.py returns 1 only when exported == 0), so a PARTIAL
+          # export went straight to Upload and Import: run 51744465525 (07:05Z) exported
+          # *_stocks with 306 failed tables ("MySQL Connection not available") and run
+          # 51754598012 imported 6 of 7. The always() Summary only turns red AFTER the
+          # mirror has been rewritten, which is too late. Refuse to upload anything
+          # unless every database exported cleanly; the dumps stay in /tmp/db_sync.
+          if [ ! -f /tmp/db_sync_status.json ]; then
+            echo "::error title=db-sync export::no export status was recorded - the export step died before writing it. Refusing to mirror."
+            exit 1
+          fi
+          python3 - <<'STATUSEOF'
+          import json, sys
+          s = json.load(open('/tmp/db_sync_status.json'))
+          errs = s.get('errors') or []
+          if errs or s['exported'] < s['total']:
+              print("::error title=db-sync partial::exported %d/%d database(s) with %d error(s) - refusing to upload a partial mirror"
+                    % (s['exported'], s['total'], len(errs)))
+              for e in errs[:10]:
+                  print("  - " + e)
+              sys.exit(1)
+          print(" Export complete: %d/%d databases" % (s['exported'], s['total']))
+          STATUSEOF
 
       #  Upload dumps to target via FTP (avoids HTTP 413 body limit) 
       - name: Upload dumps to torontoevent.net via FTP
