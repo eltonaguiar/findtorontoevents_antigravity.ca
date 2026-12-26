@@ -460,11 +460,28 @@ for attempt in $(seq 1 $MAX_RETRIES); do
     # generated_at 16:30:58Z / 106,791 fills back to 14:16:30Z / 106,790 and dropped
     # instrument_coverage. Restore the remote family and amend, so a stale checkout
     # cannot revert the board. A legitimately regenerated hub is NEWER and untouched.
+    #
+    # 2026-12-26: also passes the whole-file publishers staged in this commit, so a
+    # stale checkout cannot resurrect rows main already deleted (measured 2026-12-24:
+    # commit 51f8bef9671c brought back 26 deleted atr_percentile_gate_scanner rows and
+    # dropped 19 another producer had just added). Only a RESURRECTION is refused -
+    # a push that closes or prunes rows is routine (see row_set_reversion_for_push).
     if [ -f tools/hub_vintage_guard.py ]; then
         _hg_py=$(_hub_guard_python || true)
         if [ -n "$_hg_py" ]; then
-            if ! "$_hg_py" tools/hub_vintage_guard.py --ref "origin/${TARGET_BRANCH}"; then
-                echo "::error::hub vintage guard failed (unreadable hub); refusing to publish a stale or corrupt board"
+            _hg_json_args=()
+            # The caller has already committed, so the index matches HEAD: the
+            # files this push changes are the range from the remote tip to HEAD.
+            # After the pull above HEAD sits on origin's tip, so this is exactly
+            # this job's own commit(s). A shallow or unreadable range is not an
+            # error - the row-set check is a last line, not a validator.
+            for _f in $(git diff --name-only --diff-filter=AM "origin/${TARGET_BRANCH}" HEAD 2>/dev/null || true); do
+                case "$_f" in
+                    *.json) _hg_json_args+=(--json-file "$_f") ;;
+                esac
+            done
+            if ! "$_hg_py" tools/hub_vintage_guard.py --ref "origin/${TARGET_BRANCH}" "${_hg_json_args[@]+"${_hg_json_args[@]}"}"; then
+                echo "::error::hub vintage guard failed (unreadable hub or JSON publisher); refusing to publish a stale or corrupt board"
                 exit 1
             fi
         else
