@@ -108,3 +108,22 @@ def test_bridge_verbose_serializes_numpy_with_and_without_save(tmp_path, save):
         previous = output.read_bytes()
         assert emit(payload, args, {}) == 2
         assert output.read_bytes() == previous
+
+
+@pytest.mark.parametrize("step", [
+    "ML Strategy Reviver",
+    "Merge ML Predictor picks",
+    "Run Polymarket signals",
+    "Run Kalshi signals",
+    "Run PM Macro Overlay (Fed rate correlation)",
+    "Capture PM odds history + lead/lag report",
+    "Check top picks outcomes",
+    "Track Smart Picks performance",
+    "Pipeline Health Monitor",
+])
+def test_data_producing_masked_steps_fail_loud(step):
+    """#2774: a failed data-producing step must fail the job, not echo and stay green."""
+    script = _alpha_step(step)["run"]
+    result = _bash("python() { return 1; }\n" + script)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "::error" in result.stdout, result.stdout

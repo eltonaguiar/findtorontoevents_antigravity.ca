@@ -320,7 +320,7 @@ jobs:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/ml_strategy_reviver.py || echo 'ML Reviver failed (non-fatal)'
+        run: python alpha_engine/ml_strategy_reviver.py || { echo "::error title=ML reviver::ml_strategy_reviver failed - ML picks were NOT merged into active_picks.json"; exit 1; }
 
       #  Isolated Signal Integrator 
       - name: Isolated Signal Integrator
@@ -334,14 +334,14 @@ jobs:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/ml_predictor_merger.py || echo "ML Predictor merger failed (non-fatal)"
+        run: python alpha_engine/ml_predictor_merger.py || { echo "::error title=ML predictor merger::ml_predictor_merger failed - ML crypto predictions were NOT merged into active_picks.json"; exit 1; }
 
       #  Polymarket: run prediction scanner + merge signals into active picks 
       - name: Run Polymarket signals
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/polymarket_signals.py || echo "Polymarket signals failed (non-fatal)"
+        run: python alpha_engine/polymarket_signals.py || { echo "::error title=polymarket signals::polymarket_signals failed - polymarket_signals.json was NOT written, so the merger has nothing new to merge"; exit 1; }
 
       - name: Merge Polymarket signals
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
@@ -354,7 +354,7 @@ jobs:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/kalshi_signals.py || echo "Kalshi signals failed (non-fatal)"
+        run: python alpha_engine/kalshi_signals.py || { echo "::error title=kalshi signals::kalshi_signals failed - kalshi_signals.json was NOT written, so consensus and picks lose their Kalshi leg"; exit 1; }
 
       #  Prediction Market Consensus: Polymarket + Kalshi cross-source agreement 
       - name: Run Prediction Market Consensus
@@ -375,7 +375,7 @@ jobs:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python prediction_market_agents/pm_macro_overlay.py || echo "PM macro overlay skipped (non-fatal)"
+        run: python prediction_market_agents/pm_macro_overlay.py || { echo "::error title=PM macro overlay::pm_macro_overlay failed - FOREX/bond overlay picks were NOT written"; exit 1; }
 
       - name: PM accrual + freshness check (loud, non-blocking)
         # 2026-06-13 (D): surfaces a silent PM no-op as ::error instead of
@@ -391,8 +391,8 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: |
-          python prediction_market_agents/pm_odds_history.py || echo "PM odds history capture failed (non-fatal)"
-          python prediction_market_agents/pm_lead_lag_analyzer.py || echo "PM lead/lag analyzer failed (non-fatal)"
+          python prediction_market_agents/pm_odds_history.py || { echo "::error title=PM odds history::pm_odds_history failed - pm_odds_history.jsonl is appended nowhere this cycle"; exit 1; }
+          python prediction_market_agents/pm_lead_lag_analyzer.py || { echo "::error title=PM lead/lag::pm_lead_lag_analyzer failed - pm_leadlag_report.json was NOT written"; exit 1; }
         timeout-minutes: 4
 
       #  LunarCrush/Social sentiment signals (galaxy score equivalent via free APIs)
@@ -430,7 +430,7 @@ jobs:
       #  Check Top Picks Outcome: resolve TP/SL hits with multi-source price check 
       - name: Check top picks outcomes
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
-        run: python audit_dashboard/check_top_picks_outcome.py || echo "Outcome check failed (non-fatal)"
+        run: python audit_dashboard/check_top_picks_outcome.py || { echo "::error title=outcome check::check_top_picks_outcome failed - TP/SL outcomes were NOT resolved, so open picks stay PENDING"; exit 1; }
 
       #  Elite Scorer: score ALL picks (including copy trader / CTA / multi-asset) 
       - name: Score all picks with elite_scorer
@@ -830,7 +830,7 @@ jobs:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/smart_picks_tracker.py || echo "Smart picks tracker failed (non-fatal)"
+        run: python alpha_engine/smart_picks_tracker.py || { echo "::error title=smart picks tracker::smart_picks_tracker failed - smart_picks_history.json was NOT updated"; exit 1; }
 
       #  Institutional metrics: Sortino, drawdown, scorecard, overfit check 
       - name: Compute institutional cycle metrics
@@ -845,7 +845,7 @@ jobs:
         run: python alpha_engine/audit_verify.py || echo "Audit verify failed"
 
       - name: Pipeline Health Monitor
-        run: python alpha_engine/pipeline_health_monitor.py --json --write-flags || echo "Health monitor failed (non-fatal)"
+        run: python alpha_engine/pipeline_health_monitor.py --json --write-flags || { echo "::error title=pipeline health::pipeline_health_monitor failed - pipeline_health.json and chatwithit.MD flags were NOT written"; exit 1; }
 
       - name: Push Alpha Engine picks to Audit Trail
         env:
