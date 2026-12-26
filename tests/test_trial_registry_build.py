@@ -81,7 +81,38 @@ def _load_builder():
     return mod
 
 
-def test_empty_edge_snapshot_warns_instead_of_crashing():
+# --- builder behaviour on pinned inputs (these fail on the pre-fix builder) -----------------
+# Every test below copies the real inputs to a tmp tree and points the builder there, so it
+# exercises the same bytes as a rebuild without touching docs/TRIAL_REGISTRY.*.
+import shutil
+
+INPUTS = os.path.join(ROOT, "docs", "trial_registry_inputs")
+EDGE = "edge_rounds_registry_2026-12-15.jsonl"
+SUMMARY = "edge_rounds_summary_2026-12-15.json"
+
+
+def point_at_tmp(mod, tmp_path):
+    inp = tmp_path / "inp"
+    shutil.copytree(INPUTS, inp)
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    mod.INP = str(inp)
+    mod.LEDGER = str(inp / "audit3_ledger_2026-12-15.json")
+    mod.OUT_JSON = str(docs / "TRIAL_REGISTRY.json")
+    mod.OUT_MD = str(docs / "TRIAL_REGISTRY.md")
+    return inp
+
+
+def md_family_n(md, family):
+    # the edge section row is | family | variants | rounds | N | verdicts | dates |
+    for line in md.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) == 6 and cells[0] == family:
+            return int(cells[3])
+    raise AssertionError("family %r not found in the markdown edge table" % family)
+
+
+def test_empty_edge_snapshot_warns_instead_of_crashing(tmp_path):
     """An empty edge-rounds snapshot must warn, not crash: max() on no rows needs a default.
 
     Edge-rounds rows are 0 and there is no edge date to compare against, so staleness is
@@ -89,27 +120,76 @@ def test_empty_edge_snapshot_warns_instead_of_crashing():
     never as "0 stale" and never as stale-by-default (merge with the undeterminable-staleness
     fix: 0 KNOWN stale is not the same as 0 checked).
     """
-    import shutil, tempfile
     b = _load_builder()
-    inp = os.path.join(ROOT, "docs", "trial_registry_inputs")
-    with tempfile.TemporaryDirectory() as tmp:
-        for fn in os.listdir(inp):
-            if fn.startswith("live_lab_trials_"):
-                shutil.copy(os.path.join(inp, fn), tmp)
-        for fn in ("agent_tab_hypotheses_2026-12-15.json", "registered_forward_2026-12-15.json"):
-            shutil.copy(os.path.join(inp, fn), tmp)
-        open(os.path.join(tmp, "edge_rounds_registry_2026-12-15.jsonl"), "w").close()
-        old = b.INP
-        b.INP = tmp
-        try:
-            rows, counts, L, stale_info = b.load_rows()
-        finally:
-            b.INP = old
+    inp = point_at_tmp(b, tmp_path)
+    open(inp / EDGE, "w").close()
+    # load_rows returns the summary too on this branch; the position of counts/stale_info is unchanged
+    res = b.load_rows()
+    rows, counts, stale_info = res[0], res[1], res[3]
     assert counts["edge_rounds_rows"] == 0, counts
     assert stale_info["edge_ts"] == "" and stale_info["edge_max"] == 0, stale_info
     assert counts["undated_live_lab_rows"] == counts["live_lab_rows"], counts
     assert counts["stale_live_lab_rows"] == 0, counts   # 0 KNOWN stale, not 0 checked
     assert not [r for r in rows if r["source_group"] == "edge_rounds"]
+
+
+def test_missing_family_counter_warns_and_keeps_last_value(tmp_path, capsys):
+    """A round snapshot without trials_total must not reset the family N to 0.
+
+    On the pre-fix builder this family renders N = 0 with no warning: the absent counter
+    silently understates multiplicity, always in the flattering direction.
+    """
+    mod = _load_builder()
+    inp = point_at_tmp(mod, tmp_path)
+    p = inp / EDGE
+    rows = [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
+    last = {}
+    for r in rows:
+        last[r["family"]] = r          # chain order: the last row per family wins
+    family = max(last, key=lambda f: int(last[f].get("trials_total") or 0))
+    expected = int(last[family]["trials_total"])
+    assert expected > 0
+    last[family].pop("trials_total")
+    p.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+    assert mod.main([]) == 0
+    err = capsys.readouterr().err
+    assert "WARN" in err and family in err and "keeping the last known" in err, err
+    assert md_family_n(open(mod.OUT_MD, encoding="utf-8").read(), family) == expected
+
+
+def test_corrupt_edge_summary_fails_before_any_output(tmp_path, capsys):
+    """A corrupt edge-rounds summary must fail the build with the file named, and write nothing.
+
+    On the pre-fix builder the summary was read after the JSON was written, so the build died
+    with a raw JSONDecodeError after overwriting docs/TRIAL_REGISTRY.json (leaving the MD stale).
+    """
+    mod = _load_builder()
+    inp = point_at_tmp(mod, tmp_path)
+    with open(mod.OUT_JSON, "w", encoding="utf-8") as fh:
+        fh.write("sentinel json\n")
+    (inp / SUMMARY).write_text('{"rows": 835, "chain_valid": true, "trials_rep', encoding="utf-8")
+
+    assert mod.main([]) == 2
+    assert open(mod.OUT_JSON, encoding="utf-8").read() == "sentinel json\n"
+    assert not os.path.exists(mod.OUT_MD)
+    assert SUMMARY in capsys.readouterr().err
+
+
+def test_corrupt_edge_summary_fails_check_too(tmp_path):
+    """--check returns before the markdown, so on the pre-fix builder it exits 0 on a corrupt summary."""
+    mod = _load_builder()
+    inp = point_at_tmp(mod, tmp_path)
+    (inp / SUMMARY).write_text("not json", encoding="utf-8")
+    assert mod.main(["--check"]) == 2
+
+
+def test_missing_edge_summary_fails_check(tmp_path):
+    """A missing summary is a missing input, not a silent skip (--check exited 0 on the pre-fix builder)."""
+    mod = _load_builder()
+    inp = point_at_tmp(mod, tmp_path)
+    os.remove(inp / SUMMARY)
+    assert mod.main(["--check"]) == 2
 
 
 if __name__ == "__main__":
