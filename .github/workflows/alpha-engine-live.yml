@@ -392,7 +392,7 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
         run: |
           python prediction_market_agents/pm_odds_history.py || { echo "::error title=PM odds history::pm_odds_history failed - pm_odds_history.jsonl is appended nowhere this cycle"; exit 1; }
-          python prediction_market_agents/pm_lead_lag_analyzer.py || { echo "::error title=PM lead/lag::pm_lead_lag_analyzer failed - pm_leadlag_report.json was NOT written"; exit 1; }
+          python prediction_market_agents/pm_lead_lag_analyzer.py --strict || { echo "::error title=PM lead/lag::pm_lead_lag_analyzer failed - pm_leadlag_report.json was NOT written"; exit 1; }
         timeout-minutes: 4
 
       #  LunarCrush/Social sentiment signals (galaxy score equivalent via free APIs)
@@ -845,7 +845,7 @@ jobs:
         run: python alpha_engine/audit_verify.py || echo "Audit verify failed"
 
       - name: Pipeline Health Monitor
-        run: python alpha_engine/pipeline_health_monitor.py --json --write-flags || { echo "::error title=pipeline health::pipeline_health_monitor failed - pipeline_health.json and chatwithit.MD flags were NOT written"; exit 1; }
+        run: python alpha_engine/pipeline_health_monitor.py --json --write-flags --fail-on-critical || { echo "::error title=pipeline health::pipeline_health_monitor failed or found critical issues - see chatwithit.MD red flags"; exit 1; }
 
       - name: Push Alpha Engine picks to Audit Trail
         env:

@@ -344,11 +344,20 @@ def _self_test() -> int:
         tmp_report.unlink(missing_ok=True)
 
 
-if __name__ == "__main__":
-    if "--self-test" in sys.argv:
-        sys.exit(_self_test())
+def main(argv: Optional[list[str]] = None) -> int:
+    """Entry point. A failure is swallowed by default (sidecar); --strict re-raises it."""
+    argv = sys.argv[1:] if argv is None else argv
+    if "--self-test" in argv:
+        return _self_test()
     try:
         run()
     except Exception as exc:  # sidecar must never break the calling workflow
         logger.error("pm_lead_lag_analyzer failed: %s", exc)
-        sys.exit(0)
+        if "--strict" in argv:
+            raise
+        return 0
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

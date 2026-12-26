@@ -127,3 +127,26 @@ def test_data_producing_masked_steps_fail_loud(step):
     result = _bash("python() { return 1; }\n" + script)
     assert result.returncode == 1, result.stdout + result.stderr
     assert "::error" in result.stdout, result.stdout
+
+
+def test_pm_leadlag_strict_propagates_failure(monkeypatch):
+    """#2789 rework: the analyzer's __main__ swallowed every exception (exit 0),
+    so the step guard was unreachable; --strict must re-raise."""
+    from prediction_market_agents import pm_lead_lag_analyzer as pm
+
+    def boom():
+        raise RuntimeError("synthetic pm lead/lag failure")
+
+    monkeypatch.setattr(pm, "run", boom)
+    assert pm.main([]) == 0
+    with pytest.raises(RuntimeError):
+        pm.main(["--strict"])
+
+
+def test_health_monitor_step_asks_for_critical_failure():
+    """#2789 rework: main() exits 1 only with --fail-on-critical (default 0)."""
+    script = _alpha_step("Pipeline Health Monitor")["run"]
+    stub = 'python() { case "$*" in *--fail-on-critical*) return 1 ;; esac; return 0; }\n'
+    result = _bash(stub + script)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "::error" in result.stdout, result.stdout
