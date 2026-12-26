@@ -21,6 +21,8 @@ INSUFFICIENT_DATA. The source's own word is kept as raw_verdict. Numbers are cop
 invented; where a source reported no DSR or no N the cell says "n/a", it is not estimated.
 
 Usage: python tools/trial_registry_build.py [--check]
+       --check rebuilds in memory, then compares docs/TRIAL_REGISTRY.json with the
+       rebuild (ignoring generated_at_utc): exit 0 if equal, 1 on drift, 2 on error.
 """
 from __future__ import annotations
 
@@ -214,7 +216,7 @@ def load_rows():
                   ("= %d" % known) if known is not None else
                   "unknown (no earlier snapshot carries it, so N stays 0)"),
               file=sys.stderr)
-    # The newest round timestamp and the largest cumulative counter in the edge snapshot.
+    # The newest round timestamp and the largest family N in the edge snapshot.
     # Live-lab rows carry no counter field at all (their `n` is a sample size, and H ids are
     # renumbered), so staleness is compared on DATES only. The snapshot may be empty (a
     # truncated/placeholder input): then there is no edge date to compare against, every
@@ -223,7 +225,11 @@ def load_rows():
     # An empty edge_ts means the staleness comparison cannot be made at all: it is
     # UNDETERMINABLE, not "nothing is stale" - say so instead of silently reporting 0.
     edge_ts_known = bool(edge_ts[:10])
-    edge_max = max((int(e.get("trials_total") or 0) for e in er), default=0)
+    # edge_max is the largest FAMILY N (family_ntrials: the LAST trials_total per family),
+    # not max() over every row. Rows are cumulative round snapshots, so an earlier row can
+    # carry a higher counter than its family's latest one; the warnings and the markdown
+    # note must print the same number the family table reports. Empty snapshot -> 0.
+    edge_max = max(family_trials.values(), default=0)
     for e in er:
         rows.append({
             "agent": "edge-harness round runner",
@@ -292,7 +298,7 @@ def load_rows():
                 len(undated_live_lab), ", ".join(fn for fn, _, _ in undated_live_lab))
         print("WARN: %s, so %d live-lab row(s) in %d snapshot(s) "
               "cannot be checked for staleness against the multiplicity denominator "
-              "(edge max trials_total %d): %s - warn only, registry still built." % (
+              "(edge max family N %d): %s - warn only, registry still built." % (
                   why, undated_live_lab_rows, len(undated_live_lab), edge_max,
                   ", ".join("%s (%d row(s), as_of %s)" % (fn, n, d or "missing")
                             for fn, d, n in undated_live_lab)),
@@ -333,7 +339,7 @@ def load_rows():
         # denominator (always the flattering direction), but the snapshot is a pinned input
         # and the impact is tiny - never fail, never drop rows.
         print("WARN: %d live-lab snapshot(s), %d rows, are dated after the newest edge-round ts %s "
-              "(edge max trials_total %d) and are not in the multiplicity denominator: %s "
+              "(edge max family N %d) and are not in the multiplicity denominator: %s "
               "- warn only, registry still built." % (
                   len(stale_live_lab), stale_live_lab_rows, edge_ts, edge_max,
                   ", ".join("%s (%d row(s), as_of %s)" % (fn, n, d) for fn, d, n in stale_live_lab)),
@@ -380,6 +386,54 @@ def load_rows():
     return rows, counts, L, stale_info
 
 
+def _short(value, limit=200):
+    """One-line JSON rendering of a value, truncated so a drift line stays readable."""
+    text = json.dumps(value, sort_keys=True, ensure_ascii=False)
+    return text if len(text) <= limit else text[:limit - 3] + "..."
+
+
+def drift_report(committed, fresh, max_entries=10):
+    """Differences between the committed registry and a fresh rebuild.
+
+    generated_at_utc is the only field ignored: it is the build timestamp, not content.
+    Returns a list of human-readable lines; empty means the committed registry matches.
+    """
+    a = {k: v for k, v in committed.items() if k != "generated_at_utc"}
+    b = {k: v for k, v in fresh.items() if k != "generated_at_utc"}
+    lines = []
+
+    def walk(path, va, vb):
+        if va == vb:
+            return
+        if isinstance(va, dict) and isinstance(vb, dict):
+            for k in sorted(set(va) | set(vb), key=str):
+                p = "%s.%s" % (path, k) if path else str(k)
+                if k not in va:
+                    lines.append("%s: missing from committed registry (rebuilt=%s)" % (p, _short(vb[k])))
+                elif k not in vb:
+                    lines.append("%s: in committed registry but not in a rebuild (committed=%s)" % (
+                        p, _short(va[k])))
+                else:
+                    walk(p, va[k], vb[k])
+        elif isinstance(va, list) and isinstance(vb, list):
+            if len(va) != len(vb):
+                lines.append("%s: committed has %d entries, rebuild has %d" % (path, len(va), len(vb)))
+            shown = 0
+            for i in range(min(len(va), len(vb))):
+                if va[i] != vb[i]:
+                    if shown < max_entries:
+                        lines.append("%s[%d]: committed=%s rebuilt=%s" % (
+                            path, i, _short(va[i]), _short(vb[i])))
+                    shown += 1
+            if shown > max_entries:
+                lines.append("%s: ... and %d more differing entries" % (path, shown - max_entries))
+        else:
+            lines.append("%s: committed=%s rebuilt=%s" % (path or "<root>", _short(va), _short(vb)))
+
+    walk("", a, b)
+    return lines
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
@@ -421,7 +475,29 @@ def main(argv=None):
         "rows": rows,
     }
     if a.check:
-        print("check ok: rows=%d by_source=%s by_verdict=%s" % (len(rows), dict(by_group), dict(by_verdict)))
+        # --check used to only validate the rebuild in memory and never look at
+        # docs/TRIAL_REGISTRY.json: a committed registry replaced by {"rows": 0}
+        # still exited 0. Compare the committed file with the fresh rebuild now.
+        try:
+            with open(OUT_JSON, encoding="utf-8") as fh:
+                committed = json.load(fh)
+        except (OSError, ValueError) as exc:
+            print("CHECK FAIL: cannot read committed registry %s: %s" % (
+                ledger_label(OUT_JSON), exc), file=sys.stderr)
+            return 2
+        if not isinstance(committed, dict):
+            print("CHECK FAIL: committed registry %s is not a JSON object (got %s)" % (
+                ledger_label(OUT_JSON), type(committed).__name__), file=sys.stderr)
+            return 2
+        drift = drift_report(committed, out)
+        if drift:
+            print("DRIFT: committed %s does not match a fresh rebuild (%d difference(s)):" % (
+                ledger_label(OUT_JSON), len(drift)), file=sys.stderr)
+            for line in drift:
+                print("DRIFT:   %s" % line, file=sys.stderr)
+            return 1
+        print("check ok: rows=%d by_source=%s by_verdict=%s (committed %s matches a fresh rebuild)" % (
+            len(rows), dict(by_group), dict(by_verdict), ledger_label(OUT_JSON)))
         return 0
     with open(OUT_JSON, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(out, fh, indent=1, sort_keys=True)
@@ -579,7 +655,7 @@ def main(argv=None):
                           counts["stale_live_lab_rows"], len(stale_live_lab),
                           min(stale_dates), max(stale_dates)))
                      if stale_dates else "no live-lab snapshot is dated later than it")
-    md.append("- Staleness (warn only): the edge-harness snapshot's newest round ts is %s (max trials_total %d); "
+    md.append("- Staleness (warn only): the edge-harness snapshot's newest round ts is %s (max family N %d); "
               "%s. Nothing is dropped and the build does not fail." % (
                   stale_info["edge_ts"] or "none", stale_info["edge_max"], stale_txt))
     md.append("- Ledger input: `%s` (%s)." % (
