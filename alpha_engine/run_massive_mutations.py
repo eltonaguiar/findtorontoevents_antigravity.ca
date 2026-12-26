@@ -132,53 +132,163 @@ class Genome:
 # ═════════════════════════════════════════════════════════════════════════
 _market_cache: Dict[str, list] = {}
 
+# Binance's public market-data host is reachable from GitHub's US runners, where
+# the trading API answers HTTP 451 ("Unavailable For Legal Reasons").
+BINANCE_DATA_HOST = "https://data-api.binance.vision"
+BINANCE_MIRROR_HOSTS = [
+    "https://api1.binance.com", "https://api2.binance.com",
+    "https://api3.binance.com", "https://api4.binance.com",
+    "https://api.binance.com",
+]
+BINANCE_KLINE_PAGE_SIZE = 1000  # /api/v3/klines returns at most 1000 rows
+
+# Coinbase Exchange candles (same shape as alpha_engine/backfill_ohlcv_features.py)
+COINBASE_GRANULARITY = {"1h": 3600, "4h": 14400, "6h": 21600, "1d": 86400}
+COINBASE_MAX_CANDLES = 300      # /products/<id>/candles caps each request at 300
+COINBASE_CANDLES_URL = "https://api.exchange.coinbase.com/products/{product}/candles"
+
+COINGECKO_COIN_IDS = {
+    "BTCUSDT": "bitcoin", "ETHUSDT": "ethereum", "SOLUSDT": "solana",
+    "BNBUSDT": "binancecoin", "DOGEUSDT": "dogecoin", "AVAXUSDT": "avalanche-2",
+    "XRPUSDT": "ripple", "ADAUSDT": "cardano", "LINKUSDT": "chainlink",
+}
+
+
+def _klines_to_candles(rows: list) -> list:
+    """Convert Binance-shaped klines [ts, o, h, l, c, v, ...] to candle dicts.
+
+    Tolerates 5-column rows (CoinGecko /ohlc has no volume) by defaulting
+    volume to 0.0.
+    """
+    return [
+        {
+            "ts": int(k[0]),
+            "open": float(k[1]),
+            "high": float(k[2]),
+            "low": float(k[3]),
+            "close": float(k[4]),
+            "volume": float(k[5]) if len(k) > 5 else 0.0,
+        }
+        for k in rows
+    ]
+
+
+def _iso_utc(ms: int) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ms / 1000))
+
+
+def _fetch_binance_klines(base_url: str, symbol: str, interval: str,
+                           limit: int, ctx) -> list:
+    """Fetch up to `limit` klines from one Binance host, paging backwards.
+
+    Binance returns at most 1000 rows per request, so the 2000-candle tier
+    needs two calls (the second constrained by endTime).
+    """
+    rows: list = []
+    end_time = None
+    while len(rows) < limit:
+        page_limit = min(limit - len(rows), BINANCE_KLINE_PAGE_SIZE)
+        url = (f"{base_url}/api/v3/klines?symbol={symbol}"
+               f"&interval={interval}&limit={page_limit}")
+        if end_time is not None:
+            url += f"&endTime={end_time}"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        resp = urllib.request.urlopen(req, timeout=20, context=ctx)
+        data = json.loads(resp.read())
+        if not isinstance(data, list) or not data:
+            break
+        rows = data + rows
+        if len(data) < page_limit:
+            break
+        end_time = int(data[0][0]) - 1  # next page ends strictly before this one
+    return rows[-limit:]
+
+
+def _coinbase_product(symbol: str) -> Optional[str]:
+    """BTCUSDT -> BTC-USD (Coinbase Exchange product id)."""
+    s = str(symbol or "").upper().strip()
+    for quote in ("USDT", "USDC", "BUSD"):
+        if s.endswith(quote) and len(s) > len(quote):
+            return f"{s[:-len(quote)]}-USD"
+    return None
+
+
+def _fetch_klines_coinbase(symbol: str, interval: str, limit: int,
+                           ctx) -> list:
+    """Coinbase Exchange candles in Binance kline shape, paged 300 at a time.
+
+    Coinbase answers [time, low, high, open, close, volume] newest-first; rows
+    are re-shaped and sorted oldest-first to match the Binance kline rows.
+    """
+    product = _coinbase_product(symbol)
+    gran = COINBASE_GRANULARITY.get(str(interval).lower())
+    if not product or not gran:
+        return []
+    by_ts: Dict[int, list] = {}
+    end_ms = int(time.time() * 1000)
+    while len(by_ts) < limit:
+        page_limit = min(limit - len(by_ts), COINBASE_MAX_CANDLES)
+        start_ms = end_ms - page_limit * gran * 1000
+        url = (COINBASE_CANDLES_URL.format(product=product)
+               + f"?granularity={gran}&start={_iso_utc(start_ms)}"
+               + f"&end={_iso_utc(end_ms)}")
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        resp = urllib.request.urlopen(req, timeout=20, context=ctx)
+        data = json.loads(resp.read())
+        if not isinstance(data, list) or not data:
+            break
+        for r in data:
+            ts_ms = int(r[0]) * 1000
+            by_ts[ts_ms] = [ts_ms, float(r[3]), float(r[2]),
+                             float(r[1]), float(r[4]), float(r[5])]
+        if len(by_ts) >= limit:
+            break
+        end_ms = min(int(r[0]) for r in data) * 1000 - 1
+        time.sleep(0.25)  # public endpoint rate limit
+    return [by_ts[ts] for ts in sorted(by_ts)][-limit:]
+
 
 def fetch_candles(symbol: str, interval: str = "1h", limit: int = 2000) -> list:
-    """Fetch OHLCV candles with Binance mirror failover + CoinGecko fallback."""
+    """Fetch OHLCV candles.
+
+    Source order: data-api.binance.vision -> Binance mirrors -> Coinbase
+    Exchange -> CoinGecko. Returns [] when every source fails (fail closed).
+    """
     cache_key = f"{symbol}_{interval}_{limit}"
     if cache_key in _market_cache:
         return _market_cache[cache_key]
 
     ctx = ssl.create_default_context()
 
-    # Binance mirror failover chain (mandatory per project rules)
-    binance_mirrors = [
-        "https://api1.binance.com", "https://api2.binance.com",
-        "https://api3.binance.com", "https://api4.binance.com",
-        "https://api.binance.com",
-    ]
-    random.shuffle(binance_mirrors)
-
-    for base_url in binance_mirrors:
-        url = f"{base_url}/api/v3/klines?symbol={symbol}&interval={interval}&limit={limit}"
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    # 1. Binance data-api first (the trading mirrors answer HTTP 451 on GitHub's
+    #    US runners); same /api/v3/klines payload shape.
+    for base_url in [BINANCE_DATA_HOST] + BINANCE_MIRROR_HOSTS:
         try:
-            resp = urllib.request.urlopen(req, timeout=20, context=ctx)
-            data = json.loads(resp.read())
-            candles = []
-            for k in data:
-                candles.append({
-                    "ts": int(k[0]),
-                    "open": float(k[1]),
-                    "high": float(k[2]),
-                    "low": float(k[3]),
-                    "close": float(k[4]),
-                    "volume": float(k[5]),
-                })
-            _market_cache[cache_key] = candles
-            log.info(f"Fetched {symbol}: {len(candles)} candles ({interval}) via {base_url}")
-            return candles
+            rows = _fetch_binance_klines(base_url, symbol, interval, limit, ctx)
+            if rows:
+                candles = _klines_to_candles(rows)
+                _market_cache[cache_key] = candles
+                log.info(f"Fetched {symbol}: {len(candles)} candles ({interval}) via {base_url}")
+                return candles
+            log.warning(f"Binance host {base_url} returned no klines for {symbol}")
         except Exception as e:
-            log.warning(f"Mirror {base_url} failed for {symbol}: {e}")
-            time.sleep(1)
+            log.warning(f"Binance host {base_url} failed for {symbol}: {e}")
+        time.sleep(1)
 
-    # CoinGecko fallback for major pairs
-    coin_map = {
-        "BTCUSDT": "bitcoin", "ETHUSDT": "ethereum", "SOLUSDT": "solana",
-        "BNBUSDT": "binancecoin", "DOGEUSDT": "dogecoin", "AVAXUSDT": "avalanche-2",
-        "XRPUSDT": "ripple", "ADAUSDT": "cardano", "LINKUSDT": "chainlink",
-    }
-    coin_id = coin_map.get(symbol)
+    # 2. Coinbase Exchange fallback (reachable from US runners)
+    try:
+        rows = _fetch_klines_coinbase(symbol, interval, limit, ctx)
+        if rows:
+            candles = _klines_to_candles(rows)
+            _market_cache[cache_key] = candles
+            log.info(f"Fetched {symbol}: {len(candles)} candles ({interval}) via Coinbase")
+            return candles
+        log.warning(f"Coinbase returned no candles for {symbol}")
+    except Exception as e:
+        log.warning(f"Coinbase fallback failed for {symbol}: {e}")
+
+    # 3. CoinGecko last resort for major pairs (daily OHLC, no volume)
+    coin_id = COINGECKO_COIN_IDS.get(symbol)
     if coin_id:
         try:
             days = max(limit // 24, 7)
@@ -186,20 +296,12 @@ def fetch_candles(symbol: str, interval: str = "1h", limit: int = 2000) -> list:
             req = urllib.request.Request(cg_url, headers={"User-Agent": "Mozilla/5.0"})
             resp = urllib.request.urlopen(req, timeout=20, context=ctx)
             data = json.loads(resp.read())
-            candles = []
-            for k in data:
-                candles.append({
-                    "ts": int(k[0]),
-                    "open": float(k[1]),
-                    "high": float(k[2]),
-                    "low": float(k[3]),
-                    "close": float(k[4]),
-                    "volume": 0.0,
-                })
+            candles = _klines_to_candles(data) if data else []
             if candles:
                 _market_cache[cache_key] = candles
                 log.info(f"CoinGecko fallback for {symbol}: {len(candles)} candles")
                 return candles
+            log.warning(f"CoinGecko returned no candles for {symbol}")
         except Exception as e:
             log.warning(f"CoinGecko fallback failed for {symbol}: {e}")
 
@@ -1238,7 +1340,33 @@ def run_evolution():
 # ═════════════════════════════════════════════════════════════════════════
 # ENTRY POINT
 # ═════════════════════════════════════════════════════════════════════════
+def run_fetch_check(symbols: List[str]) -> int:
+    """Fetch every tier for each symbol and print counts (workflow dry-run).
+
+    Proves the runner's egress can load the 2000-candle tier without running
+    the evolution. Exit 0 only if every symbol has the 2000-candle tier.
+    """
+    log.info("FETCH CHECK -- %d symbols: %s", len(symbols), ", ".join(symbols))
+    counts = {}
+    for sym in symbols:
+        counts[sym] = {}
+        for tier in CANDLE_COUNTS:
+            candles = fetch_candles(sym, "1h", tier)
+            counts[sym][tier] = len(candles)
+            time.sleep(0.3)
+        log.info("  %s: " + ", ".join(
+            f"{tier}c={counts[sym][tier]}" for tier in CANDLE_COUNTS), sym)
+    ok = all(counts[sym][CANDLE_COUNTS[-1]] > 0 for sym in symbols)
+    log.info("FETCH CHECK %s", "PASSED" if ok else "FAILED")
+    return 0 if ok else 1
+
+
 if __name__ == "__main__":
+    if "--fetch-check" in sys.argv:
+        _symbols_env = os.environ.get("SYMBOLS", "")
+        _symbols = ([s.strip() for s in _symbols_env.split(",") if s.strip()]
+                     or SYMBOLS)
+        sys.exit(run_fetch_check(_symbols))
     results = run_evolution()
     if results:
         n = len(results.get("top_genomes", []))
