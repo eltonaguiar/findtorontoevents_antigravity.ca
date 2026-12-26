@@ -102,10 +102,15 @@ jobs:
           # reports/sports_clv_preserved_last.json. It is reported below with
           # its own marker and still fails the step (a capture that was not
           # written must not look green), but it must not hide the stats check.
-          python3 live-monitor/pinnacle_closing_capture.py $ARGS
-          CAPTURE_RC=$?
+          # `bash -e` aborts on the first non-zero command, so the capture's own
+          # exit status must be captured with `||` - otherwise rc=4 (closing lines
+          # preserved because the DB was unreachable) never reaches the marker
+          # branch below, and rc=3 (no API key) skips the stats check entirely.
+          CAPTURE_RC=0
+          python3 live-monitor/pinnacle_closing_capture.py $ARGS || CAPTURE_RC=$?
           # A capture that found events but landed none is a real failure, not noise.
-          python3 - <<'PY'
+          STATS_RC=0
+          python3 - <<'PY' || STATS_RC=$?
           import json, sys
           r = json.load(open('reports/sports_clv_capture_last.json'))
           t = r['totals']
@@ -117,9 +122,15 @@ jobs:
                     % t['events_in_window'])
               sys.exit(1)
           PY
+          # Precedence: a preserved capture (4) is reported first - its lines
+          # cannot be re-fetched - then the stats verdict, then the capture's
+          # own status.
           if [ "$CAPTURE_RC" = "4" ]; then
             echo "::error title=CAPTURE_LOST_DB_UNREACHABLE::closing lines captured but not written (DB unreachable); preserved to reports/sports_clv_preserved_last.json for backfill"
             exit 4
+          fi
+          if [ "$STATS_RC" != "0" ]; then
+            exit "$STATS_RC"
           fi
           exit "$CAPTURE_RC"
 
