@@ -1,22 +1,22 @@
-### Momentum Scalp Scanner (2026-12-26 00:50 UTC)
+### Momentum Scalp Scanner (2026-12-26 04:44 UTC)
 
-**New symbols scanned:** 26 gainers + 10 bounce candidates
-**Picks generated:** 39
+**New symbols scanned:** 28 gainers + 10 bounce candidates
+**Picks generated:** 32
 
 | # | Symbol | Dir | Entry | TP | SL | R:R | Conf | Strategy | 24h% | Reason |
 |---|--------|-----|-------|----|----|-----|------|----------|------|--------|
-| 1 | ATUSDT | LONG | 0.0604 | 0.067957 | 0.054732 | 1.33 | 90% | `genesis_momentum_blend` | +39.8% | Genesis score 9/10: ST=bull ADX=6 RSI=78 mom5=16.8% |
-| 2 | AUCTIONUSDT | LONG | 2.167 | 2.2499 | 2.1049 | 1.33 | 90% | `genesis_momentum_blend` | +5.7% | Genesis score 9/10: ST=bull ADX=2 RSI=68 mom5=6.1% |
-| 3 | BATUSDT | LONG | 0.0727 | 0.076429 | 0.069904 | 1.33 | 85% | `genesis_momentum_blend` | +11.2% | Genesis score 7/10: ST=bull ADX=3 RSI=63 mom5=3.9% |
-| 4 | TOWNSUSDT | LONG | 0.000661 | 0.00070386 | 0.00062886 | 1.33 | 85% | `genesis_momentum_blend` | +4.9% | Genesis score 7/10: ST=bull ADX=3 RSI=62 mom5=2.5% |
-| 5 | JTOUSDT | LONG | 0.1742 | 0.180257 | 0.169657 | 1.33 | 85% | `genesis_momentum_blend` | +3.4% | Genesis score 7/10: ST=bull ADX=2 RSI=27 mom5=2.5% |
-| 6 | AEROUSDT | LONG | 0.4192 | 0.432486 | 0.409236 | 1.33 | 85% | `genesis_momentum_blend` | +3.4% | Genesis score 7/10: ST=bull ADX=2 RSI=39 mom5=3.0% |
-| 7 | STRKUSDT | LONG | 0.06324 | 0.065739 | 0.061366 | 1.33 | 85% | `genesis_momentum_blend` | -3.7% | Genesis score 7/10: ST=bull ADX=2 RSI=50 mom5=2.6% |
-| 8 | HOMEUSDT | LONG | 0.00898 | 0.00977429 | 0.00838429 | 1.33 | 80% | `genesis_momentum_blend` | +10.2% | Genesis score 6/10: ST=bull ADX=4 RSI=55 mom5=-0.4% |
-| 9 | RAYUSDT | LONG | 1.3846 | 1.4263 | 1.3534 | 1.34 | 80% | `genesis_momentum_blend` | +7.0% | Genesis score 6/10: ST=bull ADX=2 RSI=57 mom5=3.2% |
-| 10 | AUCTIONUSDT | LONG | 2.167 | 2.2499 | 2.1049 | 1.33 | 80% | `ema_momentum_volume` | +5.7% | EMA stack aligned (9>2.0762 > 21>2.0644 > 50) vol=18.8x RSI= |
-| 11 | WLDUSDT | LONG | 0.2642 | 0.270557 | 0.259432 | 1.33 | 80% | `genesis_momentum_blend` | +2.2% | Genesis score 6/10: ST=bull ADX=1 RSI=52 mom5=3.6% |
-| 12 | MAGICUSDT | LONG | 0.0793 | 0.0826 | 0.076825 | 1.33 | 75% | `genesis_momentum_blend` | +8.6% | Genesis score 5/10: ST=bull ADX=2 RSI=61 mom5=-1.0% |
-| 13 | PIXELUSDT | LONG | 0.00248 | 0.00265286 | 0.00235036 | 1.33 | 75% | `genesis_momentum_blend` | +6.0% | Genesis score 5/10: ST=bull ADX=3 RSI=55 mom5=1.6% |
-| 14 | CHIPUSDT | LONG | 0.01943 | 0.020024 | 0.018984 | 1.33 | 75% | `genesis_momentum_blend` | +3.9% | Genesis score 5/10: ST=bull ADX=2 RSI=47 mom5=-0.2% |
-| 15 | ZILUSDT | LONG | 0.001096 | 0.00119557 | 0.00102132 | 1.33 | 75% | `genesis_momentum_blend` | +2.8% | Genesis score 5/10: ST=bull ADX=5 RSI=65 mom5=-0.3% |
+| 1 | MOVEUSDT | LONG | 0.00531 | 0.00578629 | 0.00495279 | 1.33 | 90% | `genesis_momentum_blend` | +46.1% | Genesis score 9/10: ST=bull ADX=4 RSI=91 mom5=45.4% |
+| 2 | MEUSDT | LONG | 0.03326 | 0.035353 | 0.03169 | 1.33 | 90% | `genesis_momentum_blend` | +15.9% | Genesis score 9/10: ST=bull ADX=3 RSI=79 mom5=14.1% |
+| 3 | ORCAUSDT | LONG | 1.024 | 1.069 | 0.99025 | 1.33 | 85% | `genesis_momentum_blend` | +4.6% | Genesis score 7/10: ST=bull ADX=2 RSI=65 mom5=3.5% |
+| 4 | AUCTIONUSDT | LONG | 2.116 | 2.2164 | 2.0407 | 1.33 | 85% | `genesis_momentum_blend` | +2.9% | Genesis score 7/10: ST=bull ADX=2 RSI=62 mom5=2.3% |
+| 5 | CATIUSDT | LONG | 0.05358 | 0.061833 | 0.04739 | 1.33 | 75% | `genesis_momentum_blend` | +21.8% | Genesis score 5/10: ST=bear ADX=8 RSI=39 mom5=2.5% |
+| 6 | TOWNSUSDT | LONG | 0.00068 | 0.00072886 | 0.00064336 | 1.33 | 75% | `genesis_momentum_blend` | +9.5% | Genesis score 5/10: ST=bull ADX=4 RSI=64 mom5=1.8% |
+| 7 | PIXELUSDT | LONG | 0.00249 | 0.00268143 | 0.00234643 | 1.33 | 75% | `genesis_momentum_blend` | +6.0% | Genesis score 5/10: ST=bull ADX=4 RSI=57 mom5=0.8% |
+| 8 | LISTAUSDT | LONG | 0.0908 | 0.094486 | 0.088036 | 1.33 | 75% | `genesis_momentum_blend` | +1.5% | Genesis score 5/10: ST=bull ADX=2 RSI=61 mom5=-0.2% |
+| 9 | TOWNSUSDT | LONG | 0.00068 | 0.00072886 | 0.00064336 | 1.33 | 62% | `ema_momentum_volume` | +9.5% | EMA stack aligned (9>0.0007 > 21>0.0007 > 50) vol=1.4x RSI=6 |
+| 10 | ORCAUSDT | LONG | 1.024 | 1.069 | 0.99025 | 1.33 | 60% | `ema_momentum_volume` | +4.6% | EMA stack aligned (9>1.0165 > 21>1.0021 > 50) vol=1.1x RSI=6 |
+| 11 | OMNIUSDT | LONG | 3.88 | 4.1557 | 3.6732 | 1.33 | 60% | `ema_momentum_volume` | -6.5% | EMA stack aligned (9>3.9504 > 21>3.9377 > 50) vol=1.0x RSI=3 |
+| 12 | RAYUSDT | LONG | 1.3644 | 1.4077 | 1.3319 | 1.33 | 58% | `ema_momentum_volume` | +3.0% | EMA stack aligned (9>1.3694 > 21>1.3575 > 50) vol=0.7x RSI=5 |
+| 13 | CRVUSDT | LONG | 0.1376 | 0.141043 | 0.135018 | 1.33 | 58% | `ema_momentum_volume` | +2.5% | EMA stack aligned (9>0.1383 > 21>0.1377 > 50) vol=0.6x RSI=4 |
+| 14 | REDUSDT | LONG | 0.08309 | 0.085064 | 0.081609 | 1.33 | 58% | `ema_momentum_volume` | +2.7% | EMA stack aligned (9>0.0832 > 21>0.0828 > 50) vol=0.6x RSI=6 |
+| 15 | PIXELUSDT | LONG | 0.00249 | 0.00268143 | 0.00234643 | 1.33 | 58% | `ema_momentum_volume` | +6.0% | EMA stack aligned (9>0.0025 > 21>0.0024 > 50) vol=0.5x RSI=5 |
