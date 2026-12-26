@@ -68,11 +68,26 @@ jobs:
           DB_STOCKS_NAME: ejaguiar1_stocks
           DB_STOCKS_PORT: '3306'
         run: |
+          # Run 51987438303 (2026-12-26) failed here with exit 1 and NO
+          # ::error annotation, so the failure was invisible in the annotations
+          # view. The builder now annotates its own failures with the real
+          # cause; this wrapper covers what it cannot (import errors, a missing
+          # module, python not starting at all) and never swallows the exit code.
+          set -uo pipefail
+          log=$(mktemp)
+          # `|| rc=$?` keeps the step alive under the runner's bash -e: with
+          # pipefail, $? is python's exit code (tee succeeds), so the
+          # annotation below is reached even when the rebuild fails.
+          rc=0
           if [ "${{ inputs.dry_run }}" = "true" ]; then
-            python tools/build_clean_ledger_v2.py
+            python tools/build_clean_ledger_v2.py 2>&1 | tee "$log" || rc=$?
           else
-            python tools/build_clean_ledger_v2.py --execute
+            python tools/build_clean_ledger_v2.py --execute 2>&1 | tee "$log" || rc=$?
           fi
+          if [ "$rc" -ne 0 ] && ! grep -q '^::error title=' "$log"; then
+            echo "::error title=clean-ledger-v2 rebuild failed::python tools/build_clean_ledger_v2.py exited $rc without naming a cause (see the step log)"
+          fi
+          exit "$rc"
 
       - name: Verify the copy advanced
         env:
