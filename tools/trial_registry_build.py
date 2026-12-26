@@ -142,9 +142,11 @@ def load_rows():
         er = [json.loads(l) for l in fh if l.strip()]
     # The newest round timestamp and the largest cumulative counter in the edge snapshot.
     # Live-lab rows carry no counter field at all (their `n` is a sample size, and H ids are
-    # renumbered), so staleness is compared on DATES only.
-    edge_ts = max((e.get("ts") or "") for e in er)
-    edge_max = max(int(e.get("trials_total") or 0) for e in er)
+    # renumbered), so staleness is compared on DATES only. The snapshot may be empty (a
+    # truncated/placeholder input): then there is no edge date to compare against, every
+    # live-lab snapshot counts as newer, and the WARN below reports it instead of max() crashing.
+    edge_ts = max((e.get("ts") or "" for e in er), default="")
+    edge_max = max((int(e.get("trials_total") or 0) for e in er), default=0)
     for e in er:
         rows.append({
             "agent": "edge-harness round runner",
@@ -171,7 +173,8 @@ def load_rows():
         with open(os.path.join(INP, fn), encoding="utf-8") as fh:
             LL = json.load(fh)
         as_of = (LL.get("as_of") or "")[:10]
-        if as_of and edge_ts[:10] and as_of > edge_ts[:10]:
+        # with an empty edge snapshot edge_ts is "" and every dated snapshot is newer
+        if as_of and as_of > edge_ts[:10]:
             stale_live_lab.append((fn, as_of, len(LL["rows"])))
         for r in LL["rows"]:
             row = {
