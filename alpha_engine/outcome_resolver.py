@@ -2523,6 +2523,11 @@ def run_outcome_resolver(dry_run: bool = False, mysql: bool = False) -> dict:
             log.info("Loaded %d picks from closed_picks.json", len(closed_picks))
         except Exception as e:
             log.error("Failed to load closed_picks.json: %s", e)
+            # 2026-12-26: this used to just return an empty report, so main() printed
+            # "0 resolved" and exited 0 - the quan-engine-live step stayed green while
+            # nothing was resolved. Record it so the CLI can fail; callers that only
+            # read the report (production_scanner) keep their behaviour.
+            report["load_error"] = "closed_picks.json: %s" % e
             return report
 
     # 2. Merge dashboard payload recent_closed (avoid duplicates)
@@ -3999,6 +4004,10 @@ def main():
 
     report = run_outcome_resolver(dry_run=args.dry_run, mysql=args.mysql)
     print_report(report)
+    if report.get("load_error"):
+        print("::error title=outcome_resolver::could not read the picks book (%s) - nothing was resolved"
+              % report["load_error"])
+        sys.exit(1)
 
     if args.non_crypto:
         print("\n  [NON-CRYPTO RESOLVER] Checking active non-crypto picks...")
