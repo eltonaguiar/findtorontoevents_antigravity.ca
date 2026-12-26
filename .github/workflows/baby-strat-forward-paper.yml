@@ -140,8 +140,13 @@ jobs:
             battleground/data/closed_picks.json \
             battleground/data/incubator_signals.json \
             battleground/data/incubator_ledger.json \
-            incubator/config/baby_strats_dashboard.json \
-            incubator/agents/**/*.py.meta.json || true
+            incubator/config/baby_strats_dashboard.json
+          # 2026-12-26: the unmatched-glob hazard named in the comment above was
+          # still live on these two lines - ONE unmatched pathspec makes `git add`
+          # stage NOTHING (reproduced: dashboard change unstaged, rc fatal
+          # pathspec). Each optional glob gets its own command so a miss costs
+          # only itself.
+          git add incubator/agents/**/*.py.meta.json 2>/dev/null || true
           git add incubator/backtest_results/forward_matches_*.json 2>/dev/null || true
           # QA-owned snapshot files (picks_now_live_pnl.json,
           # picks_now_track_record.json) are refreshed hourly by
