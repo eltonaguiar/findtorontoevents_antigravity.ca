@@ -9,23 +9,23 @@
    "agent_tabs": 8,
    "audit3_ledger": 65,
    "edge_rounds": 835,
-   "live_lab": 39,
+   "live_lab": 40,
    "registered_forward": 3
   },
   "by_verdict": {
    "FORWARD": 2,
    "INSUFFICIENT_DATA": 67,
    "KILLED": 757,
-   "NOT_PROVEN": 128
+   "NOT_PROVEN": 129
   },
   "edge_rounds_rows": 835,
   "ledger_tested_cells": 65,
-  "live_lab_rows": 43,
+  "live_lab_rows": 44,
   "registered_forward_rows": 3,
-  "total_rows": 954
+  "total_rows": 955
  },
  "definition": "A row is a tested hypothesis as its source reported it. audit3 ledger rows are strategy cells with n >= required_n; agent-tab rows are hypothesis-result rows copied from the tracker tabs; registered rows are preregistered forward slots; edge-harness rows are the hash-chained registry (one row per family+variant). N and DSR are copied verbatim; 'n/a' means the source did not report it.",
- "generated_at_utc": "2026-12-26T06:19:36Z",
+ "generated_at_utc": "2026-12-26T09:27:28Z",
  "inputs": {
   "agent_tab_hypotheses_2026-12-15.json": {
    "bytes": 4664,
@@ -91,6 +91,10 @@
   "live_lab_trials_2026-12-26_ext_H224.json": {
    "bytes": 2593,
    "sha256_16": "075e3c11b8c4f4e9"
+  },
+  "live_lab_trials_2026-12-26_ext_H233.json": {
+   "bytes": 2281,
+   "sha256_16": "a8b8a6dcb8843651"
   },
   "registered_forward_2026-12-15.json": {
    "bytes": 2665,
@@ -11633,6 +11637,20 @@
    "note": "Live-lab trial 223 (Koda-Trader, 2026-12-26). FAIL 3 of 4 gates (a, c, d PASS; b FAIL) -> raw_verdict FAIL. ID/COUNTER: id H224, counter N=223 (H224 is one above trial 223 since trial 217 = H218 after the H217 renumber) - never derive N from an id. FAMILY: EQUITY:xs-residual-momentum-wide, a new family (new signal on the data_eq_wide 198-name roster: 252-day residual return after removing each stock's beta to the roster's equal-weight market proxy). Distinct from H203 (same roster, RAW 12-1 momentum, FAIL 2 of 4, standing DO NOT RE-TEST on raw momentum), H210 (1-month reversal), H211 (inverse-vol weighting), H213 (BAB neutral). Kill rule fires: family tested once and closes, no variant queued. Paper only, nothing promoted. Survivorship caveat as in H203/H210/H211/H213: data_eq_wide is today's S&P 500 members that were in the index in 2004, not point-in-time.",
    "raw_verdict": "FAIL",
    "source": "research/h224/h224_results.json (goldmine, sha256 974c2fa0dcc1224586e631d9b7dcc427b4734d4f834377182112fee7351155fd; prereg research/h224/PREREG_H224.md sha256 6a12576ed3e60615ebfbcbff347feb071143b724dfd9e3c11e118558661ea405); book net SR +0.8972 vs EW roster basket +0.7939; gates (a) PASS, (b) FAIL, (c) PASS, (d) PASS; verify_h224 23/23 OK (0 mismatches); OOS 2254 bars 2018-01-02..2026-12-18",
+   "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-26",
+   "dsr": "n/a (not reported by source; gate-based verdict, 0 of 4 gates pass)",
+   "family": "EQUITY:tom-wide",
+   "hypothesis": "Trial 232 / H233: WIDE-ROSTER TURN-OF-MONTH, LONG-ONLY WITH CASH, FULLY INVESTED IN THE WINDOW: hold the 198-name roster equal weight for the first 3 trading days of each month, cash otherwise, monthly, gross 0-1, zero parameters",
+   "hypothesis_id": "H233",
+   "n": "2254",
+   "note": "Live-lab trial 232 (Koda-Trader, 2026-12-26). FAIL 0 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H233, counter N=232 (one above since trial 217 = H218) - never derive N from an id. FAMILY: EQUITY:tom-wide, a new family (H1 tested the turn-of-month window on the five class baskets: no class beat buy-and-hold). Kill rule fires: family tested once and closes, no variant queued. Paper only, nothing promoted. Survivorship caveat as with every data_eq_wide arm (the roster is today's large caps).",
+   "raw_verdict": "FAIL",
+   "source": "research/h233/h233_results.json (goldmine, sha256 3314ee793fd43afdb8f6e67563846c76990c44c4069d82fcd0668362dfceb011; prereg research/h233/PREREG_H233.md sha256 fec30d6eda99a4d9c00c4bbd0df28a98626afd35848040b32dc089cec03526bf); book net SR +0.4759 vs EW roster basket +0.7941; gates (a) FAIL, (b) FAIL, (c) FAIL, (d) FAIL; verify_h233 30/30 OK (0 mismatches); OOS 2254 bars 2018-01-02..2026-12-18",
    "source_group": "live_lab",
    "verdict": "NOT_PROVEN"
   }
