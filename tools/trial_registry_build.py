@@ -62,6 +62,61 @@ SOURCES = {
 }
 
 
+class InputError(Exception):
+    """A pinned input is missing or unreadable: nothing may be written."""
+
+
+def load_json_input(path):
+    """Read one JSON input, naming the file on any failure."""
+    if not os.path.exists(path):
+        raise InputError("missing input file: %s" % path)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError) as exc:  # ValueError covers JSONDecodeError
+        raise InputError("unreadable input file: %s: %s" % (path, exc))
+
+
+def load_jsonl_input(path):
+    """Read one JSON-lines input, naming the file and line on any failure."""
+    if not os.path.exists(path):
+        raise InputError("missing input file: %s" % path)
+    out = []
+    lineno = 0
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for lineno, line in enumerate(fh, 1):
+                if line.strip():
+                    out.append(json.loads(line))
+    except (OSError, ValueError) as exc:
+        raise InputError("unreadable input file: %s: line %d: %s" % (path, lineno, exc))
+    return out
+
+
+def family_ntrials(er):
+    """Family N from cumulative round snapshots, plus the snapshots that lack the counter.
+
+    Every edge row is a cumulative round snapshot, so a family's N is its LAST row's
+    trials_total. A snapshot without the counter must never silently reset N to 0 - that
+    understates multiplicity, always in the flattering direction - so the last known
+    value is kept and the family is reported. Returns (trials_by_family, missing), where
+    missing maps a family to the round ids whose snapshots carried no usable counter.
+    """
+    trials, missing = {}, {}
+    for e in er:
+        name = e.get("family")
+        raw = e.get("trials_total")
+        try:
+            val = int(raw) if raw is not None and str(raw).strip() != "" else None
+        except (TypeError, ValueError):
+            val = None
+        if val is None:
+            missing.setdefault(name, []).append(e.get("round_id"))
+        else:
+            trials[name] = val
+    return trials, missing
+
+
 def tax(raw):
     if raw is None:
         return "INSUFFICIENT_DATA"
@@ -82,8 +137,7 @@ def esc(s):
 def load_rows():
     rows = []
     # 1. audit3 ledger tested cells
-    with open(LEDGER, encoding="utf-8") as fh:
-        L = json.load(fh)
+    L = load_json_input(LEDGER)
     # tested = the ledger's own tested set: every cell whose verdict is not INSUFFICIENT_N
     # (matches audit3_ledger.summary.n_cells_tested)
     cells = [c for c in L.get("cells", [])
@@ -110,8 +164,7 @@ def load_rows():
         })
     ledger_tested = len(cells)
     # 2. agent-tab hypothesis rows
-    with open(os.path.join(INP, "agent_tab_hypotheses_2026-12-15.json"), encoding="utf-8") as fh:
-        A = json.load(fh)
+    A = load_json_input(os.path.join(INP, "agent_tab_hypotheses_2026-12-15.json"))
     for r in A["rows"]:
         rows.append({
             "agent": r["agent"], "hypothesis": r["hypothesis"], "family": r["family"],
@@ -122,8 +175,7 @@ def load_rows():
         })
     agent_tabs_n = len(A["rows"])
     # 3. preregistered forward hypotheses
-    with open(os.path.join(INP, "registered_forward_2026-12-15.json"), encoding="utf-8") as fh:
-        G = json.load(fh)
+    G = load_json_input(os.path.join(INP, "registered_forward_2026-12-15.json"))
     for r in G["rows"]:
         row = {
             "agent": r["agent"], "hypothesis": r["hypothesis"], "family": r["family"],
@@ -138,8 +190,19 @@ def load_rows():
     prereg_n = len(G["rows"])
     # 4. edge-harness trial registry (one row per family+variant)
     er_path = os.path.join(INP, "edge_rounds_registry_2026-12-15.jsonl")
-    with open(er_path, encoding="utf-8") as fh:
-        er = [json.loads(l) for l in fh if l.strip()]
+    er = load_jsonl_input(er_path)
+    # Family N: cumulative round snapshots, so the LAST trials_total wins; a snapshot
+    # without the counter keeps the last known value and is reported (see family_ntrials).
+    family_trials, missing_counter = family_ntrials(er)
+    for fam_name in sorted(missing_counter, key=str):
+        rounds = sorted(set(missing_counter[fam_name]), key=str)
+        known = family_trials.get(fam_name)
+        print("WARN: edge family %s: %d round snapshot(s) carry no trials_total (%s); keeping the last "
+              "known cumulative N %s instead of 0 - warn only, registry still built." % (
+                  fam_name, len(rounds), ", ".join(rounds[:3]) + (", ..." if len(rounds) > 3 else ""),
+                  ("= %d" % known) if known is not None else
+                  "unknown (no earlier snapshot carries it, so N stays 0)"),
+              file=sys.stderr)
     # The newest round timestamp and the largest cumulative counter in the edge snapshot.
     # Live-lab rows carry no counter field at all (their `n` is a sample size, and H ids are
     # renumbered), so staleness is compared on DATES only. The snapshot may be empty (a
@@ -170,8 +233,7 @@ def load_rows():
     for fn in sorted(os.listdir(INP)):
         if not (fn.startswith("live_lab_trials_") and fn.endswith(".json")):
             continue
-        with open(os.path.join(INP, fn), encoding="utf-8") as fh:
-            LL = json.load(fh)
+        LL = load_json_input(os.path.join(INP, fn))
         as_of = (LL.get("as_of") or "")[:10]
         # with an empty edge snapshot edge_ts is "" and every dated snapshot is newer
         if as_of and as_of > edge_ts[:10]:
@@ -202,18 +264,51 @@ def load_rows():
                   len(stale_live_lab), stale_live_lab_rows, edge_ts, edge_max,
                   ", ".join("%s (%d row(s), as_of %s)" % (fn, n, d) for fn, d, n in stale_live_lab)),
               file=sys.stderr)
+    # Every input is read and validated before main() can write anything. The edge-rounds
+    # summary used to be read only in the markdown section, after docs/TRIAL_REGISTRY.json
+    # was already overwritten: a corrupt summary then left the JSON new and the MD stale,
+    # and --check (which returns before the markdown) never noticed. Reading it here makes
+    # both modes fail on it, with the file named, and nothing written.
+    ES = load_json_input(os.path.join(INP, "edge_rounds_summary_2026-12-15.json"))
     counts = {"ledger_tested_cells": ledger_tested, "agent_tab_rows": agent_tabs_n,
               "registered_forward_rows": prereg_n, "edge_rounds_rows": len(er),
               "live_lab_rows": live_lab_ingest_n, "stale_live_lab_rows": stale_live_lab_rows}
-    stale_info = {"edge_ts": edge_ts, "edge_max": edge_max, "files": stale_live_lab}
-    return rows, counts, L, stale_info
+    # Family aggregate for the markdown edge section. The registry is a hash-chained log of
+    # ROUND SNAPSHOTS: every round appends one row per variant carrying the family's
+    # CUMULATIVE trials_total, so a row is not a trial and summing trials_total over rows
+    # counts the same trials once per round and once per variant. N is the family's last
+    # snapshot counter, and "variants"/"rounds" count DISTINCT ids, never rows.
+    fam = collections.defaultdict(lambda: {"rows": 0, "trials": 0, "verdicts": collections.Counter(),
+                                           "rounds": set(), "variants": set(), "date": ""})
+    for r in rows:
+        if r["source_group"] != "edge_rounds":
+            continue
+        f = fam[r["family"]]
+        f["rows"] += 1
+        f["verdicts"][r["verdict"]] += 1
+        f["date"] = max(f["date"], r.get("date") or "")
+    for e in er:
+        f = fam[e.get("family")]
+        f["rounds"].add(e.get("round_id"))
+        f["variants"].add(e.get("variant"))
+    for fam_name, f in fam.items():
+        f["trials"] = family_trials.get(fam_name, 0)
+    edge_trials_deduped = sum(f["trials"] for f in fam.values())
+    stale_info = {"edge_ts": edge_ts, "edge_max": edge_max, "files": stale_live_lab,
+                  "fam": fam, "edge_trials_deduped": edge_trials_deduped,
+                  "missing_counter": missing_counter}
+    return rows, counts, L, stale_info, ES
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args(argv)
-    rows, counts, L, stale_info = load_rows()
+    try:
+        rows, counts, L, stale_info, ES = load_rows()
+    except InputError as exc:
+        print("INPUT FAIL: %s - no output file was written." % exc, file=sys.stderr)
+        return 2
     stale_live_lab = stale_info["files"]
     bad = [r for r in rows if r["verdict"] not in TAXONOMY or not r["family"] or not r["hypothesis"]]
     if bad:
@@ -339,35 +434,10 @@ def main(argv=None):
                 esc(r["source"]), esc(r.get("note") or "")))
         md.append("")
 
-    # edge rounds family aggregate
-    # The registry is a hash-chained log of ROUND SNAPSHOTS: every round appends one row per
-    # variant, and each row carries the family's CUMULATIVE trials_total. A row is therefore
-    # not a trial, and summing trials_total over rows counts the same trials once per round
-    # and once per variant (322,112 vs 17,289 for the 2026-12-15 snapshot). Family N is the
-    # LATEST snapshot per family in chain order (= file order; the chain verifies), and
-    # "variants" counts DISTINCT variants, not rows.
-    fam = collections.defaultdict(lambda: {"rows": 0, "trials": 0, "verdicts": collections.Counter(),
-                                           "rounds": set(), "variants": set(), "date": ""})
-    for r in rows:
-        if r["source_group"] != "edge_rounds":
-            continue
-        f = fam[r["family"]]
-        f["rows"] += 1
-        f["verdicts"][r["verdict"]] += 1
-        f["date"] = max(f["date"], r.get("date") or "")
-    # trials, rounds and distinct variants from raw file, in chain order
-    with open(os.path.join(INP, "edge_rounds_registry_2026-12-15.jsonl"), encoding="utf-8") as fh:
-        for l in fh:
-            if not l.strip():
-                continue
-            e = json.loads(l)
-            f = fam[e["family"]]
-            f["trials"] = int(e.get("trials_total") or 0)   # each later snapshot overwrites the last
-            f["rounds"].add(e.get("round_id"))
-            f["variants"].add(e.get("variant"))
-    edge_trials_deduped = sum(f["trials"] for f in fam.values())
-    with open(os.path.join(INP, "edge_rounds_summary_2026-12-15.json"), encoding="utf-8") as fh:
-        ES = json.load(fh)
+    # edge rounds family aggregate: computed and validated in load_rows (nothing is
+    # written before every input has been read), rendered here.
+    fam = stale_info["fam"]
+    edge_trials_deduped = stale_info["edge_trials_deduped"]
     md.append("## Edge-harness rounds (hash-chained trial registry)")
     md.append("")
     md.append("Snapshot of antigravity_review_Nov192026 `docs/trial_registry.jsonl` (%d rows, %d families, "
@@ -393,6 +463,11 @@ def main(argv=None):
     md.append("- audit3 ledger cells and agent-tab rows overlap in the underlying picks; this registry "
               "counts hypotheses once per source row and does not attempt to de-duplicate hypotheses "
               "described in both places.")
+    if stale_info["missing_counter"]:
+        md.append("- Edge family N with a missing counter (warn only): %s. The last known cumulative "
+                  "value is kept; a family with no earlier counter stays 0." % ", ".join(
+                      "%s (%d snapshot(s), N %d)" % (k, len(set(v)), fam[k]["trials"])
+                      for k, v in sorted(stale_info["missing_counter"].items(), key=lambda kv: str(kv[0]))))
     stale_dates = [d for _, d, _ in stale_live_lab]
     md.append("- Staleness (warn only): the edge-harness snapshot's newest round ts is %s (max trials_total %d); "
               "%s. Nothing is dropped and the build does not fail." % (
