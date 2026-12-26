@@ -45,6 +45,18 @@ def test_required_install_failure_is_not_hidden_by_optional_catboost(required_rc
         assert "catboost unavailable" not in result.stdout
 
 
+@pytest.mark.parametrize("python_rc,expected_rc", [(0, 0), (1, 1)])
+def test_train_ml_failure_is_not_masked(python_rc, expected_rc):
+    """`scanner.py --train-ml` exits 0 on insufficient data, so a non-zero exit is a real
+    error and the stale rf_model.pkl would otherwise be committed under a green job."""
+    script = _alpha_step("Train ML model")["run"]
+    result = _bash(f"python() {{ return {python_rc}; }}\n" + script)
+    assert result.returncode == expected_rc, result.stdout + result.stderr
+    if expected_rc:
+        assert "::error" in result.stdout
+        assert "rf_model.pkl stays stale" in result.stdout
+
+
 @pytest.mark.parametrize("state,expected_rc", [("success", 0), ("transient", 1), ("auth", 1)])
 def test_mysql_sync_retry_preserves_final_failure(tmp_path, state, expected_rc):
     script = _alpha_step("Full MySQL sync (all sources)")["run"]
