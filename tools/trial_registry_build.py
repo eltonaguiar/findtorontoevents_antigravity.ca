@@ -230,8 +230,9 @@ def main(argv=None):
     md.append("# Fleet trial registry (R6)")
     md.append("")
     md.append("Generated %s from the input snapshots below. Machine-readable full registry: "
-              "`docs/TRIAL_REGISTRY.json` (%d rows). One row = one tested hypothesis, so multiplicity is "
-              "counted once, not per agent." % (gen, len(rows)))
+              "`docs/TRIAL_REGISTRY.json` (%d rows). For every source group but `edge_rounds` one row = "
+              "one tested hypothesis, so multiplicity is counted once, not per agent; `edge_rounds` rows "
+              "are cumulative round snapshots (see its section), not one trial each." % (gen, len(rows)))
     md.append("")
     md.append("Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED / "
               "INSUFFICIENT_DATA. Each row also keeps `raw_verdict` from its source in the JSON. "
@@ -314,8 +315,14 @@ def main(argv=None):
         md.append("")
 
     # edge rounds family aggregate
+    # The registry is a hash-chained log of ROUND SNAPSHOTS: every round appends one row per
+    # variant, and each row carries the family's CUMULATIVE trials_total. A row is therefore
+    # not a trial, and summing trials_total over rows counts the same trials once per round
+    # and once per variant (322,112 vs 17,289 for the 2026-12-15 snapshot). Family N is the
+    # LATEST snapshot per family in chain order (= file order; the chain verifies), and
+    # "variants" counts DISTINCT variants, not rows.
     fam = collections.defaultdict(lambda: {"rows": 0, "trials": 0, "verdicts": collections.Counter(),
-                                           "rounds": set(), "date": ""})
+                                           "rounds": set(), "variants": set(), "date": ""})
     for r in rows:
         if r["source_group"] != "edge_rounds":
             continue
@@ -323,31 +330,37 @@ def main(argv=None):
         f["rows"] += 1
         f["verdicts"][r["verdict"]] += 1
         f["date"] = max(f["date"], r.get("date") or "")
-    # trials and rounds from raw file
+    # trials, rounds and distinct variants from raw file, in chain order
     with open(os.path.join(INP, "edge_rounds_registry_2026-12-15.jsonl"), encoding="utf-8") as fh:
         for l in fh:
             if not l.strip():
                 continue
             e = json.loads(l)
-            fam[e["family"]]["trials"] += int(e.get("trials_total") or 0)
-            fam[e["family"]]["rounds"].add(e.get("round_id"))
+            f = fam[e["family"]]
+            f["trials"] = int(e.get("trials_total") or 0)   # each later snapshot overwrites the last
+            f["rounds"].add(e.get("round_id"))
+            f["variants"].add(e.get("variant"))
+    edge_trials_deduped = sum(f["trials"] for f in fam.values())
     with open(os.path.join(INP, "edge_rounds_summary_2026-12-15.json"), encoding="utf-8") as fh:
         ES = json.load(fh)
     md.append("## Edge-harness rounds (hash-chained trial registry)")
     md.append("")
     md.append("Snapshot of antigravity_review_Nov192026 `docs/trial_registry.jsonl` (%d rows, %d families, "
-              "chain_valid=%s, trials_reported=%s). One family per row below; the full per-variant rows "
-              "are in `docs/TRIAL_REGISTRY.json` (source group `edge_rounds`). Verdict column counts use "
-              "the canonical taxonomy (source words: KILL, UNPROVEN, NOT_RUN)." % (
-                  ES.get("rows", len(fam)), len(fam), ES.get("chain_valid"), ES.get("trials_reported")))
+              "chain_valid=%s, trials_reported=%s). `trials_reported` is ROUND-LEVEL, not a trial count: "
+              "the summary adds up each family's cumulative counter once per family-round. The latest "
+              "snapshot per family carries %d trials in total. One family per row below; the full "
+              "per-variant rows are in `docs/TRIAL_REGISTRY.json` (source group `edge_rounds`). Verdict "
+              "column counts use the canonical taxonomy (source words: KILL, UNPROVEN, NOT_RUN)." % (
+                  ES.get("rows", len(fam)), len(fam), ES.get("chain_valid"), ES.get("trials_reported"),
+                  edge_trials_deduped))
     md.append("")
-    md.append("| family | variants | rounds | N (trials_total) | verdicts | first/last date |")
+    md.append("| family | variants | rounds | N (latest trials_total) | verdicts | first/last date |")
     md.append("|---|---:|---:|---:|---|---|")
     for fname in sorted(fam):
         f = fam[fname]
         vtxt = ", ".join("%s %d" % (k, v) for k, v in sorted(f["verdicts"].items()))
         md.append("| %s | %d | %d | %d | %s | %s |" % (
-            esc(fname), f["rows"], len(f["rounds"]), f["trials"], esc(vtxt), esc(f["date"])))
+            esc(fname), len(f["variants"]), len(f["rounds"]), f["trials"], esc(vtxt), esc(f["date"])))
     md.append("")
     md.append("## Notes and limits")
     md.append("")
