@@ -36,6 +36,9 @@ def test_rows_have_fields_and_taxonomy():
     assert counts["by_source_group"].get("live_lab", 0) == len(live)
     assert len(live) <= counts["live_lab_rows"] <= counts["total_rows"], (
         len(live), counts["live_lab_rows"], counts["total_rows"])
+    # warn-only staleness guard: stale rows are a subset of the ingested live-lab rows
+    assert 0 <= counts["stale_live_lab_rows"] <= counts["live_lab_rows"], (
+        counts["stale_live_lab_rows"], counts["live_lab_rows"])
     for r in live:
         assert r["verdict"] in allow, r["verdict"]
         assert r["n"] and r["dsr"] and r["source"]

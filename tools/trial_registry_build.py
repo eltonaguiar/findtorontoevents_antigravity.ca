@@ -140,6 +140,11 @@ def load_rows():
     er_path = os.path.join(INP, "edge_rounds_registry_2026-12-15.jsonl")
     with open(er_path, encoding="utf-8") as fh:
         er = [json.loads(l) for l in fh if l.strip()]
+    # The newest round timestamp and the largest cumulative counter in the edge snapshot.
+    # Live-lab rows carry no counter field at all (their `n` is a sample size, and H ids are
+    # renumbered), so staleness is compared on DATES only.
+    edge_ts = max((e.get("ts") or "") for e in er)
+    edge_max = max(int(e.get("trials_total") or 0) for e in er)
     for e in er:
         rows.append({
             "agent": "edge-harness round runner",
@@ -159,11 +164,15 @@ def load_rows():
     # 'XM-1, h119') because their H ids collide with live-lab trials 116-119. So
     # live_lab_rows = by_source_group['live_lab'] + those rows (22 = 18 + 4 here).
     live_lab_ingest_n = 0
+    stale_live_lab = []   # (filename, as_of date, rows) for snapshots newer than the edge snapshot
     for fn in sorted(os.listdir(INP)):
         if not (fn.startswith("live_lab_trials_") and fn.endswith(".json")):
             continue
         with open(os.path.join(INP, fn), encoding="utf-8") as fh:
             LL = json.load(fh)
+        as_of = (LL.get("as_of") or "")[:10]
+        if as_of and edge_ts[:10] and as_of > edge_ts[:10]:
+            stale_live_lab.append((fn, as_of, len(LL["rows"])))
         for r in LL["rows"]:
             row = {
                 "agent": r["agent"], "hypothesis": r["hypothesis"], "family": r["family"],
@@ -179,17 +188,30 @@ def load_rows():
                     row[opt] = r[opt]
             rows.append(row)
             live_lab_ingest_n += 1
+    stale_live_lab_rows = sum(n for _, _, n in stale_live_lab)
+    if stale_live_lab:
+        # WARN ONLY: newer live-lab trials are missing from the edge-round multiplicity
+        # denominator (always the flattering direction), but the snapshot is a pinned input
+        # and the impact is tiny - never fail, never drop rows.
+        print("WARN: %d live-lab snapshot(s), %d rows, are dated after the newest edge-round ts %s "
+              "(edge max trials_total %d) and are not in the multiplicity denominator: %s "
+              "- warn only, registry still built." % (
+                  len(stale_live_lab), stale_live_lab_rows, edge_ts, edge_max,
+                  ", ".join("%s (%d row(s), as_of %s)" % (fn, n, d) for fn, d, n in stale_live_lab)),
+              file=sys.stderr)
     counts = {"ledger_tested_cells": ledger_tested, "agent_tab_rows": agent_tabs_n,
               "registered_forward_rows": prereg_n, "edge_rounds_rows": len(er),
-              "live_lab_rows": live_lab_ingest_n}
-    return rows, counts, L
+              "live_lab_rows": live_lab_ingest_n, "stale_live_lab_rows": stale_live_lab_rows}
+    stale_info = {"edge_ts": edge_ts, "edge_max": edge_max, "files": stale_live_lab}
+    return rows, counts, L, stale_info
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args(argv)
-    rows, counts, L = load_rows()
+    rows, counts, L, stale_info = load_rows()
+    stale_live_lab = stale_info["files"]
     bad = [r for r in rows if r["verdict"] not in TAXONOMY or not r["family"] or not r["hypothesis"]]
     if bad:
         print("QA FAIL: %d rows outside taxonomy or missing family/hypothesis" % len(bad), file=sys.stderr)
@@ -368,6 +390,16 @@ def main(argv=None):
     md.append("- audit3 ledger cells and agent-tab rows overlap in the underlying picks; this registry "
               "counts hypotheses once per source row and does not attempt to de-duplicate hypotheses "
               "described in both places.")
+    stale_dates = [d for _, d, _ in stale_live_lab]
+    md.append("- Staleness (warn only): the edge-harness snapshot's newest round ts is %s (max trials_total %d); "
+              "%s. Nothing is dropped and the build does not fail." % (
+                  stale_info["edge_ts"], stale_info["edge_max"],
+                  ("%d live-lab row(s) in %d snapshot(s) (as_of %s..%s) are dated later and are not in "
+                   "the edge-round multiplicity denominator" % (
+                       counts["stale_live_lab_rows"], len(stale_live_lab),
+                       min(stale_dates), max(stale_dates)))
+                  if stale_dates else
+                  "no live-lab snapshot is dated later than it"))
     md.append("- Rebuild: `python tools/trial_registry_build.py`.")
     md.append("")
     with open(OUT_MD, "w", encoding="utf-8", newline="\n") as fh:
