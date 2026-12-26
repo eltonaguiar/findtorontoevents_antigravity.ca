@@ -1,40 +1,29 @@
 {
-  "generated_at": "2026-12-26T06:45:52.186783+00:00",
+  "generated_at": "2026-12-26T12:45:05.424140+00:00",
   "rolling_window_days": 30,
   "correlation_matrix": {
     "BTCUSDT": {
       "BTCUSDT": 1.0,
-      "ETHUSDT": 0.8807,
-      "BNBUSDT": 0.9096,
-      "DOGEUSDT": 0.8599,
-      "XRPUSDT": 0.9215
+      "ETHUSDT": 0.8806,
+      "BNBUSDT": 0.9092,
+      "XRPUSDT": 0.9205
     },
     "ETHUSDT": {
-      "BTCUSDT": 0.8807,
+      "BTCUSDT": 0.8806,
       "ETHUSDT": 1.0,
-      "BNBUSDT": 0.8511,
-      "DOGEUSDT": 0.9072,
-      "XRPUSDT": 0.8412
+      "BNBUSDT": 0.8512,
+      "XRPUSDT": 0.8401
     },
     "BNBUSDT": {
-      "BTCUSDT": 0.9096,
-      "ETHUSDT": 0.8511,
+      "BTCUSDT": 0.9092,
+      "ETHUSDT": 0.8512,
       "BNBUSDT": 1.0,
-      "DOGEUSDT": 0.9028,
-      "XRPUSDT": 0.9161
-    },
-    "DOGEUSDT": {
-      "BTCUSDT": 0.8599,
-      "ETHUSDT": 0.9072,
-      "BNBUSDT": 0.9028,
-      "DOGEUSDT": 1.0,
-      "XRPUSDT": 0.8334
+      "XRPUSDT": 0.914
     },
     "XRPUSDT": {
-      "BTCUSDT": 0.9215,
-      "ETHUSDT": 0.8412,
-      "BNBUSDT": 0.9161,
-      "DOGEUSDT": 0.8334,
+      "BTCUSDT": 0.9205,
+      "ETHUSDT": 0.8401,
+      "BNBUSDT": 0.914,
       "XRPUSDT": 1.0
     }
   },
@@ -42,98 +31,79 @@
     "BTCUSDT",
     "ETHUSDT",
     "BNBUSDT",
-    "DOGEUSDT",
     "XRPUSDT"
   ],
   "diversification": {
-    "avg_pairwise_correlation": 0.8823,
+    "avg_pairwise_correlation": 0.8859,
     "diversification_score": 0.0,
     "risk_level": "HIGH_RISK",
-    "crypto_symbol_count": 5,
-    "pair_count": 10
+    "crypto_symbol_count": 4,
+    "pair_count": 6
   },
   "cross_asset_correlations": {
     "btc_vs_spy": null,
     "btc_vs_dxy": null,
-    "btc_vs_eth": 0.8807
+    "btc_vs_eth": 0.8806
   },
   "alerts": [
     {
+      "type": "ASSET_CLASS_CONCENTRATION",
+      "severity": "MEDIUM",
+      "asset_class": "commodity",
+      "pick_pct": 63.6,
+      "threshold_pct": 60.0,
+      "message": "commodity is 63.6% of picks (threshold: 60%)"
+    },
+    {
       "type": "HIGH_CORRELATION_CLUSTER",
       "severity": "HIGH",
-      "pair_count": 10,
+      "pair_count": 6,
       "threshold": 5,
       "top_pairs": [
         {
           "a": "BTCUSDT",
           "b": "XRPUSDT",
-          "corr": 0.9215
+          "corr": 0.9205
         },
         {
           "a": "BNBUSDT",
           "b": "XRPUSDT",
-          "corr": 0.9161
+          "corr": 0.914
         },
         {
           "a": "BTCUSDT",
           "b": "BNBUSDT",
-          "corr": 0.9096
-        },
-        {
-          "a": "ETHUSDT",
-          "b": "DOGEUSDT",
-          "corr": 0.9072
-        },
-        {
-          "a": "BNBUSDT",
-          "b": "DOGEUSDT",
-          "corr": 0.9028
+          "corr": 0.9092
         },
         {
           "a": "BTCUSDT",
           "b": "ETHUSDT",
-          "corr": 0.8807
-        },
-        {
-          "a": "BTCUSDT",
-          "b": "DOGEUSDT",
-          "corr": 0.8599
+          "corr": 0.8806
         },
         {
           "a": "ETHUSDT",
           "b": "BNBUSDT",
-          "corr": 0.8511
+          "corr": 0.8512
         },
         {
           "a": "ETHUSDT",
           "b": "XRPUSDT",
-          "corr": 0.8412
-        },
-        {
-          "a": "DOGEUSDT",
-          "b": "XRPUSDT",
-          "corr": 0.8334
+          "corr": 0.8401
         }
       ],
-      "message": "10 pairs with correlation > 0.8 (threshold: 5)"
+      "message": "6 pairs with correlation > 0.8 (threshold: 5)"
     },
     {
       "type": "BTC_PORTFOLIO_CORRELATION",
       "severity": "HIGH",
-      "avg_btc_correlation": 0.8929,
+      "avg_btc_correlation": 0.9034,
       "threshold": 0.85,
-      "message": "Portfolio avg BTC correlation 0.89 > 0.85 \u2014 effectively a BTC bet"
+      "message": "Portfolio avg BTC correlation 0.90 > 0.85 \u2014 effectively a BTC bet"
     }
   ],
-  "alert_count": 2,
+  "alert_count": 3,
   "high_severity_alerts": 2,
   "diversification_history": [
-    {
-      "timestamp": "2026-12-17T19:11:04.668705+00:00",
-      "score": 0.0,
-      "avg_corr": 0.7976,
-      "risk_level": "HIGH_RISK"
-    },
     {
       "timestamp": "2026-12-18T09:50:20.202680+00:00",
       "score": 0.0,
@@ -306,6 +276,12 @@
       "timestamp": "2026-12-26T06:45:52.186783+00:00",
       "score": 0.0,
       "avg_corr": 0.8823,
+      "risk_level": "HIGH_RISK"
+    },
+    {
+      "timestamp": "2026-12-26T12:45:05.424140+00:00",
+      "score": 0.0,
+      "avg_corr": 0.8859,
       "risk_level": "HIGH_RISK"
     }
   ]
