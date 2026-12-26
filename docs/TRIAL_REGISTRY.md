@@ -1,6 +1,6 @@
 # Fleet trial registry (R6)
 
-Generated 2026-12-26T14:22:31Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (970 rows). For every source group but `edge_rounds` one row = one tested hypothesis, so multiplicity is counted once, not per agent; `edge_rounds` rows are cumulative round snapshots (see its section), not one trial each.
+Generated 2026-12-26T15:07:13Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (970 rows). For every source group but `edge_rounds` one row = one tested hypothesis, so multiplicity is counted once, not per agent; `edge_rounds` rows are cumulative round snapshots (see its section), not one trial each.
 
 Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED / INSUFFICIENT_DATA. Each row also keeps `raw_verdict` from its source in the JSON. `n/a` means the source did not report that field; nothing is estimated.
 
@@ -256,4 +256,6 @@ Snapshot of antigravity_review_Nov192026 `docs/trial_registry.jsonl` (835 rows, 
 - The edge-harness registry records no DSR column, so its DSR cells read `n/a`.
 - audit3 ledger cells and agent-tab rows overlap in the underlying picks; this registry counts hypotheses once per source row and does not attempt to de-duplicate hypotheses described in both places.
 - Staleness (warn only): the edge-harness snapshot's newest round ts is 2026-12-08T06:31:33 (max trials_total 771); 59 live-lab row(s) in 13 snapshot(s) (as_of 2026-12-24..2026-12-26) are dated later and are not in the edge-round multiplicity denominator. Nothing is dropped and the build does not fail.
+- Ledger input: `docs/trial_registry_inputs/audit3_ledger_2026-12-15.json` (dated snapshot).
+- Same-date snapshots (warn only): 2026-12-25: 2 file(s), 0 repeated row(s); 2026-12-26: 10 file(s), 0 repeated row(s). Every snapshot is ingested and none is de-duplicated (rows have no stable key).
 - Rebuild: `python tools/trial_registry_build.py`.
