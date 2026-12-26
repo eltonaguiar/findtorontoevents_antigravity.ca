@@ -130,6 +130,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # forward_matches_*.json only exists when new matches were written
+          # (and it is gitignored), so its add is best-effort on ITS OWN line:
+          # one unmatched pathspec makes `git add` exit 128 and stage NOTHING,
+          # which silently dropped the ledger/dashboard refresh below.
           git add \
             battleground/data/baby_strats_dashboard.json \
             battleground/data/active_picks.json \
@@ -137,8 +141,8 @@ jobs:
             battleground/data/incubator_signals.json \
             battleground/data/incubator_ledger.json \
             incubator/config/baby_strats_dashboard.json \
-            incubator/agents/**/*.py.meta.json \
-            incubator/backtest_results/forward_matches_*.json || true
+            incubator/agents/**/*.py.meta.json || true
+          git add incubator/backtest_results/forward_matches_*.json 2>/dev/null || true
           # QA-owned snapshot files (picks_now_live_pnl.json,
           # picks_now_track_record.json) are refreshed hourly by
           # picks-now-live-pnl.yml. Never sweep them into this aggregate commit:
