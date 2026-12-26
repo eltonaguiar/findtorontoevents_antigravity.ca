@@ -64,14 +64,28 @@ class StatisticalValidator:
                                    kurtosis: float) -> float:
         """
         Calculate Probabilistic Sharpe Ratio.
-        
+
         Probability that observed Sharpe exceeds benchmark.
+
+        All inputs follow Bailey & Lopez de Prado (2012) directly:
+        ``observed_sharpe`` and ``benchmark_sharpe`` are PER-OBSERVATION
+        (non-annualized) Sharpe ratios, ``skewness`` is the skewness of the
+        per-observation returns and ``kurtosis`` is their PEARSON kurtosis
+        (normal == 3, NOT excess kurtosis).
+
+        Passing the annualized Sharpe here is a defect: for a strong positive
+        edge (e.g. Sharpe +16 annualized) the variance term goes negative and
+        the guard below returns 0.5, so the check can never be > 0.95.
         """
         # Standard error of Sharpe ratio
         # 2026-12-17: the standard PSR variance term is
         #   1 - skew*SR + ((kurt-1)/4)*SR^2   (Bailey & Lopez de Prado)
         # The previous '+' before skew*SR made the term negative for a negative
         # Sharpe with positive skew, so np.sqrt produced nan (run 49943543575).
+        # 2026-12-26: `kurtosis` must be Pearson kurtosis (normal == 3). The
+        # caller previously passed scipy.stats.kurtosis() (excess, normal == 0),
+        # which made the normal-case term 1 - skew*SR - 0.25*SR^2 instead of the
+        # correct 1 - skew*SR + 0.5*SR^2.
         variance_term = (1 - skewness * observed_sharpe +
                          ((kurtosis - 1) / 4) * observed_sharpe**2)
         if n_periods < 2 or variance_term <= 0:
@@ -89,22 +103,40 @@ class StatisticalValidator:
                               returns: np.ndarray,
                               n_simulations: int = None) -> Dict:
         """
-        Run Monte Carlo simulation for strategy robustness.
-        
-        Shuffles returns to test if performance is due to luck.
+        Monte Carlo null test: is the observed Sharpe better than chance?
+
+        The Sharpe null distribution is built by resampling returns CENTERED
+        at zero (``returns - mean(returns)``), i.e. the H0 that the mean
+        return is 0 while preserving the observed variance, skew and tail
+        shape. The observed (uncentered) Sharpe is then ranked against that
+        null: ``sharpe_percentile > 95`` means the observed Sharpe is in the
+        top 5% of the zero-mean null.
+
+        Resampling the raw returns (the previous behaviour) reproduces the
+        observed mean in every draw, so the null distribution is centered on
+        the actual Sharpe and the percentile is ~50 no matter how strong the
+        edge is -- the check could never pass, even for a +16 annualized
+        Sharpe.
+
+        ``prob_profit`` / ``cumulative_percentile`` still use resamples of the
+        RAW returns (they describe the bootstrap distribution of outcomes, not
+        the null).
         """
         if n_simulations is None:
             n_simulations = self.n_monte_carlo
         
         n_periods = len(returns)
+        returns = np.asarray(returns, dtype=np.float64)
+        mean_return_obs = float(np.mean(returns))
         simulated_sharpes = []
         simulated_cumulative = []
         
         for _ in range(n_simulations):
-            # Random permutation of returns
-            shuffled = np.random.choice(returns, size=n_periods, replace=True)
+            # One resample from the raw returns
+            draw = np.random.choice(returns, size=n_periods, replace=True)
             
-            # Calculate metrics
+            # Sharpe under the H0 that the mean return is zero
+            shuffled = draw - mean_return_obs
             mean_return = np.mean(shuffled)
             std_return = np.std(shuffled)
             
@@ -112,8 +144,8 @@ class StatisticalValidator:
                 sharpe = mean_return / std_return * np.sqrt(252)
                 simulated_sharpes.append(sharpe)
             
-            # Cumulative return
-            cumulative = np.prod(1 + shuffled) - 1
+            # Cumulative return of the bootstrap draw from the raw distribution
+            cumulative = np.prod(1 + draw) - 1
             simulated_cumulative.append(cumulative)
         
         # Calculate actual metrics
@@ -139,7 +171,7 @@ class StatisticalValidator:
                 '5th': float(np.percentile(simulated_sharpes, 5)),
                 '95th': float(np.percentile(simulated_sharpes, 95))
             },
-            'is_significant': sharpe_percentile > 95  # Top 5%
+            'is_significant': bool(sharpe_percentile > 95)  # Top 5%
         }
     
     def bootstrap_confidence_interval(self,
@@ -173,7 +205,7 @@ class StatisticalValidator:
             'confidence_level': confidence,
             'ci_lower': float(ci_lower),
             'ci_upper': float(ci_upper),
-            'is_significant': ci_lower > 0,  # CI excludes zero
+            'is_significant': bool(ci_lower > 0),  # CI excludes zero
             'bootstrap_mean': float(np.mean(bootstrap_stats)),
             'bootstrap_std': float(np.std(bootstrap_stats))
         }
@@ -183,18 +215,33 @@ class StatisticalValidator:
                            desired_precision: float = 0.5,
                            confidence: float = 0.95) -> int:
         """
-        Calculate minimum sample size needed for reliable Sharpe estimate.
+        Minimum number of observations to estimate the annualized Sharpe
+        within +/- ``desired_precision`` at the given confidence.
+
+        Uses the Lo (2002) / Bailey-Lopez de Prado standard error of the
+        Sharpe estimator in annualized units:
+
+            SE(SR_ann) = sqrt((252 + 0.5 * SR_ann^2) / n)
+            n >= (Z / desired_precision)^2 * (252 + 0.5 * SR_ann^2)
+
+        ``expected_sharpe`` is the ANNUALIZED Sharpe (the sign does not matter
+        for estimation precision -- the variance depends on SR^2). The
+        directional verdict is the PSR/bootstrap/Monte Carlo checks.
+
+        The previous implementation ignored ``expected_sharpe``, approximated
+        the standard error as ``1/sqrt(252)`` and returned
+        ``ceil((1.96 * 0.063 / 0.5)^2) == 1`` for every input, so the
+        ``n >= minimum_sample`` check always passed and made the gate report
+        ``1/4 checks`` regardless of sample size.
         """
-        # Formula: n = (Z * sigma / E)^2
-        # Where Z is z-score, sigma is std of Sharpe, E is desired precision
-        
         z_score = stats.norm.ppf((1 + confidence) / 2)
-        
-        # Approximate standard error of Sharpe
-        se = 1 / np.sqrt(252)  # Rough approximation
-        
-        n = (z_score * se / desired_precision) ** 2
-        
+
+        # Annualized variance of the per-observation Sharpe estimator, scaled
+        # by 252 periods: Var(SR_ann) = (252 + 0.5 * SR_ann^2) / n.
+        annualized_variance_per_obs = 252.0 + 0.5 * expected_sharpe ** 2
+
+        n = (z_score / desired_precision) ** 2 * annualized_variance_per_obs
+
         return int(np.ceil(n))
     
     def comprehensive_validation(self, returns: np.ndarray) -> Dict:
@@ -209,9 +256,12 @@ class StatisticalValidator:
         # Calculate basic stats
         mean_return = np.mean(returns)
         std_return = np.std(returns)
-        sharpe = mean_return / std_return * np.sqrt(252) if std_return > 0 else 0
+        sharpe_per_trade = mean_return / std_return if std_return > 0 else 0.0
+        sharpe = sharpe_per_trade * np.sqrt(252)
         skewness = stats.skew(returns)
-        kurtosis = stats.kurtosis(returns)
+        # Pearson kurtosis (normal == 3): the PSR variance term is
+        # ((kurtosis - 1) / 4), which is only correct for Pearson kurtosis.
+        kurtosis = stats.kurtosis(returns, fisher=False)
         
         # Run all tests
         results = {
@@ -219,26 +269,28 @@ class StatisticalValidator:
             'mean_return': float(mean_return),
             'std_return': float(std_return),
             'sharpe_ratio': float(sharpe),
+            'sharpe_per_trade': float(sharpe_per_trade),
             'skewness': float(skewness),
             'kurtosis': float(kurtosis),
             'monte_carlo': self.monte_carlo_simulation(returns),
             'bootstrap': self.bootstrap_confidence_interval(returns),
+            # PSR is defined on the per-observation (non-annualized) Sharpe.
             'psr': self.probabilistic_sharpe_ratio(
-                sharpe, 0.0, n, skewness, kurtosis
+                sharpe_per_trade, 0.0, n, skewness, kurtosis
             ),
             'minimum_sample': self.minimum_sample_size(sharpe)
         }
         
         # Overall assessment
         checks = [
-            results['monte_carlo']['is_significant'],
-            results['bootstrap']['is_significant'],
-            results['psr'] > 0.95,
-            n >= results['minimum_sample']
+            bool(results['monte_carlo']['is_significant']),
+            bool(results['bootstrap']['is_significant']),
+            bool(results['psr'] > 0.95),
+            bool(n >= results['minimum_sample'])
         ]
         
         results['is_validated'] = all(checks)
-        results['checks_passed'] = sum(checks)
+        results['checks_passed'] = int(sum(checks))
         results['total_checks'] = len(checks)
         
         return results
