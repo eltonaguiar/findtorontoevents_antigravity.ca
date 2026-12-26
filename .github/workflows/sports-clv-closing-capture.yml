@@ -79,7 +79,7 @@ jobs:
         run: pip install --quiet pymysql pytest
 
       - name: Self-test (offline)
-        run: python -m pytest -q tests/test_pinnacle_closing_capture.py tests/test_sports_clv_writer.py tests/test_sports_clv_freshness.py
+        run: python -m pytest -q tests/test_pinnacle_closing_capture.py tests/test_clv_capture_db_unreachable.py tests/test_sports_clv_writer.py tests/test_sports_clv_freshness.py
 
       - name: Capture Pinnacle close
         env:
@@ -102,6 +102,9 @@ jobs:
           # reports/sports_clv_preserved_last.json. It is reported below with
           # its own marker and still fails the step (a capture that was not
           # written must not look green), but it must not hide the stats check.
+          # exit 5 means the monthly credit meter was unreadable, so the run
+          # spent nothing by design (fail closed): also reported with its own
+          # marker and failed, never mistaken for a clean tick.
           # `bash -e` aborts on the first non-zero command, so the capture's own
           # exit status must be captured with `||` - otherwise rc=4 (closing lines
           # preserved because the DB was unreachable) never reaches the marker
@@ -123,11 +126,15 @@ jobs:
               sys.exit(1)
           PY
           # Precedence: a preserved capture (4) is reported first - its lines
-          # cannot be re-fetched - then the stats verdict, then the capture's
-          # own status.
+          # cannot be re-fetched - then a fail-closed meter (5), then the stats
+          # verdict, then the capture's own status.
           if [ "$CAPTURE_RC" = "4" ]; then
             echo "::error title=CAPTURE_LOST_DB_UNREACHABLE::closing lines captured but not written (DB unreachable); preserved to reports/sports_clv_preserved_last.json for backfill"
             exit 4
+          fi
+          if [ "$CAPTURE_RC" = "5" ]; then
+            echo "::error title=CREDIT_METER_UNREADABLE::the monthly Odds API credit meter could not be read, so NO odds credits were spent (fail closed); restore DB reachability, or dispatch this workflow for an un-metered probe"
+            exit 5
           fi
           if [ "$STATS_RC" != "0" ]; then
             exit "$STATS_RC"

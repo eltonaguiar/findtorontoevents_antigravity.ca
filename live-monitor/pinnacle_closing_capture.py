@@ -23,6 +23,11 @@ How the capture works:
   5. Write both legs to `lm_sports_clv` (open preserved, close updated,
      no-vig fair probability in `closing_true_prob`) via sports_clv_writer.
 
+The monthly credit meter is read from the DB before anything is spent. If it
+cannot be read, the run FAILS CLOSED (exit 5, no /odds call) instead of spending
+uncapped: `--ignore-meter` is the explicit escape hatch for probes, and it
+neither enforces the cap nor records the spend.
+
 Pinnacle absence is a *result*, not a reason to substitute another book. If
 Pinnacle is not offered on an in-window event, it is counted as
 `pinnacle_missing` and reported. Falling back to a soft book would produce the
@@ -504,6 +509,36 @@ def _load_writer():
     return w
 
 
+def _meter_unreadable_report(now: _dt.datetime, look_ahead_minutes: int,
+                             error: str) -> Dict[str, Any]:
+    """The report a fail-closed run emits: it spent nothing, so it captured nothing.
+
+    Same shape as a capture report (sports[] + totals), because the workflow's
+    stats step reads totals.events_in_window: a missing key would raise there and
+    hide this run's real reason.
+    """
+    return {
+        "captured_at_utc": now.strftime("%Y-%m-%d %H:%M:%S"),
+        "look_ahead_minutes": look_ahead_minutes,
+        "sports": [],
+        "captured_events": [],
+        "totals": {
+            "sports_polled": 0,
+            "events_listed": 0,
+            "events_in_window": 0,
+            "next_event_utc": "",
+            "events_with_pinnacle": 0,
+            "events_captured": 0,
+            "pinnacle_missing": 0,
+            "no_two_way_main_line": 0,
+            "clv_rows": 0,
+            "odds_api_credits": 0,
+            "budget": None,
+            "meter": {"status": "unreadable", "error": error},
+        },
+    }
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--sport", action="append",
@@ -519,8 +554,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--monthly-budget", type=int, default=450,
                     help="refuse to spend past this many Odds API credits this "
                          "month (account cap is 500; default 450 leaves headroom)")
-    ap.add_argument("--no-budget-guard", action="store_true",
-                    help="ignore the credit meter (probes only)")
+    ap.add_argument("--ignore-meter", "--no-budget-guard", dest="ignore_meter",
+                    action="store_true",
+                    help="proceed without the monthly credit meter (probes only): "
+                         "the cap is not enforced and the spend is not recorded")
     ap.add_argument("--now", metavar="ISO8601",
                     help="override 'now' (reproducible probes)")
     ap.add_argument("--preserve-path", default="reports/sports_clv_preserved_last.json",
@@ -541,16 +578,43 @@ def main(argv: Optional[List[str]] = None) -> int:
     # Read the month's spend before spending anything. The meter is the same
     # table sports_odds.php charges to, so the two writers cannot double-count
     # or ignore each other.
+    #
+    # Fail closed: an unreadable meter used to leave budget=None, which made
+    # budget_left() always true -- every /odds call ran with NO monthly cap --
+    # and if the DB was still unreachable at write time the credits just spent
+    # were never recorded either. Spending is not reversible; a skipped capture
+    # is. So a run that cannot read the meter does not spend, unless the caller
+    # asks for it explicitly with --ignore-meter (probes only).
     budget = None
     meter_conn = None
-    if not args.no_budget_guard and os.environ.get("SPORTS_DB_PASS"):
+    meter_error = None
+    if args.ignore_meter:
+        _log("credit meter ignored (--ignore-meter): the monthly cap is NOT "
+             "enforced and this run's spend is NOT recorded")
+    elif not os.environ.get("SPORTS_DB_PASS"):
+        meter_error = "SPORTS_DB_PASS is not set, so the credit meter cannot be read"
+    else:
         try:
             meter_conn = connect_with_retry(writer)
             budget = {"used": writer.month_credits_used(meter_conn),
                       "limit": args.monthly_budget}
-        except Exception as e:  # never let the meter block a capture that works
-            _log("credit meter unavailable (%s); running unguarded" % e)
+        except Exception as e:  # any meter failure must stop the spend
+            meter_error = str(e)
+    if meter_error is not None:
+        if meter_conn is not None:
+            try:
+                meter_conn.close()
+            except Exception:  # an unusable meter must not mask the verdict
+                pass
             meter_conn = None
+        _log("credit meter unavailable (%s): refusing to spend un-metered "
+             "credits (pass --ignore-meter for a probe)." % meter_error)
+        report = _meter_unreadable_report(now, args.look_ahead_minutes, meter_error)
+        _emit(report, args.out)
+        print("::error title=CREDIT_METER_UNREADABLE::%s; no odds credits were "
+              "spent. Restore DB reachability, or pass --ignore-meter for a "
+              "probe that is neither capped nor recorded." % meter_error)
+        return 5
 
     report = capture(sports, api_key, now=now,
                      look_ahead_minutes=args.look_ahead_minutes,

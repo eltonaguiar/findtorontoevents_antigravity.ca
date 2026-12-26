@@ -56,6 +56,8 @@ def _run_step(capture_rc: int, stats_rc: int):
 
 @pytest.mark.parametrize("capture_rc,stats_rc,expected", [
     (4, 0, 4),   # preserved lines: fail with the dedicated marker
+    (5, 0, 5),   # unreadable credit meter: fail closed, nothing spent
+    (5, 1, 5),   # unreadable credit meter outranks a failing stats check
     (0, 1, 1),   # stats check failure must fail the step
     (3, 0, 3),   # capture's own failure is kept
     (3, 1, 1),   # stats runs even when the capture failed, and is reported
@@ -69,3 +71,9 @@ def test_capture_step_exit_precedence(capture_rc, stats_rc, expected):
 def test_preserved_capture_prints_its_marker():
     p = _run_step(capture_rc=4, stats_rc=0)
     assert "CAPTURE_LOST_DB_UNREACHABLE" in (p.stdout + p.stderr)
+
+
+def test_unreadable_meter_prints_its_marker():
+    """Exit 5 alone is not enough: the log must say why nothing was captured."""
+    p = _run_step(capture_rc=5, stats_rc=0)
+    assert "CREDIT_METER_UNREADABLE" in (p.stdout + p.stderr)
