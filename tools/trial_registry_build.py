@@ -176,12 +176,14 @@ def load_rows():
         er = [json.loads(l) for l in fh if l.strip()]
     # The newest round timestamp and the largest cumulative counter in the edge snapshot.
     # Live-lab rows carry no counter field at all (their `n` is a sample size, and H ids are
-    # renumbered), so staleness is compared on DATES only.
+    # renumbered), so staleness is compared on DATES only. The snapshot may be empty (a
+    # truncated/placeholder input): then there is no edge date to compare against, every
+    # live-lab snapshot counts as newer, and the WARN below reports it instead of max() crashing.
+    edge_ts = max((e.get("ts") or "" for e in er), default="")
     # An empty edge_ts means the staleness comparison cannot be made at all: it is
     # UNDETERMINABLE, not "nothing is stale" - say so instead of silently reporting 0.
-    edge_ts = max((e.get("ts") or "") for e in er)
     edge_ts_known = bool(edge_ts[:10])
-    edge_max = max(int(e.get("trials_total") or 0) for e in er)
+    edge_max = max((int(e.get("trials_total") or 0) for e in er), default=0)
     for e in er:
         rows.append({
             "agent": "edge-harness round runner",
@@ -216,6 +218,8 @@ def load_rows():
         # stable (H ids are reused across files, see the H116-H119 note), so key on the tuple
         live_snapshots.append((fn, as_of, [(r.get("hypothesis_id"), r.get("family"), r.get("hypothesis"),
                                            str(r.get("n")), str(r.get("dsr"))) for r in snap_rows]))
+        # with an empty edge snapshot edge_ts is "" and every dated snapshot is newer; a
+        # snapshot with no as_of date cannot be compared at all and is reported as UNDATED
         if not as_of or not edge_ts_known:
             undated_live_lab.append((fn, as_of, len(snap_rows)))
         elif as_of > edge_ts[:10]:
