@@ -1,6 +1,6 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 434 (parse errors: 0)
+- workflows scanned: 435 (parse errors: 0)
 - aggregate score: 99.1/100
 - blocking violations: 0
 - runtime signals merged: True
@@ -14,7 +14,7 @@
 | Q3 | write-all-default | P1 | 0 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 0 |
-| Q6 | orphan-artifact | P2 | 84 |
+| Q6 | orphan-artifact | P2 | 82 |
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 16 |
@@ -33,8 +33,6 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| ALPHA ENGINE - Live Autonomous Scanner | 88 |
-| CI Tests | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
@@ -46,6 +44,8 @@ _None._
 | ALPHA ENGINE Gainer Capture (15min) | 94 |
 | Commodities Agent | 94 |
 | Deploy Vetted Master-Picks | 94 |
+| KIMI Goldmine Data Collection | 94 |
+| Master Automation Scheduler | 94 |
 
 ## Advisory findings (P2)
 
@@ -56,7 +56,7 @@ _None._
 - Q1 (repo): 6 workflows share cron minute :13
 - Q1 (repo): 10 workflows share cron minute :14
 - Q1 (repo): 5 workflows share cron minute :15
-- Q1 (repo): 3 workflows share cron minute :16
+- Q1 (repo): 4 workflows share cron minute :16
 - Q1 (repo): 9 workflows share cron minute :17
 - Q1 (repo): 4 workflows share cron minute :18
 - Q1 (repo): 6 workflows share cron minute :19

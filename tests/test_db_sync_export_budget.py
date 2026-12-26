@@ -94,3 +94,18 @@ def test_the_export_step_never_receives_the_database_password_as_a_flag():
     assert set(step.get("env") or {}) == {"DB_CREDENTIALS_JSON"}
     run = step["run"]
     assert "--user" not in run and "--password" not in run
+
+def test_the_export_step_refuses_to_mirror_a_partial_export():
+    """The export exits 0 when only ONE database was written, so a partial set was
+    uploaded and imported. Run 51744465525 (07:05Z) exported *_stocks with 306 failed
+    tables ("MySQL Connection not available") and run 51754598012 imported 6 of 7; the
+    always() Summary only reported it after the mirror had been rewritten.
+    """
+    run = _step(EXPORT_STEP)["run"]
+    assert "db_sync_status.json" in run, (
+        "the export step must read the status file it just wrote before uploading"
+    )
+    guard = run.split("db_mirror_export.py", 1)[1]
+    assert "sys.exit(1)" in guard and "exported" in guard and "total" in guard, (
+        "a partial export (errors, or exported < total) must fail the step before Upload"
+    )
