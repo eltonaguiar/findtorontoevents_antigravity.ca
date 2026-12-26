@@ -149,6 +149,7 @@ jobs:
           echo "DATE_ONLY=${STAMP%%T*}" >> $GITHUB_ENV
           if [ "${CLAUDE_AVAILABLE:-false}" != "true" ]; then
             echo "::notice::claude CLI cannot run the quant-performance-auditor-deep agent profile on this runner - writing placeholder result"
+            echo "AUDIT_RAN=false" >> "$GITHUB_ENV"
             cat > tmp/audit/result.json <<EOF
           {
             "schema_version": "v1.2",
@@ -167,6 +168,7 @@ jobs:
             --input audit_dashboard/data/dashboard_data.json \
             --output tmp/audit/result.json \
             --param bootstraps="$BOOTSTRAPS"
+          echo "AUDIT_RAN=true" >> "$GITHUB_ENV"
 
       - name: Validate result against output schema
         run: |
@@ -183,6 +185,14 @@ jobs:
 
       - name: Commit nightly result + summary
         run: |
+          # 2026-12-26: the agent-unavailable branch above writes a placeholder INSUFFICIENT_DATA
+          # result and exits 0 (advisory job), but this step then committed it as the nightly
+          # audit-trail - a skipped audit looked like a green one every night. Keep the job green
+          # and commit only a real agent result.
+          if [ "${AUDIT_RAN:-false}" != "true" ]; then
+            echo "::notice::agent did not run - no audit-trail committed to reports/quant_auditor_deep"
+            exit 0
+          fi
           STAMP="${TIMESTAMP:-$(date -u +%Y-%m-%dT%H-%M-%SZ)}"
           DATE_ONLY=$(echo "$STAMP" | cut -d'T' -f1)
           OUT="reports/quant_auditor_deep/${DATE_ONLY}.json"
