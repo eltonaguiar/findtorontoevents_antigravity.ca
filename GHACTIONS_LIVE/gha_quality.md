@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 435 (parse errors: 0)
-- aggregate score: 99.0/100
+- aggregate score: 98.4/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -14,7 +14,7 @@
 | Q3 | write-all-default | P1 | 0 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 0 |
-| Q6 | orphan-artifact | P2 | 82 |
+| Q6 | orphan-artifact | P2 | 83 |
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 16 |
@@ -31,21 +31,21 @@ _None._
 
 | Workflow | Score |
 |---|---|
+| Claude Code Gainer ML Tracker | 81 |
+| Spike Scanner | 81 |
 | Verified pilot daily | 82 |
+| Sidecar Status Markdown Update | 84 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Auto-Shutdown Source Monitor | 90 |
-| FINDTORONTOEVENTS.CA Database Backups | 90 |
-| Secret rotation check (declared expiry) | 90 |
-| Audit Impact Tracker | 91 |
-| Claude Code Gainer ML Tracker | 91 |
-| Cross-System Signal Aggregator | 91 |
-| Hourly Master Picks to Discord | 91 |
-| Prediction Market Agents | 91 |
-| Spike Scanner | 91 |
-| AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
-| ALPHA ENGINE - ETF Emitter | 94 |
-| ALPHA ENGINE Gainer Capture (15min) | 94 |
-| Commodities Agent | 94 |
+| Claude's Test - Portfolio Manager | 87 |
+| DB sync: reap temp PHP scripts | 87 |
+| Deploy Rise of the Claw Dashboard | 87 |
+| QUAN ENGINE - Live Autonomous Scanner | 87 |
+| Sports CLV Closing Capture | 87 |
+| [torontoevent.net] Deploy Rise of the Claw | 87 |
+| Backfill Missing Audit Trail Sources | 90 |
+| Check Streamer Live Status | 90 |
+| Daily Feed Summary | 90 |
+| Daily Top-Picks Filter | 90 |
 
 ## Advisory findings (P2)
 
