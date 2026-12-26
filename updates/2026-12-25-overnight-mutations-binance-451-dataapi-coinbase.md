@@ -75,6 +75,21 @@ naive single Coinbase call would also fall short of the 500/2000 tiers.
 - Local Windows fetch check (`SYMBOLS="BTCUSDT,ETHUSDT,AVAXUSDT" python alpha_engine/run_massive_mutations.py --fetch-check`):
   each of BTCUSDT, ETHUSDT, AVAXUSDT returned `100c=100, 500c=500, 2000c=2000`,
   `FETCH CHECK PASSED`, exit 0, all via `https://data-api.binance.vision`.
-- GitHub-hosted runner proof: `workflow_dispatch` of Overnight Mutations on this branch
-  with `fetch_check=true` (see PR body for the run id and per-symbol counts), because
-  local Windows egress is not 451-blocked.
+- GitHub-hosted runner proof: `workflow_dispatch` of Overnight Mutations on branch
+  `eltonaguiar/chore-task-9e1a62d2e21c` with `fetch_check=true` -> run
+  [51891714820](https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/actions/runs/51891714820)
+  on ubuntu-latest, conclusion `success` (1m13s). Log:
+  - `Fetched BTCUSDT: 100 candles`, `500 candles`, `2000 candles (1h) via https://data-api.binance.vision`
+  - `Fetched SOLUSDT: ... 2000 candles (1h) via https://data-api.binance.vision`
+  - `Fetched ETHUSDT: ... 2000 candles (1h) via https://data-api.binance.vision`
+  - `Fetched BNBUSDT: ... 2000 candles (1h) via https://data-api.binance.vision`
+  - `Fetched DOGEUSDT: ... 2000 candles (1h) via https://data-api.binance.vision`
+  - `Fetched AVAXUSDT: ... 2000 candles (1h) via https://data-api.binance.vision`
+  - `BTCUSDT: 100c=100, 500c=500, 2000c=2000`
+  - `SOLUSDT: 100c=100, 500c=500, 2000c=2000`
+  - `ETHUSDT: 100c=100, 500c=500, 2000c=2000`
+  - `BNBUSDT: 100c=100, 500c=500, 2000c=2000`
+  - `DOGEUSDT: 100c=100, 500c=500, 2000c=2000`
+  - `AVAXUSDT: 100c=100, 500c=500, 2000c=2000`
+  - `FETCH CHECK PASSED`
+  - `Commit results` step was skipped (`if: ${{ !inputs.fetch_check }}`).
