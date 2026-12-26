@@ -43,7 +43,9 @@ import argparse
 import datetime as _dt
 import json
 import os
+import socket
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -69,6 +71,80 @@ MARKET = "h2h"
 
 def _log(msg: str) -> None:
     print("[clv_capture] %s" % msg, file=sys.stderr)
+
+
+# --------------------------------------------------------------------------
+# DB retry + preservation
+# --------------------------------------------------------------------------
+
+# A closing line is irrecoverable: once kickoff passes it cannot be re-fetched.
+# So a transient DB/network failure must not be the end of the pass: retry the
+# connect, and if it still fails, keep the captured legs on disk for backfill.
+DB_RETRY_ATTEMPTS = 3
+DB_RETRY_DELAY_SECONDS = 30
+
+# pymysql/MySQL codes that mean "the network or the server was momentarily
+# unreachable", never "the credential or the query is wrong":
+#   2003 can't connect, 2006 server gone away, 2013 lost connection.
+_TRANSIENT_DB_ERRNOS = (2003, 2006, 2013)
+
+
+def _db_error_is_transient(exc: BaseException) -> bool:
+    """True for a failure another attempt could fix (network, host, timeout)."""
+    if isinstance(exc, socket.gaierror):
+        return True
+    if isinstance(exc, (TimeoutError, ConnectionError)):
+        return True
+    args = getattr(exc, "args", ()) or ()
+    if args and isinstance(args[0], int) and args[0] in _TRANSIENT_DB_ERRNOS:
+        return True
+    text = str(exc).lower()
+    return any(marker in text for marker in (
+        "name resolution", "can't connect", "lost connection", "gone away",
+        "timed out", "connection refused", "temporary failure"))
+
+
+def connect_with_retry(writer, attempts: int = None, delay_seconds: float = None,
+                       sleep=None, log=None):
+    """writer.connect() with backoff on transient errors only.
+
+    A credential error (1045) or a missing-credential SystemExit is raised on
+    the first attempt: retrying it cannot help and would only delay the report.
+    """
+    attempts = DB_RETRY_ATTEMPTS if attempts is None else attempts
+    delay_seconds = DB_RETRY_DELAY_SECONDS if delay_seconds is None else delay_seconds
+    sleep = time.sleep if sleep is None else sleep
+    log = _log if log is None else log
+    last = None
+    for attempt in range(1, attempts + 1):
+        try:
+            return writer.connect()
+        except Exception as e:  # SystemExit (no credential) is not an Exception
+            if not _db_error_is_transient(e):
+                raise
+            last = e
+            if attempt < attempts:
+                log("DB connect failed (%s) - attempt %d/%d, retrying in %ss"
+                    % (e, attempt, attempts, delay_seconds))
+                sleep(delay_seconds)
+    raise last
+
+
+def preserve_unwritten(rows: Sequence[Dict[str, Any]], error: BaseException,
+                       path: str, captured_at: str = "") -> str:
+    """Write every captured closing leg to `path` so it can be backfilled."""
+    doc = {
+        "captured_at_utc": captured_at or _dt.datetime.now(
+            _dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+        "error": str(error),
+        "error_type": type(error).__name__,
+        "rows_captured": len(rows),
+        "clv_rows": list(rows),
+    }
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(doc, fh, indent=2, default=str)
+    return path
 
 
 def _parse_iso(value: str) -> Optional[_dt.datetime]:
@@ -447,6 +523,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="ignore the credit meter (probes only)")
     ap.add_argument("--now", metavar="ISO8601",
                     help="override 'now' (reproducible probes)")
+    ap.add_argument("--preserve-path", default="reports/sports_clv_preserved_last.json",
+                    help="where captured-but-unwritten legs are kept when the DB "
+                         "is unreachable (default: reports/sports_clv_preserved_last.json)")
     args = ap.parse_args(argv)
 
     api_key = os.environ.get("THE_ODDS_API_KEY", "").strip()
@@ -466,7 +545,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     meter_conn = None
     if not args.no_budget_guard and os.environ.get("SPORTS_DB_PASS"):
         try:
-            meter_conn = writer.connect()
+            meter_conn = connect_with_retry(writer)
             budget = {"used": writer.month_credits_used(meter_conn),
                       "limit": args.monthly_budget}
         except Exception as e:  # never let the meter block a capture that works
@@ -483,28 +562,51 @@ def main(argv: Optional[List[str]] = None) -> int:
     # rows can be written (pinnacle_missing, no_two_way_main_line). The meter
     # must record that spend regardless of whether rows is non-empty (#2303).
     if args.write and not args.report_only:
-        conn = meter_conn or writer.connect()
         try:
-            writer.migrate(conn)
-            if rows:
-                written = writer.write_clv_rows(conn, rows)
-            for sport, n in _credits_by_sport(report):
-                writer.record_credit_use(conn, sport, n)
-        finally:
-            if conn is not meter_conn:
-                conn.close()
+            conn = meter_conn or connect_with_retry(writer)
+            try:
+                writer.migrate(conn)
+                if rows:
+                    written = writer.write_clv_rows(conn, rows)
+                for sport, n in _credits_by_sport(report):
+                    writer.record_credit_use(conn, sport, n)
+            finally:
+                if conn is not meter_conn:
+                    conn.close()
+        except Exception as e:
+            # The lines were captured and cannot be re-fetched. Keep them, and
+            # do not report success: a distinct exit code plus an explicit
+            # marker, so the workflow cannot read this as a clean run.
+            if meter_conn is not None:
+                meter_conn.close()
+            kept = preserve_unwritten(rows, e, args.preserve_path,
+                                      captured_at=report.get("captured_at_utc", ""))
+            report["rows_written"] = 0
+            report["mode"] = "write"
+            report["preserve"] = {"path": kept, "rows_captured": len(rows),
+                                 "error": str(e)}
+            _emit(report, args.out)
+            print("::error title=CAPTURE_LOST_DB_UNREACHABLE::%d closing leg(s) "
+                  "captured but not written (DB unreachable: %s); preserved to %s"
+                  % (len(rows), e, kept))
+            return 4
     if meter_conn is not None:
         meter_conn.close()
     report["rows_written"] = written
     report["mode"] = "report-only" if args.report_only or not args.write else "write"
 
+    _emit(report, args.out)
+    return 0
+
+
+def _emit(report: Dict[str, Any], out: Optional[str]) -> None:
+    """Print the report and, when asked, write it to `out`."""
     text = json.dumps(report, indent=2, default=str)
     print(text)
-    if args.out:
-        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-        with open(args.out, "w", encoding="utf-8") as fh:
+    if out:
+        os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+        with open(out, "w", encoding="utf-8") as fh:
             fh.write(text)
-    return 0
 
 
 if __name__ == "__main__":
