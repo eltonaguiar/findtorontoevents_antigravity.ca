@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
-"""R6 registry invariants: canonical taxonomy only; every row has agent/hypothesis/family/N/DSR/verdict/source."""
-import json, os, sys
+"""R6 registry invariants: canonical taxonomy only; every row has agent/hypothesis/family/N/DSR/verdict/source.
+
+Also the two residual builder holes: an empty edge ts must WARN (undeterminable staleness, never a
+silent 0) and a snapshot without a "rows" key must name its file instead of raising KeyError.
+"""
+import importlib.util, json, os, shutil, sys
+import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 d = json.load(open(os.path.join(ROOT, "docs", "TRIAL_REGISTRY.json"), encoding="utf-8"))
@@ -69,3 +74,85 @@ def test_rows_have_fields_and_taxonomy():
 if __name__ == "__main__":
     test_rows_have_fields_and_taxonomy()
     print("PASS trial registry invariants")
+
+
+# --- the two residual builder holes (fail on main, pass on the fix) -------------------
+
+def _builder(tmp_path):
+    """The builder loaded from the repo, with its inputs copied to a temp dir."""
+    spec = importlib.util.spec_from_file_location(
+        "trial_registry_build_under_test", os.path.join(ROOT, "tools", "trial_registry_build.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    inp = tmp_path / "inputs"
+    shutil.copytree(mod.INP, inp)
+    mod.INP = str(inp)
+    mod.OUT_JSON = str(tmp_path / "out.json")
+    mod.OUT_MD = str(tmp_path / "out.md")
+    return mod, inp
+
+
+def _snapshot_rows(inp):
+    return {f.name: json.loads(f.read_text(encoding="utf-8"))["rows"]
+            for f in sorted(inp.glob("live_lab_trials_*.json"))}
+
+
+def test_empty_edge_ts_warns_instead_of_reporting_zero_stale(tmp_path, capsys):
+    """With rows present but every ts empty, staleness is UNDETERMINABLE: warn, never print 0."""
+    mod, inp = _builder(tmp_path)
+    p = inp / "edge_rounds_registry_2026-12-15.jsonl"
+    lines = [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
+    for e in lines:
+        e["ts"] = ""
+    p.write_text("".join(json.dumps(e) + "\n" for e in lines), encoding="utf-8")
+    expected = sum(len(rs) for rs in _snapshot_rows(inp).values())
+    assert expected > 0
+    assert mod.main([]) == 0          # warn only: never exit 1
+    err = capsys.readouterr().err
+    assert "WARN" in err
+    assert "no edge-round ts" in err and "cannot be checked for staleness" in err
+    out = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
+    assert out["counts"]["undated_live_lab_rows"] == expected
+    assert out["counts"]["stale_live_lab_rows"] == 0   # 0 KNOWN stale, not 0 checked
+    assert out["counts"]["live_lab_rows"] == expected
+    md = (tmp_path / "out.md").read_text(encoding="utf-8")
+    assert "UNDETERMINABLE" in md
+
+
+@pytest.mark.parametrize("fn", [
+    "live_lab_trials_2026-12-26_ext_H234-H248.json",   # LL["rows"]
+    "agent_tab_hypotheses_2026-12-15.json",            # A["rows"]
+    "registered_forward_2026-12-15.json",              # G["rows"]
+])
+def test_missing_rows_key_is_a_clear_error_naming_the_file(tmp_path, capsys, fn):
+    """Valid JSON without a rows key: one clear line naming the file, no bare KeyError."""
+    mod, inp = _builder(tmp_path)
+    (inp / fn).write_text("{}", encoding="utf-8")
+    with pytest.raises(SystemExit) as ei:
+        mod.main([])
+    msg = str(ei.value)
+    assert msg.startswith("ERROR:") and fn in msg and '"rows"' in msg
+    assert "Traceback" not in capsys.readouterr().err
+    assert not (tmp_path / "out.json").exists()
+
+
+def test_full_input_warns_and_counts_every_newer_snapshot(tmp_path, capsys):
+    """Pinned inputs: every live-lab snapshot dated after the edge ts is counted in the WARN."""
+    mod, inp = _builder(tmp_path)
+    edge_date = max((json.loads(l).get("ts") or "")[:10]
+                    for l in (inp / "edge_rounds_registry_2026-12-15.jsonl")
+                    .read_text(encoding="utf-8").splitlines() if l.strip())
+    expected = 0
+    n_files = 0
+    for f in sorted(inp.glob("live_lab_trials_*.json")):
+        doc = json.loads(f.read_text(encoding="utf-8"))
+        if (doc.get("as_of") or "")[:10] > edge_date:
+            expected += len(doc["rows"])
+            n_files += 1
+    assert mod.main([]) == 0
+    err = capsys.readouterr().err
+    assert "WARN" in err and "not in the multiplicity denominator" in err
+    assert "%d live-lab snapshot(s), %d rows" % (n_files, expected) in err
+    out = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
+    assert out["counts"]["stale_live_lab_rows"] == expected
+    assert out["counts"]["undated_live_lab_rows"] == 0

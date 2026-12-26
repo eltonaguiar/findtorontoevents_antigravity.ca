@@ -1,6 +1,6 @@
 # Fleet trial registry (R6)
 
-Generated 2026-12-26T14:22:31Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (970 rows). For every source group but `edge_rounds` one row = one tested hypothesis, so multiplicity is counted once, not per agent; `edge_rounds` rows are cumulative round snapshots (see its section), not one trial each.
+Generated 2026-12-26T15:04:02Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (970 rows). For every source group but `edge_rounds` one row = one tested hypothesis, so multiplicity is counted once, not per agent; `edge_rounds` rows are cumulative round snapshots (see its section), not one trial each.
 
 Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED / INSUFFICIENT_DATA. Each row also keeps `raw_verdict` from its source in the JSON. `n/a` means the source did not report that field; nothing is estimated.
 

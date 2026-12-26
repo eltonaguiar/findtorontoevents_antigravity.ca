@@ -79,6 +79,15 @@ def esc(s):
     return ("" if s is None else str(s)).replace("|", "/").replace("\n", " ").strip()
 
 
+def rows_of(doc, path):
+    """The "rows" list of an input snapshot, or a one-line error naming the file."""
+    rows = doc.get("rows") if isinstance(doc, dict) else None
+    if not isinstance(rows, list):
+        raise SystemExit("ERROR: %s has no \"rows\" list (valid JSON, wrong shape) - "
+                         "fix the snapshot; nothing was built." % os.path.basename(path))
+    return rows
+
+
 def load_rows():
     rows = []
     # 1. audit3 ledger tested cells
@@ -110,9 +119,10 @@ def load_rows():
         })
     ledger_tested = len(cells)
     # 2. agent-tab hypothesis rows
-    with open(os.path.join(INP, "agent_tab_hypotheses_2026-12-15.json"), encoding="utf-8") as fh:
+    a_path = os.path.join(INP, "agent_tab_hypotheses_2026-12-15.json")
+    with open(a_path, encoding="utf-8") as fh:
         A = json.load(fh)
-    for r in A["rows"]:
+    for r in rows_of(A, a_path):
         rows.append({
             "agent": r["agent"], "hypothesis": r["hypothesis"], "family": r["family"],
             "n": str(r["n"]), "dsr": str(r["dsr"]), "verdict": tax(r["verdict"]),
@@ -120,11 +130,12 @@ def load_rows():
             "source": "%s (tab %s row %s)" % (r["source"], r.get("tab"), r.get("tab_row")),
             "source_group": "agent_tabs", "date": r.get("date"),
         })
-    agent_tabs_n = len(A["rows"])
+    agent_tabs_n = len(rows_of(A, a_path))
     # 3. preregistered forward hypotheses
-    with open(os.path.join(INP, "registered_forward_2026-12-15.json"), encoding="utf-8") as fh:
+    g_path = os.path.join(INP, "registered_forward_2026-12-15.json")
+    with open(g_path, encoding="utf-8") as fh:
         G = json.load(fh)
-    for r in G["rows"]:
+    for r in rows_of(G, g_path):
         row = {
             "agent": r["agent"], "hypothesis": r["hypothesis"], "family": r["family"],
             "n": str(r["n"]), "dsr": str(r["dsr"]), "verdict": tax(r["verdict"]),
@@ -135,7 +146,7 @@ def load_rows():
         if r.get("correction_note"):
             row["correction_note"] = r["correction_note"]
         rows.append(row)
-    prereg_n = len(G["rows"])
+    prereg_n = len(rows_of(G, g_path))
     # 4. edge-harness trial registry (one row per family+variant)
     er_path = os.path.join(INP, "edge_rounds_registry_2026-12-15.jsonl")
     with open(er_path, encoding="utf-8") as fh:
@@ -143,7 +154,10 @@ def load_rows():
     # The newest round timestamp and the largest cumulative counter in the edge snapshot.
     # Live-lab rows carry no counter field at all (their `n` is a sample size, and H ids are
     # renumbered), so staleness is compared on DATES only.
+    # An empty edge_ts means the staleness comparison cannot be made at all: it is
+    # UNDETERMINABLE, not "nothing is stale" - say so instead of silently reporting 0.
     edge_ts = max((e.get("ts") or "") for e in er)
+    edge_ts_known = bool(edge_ts[:10])
     edge_max = max(int(e.get("trials_total") or 0) for e in er)
     for e in er:
         rows.append({
@@ -165,15 +179,19 @@ def load_rows():
     # live_lab_rows = by_source_group['live_lab'] + those rows (22 = 18 + 4 here).
     live_lab_ingest_n = 0
     stale_live_lab = []   # (filename, as_of date, rows) for snapshots newer than the edge snapshot
+    undated_live_lab = []  # (filename, as_of date, rows) whose staleness cannot be determined
     for fn in sorted(os.listdir(INP)):
         if not (fn.startswith("live_lab_trials_") and fn.endswith(".json")):
             continue
-        with open(os.path.join(INP, fn), encoding="utf-8") as fh:
+        p = os.path.join(INP, fn)
+        with open(p, encoding="utf-8") as fh:
             LL = json.load(fh)
         as_of = (LL.get("as_of") or "")[:10]
-        if as_of and edge_ts[:10] and as_of > edge_ts[:10]:
-            stale_live_lab.append((fn, as_of, len(LL["rows"])))
-        for r in LL["rows"]:
+        if not as_of or not edge_ts_known:
+            undated_live_lab.append((fn, as_of, len(rows_of(LL, p))))
+        elif as_of > edge_ts[:10]:
+            stale_live_lab.append((fn, as_of, len(rows_of(LL, p))))
+        for r in rows_of(LL, p):
             row = {
                 "agent": r["agent"], "hypothesis": r["hypothesis"], "family": r["family"],
                 "n": str(r["n"]), "dsr": str(r["dsr"]),
@@ -189,6 +207,18 @@ def load_rows():
             rows.append(row)
             live_lab_ingest_n += 1
     stale_live_lab_rows = sum(n for _, _, n in stale_live_lab)
+    undated_live_lab_rows = sum(n for _, _, n in undated_live_lab)
+    if undated_live_lab:
+        # WARN ONLY, same as below: with no edge ts (or no as_of) staleness cannot be
+        # checked, and the honest state is "unknown", never "0 stale".
+        print("WARN: no edge-round ts is available (%s), so %d live-lab row(s) in %d snapshot(s) "
+              "cannot be checked for staleness against the multiplicity denominator "
+              "(edge max trials_total %d): %s - warn only, registry still built." % (
+                  ("edge_ts is empty" if not edge_ts_known else "a live-lab snapshot has no as_of"),
+                  undated_live_lab_rows, len(undated_live_lab), edge_max,
+                  ", ".join("%s (%d row(s), as_of %s)" % (fn, n, d or "missing")
+                            for fn, d, n in undated_live_lab)),
+              file=sys.stderr)
     if stale_live_lab:
         # WARN ONLY: newer live-lab trials are missing from the edge-round multiplicity
         # denominator (always the flattering direction), but the snapshot is a pinned input
@@ -201,8 +231,10 @@ def load_rows():
               file=sys.stderr)
     counts = {"ledger_tested_cells": ledger_tested, "agent_tab_rows": agent_tabs_n,
               "registered_forward_rows": prereg_n, "edge_rounds_rows": len(er),
-              "live_lab_rows": live_lab_ingest_n, "stale_live_lab_rows": stale_live_lab_rows}
-    stale_info = {"edge_ts": edge_ts, "edge_max": edge_max, "files": stale_live_lab}
+              "live_lab_rows": live_lab_ingest_n, "stale_live_lab_rows": stale_live_lab_rows,
+              "undated_live_lab_rows": undated_live_lab_rows}
+    stale_info = {"edge_ts": edge_ts, "edge_ts_known": edge_ts_known, "edge_max": edge_max,
+                  "files": stale_live_lab, "undated_files": undated_live_lab}
     return rows, counts, L, stale_info
 
 
@@ -391,15 +423,30 @@ def main(argv=None):
               "counts hypotheses once per source row and does not attempt to de-duplicate hypotheses "
               "described in both places.")
     stale_dates = [d for _, d, _ in stale_live_lab]
+    undated_dates = [d for _, d, _ in stale_info["undated_files"]]
+    if not stale_info["edge_ts_known"]:
+        stale_txt = ("UNDETERMINABLE: the snapshot carries no edge ts, so the %d live-lab row(s) in %d "
+                     "snapshot(s) cannot be checked for staleness" % (
+                         counts["undated_live_lab_rows"], len(stale_info["undated_files"])))
+    elif undated_dates:
+        stale_txt = ("%d live-lab row(s) in %d snapshot(s) (as_of %s) have no as_of date and cannot be "
+                     "checked for staleness; %s" % (
+                         counts["undated_live_lab_rows"], len(undated_dates),
+                         ", ".join(sorted(set(d or "missing" for d in undated_dates))),
+                         ("%d live-lab row(s) in %d snapshot(s) (as_of %s..%s) are dated later and are not "
+                          "in the edge-round multiplicity denominator" % (
+                              counts["stale_live_lab_rows"], len(stale_live_lab),
+                              min(stale_dates), max(stale_dates)))
+                         if stale_dates else "no live-lab snapshot is dated later than it"))
+    else:
+        stale_txt = (("%d live-lab row(s) in %d snapshot(s) (as_of %s..%s) are dated later and are not in "
+                      "the edge-round multiplicity denominator" % (
+                          counts["stale_live_lab_rows"], len(stale_live_lab),
+                          min(stale_dates), max(stale_dates)))
+                     if stale_dates else "no live-lab snapshot is dated later than it")
     md.append("- Staleness (warn only): the edge-harness snapshot's newest round ts is %s (max trials_total %d); "
               "%s. Nothing is dropped and the build does not fail." % (
-                  stale_info["edge_ts"], stale_info["edge_max"],
-                  ("%d live-lab row(s) in %d snapshot(s) (as_of %s..%s) are dated later and are not in "
-                   "the edge-round multiplicity denominator" % (
-                       counts["stale_live_lab_rows"], len(stale_live_lab),
-                       min(stale_dates), max(stale_dates)))
-                  if stale_dates else
-                  "no live-lab snapshot is dated later than it"))
+                  stale_info["edge_ts"] or "none", stale_info["edge_max"], stale_txt))
     md.append("- Rebuild: `python tools/trial_registry_build.py`.")
     md.append("")
     with open(OUT_MD, "w", encoding="utf-8", newline="\n") as fh:
