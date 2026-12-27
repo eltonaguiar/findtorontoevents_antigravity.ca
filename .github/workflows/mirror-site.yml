@@ -363,7 +363,10 @@ jobs:
           for URL in "https://torontoevent.net/" "https://tdotevent.ca/"; do
             STATUS=000
             for attempt in 1 2 3 4 5; do
-              STATUS=$(curl -o /dev/null -s -w "%{http_code}" --max-time 15 "$URL" || echo "000")
+              # curl already prints 000 through -w when it cannot connect; `|| true`
+              # keeps its own exit code out of the status string (was 000000).
+              STATUS=$(curl -o /dev/null -s -w "%{http_code}" --max-time 15 "$URL" || true)
+              STATUS=${STATUS:-000}
               case "$STATUS" in 200|301|302) break ;; esac
               [ "$attempt" -lt 5 ] && sleep 20
             done
