@@ -95,16 +95,21 @@ jobs:
           # issue #141: block conflict-marker commits after stash-pop recovery
           bash .github/scripts/assert_no_conflict_markers.sh || exit 1
           git commit -m "chore(claudes-test): update portfolio state [skip ci]"
+          pushed=false
           for i in 1 2 3 4 5; do
             timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase -X theirs origin main 2>/dev/null || {
               git rebase --abort 2>/dev/null || true
               # See the note above: this job does not write alpha_engine/data/.
               timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --no-rebase -X theirs origin main 2>/dev/null || true
             }
-            bash .github/scripts/safe_push.sh && break
+            if bash .github/scripts/safe_push.sh; then pushed=true; break; fi
             echo "Retry $i..."
             sleep $((i * 3))
           done
+          if [ "$pushed" = false ]; then
+            echo "::error::push failed after all retries - this run's output was NOT published to main"
+            exit 1
+          fi
 
       - name: Deploy to findtorontoevents.ca via FTP
         env:

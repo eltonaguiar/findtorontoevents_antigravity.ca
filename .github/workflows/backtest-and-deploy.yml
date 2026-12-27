@@ -108,14 +108,19 @@ jobs:
             bash .github/scripts/assert_no_conflict_markers.sh || exit 1
             git commit -m "data: Auto-update backtest results $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
             git remote set-url origin "https://x-access-token:${TOKEN_FOR_PUSH}@github.com/${GITHUB_REPOSITORY}.git"
+            pushed=false
             for i in 1 2 3; do
               # Stash unstaged .db changes so git pull --rebase can proceed
               git stash --include-untracked 2>/dev/null || true
-              bash .github/scripts/safe_push.sh && break
+              if bash .github/scripts/safe_push.sh; then pushed=true; break; fi
               git stash pop 2>/dev/null || true
               echo "Push attempt $i failed, retrying..."
               sleep 5
             done
+            if [ "$pushed" = false ]; then
+              echo "::error::push failed after all retries - this run's output was NOT published to main"
+              exit 1
+            fi
           fi
 
       - name: Deploy dashboard to FTP
