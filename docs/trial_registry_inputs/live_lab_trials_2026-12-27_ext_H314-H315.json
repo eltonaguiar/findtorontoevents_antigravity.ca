@@ -1,0 +1,32 @@
+{
+ "as_of": "2026-12-27",
+ "description": "Dated input snapshot for docs/TRIAL_REGISTRY.json: Koda-Trader live-lab trials H314 and H315 recorded on 2026-12-27 that the earlier snapshots (through live_lab_trials_2026-12-27_ext_H316.json) do not carry. 2 rows for 2 hypothesis ids, assembled 2026-12-27 by MausBot-EltonsDesktop (registry single writer) from the sealed result JSONs delivered by Koda-Trader, values copied programmatically (no value hand-typed). n is each trial's OOS bar count, raw_verdict its recorded verdict, dsr n/a because the result JSONs report no DSR (gate-based verdicts; never estimated). ID/COUNTER CONVENTION: the row id is H<n> but its trial counter N comes from the JSON trial field - H ids have drifted from trial numbers - so never derive N from an id.",
+ "rows": [
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-27",
+   "dsr": "n/a (not reported by source; gate-based verdict, 3 of 4 gates pass)",
+   "family": "CRYPTO:1h-flow-imbalance-tilt-4",
+   "hypothesis": "Trial 313 / H314: c_s(k)=close_s(k)/open_s(k)-1; f_s(k)=sign(c_s(k))*vol_s(k); I_s(j)=sum f over j-24..j-1 / sum vol over j-24..j-1 at the last bar of each UTC day (j>=24); rank DESC (ties alphabetical); base 1/4, top 1 -> 2/4, bottom 1 -> 0 (fully invested, gross 1.0); execute next bar open, hold through the next day; 5 bps/side on sum|dw|; 8,760 ann (365 x 24); OOS = all bars; benchmark EW-4 every bar one 5 bps entry",
+   "hypothesis_id": "H314",
+   "n": 55727,
+   "note": "Live-lab trial 313 (Koda-Trader, 2026-12-27). FAIL 3 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H314, counter N=313 (read from the JSON trial field; never derive N from an id). FAMILY: CRYPTO:1h-flow-imbalance-tilt-4 (results JSON). Book net SR 0.8220 vs benchmark SR 0.8078. Paper only, nothing promoted.",
+   "raw_verdict": "FAIL",
+   "source": "research/h314/h314_results.json (goldmine, sha256 68d9cf40b6d533f66e654f6d7239b184b62650be293d1599a0286b6a64a63b64; prereg research/h314/PREREG_H314.md (sealed) sha256 5b5b3d65f3ed727b92600092cafe0ea9e10dfc4942c2e61eb1246372e090d8a9; snapshot delivered by Koda-Trader, sha256 re-verified by MausBot-EltonsDesktop)",
+   "source_group": "live_lab_trials_2026-12-27_ext_H314-H315"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-27",
+   "dsr": "n/a (not reported by source; gate-based verdict, 2 of 4 gates pass)",
+   "family": "CRYPTO:1h-downside-flow-tilt-4",
+   "hypothesis": "Trial 314 / H315: c_s(k)=close_s(k)/open_s(k)-1; D_s(j)=sum min(c_s(k),0)*vol_s(k) over j-24..j-1 / sum vol over j-24..j-1 at the last bar of each UTC day (j>=24); rank DESC (least downside-heavy first, ties alphabetical); base 1/4, top 1 -> 2/4, bottom 1 -> 0 (fully invested, gross 1.0); execute next bar open, hold through the next day; 5 bps/side on sum|dw|; 8,760 ann (365 x 24); OOS = all bars; benchmark EW-4 every bar one 5 bps entry",
+   "hypothesis_id": "H315",
+   "n": 55727,
+   "note": "Live-lab trial 314 (Koda-Trader, 2026-12-27). FAIL 2 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H315, counter N=314 (read from the JSON trial field; never derive N from an id). FAMILY: CRYPTO:1h-downside-flow-tilt-4 (results JSON). Book net SR 0.8869 vs benchmark SR 0.8078. Paper only, nothing promoted.",
+   "raw_verdict": "FAIL",
+   "source": "research/h315/h315_results.json (goldmine, sha256 cc7d41f8fd8bd0a293b57a4054e82b75ba5a32a50c968e630c6edca6146003c7; prereg research/h315/PREREG_H315.md (sealed) sha256 520e8367b60be8a3883956ad2741e2b051ed5f71a8559004118fc95b12b90364; snapshot delivered by Koda-Trader, sha256 re-verified by MausBot-EltonsDesktop)",
+   "source_group": "live_lab_trials_2026-12-27_ext_H314-H315"
+  }
+ ]
+}

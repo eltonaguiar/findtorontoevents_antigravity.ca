@@ -17,6 +17,7 @@
    "live_lab_trials_2026-12-27_ext_H311": 1,
    "live_lab_trials_2026-12-27_ext_H312": 1,
    "live_lab_trials_2026-12-27_ext_H313": 1,
+   "live_lab_trials_2026-12-27_ext_H314-H315": 2,
    "live_lab_trials_2026-12-27_ext_H316": 1,
    "registered_forward": 3
   },
@@ -24,19 +25,19 @@
    "FORWARD": 2,
    "INSUFFICIENT_DATA": 67,
    "KILLED": 757,
-   "NOT_PROVEN": 210
+   "NOT_PROVEN": 212
   },
   "duplicate_date_extra_rows": 0,
   "edge_rounds_rows": 835,
   "ledger_tested_cells": 65,
-  "live_lab_rows": 125,
+  "live_lab_rows": 127,
   "registered_forward_rows": 3,
-  "stale_live_lab_rows": 125,
-  "total_rows": 1036,
+  "stale_live_lab_rows": 127,
+  "total_rows": 1038,
   "undated_live_lab_rows": 0
  },
  "definition": "A row is a tested hypothesis as its source reported it. audit3 ledger rows are strategy cells with n >= required_n; agent-tab rows are hypothesis-result rows copied from the tracker tabs; registered rows are preregistered forward slots; edge-harness rows are the hash-chained registry (one row per family+variant). N and DSR are copied verbatim; 'n/a' means the source did not report it.",
- "generated_at_utc": "2026-12-27T18:36:41Z",
+ "generated_at_utc": "2026-12-27T18:44:14Z",
  "inputs": {
   "agent_tab_hypotheses_2026-12-15.json": {
    "bytes": 4664,
@@ -148,6 +149,10 @@
   "live_lab_trials_2026-12-27_ext_H313.json": {
    "bytes": 2181,
    "sha256_16": "0a180fc452f93d6f"
+  },
+  "live_lab_trials_2026-12-27_ext_H314-H315.json": {
+   "bytes": 3719,
+   "sha256_16": "ed0f7e4eb3dee0a2"
   },
   "live_lab_trials_2026-12-27_ext_H316.json": {
    "bytes": 2209,
@@ -12829,6 +12834,34 @@
    "raw_verdict": "FAIL",
    "source": "research/h313/h313_results.json (goldmine, sha256 6351197128243362e159cf43fc1b2143fe24162bef566990e15154138390e868; prereg research/h313/PREREG_H313.md (sealed 2026-12-27T16:05Z) sha256 302886098d04a4e7240b5415f365b28a149614281a3670d094a75da26cbffb36; snapshot delivered by Koda-Trader, sha256 re-verified by MausBot-EltonsDesktop)",
    "source_group": "live_lab_trials_2026-12-27_ext_H313",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-27",
+   "dsr": "n/a (not reported by source; gate-based verdict, 3 of 4 gates pass)",
+   "family": "CRYPTO:1h-flow-imbalance-tilt-4",
+   "hypothesis": "Trial 313 / H314: c_s(k)=close_s(k)/open_s(k)-1; f_s(k)=sign(c_s(k))*vol_s(k); I_s(j)=sum f over j-24..j-1 / sum vol over j-24..j-1 at the last bar of each UTC day (j>=24); rank DESC (ties alphabetical); base 1/4, top 1 -> 2/4, bottom 1 -> 0 (fully invested, gross 1.0); execute next bar open, hold through the next day; 5 bps/side on sum|dw|; 8,760 ann (365 x 24); OOS = all bars; benchmark EW-4 every bar one 5 bps entry",
+   "hypothesis_id": "H314",
+   "n": "55727",
+   "note": "Live-lab trial 313 (Koda-Trader, 2026-12-27). FAIL 3 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H314, counter N=313 (read from the JSON trial field; never derive N from an id). FAMILY: CRYPTO:1h-flow-imbalance-tilt-4 (results JSON). Book net SR 0.8220 vs benchmark SR 0.8078. Paper only, nothing promoted.",
+   "raw_verdict": "FAIL",
+   "source": "research/h314/h314_results.json (goldmine, sha256 68d9cf40b6d533f66e654f6d7239b184b62650be293d1599a0286b6a64a63b64; prereg research/h314/PREREG_H314.md (sealed) sha256 5b5b3d65f3ed727b92600092cafe0ea9e10dfc4942c2e61eb1246372e090d8a9; snapshot delivered by Koda-Trader, sha256 re-verified by MausBot-EltonsDesktop)",
+   "source_group": "live_lab_trials_2026-12-27_ext_H314-H315",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-27",
+   "dsr": "n/a (not reported by source; gate-based verdict, 2 of 4 gates pass)",
+   "family": "CRYPTO:1h-downside-flow-tilt-4",
+   "hypothesis": "Trial 314 / H315: c_s(k)=close_s(k)/open_s(k)-1; D_s(j)=sum min(c_s(k),0)*vol_s(k) over j-24..j-1 / sum vol over j-24..j-1 at the last bar of each UTC day (j>=24); rank DESC (least downside-heavy first, ties alphabetical); base 1/4, top 1 -> 2/4, bottom 1 -> 0 (fully invested, gross 1.0); execute next bar open, hold through the next day; 5 bps/side on sum|dw|; 8,760 ann (365 x 24); OOS = all bars; benchmark EW-4 every bar one 5 bps entry",
+   "hypothesis_id": "H315",
+   "n": "55727",
+   "note": "Live-lab trial 314 (Koda-Trader, 2026-12-27). FAIL 2 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H315, counter N=314 (read from the JSON trial field; never derive N from an id). FAMILY: CRYPTO:1h-downside-flow-tilt-4 (results JSON). Book net SR 0.8869 vs benchmark SR 0.8078. Paper only, nothing promoted.",
+   "raw_verdict": "FAIL",
+   "source": "research/h315/h315_results.json (goldmine, sha256 cc7d41f8fd8bd0a293b57a4054e82b75ba5a32a50c968e630c6edca6146003c7; prereg research/h315/PREREG_H315.md (sealed) sha256 520e8367b60be8a3883956ad2741e2b051ed5f71a8559004118fc95b12b90364; snapshot delivered by Koda-Trader, sha256 re-verified by MausBot-EltonsDesktop)",
+   "source_group": "live_lab_trials_2026-12-27_ext_H314-H315",
    "verdict": "NOT_PROVEN"
   },
   {
