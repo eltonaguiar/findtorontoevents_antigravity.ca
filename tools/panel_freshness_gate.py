@@ -551,12 +551,23 @@ def render_panel_markdown(entries, panel_max):
 
 
 # ---------------------------------------------------------------------- output
-def _fmt_regression(reg):
+def _fmt_regression(reg, panel=None):
     head = "REGRESSION row=%s symbol=%s kind=%s latest_exit %s -> %s (n %s -> %s)" % (
         reg["row"], reg["symbol"] or "(row)", reg["kind"],
         reg["previous"], reg["current"], reg.get("n_previous"), reg.get("n_current"))
     if reg.get("message"):
         head += "  # " + reg["message"]
+    # Name the panel's own last bar: when it stops short of the previous exit the
+    # upstream feed stopped serving data, and that is the cause rather than a bug
+    # in the strategy (EURUSD=X serves a 12-25 row with a null close, 2026-12-27).
+    sym = reg.get("symbol")
+    last = (((panel or {}).get("symbols") or {}).get(sym) or {}).get("last_date") if sym else None
+    if last:
+        head += "  [panel %s ends %s" % (sym, last)
+        prev = as_date(reg.get("previous"))
+        if prev and as_date(last) and as_date(last) < prev:
+            head += " - before the previous exit, so the source stopped serving bars"
+        head += "]"
     return head
 
 
@@ -650,9 +661,9 @@ def main(argv=None):
              _rel(a.current), len(cur.get("strategies") or []),
              len(prev.get("strategies") or []) if prev else 0))
     for reg in fatal:
-        print(_fmt_regression(reg))
+        print(_fmt_regression(reg, panel))
     for reg in waived:
-        print("ALLOWED   " + _fmt_regression(reg) + "  # " + reg["reason"])
+        print("ALLOWED   " + _fmt_regression(reg, panel) + "  # " + reg["reason"])
     if prev is not None:
         print("data incident: %d closed trade(s) lost, %d re-dated backwards, "
               "%d re-dated forwards (panel advanced), rows %s"

@@ -305,3 +305,32 @@ def test_workflow_publishes_the_table_and_fails_the_run():
     body = verdict[0]["run"]
     assert "exit 1" in body, "the verdict step must exit non-zero, not merely warn"
     assert '!= "true"' in body or "!= 'true'" in body, "it must test the gate output"
+
+
+def _hint(line, panel):
+    reg = {"row": "FX-02", "symbol": "EURUSD=X", "kind": "symbol",
+           "previous": "2026-12-25", "current": "2026-12-23",
+           "n_previous": 130, "n_current": 129}
+    return G._fmt_regression(reg, panel)
+
+
+def test_regression_line_names_the_panel_gap_when_the_source_stops_short():
+    panel = {"symbols": {"EURUSD=X": {"last_date": "2026-12-24"}}}
+    line = _hint(None, panel)
+    assert "[panel EURUSD=X ends 2026-12-24" in line
+    assert "source stopped serving bars" in line
+
+
+def test_regression_line_has_no_gap_hint_when_the_panel_covers_the_exit():
+    panel = {"symbols": {"EURUSD=X": {"last_date": "2026-12-25"}}}
+    line = _hint(None, panel)
+    assert "ends 2026-12-25" in line
+    assert "source stopped serving bars" not in line
+
+
+def test_regression_line_is_unchanged_without_a_panel():
+    reg = {"row": "FX-02", "symbol": "EURUSD=X", "kind": "symbol",
+           "previous": "2026-12-25", "current": "2026-12-23",
+           "n_previous": 130, "n_current": 129}
+    assert G._fmt_regression(reg) == ("REGRESSION row=FX-02 symbol=EURUSD=X kind=symbol "
+                                      "latest_exit 2026-12-25 -> 2026-12-23 (n 130 -> 129)")
