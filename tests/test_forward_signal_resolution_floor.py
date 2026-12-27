@@ -275,11 +275,18 @@ def test_stale_nine_month_timestamp_is_rejected_and_count_does_not_grow(
     The row must not be inserted at all, the run must say so loudly, and the
     signal count must not grow.
     """
+    # Relative to now, never a fixed date: the executor rejects a source whose
+    # newest timestamp is older than its 72h expiry window, so a hardcoded
+    # "fresh" date silently turns this test red ~72h after it was written
+    # (2026-12-27: 2026-12-24T13:00:26Z was already 42 min past the cutoff).
+    now = datetime.now(timezone.utc)
     fresh = _write_picks(
-        tmp_path, "fresh.json", [_pick("fresh_1", timestamp="2026-12-24T13:00:26Z")]
+        tmp_path, "fresh.json",
+        [_pick("fresh_1", timestamp=(now - timedelta(hours=1)).isoformat())]
     )
     stale = _write_picks(
-        tmp_path, "stale.json", [_pick("stale_1", timestamp="2026-03-12T00:23:19.069341+00:00")]
+        tmp_path, "stale.json",
+        [_pick("stale_1", timestamp=(now - timedelta(days=270)).isoformat())]
     )
 
     executor.import_from_json(fresh, "alpha_engine")
