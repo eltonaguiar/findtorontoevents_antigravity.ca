@@ -54,6 +54,10 @@ MAP = {
     "INSUFFICIENT_DATA": "INSUFFICIENT_DATA",
     "PROVEN": "PROVEN", "PROVEN_T2": "PROVEN", "FORWARD": "FORWARD", "PARKED": "PARKED",
     "FAIL": "NOT_PROVEN",
+    # A backtest PASS is not PROVEN: nothing is promoted, so it is mapped explicitly
+    # instead of reaching NOT_PROVEN through the silent fallback in tax().
+    # PROVEN requires an explicit PROVEN/PROVEN_T2 source verdict.
+    "PASS": "NOT_PROVEN",
 }
 SOURCES = {
     "audit3_ledger": "audit_dashboard/data/audit3_ledger.json cells[] (tested: n >= required_n)",
