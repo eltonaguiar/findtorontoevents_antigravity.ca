@@ -18107,8 +18107,15 @@ async function init() {
     fetch('https://api.alternative.me/fng/?limit=1')
       .then(r => r.json()).then(d => { window._fearGreedValue = parseInt(d?.data?.[0]?.value || 50); }).catch(() => {});
     (function loadStrongSignalsChain() {
+      // 2026-12-27: this sidecar can sit for months (the live copy was 8 months
+      // old on 2026-12-27 while the page was current). Ignore a payload whose
+      // generated_at is missing or older than 48h so stale "strong" stars never
+      // render; the chain then tries the next URL.
+      var STRONG_SIGNALS_MAX_AGE_MS = 48 * 60 * 60 * 1000;
       function ingestStrong(d) {
-        if (!d || !d.picks) return;
+        if (!d || !d.picks) return false;
+        var genMs = Date.parse(d.generated_at || '');
+        if (!isFinite(genMs) || (Date.now() - genMs) > STRONG_SIGNALS_MAX_AGE_MS) return false;
         window._strongSignals = Object.create(null);
         d.picks.forEach(function (p) {
           const key = (p.symbol||'') + '|' + String(_resolveStrategyAlias(p.strategy) || p.strategy || '');
@@ -18117,6 +18124,7 @@ async function init() {
         if (typeof renderPicks === 'function') {
           try { renderPicks(); } catch (e) {}
         }
+        return true;
       }
       var urls = [
         window.location.origin + '/audit/data/strong_signals.json',
@@ -18130,7 +18138,7 @@ async function init() {
         var u = base + (base.indexOf('?') >= 0 ? '&' : '?') + '_=' + Date.now();
         fetch(u, {credentials: 'same-origin'})
           .then(function (r) { if (!r.ok) throw new Error('bad'); return r.json(); })
-          .then(function (d) { if (d && d.picks) ingestStrong(d); })
+          .then(function (d) { if (!ingestStrong(d)) next(); })
           .catch(next);
       }
       next();

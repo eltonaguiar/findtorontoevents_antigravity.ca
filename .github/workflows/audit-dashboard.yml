@@ -787,6 +787,20 @@ jobs:
           python tools/build_pf_registry.py || echo "PF registry build warning (non-fatal)"
           python tools/sync_summary_picks_json.py || echo "summary_picks sync warning (non-fatal)"
           python -m audit_trail.dashboard_generator
+          # 2026-12-27: refresh the strong-signals sidecar the /audit page loads
+          # (/audit/data/strong_signals.json). The producer alpha_engine/strong_signals.py
+          # existed but no workflow wired it into this deploy, so the host kept an
+          # 8-month-old copy (generated 2026-04-15). Remove any pre-existing copy
+          # first so a failed run cannot re-upload a stale file; copy only a payload
+          # generated this run. The FTP deploy globs audit_dashboard/data/*.json.
+          rm -f alpha_engine/data/strong_signals.json audit_dashboard/data/strong_signals.json
+          python alpha_engine/strong_signals.py || echo "::warning title=strong-signals::strong_signals.py failed - no strong_signals.json deployed this run (non-fatal)"
+          if [ -f alpha_engine/data/strong_signals.json ]; then
+            cp alpha_engine/data/strong_signals.json audit_dashboard/data/strong_signals.json
+            echo "strong_signals sidecar staged for deploy: $(python -c "import json;d=json.load(open('audit_dashboard/data/strong_signals.json',encoding='utf-8'));print(d.get('generated_at'),d.get('total_strong'),'picks')")"
+          else
+            echo "::warning title=strong-signals::no strong_signals.json generated this run - page hides the panel (staleness guard 48h)"
+          fi
           # score_booster MUST run AFTER dashboard_generator — it reads
           # audit_trail/data/dashboard_payload.json which dashboard_generator
           # produces. Running it before (pre-2026-06-06) caused ERROR:
