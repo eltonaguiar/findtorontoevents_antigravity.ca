@@ -444,3 +444,16 @@ def test_edge_max_warning_uses_family_n_not_row_max(tmp_path, capsys):
     out = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
     # the family table and the warning agree on the same number
     assert "| %s |" % max(last, key=lambda f: last[f]) in md
+
+
+def test_every_raw_verdict_is_explicitly_mapped():
+    """No row may reach the taxonomy through the silent NOT_PROVEN fallback in tax()."""
+    mod = _load_builder()
+    raw = sorted({str(r.get("raw_verdict")).upper() for r in d["rows"]
+                  if r.get("raw_verdict") is not None})
+    unmapped = [w for w in raw if w not in mod.MAP]
+    assert not unmapped, unmapped
+    # a 4/4 backtest PASS is not PROVEN (nothing is promoted); only an explicit
+    # PROVEN/PROVEN_T2 source verdict is.
+    assert mod.tax("PASS") == "NOT_PROVEN"
+    assert mod.tax("PROVEN_T2") == "PROVEN"
