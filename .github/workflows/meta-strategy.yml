@@ -241,6 +241,14 @@ jobs:
         # always(): a cancelled or timed-out job used to skip this step, discarding every
         # artifact the steps before it had already produced. Nothing to commit is fine.
         if: always()
+        env:
+          # 2026-12-27: a depth-1 `git fetch origin main` measured 79s from gx10 against
+          # this repo, i.e. longer than the 75s default - and the pull below gives up
+          # after ONE timed-out attempt per retry, five times, then fails the step
+          # (runs 52016257616 22:11Z, 52065756116 05:57Z, 52068096832 06:20Z: commit made,
+          # every merge attempt hit its cap, 5 retries exhausted, data discarded).
+          # 180 matches actions-failure-guardian / gha-summary-report here.
+          GIT_PULL_TIMEOUT: "180"
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
