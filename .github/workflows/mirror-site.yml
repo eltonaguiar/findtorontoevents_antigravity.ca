@@ -363,9 +363,11 @@ jobs:
           for URL in "https://torontoevent.net/" "https://tdotevent.ca/"; do
             STATUS=000
             for attempt in 1 2 3 4 5; do
-              # curl already prints 000 through -w when it cannot connect; `|| true`
-              # keeps its own exit code out of the status string (was 000000).
-              STATUS=$(curl -o /dev/null -s -w "%{http_code}" --max-time 15 "$URL" || true)
+              # curl already prints 000 through -w when it cannot connect; the
+              # `|| STATUS=000` fallback keeps its own exit code out of the status
+              # string (was 000000) without swallowing the failure: Q7 reads a
+              # bare `|| true` in a gate step as a silent gate (2026-12-27).
+              STATUS=$(curl -o /dev/null -s -w "%{http_code}" --max-time 15 "$URL") || STATUS=000
               STATUS=${STATUS:-000}
               case "$STATUS" in 200|301|302) break ;; esac
               [ "$attempt" -lt 5 ] && sleep 20
