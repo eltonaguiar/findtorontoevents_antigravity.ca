@@ -1,0 +1,148 @@
+{"job": "0_update-news.txt", "line": "﻿2026-12-27T08:36:38.7547578Z Current runner version: '2.338.2'"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7572419Z ##[group]Runner Image Provisioner"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7573610Z Hosted Compute Agent"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7574306Z Version: 20261207.648"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7574945Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7575669Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7576437Z Worker ID: {8f924dde-9a4c-4c8e-9082-4917efe16e50}"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7577192Z Region: westus2"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7577759Z Cloud: Azure"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7578309Z ##[endgroup]"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7579786Z ##[group]Operating System"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7580518Z Ubuntu"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7581116Z 26.04.1"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7581654Z LTS"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7582220Z ##[endgroup]"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7583240Z ##[group]Runner Image"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7583942Z Image: ubuntu-26.04"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7584557Z Version: 20261214.36.1"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7585858Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7587374Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7588413Z ##[endgroup]"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7589578Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7591537Z Contents: read"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7592194Z Metadata: read"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7592976Z ##[endgroup]"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7595197Z Secret source: Actions"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7596183Z Cache mode: write"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7596971Z Prepare workflow directory"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.7988950Z Prepare all required actions"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.8122478Z Complete job name: update-news"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.9226434Z ##[group]Run for attempt in 1 2 3; do"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.9227257Z \u001b[36;1mfor attempt in 1 2 3; do\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.9228675Z \u001b[36;1m  if curl -s --max-time 30 --retry 2 \"https://findtorontoevents.ca/fc/api/aggregate_creator_news.php\" > /tmp/result.json 2>/dev/null; then\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.9230189Z \u001b[36;1m    echo \"Curl succeeded on attempt $attempt\"\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.9231028Z \u001b[36;1m    cat /tmp/result.json\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.9231655Z \u001b[36;1m    break\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.9232177Z \u001b[36;1m  else\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.9233197Z \u001b[36;1m    echo \"Curl failed on attempt $attempt (exit $?)\"\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.9234033Z \u001b[36;1m    if [ \"$attempt\" -eq 3 ]; then\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.9235060Z \u001b[36;1m      echo '{\"error\":\"curl failed after 3 attempts\",\"success\":false}' > /tmp/result.json\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.9235989Z \u001b[36;1m    fi\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.9236571Z \u001b[36;1m    sleep 5\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.9237118Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.9237911Z \u001b[36;1mdone\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.9884401Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:36:38.9885462Z ##[endgroup]"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:38:12.0253784Z Curl failed on attempt 1 (exit 28)"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:39:50.0465163Z Curl failed on attempt 2 (exit 28)"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:28.0694639Z Curl failed on attempt 3 (exit 28)"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0854133Z ##[group]Run if grep -q '\"success\":true' /tmp/result.json; then"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0854689Z \u001b[36;1mif grep -q '\"success\":true' /tmp/result.json; then\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0855061Z \u001b[36;1m  echo \" News aggregation successful\"\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0855411Z \u001b[36;1m  cat /tmp/result.json | python3 -m json.tool\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0855882Z \u001b[36;1melif grep -q \"Database connection failed: Access denied\" /tmp/result.json; then\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0856558Z \u001b[36;1m  echo \"::error title=creator-news::remote DB credentials missing on the server - nothing was aggregated\"\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0857196Z \u001b[36;1m  cat /tmp/result.json | python3 -m json.tool || cat /tmp/result.json\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0857588Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0857877Z \u001b[36;1melif grep -q '\"error\":\"curl failed' /tmp/result.json; then\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0858451Z \u001b[36;1m  echo \"::error title=creator-news::server unreachable after 3 attempts - nothing was aggregated\"\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0858982Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0859456Z \u001b[36;1melse\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0859752Z \u001b[36;1m  echo \"::error title=creator-news::news aggregation failed\"\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0860124Z \u001b[36;1m  cat /tmp/result.json\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0860361Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0860558Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0897496Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.0897768Z ##[endgroup]"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.1030932Z ##[error]server unreachable after 3 attempts - nothing was aggregated"}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.1038548Z ##[error]Process completed with exit code 1."}
+{"job": "0_update-news.txt", "line": "2026-12-27T08:41:33.1141353Z Cleaning up orphan processes"}
+{"job": "update-news", "line": "﻿2026-12-27T08:36:38.7546543Z Current runner version: '2.338.2'"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7572395Z ##[group]Runner Image Provisioner"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7573600Z Hosted Compute Agent"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7574301Z Version: 20261207.648"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7574941Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7575666Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7576433Z Worker ID: {8f924dde-9a4c-4c8e-9082-4917efe16e50}"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7577189Z Region: westus2"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7577756Z Cloud: Azure"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7578305Z ##[endgroup]"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7579773Z ##[group]Operating System"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7580514Z Ubuntu"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7581113Z 26.04.1"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7581650Z LTS"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7582216Z ##[endgroup]"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7583232Z ##[group]Runner Image"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7583937Z Image: ubuntu-26.04"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7584553Z Version: 20261214.36.1"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7585597Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7587370Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7588409Z ##[endgroup]"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7589573Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7591517Z Contents: read"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7592190Z Metadata: read"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7592972Z ##[endgroup]"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7595179Z Secret source: Actions"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7596179Z Cache mode: write"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7596967Z Prepare workflow directory"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.7988911Z Prepare all required actions"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.8122447Z Complete job name: update-news"}
+{"job": "update-news", "line": "﻿2026-12-27T08:36:38.9226407Z ##[group]Run for attempt in 1 2 3; do"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.9227253Z \u001b[36;1mfor attempt in 1 2 3; do\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.9228634Z \u001b[36;1m  if curl -s --max-time 30 --retry 2 \"https://findtorontoevents.ca/fc/api/aggregate_creator_news.php\" > /tmp/result.json 2>/dev/null; then\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.9230185Z \u001b[36;1m    echo \"Curl succeeded on attempt $attempt\"\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.9231023Z \u001b[36;1m    cat /tmp/result.json\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.9231652Z \u001b[36;1m    break\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.9232173Z \u001b[36;1m  else\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.9233190Z \u001b[36;1m    echo \"Curl failed on attempt $attempt (exit $?)\"\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.9234029Z \u001b[36;1m    if [ \"$attempt\" -eq 3 ]; then\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.9235055Z \u001b[36;1m      echo '{\"error\":\"curl failed after 3 attempts\",\"success\":false}' > /tmp/result.json\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.9235986Z \u001b[36;1m    fi\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.9236568Z \u001b[36;1m    sleep 5\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.9237115Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.9237651Z \u001b[36;1mdone\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.9884369Z shell: /usr/bin/bash -e {0}"}
+{"job": "update-news", "line": "2026-12-27T08:36:38.9885451Z ##[endgroup]"}
+{"job": "update-news", "line": "2026-12-27T08:38:12.0253696Z Curl failed on attempt 1 (exit 28)"}
+{"job": "update-news", "line": "2026-12-27T08:39:50.0465066Z Curl failed on attempt 2 (exit 28)"}
+{"job": "update-news", "line": "2026-12-27T08:41:28.0694543Z Curl failed on attempt 3 (exit 28)"}
+{"job": "update-news", "line": "﻿2026-12-27T08:41:33.0854095Z ##[group]Run if grep -q '\"success\":true' /tmp/result.json; then"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.0854685Z \u001b[36;1mif grep -q '\"success\":true' /tmp/result.json; then\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.0855057Z \u001b[36;1m  echo \" News aggregation successful\"\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.0855408Z \u001b[36;1m  cat /tmp/result.json | python3 -m json.tool\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.0855878Z \u001b[36;1melif grep -q \"Database connection failed: Access denied\" /tmp/result.json; then\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.0856554Z \u001b[36;1m  echo \"::error title=creator-news::remote DB credentials missing on the server - nothing was aggregated\"\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.0857193Z \u001b[36;1m  cat /tmp/result.json | python3 -m json.tool || cat /tmp/result.json\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.0857585Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.0857874Z \u001b[36;1melif grep -q '\"error\":\"curl failed' /tmp/result.json; then\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.0858448Z \u001b[36;1m  echo \"::error title=creator-news::server unreachable after 3 attempts - nothing was aggregated\"\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.0858938Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.0859442Z \u001b[36;1melse\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.0859748Z \u001b[36;1m  echo \"::error title=creator-news::news aggregation failed\"\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.0860120Z \u001b[36;1m  cat /tmp/result.json\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.0860358Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.0860555Z \u001b[36;1mfi\u001b[0m"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.0897480Z shell: /usr/bin/bash -e {0}"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.0897764Z ##[endgroup]"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.1030905Z ##[error]server unreachable after 3 attempts - nothing was aggregated"}
+{"job": "update-news", "line": "2026-12-27T08:41:33.1038527Z ##[error]Process completed with exit code 1."}
+{"job": "update-news", "line": "﻿2026-12-27T08:41:33.1141334Z Cleaning up orphan processes"}
+{"job": "update-news", "line": "2026-12-27T08:36:31.4760000Z Job is waiting for a hosted runner to come online."}
+{"job": "update-news", "line": "2026-12-27T08:36:31.4750000Z Evaluating update-news.if"}
+{"job": "update-news", "line": "2026-12-27T08:36:31.4750000Z Evaluating: success()"}
+{"job": "update-news", "line": "2026-12-27T08:36:31.4750000Z Result: true"}
+{"job": "update-news", "line": "2026-12-27T08:36:31.4770000Z Job is about to start running on the hosted runner: GitHub Actions 1001303694"}
+{"job": "update-news", "line": "2026-12-27T08:36:31.4760000Z Requested labels: ubuntu-latest"}
+{"job": "update-news", "line": "2026-12-27T08:36:31.4760000Z Job defined at: eltonaguiar/findtorontoevents_antigravity.ca/.github/workflows/update-creator-news.yml@refs/heads/main"}
+{"job": "update-news", "line": "2026-12-27T08:36:31.4760000Z Waiting for a runner to pick up this job..."}
