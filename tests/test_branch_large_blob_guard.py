@@ -55,3 +55,29 @@ def test_paths_are_capped_and_deduped():
     entries = {f"b{i}": [entry("aaa", 30, "x.bin")] for i in range(3)}
     res = guard.scan(entries, main_shas=set(), min_bytes=20 * MB, min_copies=3)
     assert res["findings"][0]["sample_paths"] == ["x.bin"]
+
+
+def test_rate_limit_wait_prefers_retry_after():
+    h = {"Retry-After": "30", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "9999999999"}
+    assert guard.rate_limit_wait(h, backoff=8.0, now=1000.0) == 30.0
+
+
+def test_rate_limit_wait_uses_reset_when_primary_limit_is_exhausted():
+    # remaining=0: the reset (not the 8s backoff) is what makes the retry succeed.
+    h = {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "1060"}
+    assert guard.rate_limit_wait(h, backoff=8.0, now=1000.0) == 65.0
+
+
+def test_rate_limit_wait_falls_back_to_backoff_for_secondary_limit():
+    h = {"x-ratelimit-remaining": "4000", "x-ratelimit-reset": "1060"}
+    assert guard.rate_limit_wait(h, backoff=8.0, now=1000.0) == 8.0
+
+
+def test_rate_limit_wait_refuses_to_sleep_an_hour():
+    h = {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "10000"}
+    try:
+        guard.rate_limit_wait(h, backoff=8.0, now=1000.0)
+    except RuntimeError as e:
+        assert "rate limit resets" in str(e)
+    else:
+        raise AssertionError("a reset beyond the cap must raise, not sleep")
