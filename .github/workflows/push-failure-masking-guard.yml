@@ -1,0 +1,58 @@
+# push-failure-masking-guard -- fails when a push helper's failure can be lost.
+#
+# Context: safe_push.sh / safe_commit_push.sh exit non-zero when the push really
+# fails, but a retry loop `safe_push.sh && break` with no failure flag, or a
+# `|| echo "non-fatal"`, leaves the job GREEN while the commit never reaches
+# origin. Nine scheduled workflows still had the pattern on 2026-12-27
+# (ai-tournament-pipeline, backtest-and-deploy, battleground-mass-backtest,
+# claudes-test-portfolios, mega-mutation-tracker, mercury2-scan,
+# ml-battleground-retrain, momentum-tracker, monthly-tournament, plus
+# strategy-forward-tester / growth-stock-screener-daily / meme-scanner /
+# qa-market-validation with silent continue-on-error).
+#
+# Tool: tools/guard_push_failure_masking.py   Tests: tools/test_guard_push_failure_masking.py
+# Read-only: no commit, no push, no secrets.
+
+name: push-failure-masking-guard
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+      - 'tools/guard_push_failure_masking.py'
+      - 'tools/test_guard_push_failure_masking.py'
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+      - 'tools/guard_push_failure_masking.py'
+      - 'tools/test_guard_push_failure_masking.py'
+  workflow_dispatch:
+  schedule:
+    - cron: '23 7 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: push-failure-masking-guard-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Unit tests for the guard
+        run: python3 tools/test_guard_push_failure_masking.py
+
+      - name: No lost push failures
+        run: python3 tools/guard_push_failure_masking.py

@@ -84,7 +84,8 @@ jobs:
             exit 0
           fi
           if [ -f .github/scripts/safe_commit_push.sh ]; then
-            bash .github/scripts/safe_commit_push.sh "chore(growth-screener): refresh picks [skip ci]" audit_dashboard/data/growth_stock_picks.json
+            bash .github/scripts/safe_commit_push.sh "chore(growth-screener): refresh picks [skip ci]" audit_dashboard/data/growth_stock_picks.json \
+              || echo "::warning::growth_stock_picks.json push failed - the audit dashboard keeps the previous picks until the next successful push"
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
