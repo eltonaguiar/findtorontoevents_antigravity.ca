@@ -10,25 +10,26 @@
    "audit3_ledger": 65,
    "edge_rounds": 835,
    "live_lab": 105,
+   "live_lab_trials_2026-12-27_ext_H299-H304": 6,
    "registered_forward": 3
   },
   "by_verdict": {
    "FORWARD": 2,
    "INSUFFICIENT_DATA": 67,
    "KILLED": 757,
-   "NOT_PROVEN": 194
+   "NOT_PROVEN": 200
   },
   "duplicate_date_extra_rows": 0,
   "edge_rounds_rows": 835,
   "ledger_tested_cells": 65,
-  "live_lab_rows": 109,
+  "live_lab_rows": 115,
   "registered_forward_rows": 3,
-  "stale_live_lab_rows": 109,
-  "total_rows": 1020,
+  "stale_live_lab_rows": 115,
+  "total_rows": 1026,
   "undated_live_lab_rows": 0
  },
  "definition": "A row is a tested hypothesis as its source reported it. audit3 ledger rows are strategy cells with n >= required_n; agent-tab rows are hypothesis-result rows copied from the tracker tabs; registered rows are preregistered forward slots; edge-harness rows are the hash-chained registry (one row per family+variant). N and DSR are copied verbatim; 'n/a' means the source did not report it.",
- "generated_at_utc": "2026-12-27T01:15:45Z",
+ "generated_at_utc": "2026-12-27T05:50:11Z",
  "inputs": {
   "agent_tab_hypotheses_2026-12-15.json": {
    "bytes": 4664,
@@ -112,6 +113,10 @@
   "live_lab_trials_2026-12-27_ext_H298.json": {
    "bytes": 2122,
    "sha256_16": "6bdd7bbfedf1ba1d"
+  },
+  "live_lab_trials_2026-12-27_ext_H299-H304.json": {
+   "bytes": 8697,
+   "sha256_16": "a473dc7c57e373d2"
   },
   "registered_forward_2026-12-15.json": {
    "bytes": 2665,
@@ -12579,6 +12584,90 @@
    "raw_verdict": "FAIL",
    "source": "research/h298/h298_results.json (goldmine, sha256 02c0a10f0853a1adae80464c1d32b439cb75c0710514a29d7666ab6f85b8a329; prereg research/h298/PREREG_H298.md sha256 a9975376fa6757d4fe7972219fc2188e450c92ca5d34039418340cf5748ed6c3); book net SR +0.7843 vs EW basket +0.7939; gates (a) PASS, (b) FAIL, (c) FAIL, (d) PASS; verify_h298 29/29 checks OK, 0 mismatches; OOS 2254 bars 2018-01-02..2026-12-18",
    "source_group": "live_lab",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-27",
+   "dsr": "n/a (not reported by source; gate-based verdict, 1 of 4 gates pass)",
+   "family": "CROSS:tsmom-overlay-27etf",
+   "hypothesis": "Trial 298 / H299: tr_s(i)=close_s(D[i])/close_s(D[i-252])-1; month-end (i>=252): each ETF with tr_s>0 held at 1/27, tr_s<=0 cash; gross=(#positive)/27; execute next open, hold to next month first execution; 5 bps/side on sum|dw|; 252 ann; OOS >= 2018-01-01; benchmark EW-27 daily rebalanced one 5 bps entry",
+   "hypothesis_id": "H299",
+   "n": "2249",
+   "note": "Live-lab trial 298 (Koda-Trader, 2026-12-27). FAIL 1 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H299, counter N=298 (read from the JSON 'trial' field; never derive N from an id). FAMILY: CROSS:tsmom-overlay-27etf (results JSON). Book net SR 0.6422 vs benchmark SR 0.7541. Paper only, nothing promoted.",
+   "raw_verdict": "FAIL",
+   "source": "research/h299/h299_results.json (goldmine, sha256 628c9b3cdd60bd78d12055518dea4e8f79d7ea0cdfb5a91512d0b7666d2a880e; prereg research/h299/PREREG_H299.md sha256 59b939d67cc59e48e77b95aef6374be1eefeb6fcd650427730f8e49ff34ee9f2; independent rebuild 26/26 checks OK)",
+   "source_group": "live_lab_trials_2026-12-27_ext_H299-H304",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-27",
+   "dsr": "n/a (not reported by source; gate-based verdict, 1 of 4 gates pass)",
+   "family": "CROSS:riskoff-defensive-8",
+   "hypothesis": "Trial 299 / H300: ma200(i)=mean SPY closes over 200 ending D[i]; month-end (i>=252): if close_SPY(D[i]) > ma200(i) hold RISK block (SPY,QQQ,IWM,EFA) 1/4 each else DEFENSIVE block (GLD,TLT,LQD,DBC) 1/4 each; always gross 1.0; execute next open, hold to next month first execution; 5 bps/side on sum|dw|; 252 ann; OOS >= 2018-01-01; benchmark EW-8 always invested daily rebalanced one 5 bps entry",
+   "hypothesis_id": "H300",
+   "n": "2248",
+   "note": "Live-lab trial 299 (Koda-Trader, 2026-12-27). FAIL 1 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H300, counter N=299 (read from the JSON 'trial' field; never derive N from an id). FAMILY: CROSS:riskoff-defensive-8 (results JSON). Book net SR 0.3776 vs benchmark SR 0.7938. Paper only, nothing promoted.",
+   "raw_verdict": "FAIL",
+   "source": "research/h300/h300_results.json (goldmine, sha256 85949760a5846ed58be4b04cdeaf3a4f033029b209e6576d35517cd3810a9ad3; prereg research/h300/PREREG_H300.md sha256 d2722585f83c317c492e3e8a1cafdb7e50f93783fa90906267e3da495ed0e287; independent rebuild 20/20 checks OK)",
+   "source_group": "live_lab_trials_2026-12-27_ext_H299-H304",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-27",
+   "dsr": "n/a (not reported by source; gate-based verdict, 1 of 4 gates pass)",
+   "family": "CROSS:riskoff-defensive-invvol-8",
+   "hypothesis": "Trial 300 / H301: ma200(i)=mean SPY closes over 200 ending D[i]; sigma_s(i)=stdev(ddof=1) of 60 returns ending D[i]; month-end (i>=252): if close_SPY(D[i]) > ma200(i) RISK block (SPY,QQQ,IWM,EFA) inverse-vol w=(1/sigma)/sum(1/sigma) (1/4 each if any sigma<=0) else DEFENSIVE block (GLD,TLT,LQD,DBC) 1/4 each; always gross 1.0; execute next open, hold to next month first execution; 5 bps/side on sum|dw|; 252 ann; OOS >= 2018-01-01; benchmark EW-8 always invested daily rebalanced one 5 bps entry",
+   "hypothesis_id": "H301",
+   "n": "2248",
+   "note": "Live-lab trial 300 (Koda-Trader, 2026-12-27). FAIL 1 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H301, counter N=300 (read from the JSON 'trial' field; never derive N from an id). FAMILY: CROSS:riskoff-defensive-invvol-8 (results JSON). Book net SR 0.3967 vs benchmark SR 0.7938. Paper only, nothing promoted.",
+   "raw_verdict": "FAIL",
+   "source": "research/h301/h301_results.json (goldmine, sha256 11828056ea9b9198a38b61ca74d9d0a3372ce370d0fbc9670e72eeb442541f81; prereg research/h301/PREREG_H301.md sha256 17bff922519b70ef1a0882d7d0bb1371d6678456a98a1e37c531ded5485d9639; independent rebuild 26/26 checks OK)",
+   "source_group": "live_lab_trials_2026-12-27_ext_H299-H304",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-27",
+   "dsr": "n/a (not reported by source; gate-based verdict, 0 of 4 gates pass)",
+   "family": "INTRADAY:1h-reversal-ew8",
+   "hypothesis": "Trial 301 / H302: r_ew(j)=mean_s(open_s(D[j+1])/open_s(D[j])-1); state(j+1)=(r_ew(j) < 0) hold EW-8 one bar else cash; 5 bps/side; 1,638 ann (252 x 6.5); OOS = all hourly bars from 2024-01-26; benchmark EW-8 every bar one 5 bps entry",
+   "hypothesis_id": "H302",
+   "n": "5068",
+   "note": "Live-lab trial 301 (Koda-Trader, 2026-12-27). FAIL 0 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H302, counter N=301 (read from the JSON 'trial' field; never derive N from an id). FAMILY: INTRADAY:1h-reversal-ew8 (results JSON). Book net SR -4.9191 vs benchmark SR 0.9308. Paper only, nothing promoted.",
+   "raw_verdict": "FAIL",
+   "source": "research/h302/h302_results.json (goldmine, sha256 f3cddcfa930c5338f4e2fbde4efbe1dd586da3ae4aebd1a7904519c28a288ad1; prereg research/h302/PREREG_H302.md sha256 5c73c0153811e2752e4793dd1bbdc3e3a6370067dd38b20ba460539f331dd230; independent rebuild 17/17 checks OK)",
+   "source_group": "live_lab_trials_2026-12-27_ext_H299-H304",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-27",
+   "dsr": "n/a (not reported by source; gate-based verdict, 0 of 4 gates pass)",
+   "family": "INTRADAY:1h-momentum-ew8",
+   "hypothesis": "Trial 302 / H303: r_ew(j)=mean_s(open_s(D[j+1])/open_s(D[j])-1); state(j+1)=(r_ew(j) > 0) hold EW-8 one bar else cash; 5 bps/side; 1,638 ann (252 x 6.5); OOS = all hourly bars from 2024-01-26; benchmark EW-8 every bar one 5 bps entry",
+   "hypothesis_id": "H303",
+   "n": "5068",
+   "note": "Live-lab trial 302 (Koda-Trader, 2026-12-27). FAIL 0 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H303, counter N=302 (read from the JSON 'trial' field; never derive N from an id). FAMILY: INTRADAY:1h-momentum-ew8 (results JSON). Book net SR -5.0234 vs benchmark SR 0.9308. Paper only, nothing promoted.",
+   "raw_verdict": "FAIL",
+   "source": "research/h303/h303_results.json (goldmine, sha256 c5177cd78560499d12457411726d19eead99fe63b013f8b70f3aa40f079a23a7; prereg research/h303/PREREG_H303.md sha256 e526739794e64ea88a429f7587098847f53c2b390233d67d45e04a8445d3a9bf; independent rebuild 18/18 checks OK)",
+   "source_group": "live_lab_trials_2026-12-27_ext_H299-H304",
+   "verdict": "NOT_PROVEN"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-27",
+   "dsr": "n/a (not reported by source; gate-based verdict, 1 of 4 gates pass)",
+   "family": "CROSS:xs-doublesort-mom-vol-8",
+   "hypothesis": "Trial 303 / H304: mom_s(i)=close_s(D[i-21])/close_s(D[i-252])-1; vol_s(i)=sample stdev(ddof=1) of r_s(i-59..i); month-end: calm=4 lowest vol, turb=4 highest (ties by ticker); reward=top 2 of calm by mom, punish=bottom 2 of turb by mom; base 1/8, reward -> 2/8, punish -> 0 (fully invested, gross 1.0); execute next open, hold to next month first execution; 5 bps/side on sum|dw|; 252 ann; OOS >= 2018-01-01; benchmark EW-8 daily rebalanced one 5 bps entry",
+   "hypothesis_id": "H304",
+   "n": "2248",
+   "note": "Live-lab trial 303 (Koda-Trader, 2026-12-27). FAIL 1 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H304, counter N=303 (read from the JSON 'trial' field; never derive N from an id). FAMILY: CROSS:xs-doublesort-mom-vol-8 (livelab heading (the results JSON family field is null)). Book net SR 0.8823 vs benchmark SR 0.7938. Paper only, nothing promoted.",
+   "raw_verdict": "FAIL",
+   "source": "research/h304/h304_results.json (goldmine, sha256 368ef4da5637e05b5f5cfa24caad05ee5c5fc464a0142774ee760d151f7d177c; prereg research/h304/PREREG_H304.md sha256 53eb97748465d1d7882a67e341a2ac80948ea2183feda8ab3c80e6713e56905e; independent rebuild 21/21 checks OK)",
+   "source_group": "live_lab_trials_2026-12-27_ext_H299-H304",
    "verdict": "NOT_PROVEN"
   }
  ],

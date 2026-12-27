@@ -60,7 +60,7 @@
       "_slippage_gate_enabled": true,
       "_slippage_recommend": null,
       "_ml_enhanced_quarantine_enabled": true,
-      "_ml_enhanced_quarantine_n": 519,
+      "_ml_enhanced_quarantine_n": 0,
       "_ml_enhanced_quarantine_recommend": null,
       "_mdd_gate_enforce": true,
       "mdd": 1.0009,
@@ -70,15 +70,15 @@
       "_mdd_cvar_gate_ok": false,
       "_mdd_cvar_recommend": null,
       "_fdr_gate_enforce": true,
-      "fdr_ok": true,
-      "n_fdr_pass": 23,
-      "n_bonferroni_pass": 21,
-      "n_fdr_tested": 94,
+      "fdr_ok": false,
+      "n_fdr_pass": 0,
+      "n_bonferroni_pass": 0,
+      "n_fdr_tested": 3,
       "_fdr_recommend": null,
       "_single_source_gate_enforce": true,
-      "single_source_ok": true,
-      "n_profitable_multi_source": 1,
-      "n_profitable_single_source": 30,
+      "single_source_ok": null,
+      "n_profitable_multi_source": 0,
+      "n_profitable_single_source": 0,
       "_single_source_recommend": null,
       "recency_ok": true,
       "recency_gate_48h": true,
@@ -179,16 +179,16 @@
           "nb_trials": 14
         },
         "pbo": {
-          "ok": true,
-          "pbo": 0.0,
-          "n_strategies": 94,
-          "note": ""
+          "ok": null,
+          "note": "n_strategies=3 < 5 \u2014 PBO statistically unreliable (N/A)",
+          "pbo": null,
+          "n_strategies": 3
         },
         "spa": {
-          "ok": true,
-          "spa_p": 0.0,
-          "n_spa_pass": 31,
-          "n_strategies_tested": 94,
+          "ok": false,
+          "spa_p": 0.73,
+          "n_spa_pass": 0,
+          "n_strategies_tested": 3,
           "note": ""
         },
         "expectancy": {
@@ -208,33 +208,21 @@
           "mdd_source": "registry"
         },
         "fdr": {
-          "ok": true,
-          "n_tested": 94,
-          "n_fdr_pass": 23,
-          "n_bonferroni_pass": 21,
-          "min_p": 0.0,
+          "ok": false,
+          "n_tested": 3,
+          "n_fdr_pass": 0,
+          "n_bonferroni_pass": 0,
+          "min_p": 0.57175,
           "fdr_q": 0.1,
-          "bonferroni_threshold": 0.001064,
+          "bonferroni_threshold": 0.033333,
           "note": ""
         },
         "single_source": {
-          "ok": true,
-          "n_profitable": 31,
-          "n_profitable_single_source": 30,
-          "n_profitable_multi_source": 1,
-          "single_source_strategies": [
-            "ADX Trend Confirmation",
-            "BTCSPXCorrBreakdownStrategy",
-            "Bollinger Band Squeeze Breakout",
-            "Bollinger Squeeze Breakout",
-            "CCI Reversal Scout",
-            "Calendar Effect Crypto",
-            "CorrKamaAdaptiveStrategy",
-            "CorrVwapZscoreReversionStrategy",
-            "EMA Ribbon Momentum Pullback",
-            "EchoForecastStrategy"
-          ],
-          "note": ""
+          "ok": null,
+          "n_profitable": 0,
+          "n_profitable_single_source": 0,
+          "n_profitable_multi_source": 0,
+          "note": "no profitable strategy with n>=20"
         },
         "recency": {
           "ok": true,
@@ -287,15 +275,15 @@
       "forward_only_clean_n": 517,
       "forward_only_ok": false,
       "forward_only_gate": "enforced",
-      "dsr_ok": false,
-      "dsr_score": 0.0,
+      "dsr_ok": null,
+      "dsr_score": null,
       "dsr_nb_trials": 6,
       "dsr_skipped": false,
-      "dsr_note": "",
+      "dsr_note": "deflated_sharpe non-finite (degenerate sr_variance/moments inputs)",
       "pbo_ok": null,
       "pbo": null,
-      "spa_ok": false,
-      "spa_p": 0.512,
+      "spa_ok": null,
+      "spa_p": null,
       "n_spa_pass": 0,
       "expectancy": -0.017926,
       "expectancy_ok": false,
@@ -473,7 +461,7 @@
       "mdd_ok": true,
       "cvar_95": -3.66,
       "cvar_ok": true,
-      "_mdd_cvar_gate_ok": true,
+      "_mdd_cvar_gate_ok": false,
       "_mdd_cvar_recommend": null,
       "_fdr_gate_enforce": true,
       "fdr_ok": null,
@@ -513,10 +501,10 @@
       "long_term_stability_rate": 1.0,
       "details": {
         "dsr": {
-          "ok": false,
-          "dsr_score": 0.0,
-          "note": "",
-          "nb_trials": 3
+          "ok": null,
+          "note": "deflated_sharpe non-finite (degenerate sr_variance/moments inputs)",
+          "dsr_score": null,
+          "nb_trials": 6
         },
         "pbo": {
           "ok": null,
@@ -538,11 +526,11 @@
           "note": ""
         },
         "mdd_cvar": {
-          "mdd": 0.2695,
-          "mdd_ok": true,
-          "cvar_95": -3.66,
+          "mdd": 1.0,
+          "mdd_ok": false,
+          "cvar_95": -0.6196,
           "cvar_ok": true,
-          "gate_ok": true,
+          "gate_ok": false,
           "mdd_source": "registry"
         },
         "fdr": {
@@ -612,11 +600,11 @@
       "forward_only_clean_n": 201,
       "forward_only_ok": false,
       "forward_only_gate": "enforced",
-      "dsr_ok": false,
-      "dsr_score": 0.0,
+      "dsr_ok": null,
+      "dsr_score": null,
       "dsr_nb_trials": 19,
       "dsr_skipped": false,
-      "dsr_note": "",
+      "dsr_note": "n=8 too small for DSR",
       "pbo_ok": null,
       "pbo": null,
       "spa_ok": true,
@@ -637,13 +625,13 @@
       "_mdd_cvar_gate_ok": false,
       "_mdd_cvar_recommend": null,
       "_fdr_gate_enforce": true,
-      "fdr_ok": true,
-      "n_fdr_pass": 1,
-      "n_bonferroni_pass": 1,
-      "n_fdr_tested": 3,
+      "fdr_ok": null,
+      "n_fdr_pass": 0,
+      "n_bonferroni_pass": 0,
+      "n_fdr_tested": 0,
       "_fdr_recommend": null,
       "_single_source_gate_enforce": true,
-      "single_source_ok": false,
+      "single_source_ok": null,
       "n_profitable_multi_source": 0,
       "n_profitable_single_source": 1,
       "_single_source_recommend": null,
@@ -674,16 +662,15 @@
       "long_term_stability_rate": 1.0,
       "details": {
         "dsr": {
-          "ok": false,
-          "dsr_score": 0.0,
-          "note": "",
+          "ok": null,
+          "note": "n=8 too small for DSR",
+          "dsr_score": null,
           "nb_trials": 19
         },
         "pbo": {
           "ok": null,
-          "note": "n_strategies=3 < 5 \u2014 PBO statistically unreliable (N/A)",
-          "pbo": null,
-          "n_strategies": 3
+          "note": "need \u22652 strategies with n\u226520, got 0",
+          "pbo": null
         },
         "spa": {
           "ok": true,
@@ -709,14 +696,13 @@
           "mdd_source": "registry"
         },
         "fdr": {
-          "ok": true,
-          "n_tested": 3,
-          "n_fdr_pass": 1,
-          "n_bonferroni_pass": 1,
-          "min_p": 0.0,
+          "ok": null,
+          "n_tested": 0,
+          "n_fdr_pass": 0,
+          "n_bonferroni_pass": 0,
+          "min_p": null,
           "fdr_q": 0.1,
-          "bonferroni_threshold": 0.033333,
-          "note": ""
+          "note": "need >=2 testable strategies (n>=20), got 0"
         },
         "single_source": {
           "ok": false,
@@ -746,26 +732,26 @@
       },
       "sizing_source": "intrabar_truth",
       "intrabar_daily_divergence": {
-        "daily_pf": 0.9887,
-        "daily_wr": 0.3889,
+        "daily_pf": 1.0076,
+        "daily_wr": 0.4167,
         "honest_pf": 0.1665,
         "honest_wr": 0.0778,
         "honest_n": 90,
-        "pf_inflation_x": 5.94,
-        "wr_inflation_pp": 31.1,
+        "pf_inflation_x": 6.05,
+        "wr_inflation_pp": 33.9,
         "gate_source": "intrabar_truth",
         "flag": true
       },
       "policy_clean_n": 36,
-      "policy_clean_wr": 0.3889,
-      "policy_clean_wr_pct": 38.89,
-      "policy_clean_pf": 0.9887,
+      "policy_clean_wr": 0.4167,
+      "policy_clean_wr_pct": 41.67,
+      "policy_clean_pf": 1.0076,
       "n_resolved": 90,
-      "wr": 0.3889,
-      "wr_pct": 38.89,
-      "pf": 0.9887,
-      "pf_label": "PF 0.99 (n=36, net)",
-      "policy_clean_pf_label": "PF 0.99 (n=36, net)",
+      "wr": 0.4167,
+      "wr_pct": 41.67,
+      "pf": 1.0076,
+      "pf_label": "PF 1.01 (n=36, net)",
+      "policy_clean_pf_label": "PF 1.01 (n=36, net)",
       "n": 36,
       "n_ok": false,
       "wr_ok": false,
@@ -779,11 +765,11 @@
       "forward_only_clean_n": 3,
       "forward_only_ok": false,
       "forward_only_gate": "enforced",
-      "dsr_ok": false,
-      "dsr_score": 0.0,
+      "dsr_ok": null,
+      "dsr_score": null,
       "dsr_nb_trials": 12,
       "dsr_skipped": false,
-      "dsr_note": "",
+      "dsr_note": "n=4 too small for DSR",
       "pbo_ok": null,
       "pbo": null,
       "spa_ok": null,
@@ -797,11 +783,11 @@
       "_ml_enhanced_quarantine_n": 0,
       "_ml_enhanced_quarantine_recommend": null,
       "_mdd_gate_enforce": true,
-      "mdd": 0.9999,
-      "mdd_ok": false,
-      "cvar_95": -99.26,
-      "cvar_ok": false,
-      "_mdd_cvar_gate_ok": false,
+      "mdd": null,
+      "mdd_ok": null,
+      "cvar_95": null,
+      "cvar_ok": null,
+      "_mdd_cvar_gate_ok": null,
       "_mdd_cvar_recommend": null,
       "_fdr_gate_enforce": true,
       "fdr_ok": null,
@@ -831,19 +817,19 @@
       "verdict": "INSUFFICIENT_DATA",
       "policy_frozen": false,
       "data_source": "dashboard_fallback",
-      "top_symbol": "XBI",
-      "top_symbol_share": 0.6818,
-      "concentration_capped": true,
-      "top_source": "UNKNOWN",
-      "top_source_share": 0.8182,
+      "top_symbol": "TLT",
+      "top_symbol_share": 0.25,
+      "concentration_capped": false,
+      "top_source": "institutional_picks_engine",
+      "top_source_share": 0.75,
       "source_concentration_capped": true,
-      "high_conviction_rate": 0.6111,
-      "long_term_stability_rate": 0.6111,
+      "high_conviction_rate": 0.1111,
+      "long_term_stability_rate": 0.1111,
       "details": {
         "dsr": {
-          "ok": false,
-          "dsr_score": 0.0,
-          "note": "",
+          "ok": null,
+          "note": "n=4 too small for DSR",
+          "dsr_score": null,
           "nb_trials": 12
         },
         "pbo": {
@@ -866,12 +852,12 @@
           "note": ""
         },
         "mdd_cvar": {
-          "mdd": 0.9999,
-          "mdd_ok": false,
-          "cvar_95": -99.26,
-          "cvar_ok": false,
-          "gate_ok": false,
-          "mdd_source": "registry"
+          "mdd": null,
+          "mdd_ok": null,
+          "cvar_95": null,
+          "cvar_ok": null,
+          "gate_ok": null,
+          "mdd_source": null
         },
         "fdr": {
           "ok": null,
@@ -907,27 +893,27 @@
       },
       "sizing_source": "intrabar_truth",
       "intrabar_daily_divergence": {
-        "daily_pf": 1.0093,
-        "daily_wr": 0.3077,
+        "daily_pf": 0.9405,
+        "daily_wr": 0.2857,
         "honest_pf": 1.3865,
         "honest_wr": 0.434,
         "honest_n": 106,
-        "pf_inflation_x": 0.73,
-        "wr_inflation_pp": -12.6,
+        "pf_inflation_x": 0.68,
+        "wr_inflation_pp": -14.8,
         "gate_source": "intrabar_truth",
         "flag": false
       },
-      "policy_clean_n": 13,
-      "policy_clean_wr": 0.3077,
-      "policy_clean_wr_pct": 30.77,
-      "policy_clean_pf": 1.0093,
+      "policy_clean_n": 14,
+      "policy_clean_wr": 0.2857,
+      "policy_clean_wr_pct": 28.57,
+      "policy_clean_pf": 0.9405,
       "n_resolved": 106,
-      "wr": 0.3077,
-      "wr_pct": 30.77,
-      "pf": 1.0093,
-      "pf_label": "PF 1.01 (n=13, net)",
-      "policy_clean_pf_label": "PF 1.01 (n=13, net)",
-      "n": 13,
+      "wr": 0.2857,
+      "wr_pct": 28.57,
+      "pf": 0.9405,
+      "pf_label": "PF 0.94 (n=14, net)",
+      "policy_clean_pf_label": "PF 0.94 (n=14, net)",
+      "n": 14,
       "n_ok": true,
       "wr_ok": false,
       "policy_wr_ok": false,
@@ -941,7 +927,7 @@
       "forward_only_ok": false,
       "forward_only_gate": "enforced",
       "dsr_ok": false,
-      "dsr_score": 0.2569,
+      "dsr_score": 0.0005,
       "dsr_nb_trials": 3,
       "dsr_skipped": false,
       "dsr_note": "",
@@ -950,7 +936,7 @@
       "spa_ok": null,
       "spa_p": null,
       "n_spa_pass": 0,
-      "expectancy": 0.00589,
+      "expectancy": 0.007234,
       "expectancy_ok": true,
       "_slippage_gate_enabled": true,
       "_slippage_recommend": null,
@@ -958,7 +944,7 @@
       "_ml_enhanced_quarantine_n": 0,
       "_ml_enhanced_quarantine_recommend": null,
       "_mdd_gate_enforce": true,
-      "mdd": 0.1378,
+      "mdd": 0.1472,
       "mdd_ok": true,
       "cvar_95": -4.7659,
       "cvar_ok": true,
@@ -991,19 +977,19 @@
       "_recency_warn": false,
       "verdict": "NOT_READY",
       "policy_frozen": true,
-      "data_source": "closed_picks",
+      "data_source": "dashboard_fallback",
       "top_symbol": "CL=F",
-      "top_symbol_share": 0.3077,
+      "top_symbol_share": 0.3636,
       "concentration_capped": false,
       "top_source": "multi_asset_scanner",
-      "top_source_share": 0.8462,
+      "top_source_share": 1.0,
       "source_concentration_capped": true,
-      "high_conviction_rate": 1.0,
-      "long_term_stability_rate": 1.0,
+      "high_conviction_rate": 0.7857,
+      "long_term_stability_rate": 0.7857,
       "details": {
         "dsr": {
           "ok": false,
-          "dsr_score": 0.2569,
+          "dsr_score": 0.0005,
           "note": "",
           "nb_trials": 3
         },
@@ -1019,15 +1005,15 @@
           "n_spa_pass": 0
         },
         "expectancy": {
-          "expectancy": 0.00589,
+          "expectancy": 0.007234,
           "expectancy_ok": true,
-          "adj_win": 0.036295,
+          "adj_win": 0.039391,
           "adj_loss": 0.017423,
           "slippage_bps": 10.0,
           "note": ""
         },
         "mdd_cvar": {
-          "mdd": 0.1378,
+          "mdd": 0.1472,
           "mdd_ok": true,
           "cvar_95": -4.7659,
           "cvar_ok": true,
@@ -1106,25 +1092,25 @@
       "dsr_score": null,
       "dsr_nb_trials": 2,
       "dsr_skipped": false,
-      "dsr_note": "deflated_sharpe non-finite (degenerate sr_variance/moments inputs)",
+      "dsr_note": "n=0 too small for DSR",
       "pbo_ok": null,
       "pbo": null,
       "spa_ok": null,
       "spa_p": null,
       "n_spa_pass": 0,
-      "expectancy": -0.048939,
-      "expectancy_ok": false,
+      "expectancy": null,
+      "expectancy_ok": null,
       "_slippage_gate_enabled": true,
       "_slippage_recommend": null,
       "_ml_enhanced_quarantine_enabled": true,
       "_ml_enhanced_quarantine_n": 0,
       "_ml_enhanced_quarantine_recommend": null,
       "_mdd_gate_enforce": true,
-      "mdd": 0.4936,
-      "mdd_ok": false,
-      "cvar_95": -13.8523,
-      "cvar_ok": false,
-      "_mdd_cvar_gate_ok": false,
+      "mdd": null,
+      "mdd_ok": null,
+      "cvar_95": null,
+      "cvar_ok": null,
+      "_mdd_cvar_gate_ok": null,
       "_mdd_cvar_recommend": null,
       "_fdr_gate_enforce": true,
       "fdr_ok": null,
@@ -1153,19 +1139,19 @@
       "_recency_warn": false,
       "verdict": "NOT_READY",
       "policy_frozen": false,
-      "data_source": "closed_picks",
-      "top_symbol": "DOGE-USD",
-      "top_symbol_share": 0.4,
+      "data_source": "dashboard_fallback",
+      "top_symbol": "",
+      "top_symbol_share": 0.0,
       "concentration_capped": false,
-      "top_source": "UNKNOWN",
-      "top_source_share": 1.0,
-      "source_concentration_capped": true,
-      "high_conviction_rate": 1.0,
-      "long_term_stability_rate": 1.0,
+      "top_source": "",
+      "top_source_share": 0.0,
+      "source_concentration_capped": false,
+      "high_conviction_rate": 0.0,
+      "long_term_stability_rate": 0.0,
       "details": {
         "dsr": {
           "ok": null,
-          "note": "deflated_sharpe non-finite (degenerate sr_variance/moments inputs)",
+          "note": "n=0 too small for DSR",
           "dsr_score": null,
           "nb_trials": 2
         },
@@ -1181,20 +1167,17 @@
           "n_spa_pass": 0
         },
         "expectancy": {
-          "expectancy": -0.048939,
-          "expectancy_ok": false,
-          "adj_win": 0.014543,
-          "adj_loss": 0.07468,
-          "slippage_bps": 10.0,
-          "note": ""
+          "expectancy": null,
+          "expectancy_ok": null,
+          "note": "avg_win or avg_loss unavailable (no pick data)"
         },
         "mdd_cvar": {
-          "mdd": 0.4936,
-          "mdd_ok": false,
-          "cvar_95": -13.8523,
-          "cvar_ok": false,
-          "gate_ok": false,
-          "mdd_source": "registry"
+          "mdd": null,
+          "mdd_ok": null,
+          "cvar_95": null,
+          "cvar_ok": null,
+          "gate_ok": null,
+          "mdd_source": null
         },
         "fdr": {
           "ok": null,
@@ -1702,7 +1685,16 @@
         "wr_delta": 0.003,
         "pf_delta": 0.0588,
         "n_delta": 0,
-        "gate_flips": {}
+        "gate_flips": {
+          "dsr_ok": [
+            false,
+            null
+          ],
+          "spa_ok": [
+            false,
+            null
+          ]
+        }
       },
       "COMMODITY": {
         "verdict_from": "NOT_READY",
@@ -1711,7 +1703,12 @@
         "wr_delta": 0.0,
         "pf_delta": 0.0079,
         "n_delta": 0,
-        "gate_flips": {}
+        "gate_flips": {
+          "dsr_ok": [
+            false,
+            null
+          ]
+        }
       },
       "EQUITY": {
         "verdict_from": "NOT_READY",
@@ -1720,23 +1717,37 @@
         "wr_delta": -0.0091,
         "pf_delta": -0.0511,
         "n_delta": 0,
-        "gate_flips": {}
+        "gate_flips": {
+          "dsr_ok": [
+            false,
+            null
+          ],
+          "spa_ok": [
+            true,
+            null
+          ]
+        }
       },
       "ETF": {
         "verdict_from": "INSUFFICIENT_DATA",
         "verdict_to": "INSUFFICIENT_DATA",
         "verdict_changed": false,
-        "wr_delta": 0.0,
-        "pf_delta": 0.0,
+        "wr_delta": 0.0278,
+        "pf_delta": 0.0189,
         "n_delta": 0,
-        "gate_flips": {}
+        "gate_flips": {
+          "dsr_ok": [
+            false,
+            null
+          ]
+        }
       },
       "FUTURES": {
         "verdict_from": "NOT_READY",
         "verdict_to": "NOT_READY",
         "verdict_changed": false,
-        "wr_delta": 0.0,
-        "pf_delta": 0.0,
+        "wr_delta": -0.022,
+        "pf_delta": -0.0688,
         "n_delta": 0,
         "gate_flips": {}
       },

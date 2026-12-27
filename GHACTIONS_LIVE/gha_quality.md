@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 435 (parse errors: 0)
-- aggregate score: 98.2/100
+- aggregate score: 99.0/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -31,21 +31,21 @@ _None._
 
 | Workflow | Score |
 |---|---|
-| Spike Scanner | 81 |
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Unified Audit Dashboard | 87 |
-| Claude's Test - Portfolio Manager | 87 |
-| DB sync: reap temp PHP scripts | 87 |
-| Deploy Rise of the Claw Dashboard | 87 |
-| QUAN ENGINE - Live Autonomous Scanner | 87 |
-| Sports CLV Closing Capture | 87 |
-| [torontoevent.net] Deploy Rise of the Claw | 87 |
-| audit3 ledger | 90 |
-| Backfill Missing Audit Trail Sources | 90 |
-| Check Streamer Live Status | 90 |
-| Clean Ledger v2 Rebuild | 90 |
-| crypto-ohlcv refresh | 90 |
+| Statistical Rigor Validation - Thousands of Signals | 90 |
+| Strategy Exploration (Scheduled) | 90 |
+| Update Creator News | 90 |
+| Audit Impact Tracker | 91 |
+| Claude Code Gainer ML Tracker | 91 |
+| Cross-System Signal Aggregator | 91 |
+| Hourly Master Picks to Discord | 91 |
+| Prediction Market Agents | 91 |
+| Spike Scanner | 91 |
+| AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
+| ALPHA ENGINE - ETF Emitter | 94 |
+| ALPHA ENGINE Gainer Capture (15min) | 94 |
+| Commodities Agent | 94 |
 
 ## Advisory findings (P2)
 
