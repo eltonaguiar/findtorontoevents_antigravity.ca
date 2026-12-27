@@ -12834,6 +12834,58 @@ def _compute_sidecar_promotion_status(closed_picks: list, leaderboard=None) -> d
     return out
 
 
+#: Metric fields that must all match before a per-system leaderboard row is
+#: treated as a verbatim copy of its legacy by-name aggregate row.
+_LEADERBOARD_DUPLICATE_FIELDS = (
+    "active_picks", "asset_class", "asset_classes",
+    "bt_oos_wr", "bt_pf", "bt_return", "bt_sharpe", "bt_symbols_profitable",
+    "bt_symbols_tested", "bt_trades", "bt_verdict", "bt_wr", "decay",
+    "fwd_avg_loss", "fwd_avg_pnl", "fwd_avg_win", "fwd_csr", "fwd_expectancy",
+    "fwd_last10_wr", "fwd_losses", "fwd_max_dd", "fwd_pf", "fwd_total_pnl",
+    "fwd_trades", "fwd_wins", "fwd_wr", "health", "omega_ratio",
+    "sample_quality", "tail_ratio",
+)
+
+
+def _dedupe_leaderboard_system_copies(result):
+    """Drop per-system leaderboard rows that are verbatim copies of the legacy row.
+
+    collect_strategy_leaderboard keeps a legacy by-name aggregate row
+    (source_system="") AND collision-safe (source_system, strategy) rows. When a
+    strategy tag comes from exactly one feeder system the two rows carry the same
+    numbers, so the table listed the same strategy twice (2026-12-27 live payload:
+    277 duplicate groups, 258 per-system copies identical to the legacy row). Drop
+    only those copies; genuine collisions where two systems share a tag keep both
+    rows because the aggregate differs from each per-system row.
+    """
+    legacy_by_name = {}
+    for row in result:
+        if str(row.get("source_system") or "").strip():
+            continue
+        legacy_by_name.setdefault(str(row.get("strategy") or ""), row)
+    kept = []
+    dropped = 0
+    for row in result:
+        src = str(row.get("source_system") or "").strip()
+        legacy = legacy_by_name.get(str(row.get("strategy") or ""))
+        if (
+            src
+            and legacy is not None
+            and legacy is not row
+            and all(legacy.get(f) == row.get(f) for f in _LEADERBOARD_DUPLICATE_FIELDS)
+        ):
+            dropped += 1
+            continue
+        kept.append(row)
+    if dropped:
+        log.info(
+            "Strategy leaderboard: dropped %d per-system row(s) identical to their "
+            "by-name aggregate row",
+            dropped,
+        )
+    return kept
+
+
 def collect_strategy_leaderboard(active, closed):
     """Build a per-strategy leaderboard combining backtest + forward metrics."""
     strats = {}
@@ -13560,6 +13612,11 @@ def collect_strategy_leaderboard(active, closed):
             len(_ml_group_agg),
             sum(g.get("ml_child_count", 0) for g in _ml_group_agg.values()),
         )
+
+    # 2026-12-27: one strategy emitted by one feeder system produced two identical
+    # rows (legacy by-name aggregate + collision-safe per-system copy). Drop the
+    # verbatim per-system copy; keep genuine multi-system collisions.
+    result = _dedupe_leaderboard_system_copies(result)
 
     # PR-F (2026-05-12): mark + demote blacklisted strategies in leaderboard.
     # Memory ref `feedback_gate_at_execution_not_generation` — gate-at-intake
