@@ -175,9 +175,31 @@ jobs:
           echo "=== Triggering Validation on torontoevent.net ==="
           # 2026-12-10: run 48539116485 failed with "Response (unparseable):" - an empty body - and the log carried no
           # HTTP status, so the one useful diagnostic was missing. Capture the code and say what came back.
-          HTTP=$(curl -s -o /tmp/run_validation.json -w "%{http_code}" -m 120 --connect-timeout 30 "https://torontoevent.net/rapid_validation/api/run_validation.php?key=$VALIDATION_KEY" || echo "000")
-          RESP=$(cat /tmp/run_validation.json 2>/dev/null || true)
-          echo "run_validation.php returned HTTP $HTTP, ${#RESP} bytes"
+          # 2026-12-27: the GoDaddy front end answers with its "One moment, please..." challenge
+          # page for minutes at a time (measured: run 52141566904 got HTTP 200 + 7317 bytes of
+          # HTML, while the same URL answered real JSON minutes later). Retry ONLY that page,
+          # inside a time budget, and keep every other outcome on its existing path:
+          # an empty body or a real JSON error still fails at once.
+          CHALLENGE_BUDGET=${CHALLENGE_BUDGET:-600}
+          deadline=$(( $(date +%s) + CHALLENGE_BUDGET ))
+          attempt=0
+          while :; do
+            attempt=$((attempt + 1))
+            HTTP=$(curl -s -o /tmp/run_validation.json -w "%{http_code}" -m 120 --connect-timeout 30 "https://torontoevent.net/rapid_validation/api/run_validation.php?key=$VALIDATION_KEY") || HTTP=000
+            RESP=$(cat /tmp/run_validation.json 2>/dev/null || true)
+            echo "run_validation.php attempt $attempt returned HTTP $HTTP, ${#RESP} bytes"
+            case "$(printf '%s' "$RESP" | head -c 300 | tr '[:upper:]' '[:lower:]')" in
+              *'<html'*|*'<!doctype'*)
+                if [ "$(date +%s)" -lt "$deadline" ]; then
+                  echo "  GoDaddy challenge page - retrying in 20s (budget ${CHALLENGE_BUDGET}s)"
+                  sleep 20
+                  continue
+                fi
+                echo "::error title=rapid-validation::GoDaddy bot-challenge page for the whole ${CHALLENGE_BUDGET}s budget ($attempt attempts) - host-side block, not a code or secret fault"
+                exit 1 ;;
+            esac
+            break
+          done
           if [ -z "$RESP" ]; then
             echo "::error title=rapid-validation::empty response from run_validation.php (HTTP $HTTP)"
             exit 1
@@ -210,7 +232,27 @@ jobs:
         if: always()
         run: |
           echo "=== Checking Deployed Status on torontoevent.net ==="
-          RESP=$(curl -s -m 30 --connect-timeout 20 "https://torontoevent.net/rapid_validation/api/rapid_signal_engine.php?action=status")
+          # Same challenge-only retry as the trigger step (2026-12-27): the status endpoint
+          # answered real JSON minutes after the run that got the HTML page.
+          CHALLENGE_BUDGET=${CHALLENGE_BUDGET:-600}
+          deadline=$(( $(date +%s) + CHALLENGE_BUDGET ))
+          attempt=0
+          while :; do
+            attempt=$((attempt + 1))
+            RESP=$(curl -s -m 30 --connect-timeout 20 "https://torontoevent.net/rapid_validation/api/rapid_signal_engine.php?action=status") || RESP=""
+            echo "status attempt $attempt returned ${#RESP} bytes"
+            case "$(printf '%s' "$RESP" | head -c 300 | tr '[:upper:]' '[:lower:]')" in
+              *'<html'*|*'<!doctype'*)
+                if [ "$(date +%s)" -lt "$deadline" ]; then
+                  echo "  GoDaddy challenge page - retrying in 20s (budget ${CHALLENGE_BUDGET}s)"
+                  sleep 20
+                  continue
+                fi
+                echo "::error title=rapid-validation::GoDaddy bot-challenge page on the status endpoint for the whole ${CHALLENGE_BUDGET}s budget ($attempt attempts) - host-side block"
+                exit 1 ;;
+            esac
+            break
+          done
           printf '%s' "$RESP" | python3 -c "
           import sys, json
 

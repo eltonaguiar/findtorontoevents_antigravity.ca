@@ -173,30 +173,48 @@ for sym, name in _pairs:
             d = d.reset_index()
             d.columns = [c[0] if isinstance(c, tuple) else c for c in d.columns]
             d = d.rename(columns={'Date':'Date','Open':'open','High':'high','Low':'low','Close':'close','Volume':'volume'})
+            # A trailing null close is a MISSING BAR, not a shorter history: the reader
+            # (registry_measure.frame -> astype(float).dropna()) drops it, trades that
+            # already closed get re-dated backwards and the freshness gate freezes the
+            # WHOLE board (issue #2846, 2026-12-27: EURUSD=X's 12-25 bar had no close).
+            # Repair it from the same day's last intraday close; the gate stays the judge.
+            try:
+                import sys as _sys
+                _sys.path.insert(0, 'tools')
+                from panel_tail_repair import repair_panel_tail
+                d = repair_panel_tail(d, sym, yf, name=name)
+            except Exception as _e:
+                print(f'  {name}: tail repair skipped: {_e}')
             # A refresh may not SHORTEN a panel. yfinance sometimes serves a stale tail on
             # period='max' (2026-12-27: EURUSD=X ended 12-23 on the runner while the hub had an
             # exit on 12-25), and the hub gate then reads the missing bars as a lost closed trade
             # and freezes the WHOLE board (issue #2846: board stuck at 12-25 12:39Z, every run red
             # since 12-26 00:33Z). Ask for the recent window too and keep the newer rows, then
             # repair from the committed cache if one exists. The gate stays the final judge.
+            # Normalise Date to Timestamp on BOTH sides before concat/dedupe/sort: the
+            # yfinance frame carries Timestamps while read_csv gives strings, and mixing
+            # them makes drop_duplicates a no-op and sort_values raise TypeError.
             import pandas as _pd
+            d['Date'] = _pd.to_datetime(d['Date'])
             try:
                 _t = yf.download(sym, period='1mo', interval='1d', progress=False, auto_adjust=False)
                 if _t is not None and len(_t):
                     _t = _t.reset_index()
                     _t.columns = [c[0] if isinstance(c, tuple) else c for c in _t.columns]
                     _t = _t.rename(columns={'Date':'Date','Open':'open','High':'high','Low':'low','Close':'close','Volume':'volume'})
-                    if len(_t) and _pd.to_datetime(_t['Date']).max() > _pd.to_datetime(d['Date']).max():
-                        print(f'  {name}: max fetch ends {str(_pd.to_datetime(d["Date"]).max())[:10]}, '
-                              f'tail fetch has {str(_pd.to_datetime(_t["Date"]).max())[:10]} - keeping the newer rows')
+                    _t['Date'] = _pd.to_datetime(_t['Date'])
+                    if len(_t) and _t['Date'].max() > d['Date'].max():
+                        print(f'  {name}: max fetch ends {str(d["Date"].max())[:10]}, '
+                              f'tail fetch has {str(_t["Date"].max())[:10]} - keeping the newer rows')
                         d = _pd.concat([d, _t], ignore_index=True).drop_duplicates(subset='Date', keep='last')
             except Exception as _e:
                 print(f'  {name}: tail fetch skipped: {_e}')
             _p = f'data/cache/hub_scan/{name}_1d.csv'
             try:
                 _old = _pd.read_csv(_p)
-                _cut = _pd.to_datetime(d['Date']).max()
-                _tail = _old[_pd.to_datetime(_old['Date']) > _cut]
+                _old['Date'] = _pd.to_datetime(_old['Date'])
+                _cut = d['Date'].max()
+                _tail = _old[_old['Date'] > _cut]
                 if len(_tail):
                     print(f'  {name}: kept {len(_tail)} cached rows newer than {str(_cut)[:10]}')
                     d = _pd.concat([d, _tail], ignore_index=True).drop_duplicates(subset='Date', keep='first')
