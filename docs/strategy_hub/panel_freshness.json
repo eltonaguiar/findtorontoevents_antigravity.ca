@@ -1,15 +1,15 @@
 {
  "protocol": "panel-freshness/v1",
- "generated_at": "2026-12-25T12:40:33Z",
+ "generated_at": "2026-12-27T16:43:40Z",
  "invariant": "max(exit_ts) per row and per (row, symbol) must never decrease between regens",
  "previous": {
   "source": "git:HEAD",
-  "generated_at": "2026-12-25T00:50:45.156795+00:00",
+  "generated_at": "2026-12-25T12:39:42.226221+00:00",
   "rows": 296
  },
  "current": {
   "path": "docs/strategy_hub/strategies_hub.json",
-  "generated_at": "2026-12-25T12:39:42.226221+00:00",
+  "generated_at": "2026-12-27T16:42:59.071144+00:00",
   "rows": 296
  },
  "verdict": "PASS",
@@ -25,13 +25,56 @@
  "incident": {
   "closed_trades_lost": 0,
   "closed_trades_redated": 0,
-  "closed_trades_redated_later": 0,
+  "closed_trades_redated_later": 3,
   "rows_affected": [],
   "lost_by_row": {},
   "redated_by_row": {},
   "lost": [],
   "redated": [],
-  "redated_later": [],
+  "redated_later": [
+   {
+    "row": "FX-02",
+    "symbol": "AUDUSD=X",
+    "previous": {
+     "entry_ts": "2026-12-15",
+     "exit_ts": "2026-12-25",
+     "exit_reason": "TIME"
+    },
+    "current": {
+     "entry_ts": "2026-12-15",
+     "exit_ts": "2026-12-27",
+     "exit_reason": "TIME"
+    }
+   },
+   {
+    "row": "FX-02",
+    "symbol": "GBPUSD=X",
+    "previous": {
+     "entry_ts": "2026-12-22",
+     "exit_ts": "2026-12-25",
+     "exit_reason": "TIME"
+    },
+    "current": {
+     "entry_ts": "2026-12-22",
+     "exit_ts": "2026-12-27",
+     "exit_reason": "TIME"
+    }
+   },
+   {
+    "row": "FX-09",
+    "symbol": "GBPUSD=X",
+    "previous": {
+     "entry_ts": "2026-12-24",
+     "exit_ts": "2026-12-25",
+     "exit_reason": "TIME"
+    },
+    "current": {
+     "entry_ts": "2026-12-24",
+     "exit_ts": "2026-12-27",
+     "exit_reason": "TIME"
+    }
+   }
+  ],
   "truncated": false
  },
  "row_max_exit": {
@@ -1383,11 +1426,11 @@
   "FX-02": {
    "n": 507,
    "n_dated": 507,
-   "max_exit": "2026-12-25",
+   "max_exit": "2026-12-27",
    "symbols": {
     "AUDUSD=X": {
      "n": 109,
-     "max_exit": "2026-12-25"
+     "max_exit": "2026-12-27"
     },
     "EURUSD=X": {
      "n": 130,
@@ -1395,7 +1438,7 @@
     },
     "GBPUSD=X": {
      "n": 112,
-     "max_exit": "2026-12-25"
+     "max_exit": "2026-12-27"
     },
     "USDJPY=X": {
      "n": 156,
@@ -1542,7 +1585,7 @@
   "FX-09": {
    "n": 1106,
    "n_dated": 1106,
-   "max_exit": "2026-12-25",
+   "max_exit": "2026-12-27",
    "symbols": {
     "EURUSD=X": {
      "n": 553,
@@ -1550,7 +1593,7 @@
     },
     "GBPUSD=X": {
      "n": 553,
-     "max_exit": "2026-12-25"
+     "max_exit": "2026-12-27"
     }
    },
    "status": "ELIMINATED"
@@ -5757,8 +5800,8 @@
  },
  "panel": {
   "panel_dir": "data/cache/hub_scan",
-  "generated_at": "2026-12-25T12:40:33Z",
-  "panel_max": "2026-12-25",
+  "generated_at": "2026-12-27T16:43:40Z",
+  "panel_max": "2026-12-27",
   "files": 40,
   "symbols": {
    "AAPL": {
@@ -5776,10 +5819,13 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 1310276,
-    "mtime_utc": "2026-12-25T12:21:04Z",
+    "bytes": 1310442,
+    "mtime_utc": "2026-12-27T16:28:45Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "AAPL",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "ADA-USD": {
@@ -5798,9 +5844,12 @@
     ],
     "convention": "ohlc",
     "bytes": 391436,
-    "mtime_utc": "2026-12-25T12:20:33Z",
+    "mtime_utc": "2026-12-27T16:28:14Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "ADA-USD",
-    "sessions_behind": 21,
+    "sessions_behind": 23,
     "stale": true
    },
    "AGG": {
@@ -5819,16 +5868,19 @@
     ],
     "convention": "ohlc",
     "bytes": 631722,
-    "mtime_utc": "2026-12-25T12:20:33Z",
+    "mtime_utc": "2026-12-27T16:28:14Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "AGG",
-    "sessions_behind": 21,
+    "sessions_behind": 23,
     "stale": true
    },
    "AUDUSD=X": {
     "file": "AUDUSD=X_1d.csv",
-    "rows": 5362,
+    "rows": 5363,
     "first_date": "2006-05-16",
-    "last_date": "2026-12-25",
+    "last_date": "2026-12-27",
     "columns": [
      "Date",
      "Adj Close",
@@ -5839,8 +5891,11 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 575433,
-    "mtime_utc": "2026-12-25T12:21:07Z",
+    "bytes": 575505,
+    "mtime_utc": "2026-12-27T16:28:49Z",
+    "null_close_rows": 1,
+    "null_close_last_date": "2026-12-25",
+    "last_row_close_null": false,
     "symbol": "AUDUSD=X",
     "sessions_behind": 0,
     "stale": false
@@ -5861,9 +5916,12 @@
     ],
     "convention": "ohlc",
     "bytes": 256214,
-    "mtime_utc": "2026-12-25T12:20:33Z",
+    "mtime_utc": "2026-12-27T16:28:14Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "AVAX-USD",
-    "sessions_behind": 21,
+    "sessions_behind": 23,
     "stale": true
    },
    "BNB-USD": {
@@ -5882,16 +5940,19 @@
     ],
     "convention": "ohlc",
     "bytes": 370319,
-    "mtime_utc": "2026-12-25T12:20:33Z",
+    "mtime_utc": "2026-12-27T16:28:14Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "BNB-USD",
-    "sessions_behind": 21,
+    "sessions_behind": 23,
     "stale": true
    },
    "BTC-USD": {
     "file": "BTC-USD_1d.csv",
-    "rows": 4483,
+    "rows": 4485,
     "first_date": "2014-09-17",
-    "last_date": "2026-12-25",
+    "last_date": "2026-12-27",
     "columns": [
      "Date",
      "Adj Close",
@@ -5902,8 +5963,11 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 444715,
-    "mtime_utc": "2026-12-25T12:21:07Z",
+    "bytes": 444898,
+    "mtime_utc": "2026-12-27T16:28:49Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "BTC-USD",
     "sessions_behind": 0,
     "stale": false
@@ -5923,10 +5987,13 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 694254,
-    "mtime_utc": "2026-12-25T12:21:09Z",
+    "bytes": 694253,
+    "mtime_utc": "2026-12-27T16:28:51Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "CL_F",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "COPX": {
@@ -5945,9 +6012,12 @@
     ],
     "convention": "ohlc",
     "bytes": 445183,
-    "mtime_utc": "2026-12-25T12:20:33Z",
+    "mtime_utc": "2026-12-27T16:28:14Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "COPX",
-    "sessions_behind": 21,
+    "sessions_behind": 23,
     "stale": true
    },
    "DBA": {
@@ -5966,16 +6036,19 @@
     ],
     "convention": "ohlc",
     "bytes": 544788,
-    "mtime_utc": "2026-12-25T12:20:33Z",
+    "mtime_utc": "2026-12-27T16:28:14Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "DBA",
-    "sessions_behind": 21,
+    "sessions_behind": 23,
     "stale": true
    },
    "DOGE-USD": {
     "file": "DOGE-USD_1d.csv",
-    "rows": 3334,
+    "rows": 3336,
     "first_date": "2017-11-09",
-    "last_date": "2026-12-25",
+    "last_date": "2026-12-27",
     "columns": [
      "Date",
      "Adj Close",
@@ -5986,8 +6059,11 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 409600,
-    "mtime_utc": "2026-12-25T12:21:08Z",
+    "bytes": 409848,
+    "mtime_utc": "2026-12-27T16:28:51Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "DOGE-USD",
     "sessions_behind": 0,
     "stale": false
@@ -6007,17 +6083,20 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 369984,
-    "mtime_utc": "2026-12-25T12:21:12Z",
+    "bytes": 369983,
+    "mtime_utc": "2026-12-27T16:28:55Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "ES_F",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "ETH-USD": {
     "file": "ETH-USD_1d.csv",
-    "rows": 3334,
+    "rows": 3336,
     "first_date": "2017-11-09",
-    "last_date": "2026-12-25",
+    "last_date": "2026-12-27",
     "columns": [
      "Date",
      "Adj Close",
@@ -6028,8 +6107,11 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 369081,
-    "mtime_utc": "2026-12-25T12:21:08Z",
+    "bytes": 369308,
+    "mtime_utc": "2026-12-27T16:28:50Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "ETH-USD",
     "sessions_behind": 0,
     "stale": false
@@ -6049,17 +6131,20 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 639056,
-    "mtime_utc": "2026-12-25T12:21:06Z",
+    "bytes": 639035,
+    "mtime_utc": "2026-12-27T16:28:47Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "EURUSD=X",
-    "sessions_behind": 0,
-    "stale": false
+    "sessions_behind": 2,
+    "stale": true
    },
    "GBPUSD=X": {
     "file": "GBPUSD=X_1d.csv",
-    "rows": 5998,
+    "rows": 5999,
     "first_date": "2003-12-01",
-    "last_date": "2026-12-25",
+    "last_date": "2026-12-27",
     "columns": [
      "Date",
      "Adj Close",
@@ -6070,8 +6155,11 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 640003,
-    "mtime_utc": "2026-12-25T12:21:06Z",
+    "bytes": 640075,
+    "mtime_utc": "2026-12-27T16:28:48Z",
+    "null_close_rows": 1,
+    "null_close_last_date": "2026-12-25",
+    "last_row_close_null": false,
     "symbol": "GBPUSD=X",
     "sessions_behind": 0,
     "stale": false
@@ -6091,10 +6179,13 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 605251,
-    "mtime_utc": "2026-12-25T12:21:09Z",
+    "bytes": 605229,
+    "mtime_utc": "2026-12-27T16:28:51Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "GC_F",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "GLD": {
@@ -6113,9 +6204,12 @@
     ],
     "convention": "ohlc",
     "bytes": 606325,
-    "mtime_utc": "2026-12-25T12:21:02Z",
+    "mtime_utc": "2026-12-27T16:28:42Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "GLD",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "HG_F": {
@@ -6133,10 +6227,13 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 706980,
-    "mtime_utc": "2026-12-25T12:21:10Z",
+    "bytes": 706984,
+    "mtime_utc": "2026-12-27T16:28:52Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "HG_F",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "HYG": {
@@ -6154,10 +6251,13 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 524291,
-    "mtime_utc": "2026-12-25T12:21:02Z",
+    "bytes": 524207,
+    "mtime_utc": "2026-12-27T16:28:42Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "HYG",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "IEF": {
@@ -6175,10 +6275,13 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 658863,
-    "mtime_utc": "2026-12-25T12:21:03Z",
+    "bytes": 658879,
+    "mtime_utc": "2026-12-27T16:28:44Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "IEF",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "IWC": {
@@ -6196,10 +6299,13 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 569287,
-    "mtime_utc": "2026-12-25T12:21:13Z",
+    "bytes": 569355,
+    "mtime_utc": "2026-12-27T16:28:56Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "IWC",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "IWM": {
@@ -6217,10 +6323,13 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 719523,
-    "mtime_utc": "2026-12-25T12:21:01Z",
+    "bytes": 719618,
+    "mtime_utc": "2026-12-27T16:28:41Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "IWM",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "LINK-USD": {
@@ -6239,9 +6348,12 @@
     ],
     "convention": "ohlc",
     "bytes": 376693,
-    "mtime_utc": "2026-12-25T12:20:33Z",
+    "mtime_utc": "2026-12-27T16:28:14Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "LINK-USD",
-    "sessions_behind": 21,
+    "sessions_behind": 23,
     "stale": true
    },
    "LQD": {
@@ -6259,10 +6371,13 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 668160,
-    "mtime_utc": "2026-12-25T12:21:03Z",
+    "bytes": 668271,
+    "mtime_utc": "2026-12-27T16:28:43Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "LQD",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "LTC-USD": {
@@ -6281,9 +6396,12 @@
     ],
     "convention": "ohlc",
     "bytes": 499521,
-    "mtime_utc": "2026-12-25T12:20:33Z",
+    "mtime_utc": "2026-12-27T16:28:14Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "LTC-USD",
-    "sessions_behind": 21,
+    "sessions_behind": 23,
     "stale": true
    },
    "MSFT": {
@@ -6301,10 +6419,13 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 1063854,
-    "mtime_utc": "2026-12-25T12:21:05Z",
+    "bytes": 1063988,
+    "mtime_utc": "2026-12-27T16:28:46Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "MSFT",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "NG_F": {
@@ -6322,10 +6443,13 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 714813,
-    "mtime_utc": "2026-12-25T12:21:10Z",
+    "bytes": 714812,
+    "mtime_utc": "2026-12-27T16:28:52Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "NG_F",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "NVDA": {
@@ -6343,10 +6467,13 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 811284,
-    "mtime_utc": "2026-12-25T12:21:05Z",
+    "bytes": 811169,
+    "mtime_utc": "2026-12-27T16:28:46Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "NVDA",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "QQQ": {
@@ -6364,10 +6491,13 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 744715,
-    "mtime_utc": "2026-12-25T12:21:01Z",
+    "bytes": 744750,
+    "mtime_utc": "2026-12-27T16:28:41Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "QQQ",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "SHY": {
@@ -6385,10 +6515,13 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 648183,
-    "mtime_utc": "2026-12-25T12:21:04Z",
+    "bytes": 647950,
+    "mtime_utc": "2026-12-27T16:28:44Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "SHY",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "SI_F": {
@@ -6406,17 +6539,20 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 691665,
-    "mtime_utc": "2026-12-25T12:21:10Z",
+    "bytes": 691671,
+    "mtime_utc": "2026-12-27T16:28:53Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "SI_F",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "SOL-USD": {
     "file": "SOL-USD_1d.csv",
-    "rows": 2451,
+    "rows": 2453,
     "first_date": "2020-04-10",
-    "last_date": "2026-12-25",
+    "last_date": "2026-12-27",
     "columns": [
      "Date",
      "Adj Close",
@@ -6427,16 +6563,19 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 278448,
-    "mtime_utc": "2026-12-25T12:21:08Z",
+    "bytes": 278671,
+    "mtime_utc": "2026-12-27T16:28:50Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "SOL-USD",
     "sessions_behind": 0,
     "stale": false
    },
    "SPX": {
     "file": "SPX_1d.csv",
-    "rows": 24851,
-    "first_date": "1928-01-19",
+    "rows": 24849,
+    "first_date": "1928-01-23",
     "last_date": "2026-12-24",
     "columns": [
      "Date",
@@ -6448,10 +6587,13 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 2663908,
-    "mtime_utc": "2026-12-25T12:21:12Z",
+    "bytes": 2663702,
+    "mtime_utc": "2026-12-27T16:28:55Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "SPX",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "SPY": {
@@ -6469,10 +6611,13 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 857988,
-    "mtime_utc": "2026-12-25T12:21:00Z",
+    "bytes": 858012,
+    "mtime_utc": "2026-12-27T16:28:40Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "SPY",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "TLT": {
@@ -6490,10 +6635,13 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 664303,
-    "mtime_utc": "2026-12-25T12:21:02Z",
+    "bytes": 664431,
+    "mtime_utc": "2026-12-27T16:28:42Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "TLT",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "USDJPY=X": {
@@ -6511,11 +6659,14 @@
      "volume"
     ],
     "convention": "ohlc",
-    "bytes": 816038,
-    "mtime_utc": "2026-12-25T12:21:07Z",
+    "bytes": 816021,
+    "mtime_utc": "2026-12-27T16:28:48Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "USDJPY=X",
-    "sessions_behind": 0,
-    "stale": false
+    "sessions_behind": 2,
+    "stale": true
    },
    "VIX3M": {
     "file": "VIX3M_1d.csv",
@@ -6533,9 +6684,12 @@
     ],
     "convention": "ohlc",
     "bytes": 534153,
-    "mtime_utc": "2026-12-25T12:21:11Z",
+    "mtime_utc": "2026-12-27T16:28:54Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "VIX3M",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "VIX": {
@@ -6554,9 +6708,12 @@
     ],
     "convention": "ohlc",
     "bytes": 965490,
-    "mtime_utc": "2026-12-25T12:21:11Z",
+    "mtime_utc": "2026-12-27T16:28:53Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "VIX",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "VXX": {
@@ -6575,9 +6732,12 @@
     ],
     "convention": "ohlc",
     "bytes": 237327,
-    "mtime_utc": "2026-12-25T12:21:11Z",
+    "mtime_utc": "2026-12-27T16:28:54Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "VXX",
-    "sessions_behind": 1,
+    "sessions_behind": 3,
     "stale": true
    },
    "XRP-USD": {
@@ -6596,9 +6756,12 @@
     ],
     "convention": "ohlc",
     "bytes": 387886,
-    "mtime_utc": "2026-12-25T12:20:33Z",
+    "mtime_utc": "2026-12-27T16:28:14Z",
+    "null_close_rows": 0,
+    "null_close_last_date": null,
+    "last_row_close_null": false,
     "symbol": "XRP-USD",
-    "sessions_behind": 21,
+    "sessions_behind": 23,
     "stale": true
    },
    "ABEV": {
@@ -10380,9 +10543,9 @@
    },
    "AUDUSD=X": {
     "chosen": "AUDUSD=X_1d.csv",
-    "chosen_last_date": "2026-12-25",
+    "chosen_last_date": "2026-12-27",
     "freshest": "AUDUSD=X_1d.csv",
-    "freshest_last_date": "2026-12-25"
+    "freshest_last_date": "2026-12-27"
    },
    "AVAX-USD": {
     "chosen": "AVAX-USD_1d.csv",
@@ -10398,9 +10561,9 @@
    },
    "BTC-USD": {
     "chosen": "BTC-USD_1d.csv",
-    "chosen_last_date": "2026-12-25",
+    "chosen_last_date": "2026-12-27",
     "freshest": "BTC-USD_1d.csv",
-    "freshest_last_date": "2026-12-25"
+    "freshest_last_date": "2026-12-27"
    },
    "CL=F": {
     "chosen": "CL_F_1d.csv",
@@ -10428,9 +10591,9 @@
    },
    "DOGE-USD": {
     "chosen": "DOGE-USD_1d.csv",
-    "chosen_last_date": "2026-12-25",
+    "chosen_last_date": "2026-12-27",
     "freshest": "DOGE-USD_1d.csv",
-    "freshest_last_date": "2026-12-25"
+    "freshest_last_date": "2026-12-27"
    },
    "ES=F": {
     "chosen": "ES_F_1d.csv",
@@ -10446,9 +10609,9 @@
    },
    "ETH-USD": {
     "chosen": "ETH-USD_1d.csv",
-    "chosen_last_date": "2026-12-25",
+    "chosen_last_date": "2026-12-27",
     "freshest": "ETH-USD_1d.csv",
-    "freshest_last_date": "2026-12-25"
+    "freshest_last_date": "2026-12-27"
    },
    "EURUSD=X": {
     "chosen": "EURUSD=X_1d.csv",
@@ -10458,9 +10621,9 @@
    },
    "GBPUSD=X": {
     "chosen": "GBPUSD=X_1d.csv",
-    "chosen_last_date": "2026-12-25",
+    "chosen_last_date": "2026-12-27",
     "freshest": "GBPUSD=X_1d.csv",
-    "freshest_last_date": "2026-12-25"
+    "freshest_last_date": "2026-12-27"
    },
    "GC=F": {
     "chosen": "GC_F_1d.csv",
@@ -10584,9 +10747,9 @@
    },
    "SOL-USD": {
     "chosen": "SOL-USD_1d.csv",
-    "chosen_last_date": "2026-12-25",
+    "chosen_last_date": "2026-12-27",
     "freshest": "SOL-USD_1d.csv",
-    "freshest_last_date": "2026-12-25"
+    "freshest_last_date": "2026-12-27"
    },
    "SPX": {
     "chosen": "SPX_1d.csv",
@@ -10647,165 +10810,178 @@
    {
     "symbol": "AAPL",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "ADA-USD",
     "last_date": "2026-12-04",
-    "sessions_behind": 21
+    "sessions_behind": 23
    },
    {
     "symbol": "AGG",
     "last_date": "2026-12-04",
-    "sessions_behind": 21
+    "sessions_behind": 23
    },
    {
     "symbol": "AVAX-USD",
     "last_date": "2026-12-04",
-    "sessions_behind": 21
+    "sessions_behind": 23
    },
    {
     "symbol": "BNB-USD",
     "last_date": "2026-12-04",
-    "sessions_behind": 21
+    "sessions_behind": 23
    },
    {
     "symbol": "CL_F",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "COPX",
     "last_date": "2026-12-04",
-    "sessions_behind": 21
+    "sessions_behind": 23
    },
    {
     "symbol": "DBA",
     "last_date": "2026-12-04",
-    "sessions_behind": 21
+    "sessions_behind": 23
    },
    {
     "symbol": "ES_F",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
+   },
+   {
+    "symbol": "EURUSD=X",
+    "last_date": "2026-12-25",
+    "sessions_behind": 2
    },
    {
     "symbol": "GC_F",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "GLD",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "HG_F",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "HYG",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "IEF",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "IWC",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "IWM",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "LINK-USD",
     "last_date": "2026-12-04",
-    "sessions_behind": 21
+    "sessions_behind": 23
    },
    {
     "symbol": "LQD",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "LTC-USD",
     "last_date": "2026-12-04",
-    "sessions_behind": 21
+    "sessions_behind": 23
    },
    {
     "symbol": "MSFT",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "NG_F",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "NVDA",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "QQQ",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "SHY",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "SI_F",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "SPX",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "SPY",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "TLT",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
+   },
+   {
+    "symbol": "USDJPY=X",
+    "last_date": "2026-12-25",
+    "sessions_behind": 2
    },
    {
     "symbol": "VIX",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "VIX3M",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "VXX",
     "last_date": "2026-12-24",
-    "sessions_behind": 1
+    "sessions_behind": 3
    },
    {
     "symbol": "XRP-USD",
     "last_date": "2026-12-04",
-    "sessions_behind": 21
+    "sessions_behind": 23
    }
   ],
-  "warnings": [],
-  "table_markdown": "| symbol | rows | first | last | sessions behind | convention | file |\n|---|---:|---|---|---:|---|---|\n| ADA-USD | 3313 | 2017-11-09 | 2026-12-04 | 21 | ohlc | ADA-USD_1d.csv |\n| AGG | 5834 | 2003-09-29 | 2026-12-04 | 21 | ohlc | AGG_1d.csv |\n| AVAX-USD | 2267 | 2020-07-13 | 2026-12-04 | 21 | ohlc | AVAX-USD_1d.csv |\n| BNB-USD | 3313 | 2017-11-09 | 2026-12-04 | 21 | ohlc | BNB-USD_1d.csv |\n| COPX | 4184 | 2010-04-20 | 2026-12-04 | 21 | ohlc | COPX_1d.csv |\n| DBA | 5011 | 2007-01-05 | 2026-12-04 | 21 | ohlc | DBA_1d.csv |\n| LINK-USD | 3313 | 2017-11-09 | 2026-12-04 | 21 | ohlc | LINK-USD_1d.csv |\n| LTC-USD | 4462 | 2014-09-17 | 2026-12-04 | 21 | ohlc | LTC-USD_1d.csv |\n| XRP-USD | 3313 | 2017-11-09 | 2026-12-04 | 21 | ohlc | XRP-USD_1d.csv |\n| AAPL | 11602 | 1980-12-12 | 2026-12-24 | 1 | ohlc | AAPL_1d.csv |\n| CL_F | 6614 | 2000-08-23 | 2026-12-24 | 1 | ohlc | CL_F_1d.csv |\n| ES_F | 6633 | 2000-09-18 | 2026-12-24 | 1 | ohlc | ES_F_1d.csv |\n| GC_F | 6606 | 2000-08-30 | 2026-12-24 | 1 | ohlc | GC_F_1d.csv |\n| GLD | 5560 | 2004-11-18 | 2026-12-24 | 1 | ohlc | GLD_1d.csv |\n| HG_F | 6610 | 2000-08-30 | 2026-12-24 | 1 | ohlc | HG_F_1d.csv |\n| HYG | 4960 | 2007-04-11 | 2026-12-24 | 1 | ohlc | HYG_1d.csv |\n| IEF | 6142 | 2002-07-30 | 2026-12-24 | 1 | ohlc | IEF_1d.csv |\n| IWC | 5374 | 2005-08-16 | 2026-12-24 | 1 | ohlc | IWC_1d.csv |\n| IWM | 6685 | 2000-05-26 | 2026-12-24 | 1 | ohlc | IWM_1d.csv |\n| LQD | 6142 | 2002-07-30 | 2026-12-24 | 1 | ohlc | LQD_1d.csv |\n| MSFT | 10276 | 1986-03-13 | 2026-12-24 | 1 | ohlc | MSFT_1d.csv |\n| NG_F | 6611 | 2000-08-30 | 2026-12-24 | 1 | ohlc | NG_F_1d.csv |\n| NVDA | 7025 | 1999-01-22 | 2026-12-24 | 1 | ohlc | NVDA_1d.csv |\n| QQQ | 6993 | 1999-03-10 | 2026-12-24 | 1 | ohlc | QQQ_1d.csv |\n| SHY | 6142 | 2002-07-30 | 2026-12-24 | 1 | ohlc | SHY_1d.csv |\n| SI_F | 6607 | 2000-08-30 | 2026-12-24 | 1 | ohlc | SI_F_1d.csv |\n| SPX | 24851 | 1928-01-19 | 2026-12-24 | 1 | ohlc | SPX_1d.csv |\n| SPY | 8535 | 1993-01-29 | 2026-12-24 | 1 | ohlc | SPY_1d.csv |\n| TLT | 6142 | 2002-07-30 | 2026-12-24 | 1 | ohlc | TLT_1d.csv |\n| VIX | 9317 | 1990-01-02 | 2026-12-24 | 1 | ohlc | VIX_1d.csv |\n| VIX3M | 5144 | 2006-07-17 | 2026-12-24 | 1 | ohlc | VIX3M_1d.csv |\n| VXX | 2242 | 2018-01-25 | 2026-12-24 | 1 | ohlc | VXX_1d.csv |\n| AUDUSD=X | 5362 | 2006-05-16 | 2026-12-25 | 0 | ohlc | AUDUSD=X_1d.csv |\n| BTC-USD | 4483 | 2014-09-17 | 2026-12-25 | 0 | ohlc | BTC-USD_1d.csv |\n| DOGE-USD | 3334 | 2017-11-09 | 2026-12-25 | 0 | ohlc | DOGE-USD_1d.csv |\n| ETH-USD | 3334 | 2017-11-09 | 2026-12-25 | 0 | ohlc | ETH-USD_1d.csv |\n| EURUSD=X | 5986 | 2003-12-01 | 2026-12-25 | 0 | ohlc | EURUSD=X_1d.csv |\n| GBPUSD=X | 5998 | 2003-12-01 | 2026-12-25 | 0 | ohlc | GBPUSD=X_1d.csv |\n| SOL-USD | 2451 | 2020-04-10 | 2026-12-25 | 0 | ohlc | SOL-USD_1d.csv |\n| USDJPY=X | 7820 | 1996-10-30 | 2026-12-25 | 0 | ohlc | USDJPY=X_1d.csv |\n\npanel newest bar: 2026-12-25\nno panel file (289 symbol(s) the hub trades): ABEV, ACB, ACHR, ACN, ACP, ADAUSDT, ADBE, AEMD, AIRI, AKBA, AMAT, AMC ..."
+  "warnings": [
+   "AUDUSD=X: AUDUSD=X_1d.csv has 1 row(s) with a null close - the reader drops them, so its last USABLE bar is earlier than 2026-12-27",
+   "GBPUSD=X: GBPUSD=X_1d.csv has 1 row(s) with a null close - the reader drops them, so its last USABLE bar is earlier than 2026-12-27"
+  ],
+  "table_markdown": "| symbol | rows | first | last | sessions behind | convention | file |\n|---|---:|---|---|---:|---|---|\n| ADA-USD | 3313 | 2017-11-09 | 2026-12-04 | 23 | ohlc | ADA-USD_1d.csv |\n| AGG | 5834 | 2003-09-29 | 2026-12-04 | 23 | ohlc | AGG_1d.csv |\n| AVAX-USD | 2267 | 2020-07-13 | 2026-12-04 | 23 | ohlc | AVAX-USD_1d.csv |\n| BNB-USD | 3313 | 2017-11-09 | 2026-12-04 | 23 | ohlc | BNB-USD_1d.csv |\n| COPX | 4184 | 2010-04-20 | 2026-12-04 | 23 | ohlc | COPX_1d.csv |\n| DBA | 5011 | 2007-01-05 | 2026-12-04 | 23 | ohlc | DBA_1d.csv |\n| LINK-USD | 3313 | 2017-11-09 | 2026-12-04 | 23 | ohlc | LINK-USD_1d.csv |\n| LTC-USD | 4462 | 2014-09-17 | 2026-12-04 | 23 | ohlc | LTC-USD_1d.csv |\n| XRP-USD | 3313 | 2017-11-09 | 2026-12-04 | 23 | ohlc | XRP-USD_1d.csv |\n| AAPL | 11602 | 1980-12-12 | 2026-12-24 | 3 | ohlc | AAPL_1d.csv |\n| CL_F | 6614 | 2000-08-23 | 2026-12-24 | 3 | ohlc | CL_F_1d.csv |\n| ES_F | 6633 | 2000-09-18 | 2026-12-24 | 3 | ohlc | ES_F_1d.csv |\n| GC_F | 6606 | 2000-08-30 | 2026-12-24 | 3 | ohlc | GC_F_1d.csv |\n| GLD | 5560 | 2004-11-18 | 2026-12-24 | 3 | ohlc | GLD_1d.csv |\n| HG_F | 6610 | 2000-08-30 | 2026-12-24 | 3 | ohlc | HG_F_1d.csv |\n| HYG | 4960 | 2007-04-11 | 2026-12-24 | 3 | ohlc | HYG_1d.csv |\n| IEF | 6142 | 2002-07-30 | 2026-12-24 | 3 | ohlc | IEF_1d.csv |\n| IWC | 5374 | 2005-08-16 | 2026-12-24 | 3 | ohlc | IWC_1d.csv |\n| IWM | 6685 | 2000-05-26 | 2026-12-24 | 3 | ohlc | IWM_1d.csv |\n| LQD | 6142 | 2002-07-30 | 2026-12-24 | 3 | ohlc | LQD_1d.csv |\n| MSFT | 10276 | 1986-03-13 | 2026-12-24 | 3 | ohlc | MSFT_1d.csv |\n| NG_F | 6611 | 2000-08-30 | 2026-12-24 | 3 | ohlc | NG_F_1d.csv |\n| NVDA | 7025 | 1999-01-22 | 2026-12-24 | 3 | ohlc | NVDA_1d.csv |\n| QQQ | 6993 | 1999-03-10 | 2026-12-24 | 3 | ohlc | QQQ_1d.csv |\n| SHY | 6142 | 2002-07-30 | 2026-12-24 | 3 | ohlc | SHY_1d.csv |\n| SI_F | 6607 | 2000-08-30 | 2026-12-24 | 3 | ohlc | SI_F_1d.csv |\n| SPX | 24849 | 1928-01-23 | 2026-12-24 | 3 | ohlc | SPX_1d.csv |\n| SPY | 8535 | 1993-01-29 | 2026-12-24 | 3 | ohlc | SPY_1d.csv |\n| TLT | 6142 | 2002-07-30 | 2026-12-24 | 3 | ohlc | TLT_1d.csv |\n| VIX | 9317 | 1990-01-02 | 2026-12-24 | 3 | ohlc | VIX_1d.csv |\n| VIX3M | 5144 | 2006-07-17 | 2026-12-24 | 3 | ohlc | VIX3M_1d.csv |\n| VXX | 2242 | 2018-01-25 | 2026-12-24 | 3 | ohlc | VXX_1d.csv |\n| EURUSD=X | 5986 | 2003-12-01 | 2026-12-25 | 2 | ohlc | EURUSD=X_1d.csv |\n| USDJPY=X | 7820 | 1996-10-30 | 2026-12-25 | 2 | ohlc | USDJPY=X_1d.csv |\n| AUDUSD=X | 5363 | 2006-05-16 | 2026-12-27 | 0 | ohlc | AUDUSD=X_1d.csv |\n| BTC-USD | 4485 | 2014-09-17 | 2026-12-27 | 0 | ohlc | BTC-USD_1d.csv |\n| DOGE-USD | 3336 | 2017-11-09 | 2026-12-27 | 0 | ohlc | DOGE-USD_1d.csv |\n| ETH-USD | 3336 | 2017-11-09 | 2026-12-27 | 0 | ohlc | ETH-USD_1d.csv |\n| GBPUSD=X | 5999 | 2003-12-01 | 2026-12-27 | 0 | ohlc | GBPUSD=X_1d.csv |\n| SOL-USD | 2453 | 2020-04-10 | 2026-12-27 | 0 | ohlc | SOL-USD_1d.csv |\n\npanel newest bar: 2026-12-27\nno panel file (289 symbol(s) the hub trades): ABEV, ACB, ACHR, ACN, ACP, ADAUSDT, ADBE, AEMD, AIRI, AKBA, AMAT, AMC ..."
  }
 }
