@@ -330,6 +330,15 @@
         "win_rate": 0,
         "closed_picks": 10
       }
+    },
+    "cot_positioning": {
+      "disabled_at": "2026-12-27T21:04:48.285880+00:00",
+      "reason": "Win rate 12.5% < 40.0% threshold (5+ picks). Consider: mutate params, invert signal, or rotate symbols before killing.",
+      "stats_at_disable": {
+        "win_rate": 0.125,
+        "sharpe": -17.669,
+        "closed_picks": 8
+      }
     }
   },
   "boosted_strategies": {
@@ -354,26 +363,6 @@
   },
   "last_ml_train_picks": 2505,
   "tuning_log": [
-    {
-      "timestamp": "2026-12-20T17:15:06.480032+00:00",
-      "type": "DRAWDOWN_DEMOTE",
-      "strategy": "forex_zscore_200d_fade",
-      "reason": "Demoted to LOW_CONFIDENCE: loss_streak=21>=15",
-      "data": {
-        "current_drawdown_pct": 7.4569,
-        "longest_losing_streak": 21
-      }
-    },
-    {
-      "timestamp": "2026-12-20T17:15:06.480062+00:00",
-      "type": "DRAWDOWN_DEMOTE",
-      "strategy": "penny_stock_picks",
-      "reason": "Demoted to LOW_CONFIDENCE: loss_streak=33>=15",
-      "data": {
-        "current_drawdown_pct": 10.3473,
-        "longest_losing_streak": 33
-      }
-    },
     {
       "timestamp": "2026-12-20T17:15:06.480072+00:00",
       "type": "DRAWDOWN_DEMOTE",
@@ -2341,10 +2330,26 @@
       "type": "RE-ENABLED",
       "strategy": "cot_positioning",
       "reason": "7-day cooldown expired, giving another chance"
+    },
+    {
+      "timestamp": "2026-12-27T21:04:48.074604+00:00",
+      "type": "DRAWDOWN_DEMOTE",
+      "strategy": "volume_spike_breakout",
+      "reason": "Demoted to LOW_CONFIDENCE: loss_streak=30>=15",
+      "data": {
+        "current_drawdown_pct": 3.2104,
+        "longest_losing_streak": 30
+      }
+    },
+    {
+      "timestamp": "2026-12-27T21:04:48.285896+00:00",
+      "type": "DISABLED",
+      "strategy": "cot_positioning",
+      "reason": "Win rate 12.5% < 40.0% threshold (5+ picks). Consider: mutate params, invert signal, or rotate symbols before killing."
     }
   ],
   "created_at": "2026-02-17T20:23:39.161869+00:00",
-  "last_updated": "2026-12-27T19:12:00.619796+00:00",
+  "last_updated": "2026-12-27T21:04:48.286305+00:00",
   "direction_restrictions": {
     "widened_tp_momentum_carry": {
       "allowed_direction": "BUY",
