@@ -1,0 +1,45 @@
+{
+ "as_of": "2026-12-27",
+ "description": "Dated input snapshot for docs/TRIAL_REGISTRY.json: Koda-Trader live-lab trials H308-H309-H310 recorded on 2026-12-27 that the earlier snapshots (through live_lab_trials_2026-12-27_ext_H299-H304.json) do not carry. 3 rows for 3 hypothesis ids, generated 2026-12-27 by research/ext_live_lab_snapshot.py from the sealed result JSONs (no value hand-typed). n is each trial's OOS bar count, raw_verdict its recorded verdict, dsr n/a because the result JSONs report no DSR (gate-based verdicts; never estimated). ID/COUNTER CONVENTION: the row id is H<n> but its trial counter N comes from the JSON trial field - H ids have drifted from trial numbers (trial 217 = H218 after the H217 renumber) - so never derive N from an id.",
+ "rows": [
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-27",
+   "dsr": "n/a (not reported by source; gate-based verdict, 1 of 4 gates pass)",
+   "family": "CRYPTO:1h-momentum-tilt-4",
+   "hypothesis": "Trial 307 / H308: mom_s(i)=close_s(D[i])/close_s(D[i-24])-1 at the last bar of each UTC day (i>=24); rank DESC (ties alphabetical); base 1/4, top 1 -> 2/4, bottom 1 -> 0 (fully invested, gross 1.0); execute next bar open, hold through the next day; 5 bps/side on sum|dw|; 8,760 ann (365 x 24); OOS = all bars; benchmark EW-4 every bar one 5 bps entry",
+   "hypothesis_id": "H308",
+   "n": 55727,
+   "note": "Live-lab trial 307 (Koda-Trader, 2026-12-27). FAIL 1 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H308, counter N=307 (read from the JSON trial field; never derive N from an id). FAMILY: CRYPTO:1h-momentum-tilt-4 (results JSON). Book net SR 0.7616 vs benchmark SR 0.8078. Paper only, nothing promoted.",
+   "raw_verdict": "FAIL",
+   "source": "research/h308/h308_results.json (goldmine, sha256 1c408dfda7533d8ecb258ea764954c6bf67e7545c9430694fff5debf5cb51f9d; prereg research/h308/PREREG_H308.md sha256 2af4830b5fcdb86642543d3d57600b6d0ef48af30d8e17d5b63384fd272cdb1a; independent rebuild 18/18 checks OK)",
+   "source_group": "live_lab_trials_2026-12-27_ext_H308-H309-H310"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-27",
+   "dsr": "n/a (not reported by source; gate-based verdict, 1 of 4 gates pass)",
+   "family": "CRYPTO:1h-reversal-ew4",
+   "hypothesis": "Trial 308 / H309: invested at bar j iff r_ew(j-1)<0 (mean of the 4 one-bar open-to-open returns; zero counts as not invested); w=1/4 each when invested else 0 (long-only, gross 0-1); 5 bps/side on sum|dw| from cash; 8,760 ann (365 x 24); OOS = all bars; benchmark EW-4 every bar one 5 bps entry",
+   "hypothesis_id": "H309",
+   "n": 55769,
+   "note": "Live-lab trial 308 (Koda-Trader, 2026-12-27). FAIL 1 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H309, counter N=308 (read from the JSON trial field; never derive N from an id). FAMILY: CRYPTO:1h-reversal-ew4 (results JSON). Book net SR -3.0618 vs benchmark SR 0.8175. Paper only, nothing promoted.",
+   "raw_verdict": "FAIL",
+   "source": "research/h309/h309_results.json (goldmine, sha256 e1c39064cb7a4865ed2122fac9808a7f20803ccd1dd5246f459b22ef09fc0ba7; prereg research/h309/PREREG_H309.md sha256 bd761441654bb4c0c5ed9bd489c7a09b2e6067ee5a378c16b8cb1584e881d86a; independent rebuild see log)",
+   "source_group": "live_lab_trials_2026-12-27_ext_H308-H309-H310"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-27",
+   "dsr": "n/a (not reported by source; gate-based verdict, 1 of 4 gates pass)",
+   "family": "CRYPTO:session-clock-ew4",
+   "hypothesis": "Trial 309 / H310: invested at bar j iff the UTC time-of-day of D[j] is in [13:30,20:00) (hourly grid: 14:00-19:00 opens, 6 bars a day); w=1/4 each when invested else 0 (long-only, gross 0-1); 5 bps/side on sum|dw| from cash; 8,760 ann (365 x 24); OOS = all bars; benchmark EW-4 every bar one 5 bps entry",
+   "hypothesis_id": "H310",
+   "n": 55769,
+   "note": "Live-lab trial 309 (Koda-Trader, 2026-12-27). FAIL 1 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H310, counter N=309 (read from the JSON trial field; never derive N from an id). FAMILY: CRYPTO:session-clock-ew4 (results JSON). Book net SR -0.8995 vs benchmark SR 0.8175. Paper only, nothing promoted.",
+   "raw_verdict": "FAIL",
+   "source": "research/h310/h310_results.json (goldmine, sha256 80465ad8b297e2b79a2bca5795c12529da5d4e72e7ca327042920747fbdee9d0; prereg research/h310/PREREG_H310.md sha256 d16d543d4eed8f72d8cbb4d8ba87a0896f01b7d037fb2c35c73ca212876e7b90; independent rebuild see log)",
+   "source_group": "live_lab_trials_2026-12-27_ext_H308-H309-H310"
+  }
+ ]
+}
