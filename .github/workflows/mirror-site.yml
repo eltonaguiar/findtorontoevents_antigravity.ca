@@ -309,6 +309,13 @@ jobs:
           db_user = os.environ.get('DB_USER', '')
           db_pass = os.environ.get('DB_PASS', '')
           extras = os.environ.get('ENV_EXTRAS', '')
+
+          # A missing/empty secret used to be written into the live fc/api/.env as
+          # MYSQL_USER='' / MYSQL_PASSWORD="", breaking the favcreators DB while the
+          # step still printed OK. Refuse to overwrite it with empty creds.
+          if not db_user or not db_pass:
+              missing = [n for n, v in (('TORONTOEVENT_DB_USER', db_user), ('TORONTOEVENT_DB_PASS', db_pass)) if not v]
+              raise SystemExit('REFUSING to deploy fc/api/.env: empty ' + ', '.join(missing) + ' (secrets missing or expired); the live file was left untouched')
           google_id = os.environ.get('GOOGLE_CLIENT_ID', '')
           google_secret = os.environ.get('GOOGLE_CLIENT_SECRET', '')
 
@@ -348,15 +355,27 @@ jobs:
           echo "fc/api/.env deployed to GoDaddy"
 
       - name: Verify mirrors are live
+        # This step used to print the status and never fail, so an unreachable
+        # mirror stayed green. It now exits 1 unless every URL answers
+        # 200/301/302; 5 attempts over ~2.5 min absorb normal propagation delay.
         run: |
+          rc=0
           for URL in "https://torontoevent.net/" "https://tdotevent.ca/"; do
-            STATUS=$(curl -o /dev/null -s -w "%{http_code}" --max-time 15 "$URL" || echo "000")
-            if [ "$STATUS" = "200" ] || [ "$STATUS" = "301" ] || [ "$STATUS" = "302" ]; then
-              echo " $URL  HTTP $STATUS"
-            else
-              echo "  $URL  HTTP $STATUS (may need time to propagate)"
-            fi
+            STATUS=000
+            for attempt in 1 2 3 4 5; do
+              # curl already prints 000 through -w when it cannot connect; `|| true`
+              # keeps its own exit code out of the status string (was 000000).
+              STATUS=$(curl -o /dev/null -s -w "%{http_code}" --max-time 15 "$URL" || true)
+              STATUS=${STATUS:-000}
+              case "$STATUS" in 200|301|302) break ;; esac
+              [ "$attempt" -lt 5 ] && sleep 20
+            done
+            case "$STATUS" in
+              200|301|302) echo " $URL  HTTP $STATUS" ;;
+              *) echo "::error::$URL unreachable (HTTP $STATUS after 5 attempts)"; rc=1 ;;
+            esac
           done
+          exit $rc
 
       - name: Summary
         run: |
