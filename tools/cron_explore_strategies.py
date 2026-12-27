@@ -173,6 +173,18 @@ for sym, name in _pairs:
             d = d.reset_index()
             d.columns = [c[0] if isinstance(c, tuple) else c for c in d.columns]
             d = d.rename(columns={'Date':'Date','Open':'open','High':'high','Low':'low','Close':'close','Volume':'volume'})
+            # A trailing null close is a MISSING BAR, not a shorter history: the reader
+            # (registry_measure.frame -> astype(float).dropna()) drops it, trades that
+            # already closed get re-dated backwards and the freshness gate freezes the
+            # WHOLE board (issue #2846, 2026-12-27: EURUSD=X's 12-25 bar had no close).
+            # Repair it from the same day's last intraday close; the gate stays the judge.
+            try:
+                import sys as _sys
+                _sys.path.insert(0, 'tools')
+                from panel_tail_repair import repair_panel_tail
+                d = repair_panel_tail(d, sym, yf, name=name)
+            except Exception as _e:
+                print(f'  {name}: tail repair skipped: {_e}')
             d.to_csv(f'data/cache/hub_scan/{name}_1d.csv', index=False)
             print(f'  {name}: {len(d)} rows')
     except Exception as e:
