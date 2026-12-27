@@ -1,6 +1,6 @@
 # Fleet trial registry (R6)
 
-Generated 2026-12-27T16:11:51Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (1035 rows). For every source group but `edge_rounds` one row = one tested hypothesis, so multiplicity is counted once, not per agent; `edge_rounds` rows are cumulative round snapshots (see its section), not one trial each.
+Generated 2026-12-27T18:36:41Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (1036 rows). For every source group but `edge_rounds` one row = one tested hypothesis, so multiplicity is counted once, not per agent; `edge_rounds` rows are cumulative round snapshots (see its section), not one trial each.
 
 Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED / INSUFFICIENT_DATA. Each row also keeps `raw_verdict` from its source in the JSON. `n/a` means the source did not report that field; nothing is estimated.
 
@@ -23,19 +23,20 @@ Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PA
 | live_lab_trials_2026-12-27_ext_H311 | 1 |
 | live_lab_trials_2026-12-27_ext_H312 | 1 |
 | live_lab_trials_2026-12-27_ext_H313 | 1 |
+| live_lab_trials_2026-12-27_ext_H316 | 1 |
 | registered_forward | 3 |
-| **total** | **1035** |
+| **total** | **1036** |
 
 | verdict | rows |
 |---|---:|
 | PROVEN | 0 |
 | FORWARD | 2 |
-| NOT_PROVEN | 209 |
+| NOT_PROVEN | 210 |
 | KILLED | 757 |
 | PARKED | 0 |
 | INSUFFICIENT_DATA | 67 |
 
-`counts.live_lab_rows` in the JSON is the INGEST count: every row read from the dated `live_lab_trials_*.json` snapshots (124), whatever source group the row carries. The `live_lab` source group above holds 105 of them; the remaining 19 rows keep the singleton groups their snapshot rows carry (H116-H119: OMS-1 arena, OMS-1, FUT-1, XM-1) because their H ids collide with live-lab trials 116-119. So live_lab_rows = live_lab group rows + those rows, and both numbers are correct: they count different things.
+`counts.live_lab_rows` in the JSON is the INGEST count: every row read from the dated `live_lab_trials_*.json` snapshots (125), whatever source group the row carries. The `live_lab` source group above holds 105 of them; the remaining 20 rows keep the singleton groups their snapshot rows carry (H116-H119: OMS-1 arena, OMS-1, FUT-1, XM-1) because their H ids collide with live-lab trials 116-119. So live_lab_rows = live_lab group rows + those rows, and both numbers are correct: they count different things.
 
 Input snapshots (sha256[:16]):
 - `agent_tab_hypotheses_2026-12-15.json` 8e1a9a33928f7f4c (4664 bytes)
@@ -64,6 +65,7 @@ Input snapshots (sha256[:16]):
 - `live_lab_trials_2026-12-27_ext_H311.json` 244944ddd4f6979b (2036 bytes)
 - `live_lab_trials_2026-12-27_ext_H312.json` 769f4300734bc537 (2115 bytes)
 - `live_lab_trials_2026-12-27_ext_H313.json` 0a180fc452f93d6f (2181 bytes)
+- `live_lab_trials_2026-12-27_ext_H316.json` ea7d6250f0dfcee2 (2209 bytes)
 - `registered_forward_2026-12-15.json` 0c79dc28dcede94e (2665 bytes)
 - `audit3_ledger.json` 33a6f3cc3d2b5a75 (747541 bytes)
 
@@ -321,7 +323,7 @@ Snapshot of antigravity_review_Nov192026 `docs/trial_registry.jsonl` (835 rows, 
 
 - The edge-harness registry records no DSR column, so its DSR cells read `n/a`.
 - audit3 ledger cells and agent-tab rows overlap in the underlying picks; this registry counts hypotheses once per source row and does not attempt to de-duplicate hypotheses described in both places.
-- Staleness (warn only): the edge-harness snapshot's newest round ts is 2026-12-08T06:31:33 (max family N 771); 124 live-lab row(s) in 22 snapshot(s) (as_of 2026-12-24..2026-12-27) are dated later and are not in the edge-round multiplicity denominator. Nothing is dropped and the build does not fail.
+- Staleness (warn only): the edge-harness snapshot's newest round ts is 2026-12-08T06:31:33 (max family N 771); 125 live-lab row(s) in 23 snapshot(s) (as_of 2026-12-24..2026-12-27) are dated later and are not in the edge-round multiplicity denominator. Nothing is dropped and the build does not fail.
 - Ledger input: `docs/trial_registry_inputs/audit3_ledger_2026-12-15.json` (dated snapshot).
-- Same-date snapshots (warn only): 2026-12-25: 2 file(s), 0 repeated row(s); 2026-12-26: 11 file(s), 0 repeated row(s); 2026-12-27: 8 file(s), 0 repeated row(s). Every snapshot is ingested and none is de-duplicated (rows have no stable key).
+- Same-date snapshots (warn only): 2026-12-25: 2 file(s), 0 repeated row(s); 2026-12-26: 11 file(s), 0 repeated row(s); 2026-12-27: 9 file(s), 0 repeated row(s). Every snapshot is ingested and none is de-duplicated (rows have no stable key).
 - Rebuild: `python tools/trial_registry_build.py`.
