@@ -1,6 +1,6 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 435 (parse errors: 0)
+- workflows scanned: 436 (parse errors: 0)
 - aggregate score: 99.0/100
 - blocking violations: 0
 - runtime signals merged: True
@@ -14,7 +14,7 @@
 | Q3 | write-all-default | P1 | 0 |
 | Q4 | self-push-without-skip-ci | P2 | 4 |
 | Q5 | duplicate-producer | P0 | 0 |
-| Q6 | orphan-artifact | P2 | 83 |
+| Q6 | orphan-artifact | P2 | 84 |
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 16 |
@@ -33,8 +33,8 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Statistical Rigor Validation - Thousands of Signals | 90 |
-| Strategy Exploration (Scheduled) | 90 |
+| Branch Large File Duplicate Guard | 90 |
+| Secret rotation check (declared expiry) | 90 |
 | Update Creator News | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
@@ -64,7 +64,7 @@ _None._
 - Q1 (repo): 8 workflows share cron minute :20
 - Q1 (repo): 3 workflows share cron minute :21
 - Q1 (repo): 7 workflows share cron minute :22
-- Q1 (repo): 8 workflows share cron minute :23
+- Q1 (repo): 9 workflows share cron minute :23
 - Q1 (repo): 5 workflows share cron minute :24
 - Q1 (repo): 6 workflows share cron minute :25
 - Q1 (repo): 5 workflows share cron minute :26
