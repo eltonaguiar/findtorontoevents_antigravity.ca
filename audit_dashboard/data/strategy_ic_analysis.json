@@ -1,15 +1,15 @@
 {
-  "generated_at": "2026-12-26T04:41:26+00:00",
+  "generated_at": "2026-12-27T04:41:16+00:00",
   "source": "audit_dashboard/data/dashboard_data.json::picks.recent_closed",
-  "n_decisive": 3455,
-  "n_strategies": 89,
+  "n_decisive": 3452,
+  "n_strategies": 88,
   "n_ten_plus_classes": 5,
-  "n_negative_ic": 28,
+  "n_negative_ic": 27,
   "n_positive_ic": 31,
   "by_class": {
     "CRYPTO": {
       "n_strategies": 19,
-      "n_resolved": 1825,
+      "n_resolved": 1828,
       "n_with_ic": 8,
       "n_positive": 2,
       "n_negative": 6,
@@ -17,9 +17,22 @@
       "worst_strategies": [
         "strong consensus (alpha_engine, luxalgo_filters)",
         "stochrsi_macd_combo",
-        "cal-effect-crypto-scout"
+        "strong consensus (mercury2, quan_engine)"
       ],
       "bonferroni_corrected_alpha": 0.002632
+    },
+    "FOREX": {
+      "n_strategies": 8,
+      "n_resolved": 169,
+      "n_with_ic": 4,
+      "n_positive": 2,
+      "n_negative": 2,
+      "n_bonferroni_significant": 0,
+      "worst_strategies": [
+        "forex-rsi-ema-scout",
+        "london-breakout-scout"
+      ],
+      "bonferroni_corrected_alpha": 0.00625
     },
     "EQUITY": {
       "n_strategies": 30,
@@ -61,104 +74,132 @@
         "betting-against-beta"
       ],
       "bonferroni_corrected_alpha": 0.008333
-    },
-    "FOREX": {
-      "n_strategies": 9,
-      "n_resolved": 175,
-      "n_with_ic": 5,
-      "n_positive": 2,
-      "n_negative": 3,
-      "n_bonferroni_significant": 1,
-      "worst_strategies": [
-        "macd_rsi_confluence",
-        "forex-rsi-ema-scout",
-        "london-breakout-scout"
-      ],
-      "bonferroni_corrected_alpha": 0.005556
     }
   },
   "strategies": [
     {
       "asset_class": "CRYPTO",
       "strategy": "smc_fair_value_gap_v1",
-      "n": 470,
-      "ic": -0.0582,
-      "p_value": 0.20791,
-      "wr_pct": 54.04,
-      "pf": 1.1074,
+      "n": 481,
+      "ic": -0.0593,
+      "p_value": 0.194012,
+      "wr_pct": 54.26,
+      "pf": 1.1303,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
     {
       "asset_class": "CRYPTO",
-      "strategy": "strong consensus (mercury2, quan_engine)",
-      "n": 11,
-      "ic": -0.0046,
-      "p_value": 0.989295,
-      "wr_pct": 72.73,
-      "pf": 9.469,
+      "strategy": "funding_rate_arb",
+      "n": 3,
+      "ic": 0.0,
+      "p_value": 1.0,
+      "wr_pct": 0.0,
+      "pf": 0.0,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
-      "bonferroni_pass": false,
-      "verdict": "neutral"
-    },
-    {
-      "asset_class": "CRYPTO",
-      "strategy": "luxalgo_confluence",
-      "n": 1229,
-      "ic": -0.0131,
-      "p_value": 0.645813,
-      "wr_pct": 39.38,
-      "pf": 1.0034,
-      "field_used": "elite_score",
-      "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
     {
       "asset_class": "CRYPTO",
       "strategy": "strong consensus (alpha_engine, quan_engine)",
-      "n": 6,
-      "ic": 0.1765,
-      "p_value": 0.737931,
-      "wr_pct": 33.33,
-      "pf": 0.7621,
+      "n": 8,
+      "ic": 0.8045,
+      "p_value": 0.016042,
+      "wr_pct": 50.0,
+      "pf": 1.5223,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
     {
       "asset_class": "CRYPTO",
-      "strategy": "strong consensus (alpha_engine, luxalgo_filters)",
-      "n": 3,
-      "ic": -0.5,
-      "p_value": 0.666667,
-      "wr_pct": 66.67,
-      "pf": 2.536,
+      "strategy": "luxalgo_confluence",
+      "n": 1234,
+      "ic": -0.0078,
+      "p_value": 0.784345,
+      "wr_pct": 39.22,
+      "pf": 0.9775,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
+      "bonferroni_pass": false,
+      "verdict": "neutral"
+    },
+    {
+      "asset_class": "FOREX",
+      "strategy": "forex_zscore_200d_fade",
+      "n": 8,
+      "ic": 0.5231,
+      "p_value": 0.183408,
+      "wr_pct": 0.0,
+      "pf": 0.0,
+      "field_used": "elite_score",
+      "bonferroni_alpha": 0.05,
+      "bonferroni_alpha_corrected": 0.000568,
+      "bonferroni_pass": false,
+      "verdict": "weak_positive"
+    },
+    {
+      "asset_class": "CRYPTO",
+      "strategy": "strong consensus (mercury2, quan_engine)",
+      "n": 10,
+      "ic": -0.2154,
+      "p_value": 0.550053,
+      "wr_pct": 80.0,
+      "pf": 11.1551,
+      "field_used": "elite_score",
+      "bonferroni_alpha": 0.05,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_negative"
     },
     {
       "asset_class": "CRYPTO",
-      "strategy": "stochrsi_macd_combo",
-      "n": 26,
-      "ic": -0.4327,
-      "p_value": 0.027268,
-      "wr_pct": 30.77,
-      "pf": 0.6667,
+      "strategy": "strong consensus (alpha_engine, luxalgo_filters)",
+      "n": 4,
+      "ic": -0.7379,
+      "p_value": 0.262135,
+      "wr_pct": 75.0,
+      "pf": 2.7678,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
+      "bonferroni_pass": false,
+      "verdict": "weak_negative"
+    },
+    {
+      "asset_class": "CRYPTO",
+      "strategy": "unknown",
+      "n": 22,
+      "ic": 0.0,
+      "p_value": 1.0,
+      "wr_pct": 50.0,
+      "pf": 1.1691,
+      "field_used": "elite_score",
+      "bonferroni_alpha": 0.05,
+      "bonferroni_alpha_corrected": 0.000568,
+      "bonferroni_pass": false,
+      "verdict": "neutral"
+    },
+    {
+      "asset_class": "CRYPTO",
+      "strategy": "stochrsi_macd_combo",
+      "n": 11,
+      "ic": -0.6708,
+      "p_value": 0.023856,
+      "wr_pct": 18.18,
+      "pf": 0.3333,
+      "field_used": "elite_score",
+      "bonferroni_alpha": 0.05,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_negative"
     },
@@ -172,7 +213,7 @@
       "pf": 2.6787,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -186,7 +227,7 @@
       "pf": 0.7879,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -200,7 +241,7 @@
       "pf": null,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -214,7 +255,7 @@
       "pf": null,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -228,7 +269,7 @@
       "pf": 0.4704,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -242,21 +283,7 @@
       "pf": 1.6704,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
-      "bonferroni_pass": false,
-      "verdict": "neutral"
-    },
-    {
-      "asset_class": "CRYPTO",
-      "strategy": "unknown",
-      "n": 21,
-      "ic": 0.0,
-      "p_value": 1.0,
-      "wr_pct": 47.62,
-      "pf": 1.1943,
-      "field_used": "elite_score",
-      "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -270,7 +297,7 @@
       "pf": 13.2252,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -284,7 +311,7 @@
       "pf": 1.8806,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -298,7 +325,7 @@
       "pf": 2.8333,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -312,7 +339,7 @@
       "pf": 0.8354,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -326,7 +353,7 @@
       "pf": 0.9619,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -340,7 +367,7 @@
       "pf": 0.7476,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -354,7 +381,7 @@
       "pf": 0.8907,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -368,7 +395,7 @@
       "pf": 1.7166,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -382,7 +409,7 @@
       "pf": 0.8735,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -396,7 +423,7 @@
       "pf": 0.494,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -410,7 +437,7 @@
       "pf": 1.4442,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -424,7 +451,7 @@
       "pf": 1.0413,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_negative"
     },
@@ -438,7 +465,7 @@
       "pf": 2.4103,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -452,7 +479,7 @@
       "pf": 1.3346,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -466,7 +493,7 @@
       "pf": 0.6046,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -480,7 +507,7 @@
       "pf": 1.0693,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -494,7 +521,7 @@
       "pf": 1.0489,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -508,7 +535,7 @@
       "pf": 1.4347,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -522,7 +549,7 @@
       "pf": 1.6753,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -536,7 +563,7 @@
       "pf": 0.8049,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -550,7 +577,7 @@
       "pf": 0.7815,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -564,7 +591,7 @@
       "pf": 1.4339,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -578,7 +605,7 @@
       "pf": 0.4487,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -592,7 +619,7 @@
       "pf": 0.7478,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -606,7 +633,7 @@
       "pf": 0.3988,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -620,7 +647,7 @@
       "pf": 0.5496,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -634,21 +661,7 @@
       "pf": 0.165,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
-      "bonferroni_pass": false,
-      "verdict": "neutral"
-    },
-    {
-      "asset_class": "FOREX",
-      "strategy": "forex_zscore_200d_fade",
-      "n": 7,
-      "ic": 0.1126,
-      "p_value": 0.810036,
-      "wr_pct": 0.0,
-      "pf": 0.0,
-      "field_used": "elite_score",
-      "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -662,7 +675,7 @@
       "pf": 0.2388,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -676,7 +689,7 @@
       "pf": 1.5485,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -690,7 +703,7 @@
       "pf": 0.1781,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -704,21 +717,7 @@
       "pf": 0.0,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
-      "bonferroni_pass": false,
-      "verdict": "neutral"
-    },
-    {
-      "asset_class": "CRYPTO",
-      "strategy": "bb-squeeze-breakout-scout",
-      "n": 3,
-      "ic": 0.0,
-      "p_value": 1.0,
-      "wr_pct": 0.0,
-      "pf": 0.0,
-      "field_used": "elite_score",
-      "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -732,7 +731,7 @@
       "pf": 0.9793,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_negative"
     },
@@ -746,7 +745,7 @@
       "pf": 5.5585,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -760,7 +759,7 @@
       "pf": 0.6498,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_negative"
     },
@@ -774,7 +773,7 @@
       "pf": 1.3033,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -788,7 +787,7 @@
       "pf": 0.6933,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -802,7 +801,7 @@
       "pf": 1.0404,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_negative"
     },
@@ -816,7 +815,7 @@
       "pf": 1.8443,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_negative"
     },
@@ -830,21 +829,21 @@
       "pf": 1.234,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
     {
       "asset_class": "CRYPTO",
       "strategy": "momentum_breakout",
-      "n": 7,
+      "n": 6,
       "ic": 0.0,
       "p_value": 1.0,
       "wr_pct": 0.0,
       "pf": 0.0,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -858,7 +857,7 @@
       "pf": 1.0942,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -872,7 +871,7 @@
       "pf": 2.093,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -886,7 +885,7 @@
       "pf": 0.7812,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -900,7 +899,7 @@
       "pf": 0.7461,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -914,7 +913,7 @@
       "pf": 1.663,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -928,23 +927,9 @@
       "pf": 0.8385,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_negative"
-    },
-    {
-      "asset_class": "FOREX",
-      "strategy": "macd_rsi_confluence",
-      "n": 13,
-      "ic": -1.0,
-      "p_value": 0.0,
-      "wr_pct": 7.69,
-      "pf": 0.125,
-      "field_used": "elite_score",
-      "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
-      "bonferroni_pass": true,
-      "verdict": "negative_inverse"
     },
     {
       "asset_class": "EQUITY",
@@ -956,7 +941,7 @@
       "pf": 1.0236,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -970,23 +955,9 @@
       "pf": 4.3302,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
-    },
-    {
-      "asset_class": "FOREX",
-      "strategy": "rsi_bounce",
-      "n": 5,
-      "ic": 0.0,
-      "p_value": 1.0,
-      "wr_pct": 0.0,
-      "pf": 0.0,
-      "field_used": "elite_score",
-      "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
-      "bonferroni_pass": false,
-      "verdict": "neutral"
     },
     {
       "asset_class": "EQUITY",
@@ -998,7 +969,21 @@
       "pf": 0.4884,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
+      "bonferroni_pass": false,
+      "verdict": "neutral"
+    },
+    {
+      "asset_class": "FOREX",
+      "strategy": "macd_rsi_confluence",
+      "n": 11,
+      "ic": 0.0,
+      "p_value": 1.0,
+      "wr_pct": 0.0,
+      "pf": 0.0,
+      "field_used": "elite_score",
+      "bonferroni_alpha": 0.05,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -1012,7 +997,7 @@
       "pf": 0.5052,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -1026,7 +1011,7 @@
       "pf": 0.7396,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_negative"
     },
@@ -1040,7 +1025,7 @@
       "pf": 1.1994,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -1054,7 +1039,7 @@
       "pf": null,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -1068,7 +1053,7 @@
       "pf": 1.6213,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -1082,7 +1067,7 @@
       "pf": 0.1545,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -1096,7 +1081,7 @@
       "pf": 0.2779,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -1110,7 +1095,7 @@
       "pf": 0.0705,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -1124,7 +1109,7 @@
       "pf": null,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -1138,7 +1123,7 @@
       "pf": 0.0,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -1152,7 +1137,7 @@
       "pf": 0.3482,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -1166,7 +1151,7 @@
       "pf": 0.1874,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -1180,7 +1165,7 @@
       "pf": 0.0,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -1194,7 +1179,7 @@
       "pf": 1.6761,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_negative"
     },
@@ -1208,7 +1193,7 @@
       "pf": 0.2578,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_negative"
     },
@@ -1222,7 +1207,7 @@
       "pf": 2.1221,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_negative"
     },
@@ -1236,7 +1221,7 @@
       "pf": 0.8573,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_negative"
     },
@@ -1250,7 +1235,7 @@
       "pf": 0.2556,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -1264,7 +1249,7 @@
       "pf": 0.0,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_positive"
     },
@@ -1278,7 +1263,7 @@
       "pf": 0.0,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_negative"
     },
@@ -1292,7 +1277,7 @@
       "pf": 0.3688,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "weak_negative"
     },
@@ -1306,7 +1291,7 @@
       "pf": null,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     },
@@ -1320,7 +1305,7 @@
       "pf": null,
       "field_used": "elite_score",
       "bonferroni_alpha": 0.05,
-      "bonferroni_alpha_corrected": 0.000562,
+      "bonferroni_alpha_corrected": 0.000568,
       "bonferroni_pass": false,
       "verdict": "neutral"
     }
