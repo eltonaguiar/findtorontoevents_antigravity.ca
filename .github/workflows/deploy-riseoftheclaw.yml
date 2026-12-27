@@ -127,16 +127,34 @@ jobs:
         # Same fetch + size guard already proven in claudes-test-portfolios.yml:44-59:
         # an error stub must never replace real books, and a 486B seed would only
         # turn the gate into a "No closed trades" false pass.
+        # 2026-12-27: bounded retry + attributable failure. Measured 13 of 60 schedule
+        # runs (2026-12-25T20:53Z..2026-12-27T02:16Z) red, ALL at 'Run Health Checks'
+        # with this chain: fetch 0B -> stub discarded -> analyze_quality.py
+        # "State file not found" -> exit 1. The red named the analyser, not the fetch.
+        # Retry a transient origin blip, then fail HERE so the message carries the URL.
         run: |
           mkdir -p audit_dashboard/data
-          curl -fsS --max-time 180 "https://findtorontoevents.ca/audit/data/claudes_test_state.json" \
-            -o audit_dashboard/data/claudes_test_state.json \
-            || echo "::warning::state fetch failed — quality gate cannot read portfolio state"
-          sz=$(stat -c%s audit_dashboard/data/claudes_test_state.json 2>/dev/null || echo 0)
+          sz=0
+          for attempt in 1 2 3; do
+            # --connect-timeout 20: an unreachable host used to burn 133s in connect.
+            if curl -fsS --connect-timeout 20 --max-time 180 "https://findtorontoevents.ca/audit/data/claudes_test_state.json" \
+                 -o audit_dashboard/data/claudes_test_state.json; then
+              sz=$(stat -c%s audit_dashboard/data/claudes_test_state.json 2>/dev/null || echo 0)
+              if [ "$sz" -ge 10240 ]; then
+                break
+              fi
+              echo "::warning::attempt ${attempt}: fetched state too small (${sz}B) — discarding to avoid gating on a stub"
+              rm -f audit_dashboard/data/claudes_test_state.json
+            else
+              echo "::warning::attempt ${attempt}: state fetch failed"
+            fi
+            sz=0
+            if [ "$attempt" -lt 3 ]; then sleep 20; fi
+          done
           echo "restored portfolio state: ${sz}B"
           if [ "$sz" -lt 10240 ]; then
-            echo "::warning::fetched state too small (${sz}B) — discarding to avoid gating on a stub"
-            rm -f audit_dashboard/data/claudes_test_state.json
+            echo "::error::portfolio state unavailable after 3 attempts from https://findtorontoevents.ca/audit/data/claudes_test_state.json — quality gate cannot run; failing here so the red names the fetch, not analyze_quality.py"
+            exit 1
           fi
 
       - name: Run Health Checks (run_check alias)
