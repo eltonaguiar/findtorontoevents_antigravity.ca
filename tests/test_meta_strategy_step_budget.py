@@ -111,6 +111,26 @@ def test_heavy_step_reports_timeout_but_fails_real_errors(job, name):
     )
 
 
+def test_commit_pull_has_a_cap_above_the_measured_fetch(job):
+    """The merge pull must get more than the 75 s default: a depth-1 fetch took 79 s.
+
+    Measured from gx10 on 2026-12-27: `git fetch --depth=1 origin main` on this repo
+    took 79.06 s. With the default 75 s cap every attempt died mid-fetch and the
+    step failed after 5 retries (runs 52016257616, 52065756116, 52068096832).
+    """
+    commit = _step(job, "Commit results")
+    env = commit.get("env") or {}
+    cap = int(str(env.get("GIT_PULL_TIMEOUT", "75")))
+    assert cap >= 120, (
+        f"Commit results runs its merge pull with GIT_PULL_TIMEOUT={cap}s; the measured "
+        "depth-1 fetch alone was 79 s, so the cap must leave real headroom"
+    )
+    run = commit["run"]
+    assert 'timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull' in run, (
+        "the pull must keep using the capped form the repo-wide guard requires"
+    )
+
+
 def test_commit_runs_even_when_a_step_did_not_finish(job):
     commit = _step(job, "Commit results")
     assert str(commit.get("if", "")).replace(" ", "") == "always()", (
