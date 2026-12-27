@@ -36,19 +36,25 @@ jobs:
           done
           
       - name: Check Result
+        # 2026-12-27: the two branches below exited 0, so a run that aggregated
+        # NOTHING was green - measured on run 51948659862 (12-26 12:36Z), where
+        # curl failed 3x (exit 28) and the job still passed as "skipped".
+        # Neither case is a policy skip: an unreachable server is a failure, and
+        # missing DB credentials mean the aggregation cannot run at all.
+        # Both are now red with a distinct ::error, so the next run is honest.
         run: |
           if grep -q '"success":true' /tmp/result.json; then
             echo " News aggregation successful"
             cat /tmp/result.json | python3 -m json.tool
           elif grep -q "Database connection failed: Access denied" /tmp/result.json; then
-            echo " News aggregation skipped: remote DB credentials missing on server"
+            echo "::error title=creator-news::remote DB credentials missing on the server - nothing was aggregated"
             cat /tmp/result.json | python3 -m json.tool || cat /tmp/result.json
-            exit 0
+            exit 1
           elif grep -q '"error":"curl failed' /tmp/result.json; then
-            echo " News aggregation skipped: server unreachable"
-            exit 0
+            echo "::error title=creator-news::server unreachable after 3 attempts - nothing was aggregated"
+            exit 1
           else
-            echo " News aggregation failed"
+            echo "::error title=creator-news::news aggregation failed"
             cat /tmp/result.json
             exit 1
           fi
