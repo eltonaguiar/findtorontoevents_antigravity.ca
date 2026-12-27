@@ -1,6 +1,6 @@
 # Fleet trial registry (R6)
 
-Generated 2026-12-26T23:56:30Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (1019 rows). For every source group but `edge_rounds` one row = one tested hypothesis, so multiplicity is counted once, not per agent; `edge_rounds` rows are cumulative round snapshots (see its section), not one trial each.
+Generated 2026-12-27T01:15:45Z from the input snapshots below. Machine-readable full registry: `docs/TRIAL_REGISTRY.json` (1020 rows). For every source group but `edge_rounds` one row = one tested hypothesis, so multiplicity is counted once, not per agent; `edge_rounds` rows are cumulative round snapshots (see its section), not one trial each.
 
 Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PARKED / INSUFFICIENT_DATA. Each row also keeps `raw_verdict` from its source in the JSON. `n/a` means the source did not report that field; nothing is estimated.
 
@@ -15,20 +15,20 @@ Verdict taxonomy (only these words): PROVEN / FORWARD / NOT_PROVEN / KILLED / PA
 | agent_tabs | 8 |
 | audit3_ledger | 65 |
 | edge_rounds | 835 |
-| live_lab | 104 |
+| live_lab | 105 |
 | registered_forward | 3 |
-| **total** | **1019** |
+| **total** | **1020** |
 
 | verdict | rows |
 |---|---:|
 | PROVEN | 0 |
 | FORWARD | 2 |
-| NOT_PROVEN | 193 |
+| NOT_PROVEN | 194 |
 | KILLED | 757 |
 | PARKED | 0 |
 | INSUFFICIENT_DATA | 67 |
 
-`counts.live_lab_rows` in the JSON is the INGEST count: every row read from the dated `live_lab_trials_*.json` snapshots (108), whatever source group the row carries. The `live_lab` source group above holds 104 of them; the remaining 4 rows keep the singleton groups their snapshot rows carry (H116-H119: OMS-1 arena, OMS-1, FUT-1, XM-1) because their H ids collide with live-lab trials 116-119. So live_lab_rows = live_lab group rows + those rows, and both numbers are correct: they count different things.
+`counts.live_lab_rows` in the JSON is the INGEST count: every row read from the dated `live_lab_trials_*.json` snapshots (109), whatever source group the row carries. The `live_lab` source group above holds 105 of them; the remaining 4 rows keep the singleton groups their snapshot rows carry (H116-H119: OMS-1 arena, OMS-1, FUT-1, XM-1) because their H ids collide with live-lab trials 116-119. So live_lab_rows = live_lab group rows + those rows, and both numbers are correct: they count different things.
 
 Input snapshots (sha256[:16]):
 - `agent_tab_hypotheses_2026-12-15.json` 8e1a9a33928f7f4c (4664 bytes)
@@ -49,6 +49,7 @@ Input snapshots (sha256[:16]):
 - `live_lab_trials_2026-12-26_ext_H233.json` a8b8a6dcb8843651 (2281 bytes)
 - `live_lab_trials_2026-12-26_ext_H234-H248.json` b6182c6aa63a0f9a (18580 bytes)
 - `live_lab_trials_2026-12-26_ext_H249-H298.json` 774af833fcaac8bb (58734 bytes)
+- `live_lab_trials_2026-12-27_ext_H298.json` 6bdd7bbfedf1ba1d (2122 bytes)
 - `registered_forward_2026-12-15.json` 0c79dc28dcede94e (2665 bytes)
 - `audit3_ledger.json` 33a6f3cc3d2b5a75 (747541 bytes)
 
@@ -259,6 +260,7 @@ Trials run by the live lab that the 2026-12-15 inputs do not carry, from the dat
 | H295 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 294 / H295: CROSS-ASSET 12-1 MOMENTUM TOP-2 CONCENTRATED ROTATION, 8 CLASS PROXIES: top 2 by 12-1 momentum at 1/2 each, rest 0, monthly, gross 1.0, zero parameters | CROSS:xs-12-1-top2-8 | 2248 | n/a (not reported by source; gate-based verdict, 2 of 4 gates pass) | NOT_PROVEN | research/h295/h295_results.json (goldmine, sha256 267e9e393f24de75c6f21285b8cdea63e315a49fbd1a74a69bdf44e7b2bfddf0; prereg research/h295/PREREG_H295.md sha256 b54608984b29cb14320d260258ad9d1eff55e5b3f4afb08dcbb341dc22f5eb4a); book net SR +0.8015 vs EW basket +0.7938; gates (a) PASS, (b) FAIL, (c) PASS, (d) FAIL; verify_h295 25/25 checks OK, 0 mismatches; OOS 2248 bars 2018-01-02..2026-12-10 | Live-lab trial 294 (Koda-Trader, 2026-12-26). FAIL 2 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H295, counter N=294 (id is one above the counter since trial 217 = H218) - never derive N from an id. |
 | H296 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 295 / H296: DRAWDOWN-CONTROL OVERLAY ON THE 198-NAME WIDE US EQUITY ROSTER, EQUAL-WEIGHTED, LONG-ONLY WITH CASH: hold E(i) at 1//E(i)/ while level > 0.90 * its trailing 252-day max, else cash, monthly, gross 0-1, zero parameters | EQUITY:dd-control-wide | 2254 | n/a (not reported by source; gate-based verdict, 1 of 4 gates pass) | NOT_PROVEN | research/h296/h296_results.json (goldmine, sha256 93da7b40c3e5e0a1ae2a671437480317316c038cc332bf7827b1c02fafb547ef; prereg research/h296/PREREG_H296.md sha256 666db73df788a172483e2c1d49fcc1aec572ac3ddcbc98f00ab8d02f6ee64c2c); book net SR +0.8400 vs EW basket +0.7939; gates (a) PASS, (b) FAIL, (c) FAIL, (d) FAIL; verify_h296 24/24 checks OK, 0 mismatches; OOS 2254 bars 2018-01-02..2026-12-18 | Live-lab trial 295 (Koda-Trader, 2026-12-26). FAIL 1 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H296, counter N=295 (id is one above the counter since trial 217 = H218) - never derive N from an id. |
 | H297 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 296 / H297: 12-1 MOMENTUM TILT ON THE 198-NAME WIDE US EQUITY ROSTER WITH A 10% TRAILING DRAWDOWN CASH OVERLAY, LONG-ONLY: top 20 at 2//E(i)/, bottom 20 at 0, rest 1//E(i)/ while level > 0.90 * its 252-day max, else cash, monthly, gross 0-1, zero parameters | EQUITY:xs-12-1-dd-wide | 2254 | n/a (not reported by source; gate-based verdict, 2 of 4 gates pass) | NOT_PROVEN | research/h297/h297_results.json (goldmine, sha256 4533ded3307b18e5c82aecb82004ac6684b86aaf4c492b1111ef726ac03efa73; prereg research/h297/PREREG_H297.md sha256 489ff9d92f52f51f784bdb180bf73c55932a00e997b3edbeaa8d752addd6f22a); book net SR +0.8602 vs EW basket +0.7939; gates (a) PASS, (b) FAIL, (c) FAIL, (d) PASS; verify_h297 25/25 checks OK, 0 mismatches; OOS 2254 bars 2018-01-02..2026-12-18 | Live-lab trial 296 (Koda-Trader, 2026-12-26). FAIL 2 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H297, counter N=296 (id is one above the counter since trial 217 = H218) - never derive N from an id. |
+| H298 | Koda-Trader, Quant/Trader Guru, Elton's Team | Trial 297 / H298: POST-EARNINGS-ANNOUNCEMENT DRIFT ON THE 198-NAME WIDE US EQUITY ROSTER: SEC EDGAR earnings-announcement dates (point-in-time filing dates), signal = cross-sectionally demeaned first-day reaction, weekly tilt book (top 20% of active-event names at 2//E/, bottom 20% at 0, rest at 1//E/), 20-trading-day event window, long-only, fully invested | EQUITY:pead-edgar-wide | 2254 | n/a (not reported by source; gate-based verdict, 2 of 4 gates pass) | NOT_PROVEN | research/h298/h298_results.json (goldmine, sha256 02c0a10f0853a1adae80464c1d32b439cb75c0710514a29d7666ab6f85b8a329; prereg research/h298/PREREG_H298.md sha256 a9975376fa6757d4fe7972219fc2188e450c92ca5d34039418340cf5748ed6c3); book net SR +0.7843 vs EW basket +0.7939; gates (a) PASS, (b) FAIL, (c) FAIL, (d) PASS; verify_h298 29/29 checks OK, 0 mismatches; OOS 2254 bars 2018-01-02..2026-12-18 | Live-lab trial 297 (Koda-Trader, 2026-12-27). FAIL 2 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H298, counter N=297 (id is one above the counter since trial 217 = H218) - never derive N from an id. |
 
 ## Edge-harness rounds (hash-chained trial registry)
 
@@ -305,7 +307,7 @@ Snapshot of antigravity_review_Nov192026 `docs/trial_registry.jsonl` (835 rows, 
 
 - The edge-harness registry records no DSR column, so its DSR cells read `n/a`.
 - audit3 ledger cells and agent-tab rows overlap in the underlying picks; this registry counts hypotheses once per source row and does not attempt to de-duplicate hypotheses described in both places.
-- Staleness (warn only): the edge-harness snapshot's newest round ts is 2026-12-08T06:31:33 (max family N 771); 108 live-lab row(s) in 14 snapshot(s) (as_of 2026-12-24..2026-12-26) are dated later and are not in the edge-round multiplicity denominator. Nothing is dropped and the build does not fail.
+- Staleness (warn only): the edge-harness snapshot's newest round ts is 2026-12-08T06:31:33 (max family N 771); 109 live-lab row(s) in 15 snapshot(s) (as_of 2026-12-24..2026-12-27) are dated later and are not in the edge-round multiplicity denominator. Nothing is dropped and the build does not fail.
 - Ledger input: `docs/trial_registry_inputs/audit3_ledger_2026-12-15.json` (dated snapshot).
 - Same-date snapshots (warn only): 2026-12-25: 2 file(s), 0 repeated row(s); 2026-12-26: 11 file(s), 0 repeated row(s). Every snapshot is ingested and none is de-duplicated (rows have no stable key).
 - Rebuild: `python tools/trial_registry_build.py`.

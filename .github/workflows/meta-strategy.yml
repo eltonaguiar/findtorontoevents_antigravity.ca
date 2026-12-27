@@ -34,7 +34,13 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    timeout-minutes: 30
+    # 90 not 30: genome optimization alone runs ~26-28 min (run 51986094491: 26m41s;
+    # run 52028165661: 28m19s and the 30-min cap cancelled it mid-step). A job that
+    # hits its own timeout-minutes is recorded `cancelled`, not `failure`, so nothing
+    # alerted and every later step (swarm, stress, dashboard, Commit results) was
+    # skipped - the whole run's output was discarded. The per-step caps below fire
+    # first, so one slow step can no longer take the job down with it.
+    timeout-minutes: 90
 
     steps:
       - name: Checkout
@@ -167,30 +173,59 @@ jobs:
 
       - name: Run evolutionary genome optimization
         if: steps.mode.outputs.mode == 'full'
+        timeout-minutes: 45
         env:
           PYTHONPATH: ${{ github.workspace }}
           PYTHONIOENCODING: utf-8
         run: |
           echo "Running evolutionary genome optimization..."
-          python -m meta_strategy.strategy_genome || true
+          # was `|| true`: a crash was silent. 124 (timeout) is a named warning because
+          # the genome just keeps its previous artifacts; any other non-zero still fails.
+          set +e
+          timeout 2400s python -m meta_strategy.strategy_genome
+          rc=$?
+          if [ "$rc" -eq 124 ]; then
+            echo "::warning title=meta-strategy genome::stopped after 2400s (timeout exit 124) - genome artifacts are unchanged this run"
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error title=meta-strategy genome::strategy_genome failed with exit $rc"
+            exit "$rc"
+          fi
 
       - name: Run swarm consensus optimization
         if: steps.mode.outputs.mode == 'full'
+        timeout-minutes: 15
         env:
           PYTHONPATH: ${{ github.workspace }}
           PYTHONIOENCODING: utf-8
         run: |
           echo "Running PSO swarm optimization..."
-          python -m meta_strategy.swarm_consensus || true
+          set +e
+          timeout 600s python -m meta_strategy.swarm_consensus
+          rc=$?
+          if [ "$rc" -eq 124 ]; then
+            echo "::warning title=meta-strategy swarm::stopped after 600s (timeout exit 124) - swarm weights are unchanged this run"
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error title=meta-strategy swarm::swarm_consensus failed with exit $rc"
+            exit "$rc"
+          fi
 
       - name: Run nightmare stress tests
         if: steps.mode.outputs.mode == 'full'
+        timeout-minutes: 10
         env:
           PYTHONPATH: ${{ github.workspace }}
           PYTHONIOENCODING: utf-8
         run: |
           echo "Running nightmare stress tests..."
-          python -m meta_strategy.stress_test --top 20 || true
+          set +e
+          timeout 420s python -m meta_strategy.stress_test --top 20
+          rc=$?
+          if [ "$rc" -eq 124 ]; then
+            echo "::warning title=meta-strategy stress::stopped after 420s (timeout exit 124) - stress report is partial this run"
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error title=meta-strategy stress::stress_test failed with exit $rc"
+            exit "$rc"
+          fi
 
       - name: Generate combo dashboard data
         if: steps.mode.outputs.mode == 'full' || steps.mode.outputs.mode == 'validate'
@@ -203,6 +238,9 @@ jobs:
           python -m meta_strategy.generate_combo_dashboard
 
       - name: Commit results
+        # always(): a cancelled or timed-out job used to skip this step, discarding every
+        # artifact the steps before it had already produced. Nothing to commit is fine.
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
