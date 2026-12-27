@@ -20,9 +20,18 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Trigger News Aggregation
+        env:
+          # 2026-12-27: the endpoint walks every creator and calls Google News RSS
+          # sequentially, so a healthy answer takes ~76 s (measured 11:01Z: HTTP 200 in
+          # 75.96 s, success=true, 142 creators). --max-time 30 could never succeed:
+          # every run since at least 12-25 logged "Curl failed ... exit 28" and the old
+          # Check Result still exited 0. 240 s leaves room for a slower day while the
+          # server's own set_time_limit(300) is the true ceiling; 3 attempts fit the
+          # 30-minute job.
+          NEWS_MAX_TIME: "240"
         run: |
           for attempt in 1 2 3; do
-            if curl -s --max-time 30 --retry 2 "https://findtorontoevents.ca/fc/api/aggregate_creator_news.php" > /tmp/result.json 2>/dev/null; then
+            if curl -s --max-time "${NEWS_MAX_TIME}" --retry 2 "https://findtorontoevents.ca/fc/api/aggregate_creator_news.php" > /tmp/result.json 2>/dev/null; then
               echo "Curl succeeded on attempt $attempt"
               cat /tmp/result.json
               break
