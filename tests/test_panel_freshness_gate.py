@@ -334,3 +334,41 @@ def test_regression_line_is_unchanged_without_a_panel():
            "n_previous": 130, "n_current": 129}
     assert G._fmt_regression(reg) == ("REGRESSION row=FX-02 symbol=EURUSD=X kind=symbol "
                                       "latest_exit 2026-12-25 -> 2026-12-23 (n 130 -> 129)")
+
+
+# ------------------------------------------------- null-close census (issue #2846)
+def test_panel_table_counts_a_null_close_and_flags_the_last_row(tmp_path):
+    """A bar with no close is not a bar: the census must say the file ends NULL.
+
+    Measured 2026-12-27: EURUSD=X_1d.csv was 5986 rows ending 2026-12-25 in both
+    the last passing run and the failing one, but the 12-25 row had OHLC and a
+    null close. A row-count/last-date census alone reads that as fresh.
+    """
+    panel = tmp_path / "panel"
+    write_panel(panel, "EURUSD=X_1d.csv", OHLC, [
+        ("2026-12-23", 1, 1, 1, 1, 1),
+        ("2026-12-24", 1, 1, 1, 1, 1),
+        ("2026-12-25", 1.07, 1.07, 1.07, "", 0)])
+    t = G.panel_table(str(panel), hub(row("FX-02", [trade("EURUSD=X", "2026-12-24", "2026-12-25")])))
+    info = t["symbols"]["EURUSD=X"]
+    assert info["last_date"] == "2026-12-25"
+    assert info["null_close_rows"] == 1
+    assert info["null_close_last_date"] == "2026-12-25"
+    assert info["last_row_close_null"] is True
+    assert any("null close" in w and "EURUSD=X" in w for w in t["warnings"]), t["warnings"]
+
+
+def test_panel_table_does_not_flag_a_clean_panel(tmp_path):
+    panel = tmp_path / "panel"
+    write_panel(panel, "SPY_1d.csv", OHLC, [("2026-12-04", 1, 1, 1, 1, 1)])
+    t = G.panel_table(str(panel), hub(row("EQ-08", [trade("SPY", "2026-12-01", "2026-12-04")])))
+    assert t["symbols"]["SPY"]["null_close_rows"] == 0
+    assert not any("null close" in w for w in t["warnings"])
+
+
+def test_panel_table_reads_the_literal_nan_spelling(tmp_path):
+    panel = tmp_path / "panel"
+    write_panel(panel, "EURUSD=X_1d.csv", OHLC, [
+        ("2026-12-24", 1, 1, 1, 1, 1), ("2026-12-25", 1, 1, 1, "NaN", 0)])
+    t = G.panel_table(str(panel), hub(row("FX-02", [trade("EURUSD=X", "2026-12-24", "2026-12-25")])))
+    assert t["symbols"]["EURUSD=X"]["null_close_rows"] == 1
