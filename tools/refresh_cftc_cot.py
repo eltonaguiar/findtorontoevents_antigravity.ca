@@ -136,6 +136,19 @@ def main() -> int:
     logger.info("Done | symbols ok=%d fail=%d | rows %s=%d",
                 ok, fail, "(would upsert)" if dry else "upserted", total)
     conn.close()
+    # 2026-12-27: this used to return 0 unconditionally, so a week where every
+    # symbol raised (or nothing at all landed) was green and the table silently
+    # went stale. Partial failures stay non-fatal - one bad symbol is not a
+    # broken refresh - but a total failure and an empty ingest are reported.
+    if ok == 0 and fail > 0:
+        logger.error("cftc-cot refresh FAILED: all %d symbols errored - nothing landed", fail)
+        return 1
+    if total == 0:
+        logger.warning("cftc-cot refresh landed 0 rows (%d symbols ok, %d failed) - "
+                       "CFTC may not have published yet; the table is unchanged", ok, fail)
+    if fail:
+        logger.warning("%d/%d symbols failed but %d rows landed - partial refresh",
+                       fail, ok + fail, total)
     return 0
 
 
