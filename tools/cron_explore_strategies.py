@@ -173,7 +173,39 @@ for sym, name in _pairs:
             d = d.reset_index()
             d.columns = [c[0] if isinstance(c, tuple) else c for c in d.columns]
             d = d.rename(columns={'Date':'Date','Open':'open','High':'high','Low':'low','Close':'close','Volume':'volume'})
-            d.to_csv(f'data/cache/hub_scan/{name}_1d.csv', index=False)
+            # A refresh may not SHORTEN a panel. yfinance sometimes serves a stale tail on
+            # period='max' (2026-12-27: EURUSD=X ended 12-23 on the runner while the hub had an
+            # exit on 12-25), and the hub gate then reads the missing bars as a lost closed trade
+            # and freezes the WHOLE board (issue #2846: board stuck at 12-25 12:39Z, every run red
+            # since 12-26 00:33Z). Ask for the recent window too and keep the newer rows, then
+            # repair from the committed cache if one exists. The gate stays the final judge.
+            import pandas as _pd
+            try:
+                _t = yf.download(sym, period='1mo', interval='1d', progress=False, auto_adjust=False)
+                if _t is not None and len(_t):
+                    _t = _t.reset_index()
+                    _t.columns = [c[0] if isinstance(c, tuple) else c for c in _t.columns]
+                    _t = _t.rename(columns={'Date':'Date','Open':'open','High':'high','Low':'low','Close':'close','Volume':'volume'})
+                    if len(_t) and _pd.to_datetime(_t['Date']).max() > _pd.to_datetime(d['Date']).max():
+                        print(f'  {name}: max fetch ends {str(_pd.to_datetime(d["Date"]).max())[:10]}, '
+                              f'tail fetch has {str(_pd.to_datetime(_t["Date"]).max())[:10]} - keeping the newer rows')
+                        d = _pd.concat([d, _t], ignore_index=True).drop_duplicates(subset='Date', keep='last')
+            except Exception as _e:
+                print(f'  {name}: tail fetch skipped: {_e}')
+            _p = f'data/cache/hub_scan/{name}_1d.csv'
+            try:
+                _old = _pd.read_csv(_p)
+                _cut = _pd.to_datetime(d['Date']).max()
+                _tail = _old[_pd.to_datetime(_old['Date']) > _cut]
+                if len(_tail):
+                    print(f'  {name}: kept {len(_tail)} cached rows newer than {str(_cut)[:10]}')
+                    d = _pd.concat([d, _tail], ignore_index=True).drop_duplicates(subset='Date', keep='first')
+            except FileNotFoundError:
+                pass
+            except Exception as _e:
+                print(f'  {name}: cache repair skipped: {_e}')
+            d = d.sort_values('Date')
+            d.to_csv(_p, index=False)
             print(f'  {name}: {len(d)} rows')
     except Exception as e:
         print(f'  {name} FAILED: {e}')
