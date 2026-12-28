@@ -28,6 +28,7 @@ from tools.verify_audit_deploy_freshness import (  # noqa: E402
     extract_generated_at,
     parse_iso,
     read_head,
+    read_head_with_stamp,
 )
 
 NOW = parse_iso("2026-12-08T12:00:00Z")
@@ -141,6 +142,7 @@ def test_read_head_missing_file(tmp_path):
 
 class _Handler(http.server.BaseHTTPRequestHandler):
     body = b'{"generated_at": "2026-12-08T11:20:00Z"}'
+    flaky_calls = 0
 
     def log_message(self, *args):  # keep pytest output clean
         pass
@@ -149,6 +151,24 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/missing":
             self.send_error(404)
             return
+        if self.path == "/no-stamp":
+            body = b'{"metadata": {"repo_sha": "x"}}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path == "/flaky":
+            # First request: 200 with a truncated body (a proxy cut the stream,
+            # so the stamp is absent). Later requests: the real head.
+            type(self).flaky_calls += 1
+            if type(self).flaky_calls == 1:
+                short = self.body[:10]
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(short)))
+                self.end_headers()
+                self.wfile.write(short)
+                return
         rng = self.headers.get("Range")
         if rng and self.path == "/ranged":
             start, end = rng.split("=")[1].split("-")
@@ -188,6 +208,28 @@ def test_read_head_http_200_fallback(http_base):
 def test_read_head_http_404(http_base):
     text, error = read_head(http_base + "/missing", attempts=1)
     assert text is None and "HTTP 404" in error
+
+
+def test_read_head_with_stamp_retries_a_short_head(http_base):
+    # Run 52334835515: a 200 whose body was cut short carried no generated_at.
+    _Handler.flaky_calls = 0
+    text, error, attempts = read_head_with_stamp(http_base + "/flaky", attempts=3,
+                                                sleeps=(0,))
+    assert error is None and attempts == 2
+    assert "2026-12-08T11:20:00Z" in text
+
+
+def test_read_head_with_stamp_gives_up_after_attempts(http_base):
+    text, error, attempts = read_head_with_stamp(http_base + "/no-stamp", attempts=2,
+                                                sleeps=(0,))
+    assert error is None and attempts == 2  # last head returned; caller reports the missing stamp
+    assert extract_generated_at(text) is None
+
+
+def test_read_head_with_stamp_does_not_retry_a_404(http_base):
+    text, error, attempts = read_head_with_stamp(http_base + "/missing", attempts=3,
+                                                sleeps=(0,))
+    assert text is None and "HTTP 404" in error and attempts == 1
 
 
 # ── CLI exit codes: the acceptance, end to end ───────────────────────────
