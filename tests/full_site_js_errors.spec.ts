@@ -241,9 +241,20 @@ async function checkPage(page: Page, entry: PageEntry): Promise<VisitResult> {
   try {
     let response;
     try {
-      response = await page.goto(url, { waitUntil: 'networkidle', timeout: PAGE_TIMEOUT });
+      // Heavy WebGL/video pages (A-Frame, streaming media) may never reach
+      // network-idle, so there wait only for 'load' instead of burning the full
+      // timeout first.
+      response = await page.goto(url, {
+        waitUntil: entry.isWebGL ? 'load' : 'networkidle',
+        timeout: PAGE_TIMEOUT,
+      });
     } catch {
-      response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: PAGE_TIMEOUT });
+      // Heavy WebGL/video pages may never reach network-idle (streaming media keeps
+      // the connection open), so 'networkidle' can time out on a page that loaded
+      // fine. Retry with 'load' and let the JS-error assertions decide.
+      response = await page
+        .goto(url, { waitUntil: 'load', timeout: PAGE_TIMEOUT })
+        .catch(() => page.goto(url, { waitUntil: 'domcontentloaded', timeout: PAGE_TIMEOUT }));
     }
 
     status = response?.status() ?? null;
