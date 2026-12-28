@@ -33,8 +33,6 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| CI Tests | 90 |
-| Strategy Exploration (Scheduled) | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
@@ -46,6 +44,8 @@ _None._
 | ALPHA ENGINE Gainer Capture (15min) | 94 |
 | Commodities Agent | 94 |
 | Deploy Vetted Master-Picks | 94 |
+| KIMI Goldmine Data Collection | 94 |
+| Master Automation Scheduler | 94 |
 
 ## Advisory findings (P2)
 
