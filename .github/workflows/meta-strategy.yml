@@ -289,6 +289,15 @@ jobs:
           # "would be overwritten by merge". Not popped — those files belong to
           # other workflows' commit steps; the runner is ephemeral.
           git stash push -m "meta-strategy: park out-of-scope changes before merge" 2>&1 || true
+          # 2026-12-28: this checkout is fetch-depth: 1, and `git pull` against a
+          # busy main can hang for the whole GIT_PULL_TIMEOUT on EVERY attempt
+          # (run 52264687945: 5 x 180s, all failed, nothing pushed).
+          # safe_push.sh deepens a shallow repo once for the same reason; do it
+          # here too so the merge loop below has real history to work with.
+          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+            timeout -k 10 90 git fetch --no-recurse-submodules --filter=blob:none --deepen=150 origin main \
+              || echo "::warning::deepen fetch failed or timed out - pull stays shallow"
+          fi
           push_ok=false
           for i in 1 2 3 4 5; do
             delay=$((i * i * 2 + RANDOM % 5))
