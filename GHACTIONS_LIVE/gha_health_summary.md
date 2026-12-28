@@ -1,8 +1,8 @@
 # GHA Health Summary (R1-R12)
 
-- **Generated:** 2026-12-28T16:39:44.459994+00:00 · repo `eltonaguiar/findtorontoevents_antigravity.ca`
-- **Window:** 2026-12-20T16:39:44.459994+00:00 → 2026-12-28T16:39:44.459994+00:00 (1000 runs scanned, truncated=False; 400 workflows)
-- **API budget:** 75/300 calls used
+- **Generated:** 2026-12-28T20:40:05.444136+00:00 · repo `eltonaguiar/findtorontoevents_antigravity.ca`
+- **Window:** 2026-12-20T20:40:05.444136+00:00 → 2026-12-28T20:40:05.444136+00:00 (1000 runs scanned, truncated=False; 400 workflows)
+- **API budget:** 77/300 calls used
 
 ## 1. BROKEN NOW (action required)
 
@@ -19,27 +19,26 @@ _None — no workflow has ≥5 fails in its last 15 runs with a green latest._
 - Branch Large File Duplicate Guard @ main — cadence 168.0h, expect resolution by 2027-01-10T09:53:03.414837+00:00
 - CI Tests @ fix/strategy-exploration-fx-tail — cadence 24.0h, expect resolution by 2026-12-29T17:39:46.022237+00:00
 
-- resolved: 🧠 Smart Money Intelligence → **resolved_flapping**
-
 ## 3. QUEUE HOGS (phantom batches, runner hogs, churn %, volume/fan-in)
 
 - **Phantom queued runs (> 24h, 0 jobs):** 4
-  - run 47899532422 CI queued 2026-12-07T19:12:20Z (age 501.46h) — uncancelable ⇒ GitHub Support batch
-  - run 47899532172 Verification Tests queued 2026-12-07T19:12:20Z (age 501.46h) — uncancelable ⇒ GitHub Support batch
-  - run 47899650191 Swarm State Sync queued 2026-12-07T19:13:26Z (age 501.44h) — uncancelable ⇒ GitHub Support batch
-  - run 47900249436 Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities queued 2026-12-07T19:22:24Z (age 501.29h) — uncancelable ⇒ GitHub Support batch
+  - run 47899532422 CI queued 2026-12-07T19:12:20Z (age 505.46h) — uncancelable ⇒ GitHub Support batch
+  - run 47899532172 Verification Tests queued 2026-12-07T19:12:20Z (age 505.46h) — uncancelable ⇒ GitHub Support batch
+  - run 47899650191 Swarm State Sync queued 2026-12-07T19:13:26Z (age 505.44h) — uncancelable ⇒ GitHub Support batch
+  - run 47900249436 Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities queued 2026-12-07T19:22:24Z (age 505.29h) — uncancelable ⇒ GitHub Support batch
 - **Runner hogs (in_progress > 2h or > 2x p90):** 0
 - **Cancel churn (≥50% cancelled/15, own tick spacing, timeout-shaped excluded):** 0
 - **Timeout kills (R5/R6 `timeout-kill`, excluded from churn):** 2
-  - Feed Health Check — run 52297136357 killed at 1809.0s mid-step `Run actions/checkout@v7` — timeout problem, not churn
-  - Signal Integrator - Isolated Source Aggregator — run 52314283821 killed at 1810.0s mid-step `Checkout` — timeout problem, not churn
-- **CANCEL BUCKETS (R7)** — 2 cancelled run(s) examined (2 jobs probes; created_at herds are cron stamps, not cancel evidence):
-  - timeout-shaped: 2 · eviction-shaped: 0 · stack-kill: 0 · pr-close: 0 · external: 0
-  - external residual: _none — every cancel matches a known mechanic (timeout / eviction / stack-kill / pr-close)._
+  - ALPHA ENGINE Gainer Capture (15min) — run 52376728339 killed at 746.0s mid-step `Cache pip wheels` — timeout problem, not churn
+  - Check Streamer Live Status — run 52341588468 killed at 1815.0s mid-step `Checkout repository` — timeout problem, not churn
+- **CANCEL BUCKETS (R7)** — 3 cancelled run(s) examined (3 jobs probes; created_at herds are cron stamps, not cancel evidence):
+  - timeout-shaped: 2 · eviction-shaped: 0 · stack-kill: 0 · pr-close: 0 · external: 1
+  - external residual (1) — the true R7 signal, investigate:
+    - run 52363974102 Conflict Marker Check — cancelled at 2026-12-28T19:01:12Z (branch fix/audit-freshness-short-read-retry)
 - **workflow_run fan-in chains:** 6
-  - Deploy Competition to Live Site ← 8 upstreams ≈ 3.6 runs/day
+  - Deploy Competition to Live Site ← 8 upstreams ≈ 4.0 runs/day
   - [torontoevent.net] Deploy Competition to Live Site ← 4 upstreams ≈ 0.8 runs/day
-  - Deploy Battleground to FTP ← 3 upstreams ≈ 0.8 runs/day
+  - Deploy Battleground to FTP ← 3 upstreams ≈ 0.9 runs/day
   - Deploy FindCryptoPairs to FTP ← 1 upstreams ≈ 1.5 runs/day
   - Deploy findtorontoevents.ca next/events.json ← 1 upstreams ≈ 0.0 runs/day
 
@@ -49,20 +48,20 @@ _None — no workflow has ≥5 fails in its last 15 runs with a green latest._
   - dynamic-alpha-engine — skip ratio None — known always-skipped job: measured 2026-11-16 audit: job if: always false (static config)
 - **Stale-by-cadence (R9):** 40 (49 dispatch-only workflows EXEMPT by design)
   - _schedule-fields (reusable) [unknown] — NEVER RUN with live trigger (unknown) — dead trigger or broken filter
+  - Deploy penny picks backend [daily] — SKIPPED(budget): latest-run probe cap reached
+  - dispatch fte-registry-changed [daily] — SKIPPED(budget): latest-run probe cap reached
+  - DNA Mutation Cycle [daily] — SKIPPED(budget): latest-run probe cap reached
+  - DXY State Update [weekly] — SKIPPED(budget): latest-run probe cap reached
+  - Edge decay monitor [weekly] — SKIPPED(budget): latest-run probe cap reached
   - Edge stability refresh [daily] — SKIPPED(budget): latest-run probe cap reached
   - Edge stability refresh [daily] — SKIPPED(budget): latest-run probe cap reached
-  - EQ forward tracker (EQ-04/EQ-05) [daily] — SKIPPED(budget): latest-run probe cap reached
-  - ETF forward tracker (ET-02/03/04/05/07) [daily] — SKIPPED(budget): latest-run probe cap reached
-  - ETF Trend Forward Clock (month-end) [weekly] — SKIPPED(budget): latest-run probe cap reached
-  - F821 undefined names [daily] — SKIPPED(budget): latest-run probe cap reached
-  - FC Sync Changelog Coalesce Gate [daily] — SKIPPED(budget): latest-run probe cap reached
 - **Branch-only push waste (R10):** 0
 - **Prune rows (R1: never passed + dormant):** 0
 
 ## 5. NOT AN ISSUE (recovered) — suppressed count
 
-**1** workflow/branch group(s) had a success complete AFTER their most recent failure — suppressed per triage principle (recovered failures are explicitly filtered so 'green' and 'filtered noise' stay distinguishable).
-- additionally **253** group(s) were plain green (no failure in window).
+**0** workflow/branch group(s) had a success complete AFTER their most recent failure — suppressed per triage principle (recovered failures are explicitly filtered so 'green' and 'filtered noise' stay distinguishable).
+- additionally **215** group(s) were plain green (no failure in window).
 - queue-hog / stale rows above are live issues, NOT included in this suppressed count.
 
 ---
