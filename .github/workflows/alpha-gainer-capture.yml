@@ -33,9 +33,11 @@ jobs:
         with:
           update-environment: true
           python-version: '3.11'
-          cache: 'pip'
-          cache-dependency-path: |
-            alpha_engine/requirements.txt
+          # No `cache: 'pip'` here: the "Cache pip wheels" step below already
+          # caches ~/.cache/pip with a narrow key. Two caches on one path meant
+          # setup-python's broad restore-keys re-pulled a 4.88 GB pip cache --
+          # 10m20s on 2026-12-28 (runs 52376728339 and 52397007402), which ate
+          # the job's 12-minute timeout while the strategy itself needs ~16s.
 
       - name: Cache pip wheels
         uses: actions/cache@v6
