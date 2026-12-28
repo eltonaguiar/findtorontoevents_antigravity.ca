@@ -103,9 +103,15 @@ jobs:
               d = json.load(sys.stdin)
               if not d.get('ok'):
                   print(f'::error title=smart-money verify::{d.get(\"error\",\"unknown\")}'); sys.exit(1)
-              ratings = d.get('ratings') or []
-              target = d.get('price_target') or {}
-              print(f'  AAPL: {len(ratings)} rating periods, target_mean=\${target.get(\"target_mean\", \"N/A\")}')
+              # 2026-12-28: the API nests the payload under 'data'
+              # (data.history / data.target), so the old top-level keys were
+              # always empty and this verify step could never pass, even
+              # when the fetch step had just stored 48 ratings.
+              payload = d.get('data') or {}
+              ratings = payload.get('history') or []
+              target = payload.get('target') or {}
+              # the target object uses mean; target_mean was the old top-level name
+              print(f'  AAPL: {len(ratings)} rating periods, target_mean=\${target.get(\"mean\", target.get(\"target_mean\", \"N/A\"))}')
               if not ratings:
                   print('::error title=smart-money verify::AAPL has no analyst ratings - fetch produced nothing'); sys.exit(1)
           except SystemExit: raise
