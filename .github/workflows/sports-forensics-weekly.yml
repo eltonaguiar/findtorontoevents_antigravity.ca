@@ -21,6 +21,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
       - name: Fetch forensics segments
         run: |
           curl -sS --max-time 60 "https://findtorontoevents.ca/live-monitor/api/sports_forensics.php?action=segments" | python3 -c "
