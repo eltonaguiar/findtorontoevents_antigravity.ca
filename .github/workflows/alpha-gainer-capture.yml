@@ -15,7 +15,7 @@ concurrency:
 jobs:
   gainer-capture:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -29,6 +29,9 @@ jobs:
             shared
 
       - name: Set up Python
+        # 2026-12-28: setup-python alone took 10m19s and 10m44s on two runs and pushed the
+        # 12-min job cap into a `cancelled` (silent, no digest) before the scan ever ran.
+        timeout-minutes: 15
         uses: actions/setup-python@v7
         with:
           update-environment: true
@@ -49,6 +52,7 @@ jobs:
         run: pip install yfinance pandas numpy scikit-learn joblib requests
 
       - name: Run Gainer Capture Strategy
+        timeout-minutes: 8
         env:
           PYTHONPATH: ${{ github.workspace }}
           GITHUB_ACTIONS: "true"
@@ -58,7 +62,19 @@ jobs:
           echo " Early Momentum | Breakout Continuation | Top 3 Momentum"
           echo " $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
           echo "============================================"
-          python alpha_engine/gainer_capture_strategy.py
+          # 2026-12-28: this step had no own wall-clock cap, so a slow runner hit the job
+          # cap and GitHub recorded the run `cancelled` (not failure) with the commit and
+          # push steps skipped. Downgrade only exit 124 (timeout) to a warning; real errors
+          # stay loud.
+          set +e
+          timeout 420s python alpha_engine/gainer_capture_strategy.py
+          rc=$?
+          if [ "$rc" -eq 124 ]; then
+            echo "::warning title=gainer-capture timeout::scanner stopped after 420s (timeout exit 124)"
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error title=gainer-capture::scanner exited $rc"
+            exit "$rc"
+          fi
 
       - name: Commit gainer capture data
         run: |
