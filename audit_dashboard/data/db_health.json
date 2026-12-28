@@ -1,73 +1,47 @@
 {
-  "generated_at": "2026-12-27T20:41:09.100036+00:00",
+  "generated_at": "2026-12-28T01:01:21.234085+00:00",
   "host": "mysql.50webs.com",
   "database": "ejaguiar1_stocks",
   "engine": "MySQL 8.4.7",
   "checks": {
-    "open_bloat": {
-      "name": "open_bloat",
+    "won_pnl_contradiction": {
+      "name": "won_pnl_contradiction",
       "ok": true,
-      "elapsed_s": 43.89,
+      "elapsed_s": 0.51,
       "attempts": 1,
       "data": {
-        "open_count": 2246,
-        "info_schema_estimate": 148808,
-        "bt_backtest_trades": {
-          "open_count": 36066581,
-          "total_count": 41093849,
-          "info_schema_estimate": 27697163,
-          "count_suspect": false
-        },
-        "trading_picks": {
-          "open_count": 2246,
-          "active_count": 0,
-          "total_count": 172581,
-          "info_schema_estimate": 148808,
-          "count_suspect": false
-        },
-        "last_terminal_write": "2026-12-27 08:43:02",
-        "hours_since_last_close": 11,
-        "validator_frozen": false,
-        "open_bloat": {
-          "open": 2246,
-          "active": 0,
-          "fail": true
-        },
-        "tier": "red",
-        "threshold_pass": false
-      },
-      "tier_label": "Tier 1",
-      "passed": false,
-      "verdict": "red"
-    },
-    "pnl_integrity": {
-      "name": "pnl_integrity",
-      "ok": true,
-      "elapsed_s": 1.51,
-      "attempts": 1,
-      "data": {
-        "sampled": 12300,
-        "id_range": [
-          20588486,
-          20788486
+        "by_status": [
+          {
+            "status": "TP_HIT",
+            "n": 8395,
+            "avg_pnl": 3.31849669,
+            "negative_pnl_count": 7
+          },
+          {
+            "status": "SL_HIT",
+            "n": 4387,
+            "avg_pnl": -3.1390145,
+            "negative_pnl_count": 4387
+          },
+          {
+            "status": "LOST",
+            "n": 7057,
+            "avg_pnl": -2.02175273,
+            "negative_pnl_count": 7016
+          }
         ],
-        "metric": "sign_consistency (direction-aware, leverage-agnostic)",
-        "gt1pct_mismatch": 60,
-        "sign_mismatch": 60,
-        "mismatch_pct": 0.49,
-        "naive_magnitude_mismatch": 3322,
-        "naive_magnitude_mismatch_pct": 27.01,
+        "contradiction_detected": false,
         "tier": "green",
         "threshold_pass": true
       },
-      "tier_label": "Tier 1",
+      "tier_label": "Tier 3",
       "passed": true,
       "verdict": "green"
     },
     "status_standardization": {
       "name": "status_standardization",
       "ok": true,
-      "elapsed_s": 0.49,
+      "elapsed_s": 0.48,
       "attempts": 1,
       "data": {
         "non_canonical": {},
@@ -79,13 +53,49 @@
       "passed": true,
       "verdict": "green"
     },
+    "open_bloat": {
+      "name": "open_bloat",
+      "ok": true,
+      "elapsed_s": 36.54,
+      "attempts": 1,
+      "data": {
+        "open_count": 2266,
+        "info_schema_estimate": 148914,
+        "bt_backtest_trades": {
+          "open_count": 36107332,
+          "total_count": 41154510,
+          "info_schema_estimate": 27757824,
+          "count_suspect": false
+        },
+        "trading_picks": {
+          "open_count": 2266,
+          "active_count": 0,
+          "total_count": 172709,
+          "info_schema_estimate": 148914,
+          "count_suspect": false
+        },
+        "last_terminal_write": "2026-12-27 23:52:58",
+        "hours_since_last_close": 1,
+        "validator_frozen": false,
+        "open_bloat": {
+          "open": 2266,
+          "active": 0,
+          "fail": true
+        },
+        "tier": "red",
+        "threshold_pass": false
+      },
+      "tier_label": "Tier 1",
+      "passed": false,
+      "verdict": "red"
+    },
     "ghost_rows": {
       "name": "ghost_rows",
       "ok": true,
-      "elapsed_s": 561.57,
+      "elapsed_s": 565.85,
       "attempts": 1,
       "data": {
-        "total_ghost_rows": 61897,
+        "total_ghost_rows": 62537,
         "cohort_count": 11,
         "top_cohorts": [
           {
@@ -94,7 +104,7 @@
             "symbol": "DOGEUSDT",
             "direction": "SHORT",
             "pnl_pct": 0.0,
-            "n": 10577,
+            "n": 10679,
             "distinct_entries": 4,
             "sampled_at": 500000
           },
@@ -104,7 +114,7 @@
             "symbol": "DOGEUSDT",
             "direction": "SHORT",
             "pnl_pct": 4.0427,
-            "n": 8577,
+            "n": 8657,
             "distinct_entries": 1,
             "sampled_at": 500000
           },
@@ -114,7 +124,7 @@
             "symbol": "DOGEUSDT",
             "direction": "SHORT",
             "pnl_pct": 0.0,
-            "n": 6746,
+            "n": 6820,
             "distinct_entries": 4,
             "sampled_at": 500000
           },
@@ -124,7 +134,7 @@
             "symbol": "DOGEUSDT",
             "direction": "LONG",
             "pnl_pct": 0.0,
-            "n": 5832,
+            "n": 5894,
             "distinct_entries": 3,
             "sampled_at": 500000
           },
@@ -134,7 +144,7 @@
             "symbol": "DOGEUSDT",
             "direction": "SHORT",
             "pnl_pct": 0.0,
-            "n": 5694,
+            "n": 5758,
             "distinct_entries": 3,
             "sampled_at": 500000
           },
@@ -144,7 +154,7 @@
             "symbol": "DOGEUSDT",
             "direction": "SHORT",
             "pnl_pct": 0.0,
-            "n": 5307,
+            "n": 5369,
             "distinct_entries": 4,
             "sampled_at": 500000
           },
@@ -154,7 +164,7 @@
             "symbol": "DOGEUSDT",
             "direction": "LONG",
             "pnl_pct": 0.0,
-            "n": 4939,
+            "n": 4995,
             "distinct_entries": 2,
             "sampled_at": 500000
           },
@@ -164,7 +174,7 @@
             "symbol": "DOGEUSDT",
             "direction": "LONG",
             "pnl_pct": 0.0,
-            "n": 4898,
+            "n": 4948,
             "distinct_entries": 3,
             "sampled_at": 500000
           },
@@ -174,7 +184,7 @@
             "symbol": "DOGEUSDT",
             "direction": "LONG",
             "pnl_pct": 0.0,
-            "n": 4331,
+            "n": 4385,
             "distinct_entries": 3,
             "sampled_at": 500000
           },
@@ -184,7 +194,7 @@
             "symbol": "DOGEUSDT",
             "direction": "LONG",
             "pnl_pct": 0.0,
-            "n": 3877,
+            "n": 3913,
             "distinct_entries": 3,
             "sampled_at": 500000
           },
@@ -218,43 +228,33 @@
       "passed": false,
       "verdict": "red"
     },
-    "won_pnl_contradiction": {
-      "name": "won_pnl_contradiction",
+    "pnl_integrity": {
+      "name": "pnl_integrity",
       "ok": true,
-      "elapsed_s": 0.67,
+      "elapsed_s": 0.98,
       "attempts": 1,
       "data": {
-        "by_status": [
-          {
-            "status": "TP_HIT",
-            "n": 8395,
-            "avg_pnl": 3.31849669,
-            "negative_pnl_count": 7
-          },
-          {
-            "status": "SL_HIT",
-            "n": 4386,
-            "avg_pnl": -3.13932207,
-            "negative_pnl_count": 4386
-          },
-          {
-            "status": "LOST",
-            "n": 7056,
-            "avg_pnl": -2.0215147,
-            "negative_pnl_count": 7015
-          }
+        "sampled": 9647,
+        "id_range": [
+          20618816,
+          20818816
         ],
-        "contradiction_detected": false,
+        "metric": "sign_consistency (direction-aware, leverage-agnostic)",
+        "gt1pct_mismatch": 25,
+        "sign_mismatch": 25,
+        "mismatch_pct": 0.26,
+        "naive_magnitude_mismatch": 1218,
+        "naive_magnitude_mismatch_pct": 12.63,
         "tier": "green",
         "threshold_pass": true
       },
-      "tier_label": "Tier 3",
+      "tier_label": "Tier 1",
       "passed": true,
       "verdict": "green"
     }
   },
   "overall": {
-    "elapsed_s": 608.13,
+    "elapsed_s": 604.35,
     "checks_run": 5,
     "checks_passed": 3,
     "checks_failed": 2,
