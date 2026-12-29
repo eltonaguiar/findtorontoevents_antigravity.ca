@@ -989,7 +989,13 @@ def load_closed_picks() -> list[dict]:
 # rotated to CLOSED_PICKS_ARCHIVE_PATH (append-only JSONL) so nothing is
 # ever silently lost. Raise only after confirming downstream consumers can
 # handle the larger working set.
-CLOSED_PICKS_RETENTION = 500
+#
+# 2026-12-29 (#2870): raised 500 -> 2000. The statistical validation gate
+# requires 1000 signals from closed_picks.json; a 500-row cap made that gate
+# impossible to satisfy and silently discarded history every cycle. Keep this
+# value >= the --min-signals floor in statistical_validation.yml (guarded by
+# tests/test_closed_picks_retention_guard.py).
+CLOSED_PICKS_RETENTION = 2000
 # Archive dedup guard: max lines to scan from the tail of the JSONL archive
 # when checking for already-archived pick IDs. Picks being archived are
 # always recent, so a bounded tail-read is sufficient. The file I/O is
