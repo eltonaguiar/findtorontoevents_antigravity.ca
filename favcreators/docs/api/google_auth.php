@@ -27,6 +27,18 @@ $allowed_hosts = array('findtorontoevents.ca', 'torontoevent.net', 'tdotevent.ca
 if (!in_array($current_host, $allowed_hosts)) {
     $current_host = 'findtorontoevents.ca';
 }
+
+// Google Identity Services refuses plain-http origins ("Error 400: origin_mismatch",
+// flowName=GeneralOAuthFlow) - http is only allowed for localhost. Force https before
+// rendering the button, otherwise mobile users on http://findtorontoevents.ca cannot sign in.
+$is_https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
+if (!$is_https && PHP_SAPI !== 'cli') {
+    $req_path = isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '/fc/api/google_auth.php';
+    header('Location: https://' . $current_host . $req_path, true, 301);
+    exit;
+}
+
 $current_host = str_replace('www.', '', $current_host);
 
 // Return-to path (sanitized)
