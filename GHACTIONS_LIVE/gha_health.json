@@ -1,13 +1,13 @@
 {
   "schema": "gha-health-audit/1.0",
-  "generated_at": "2026-12-29T16:39:46.211344+00:00",
+  "generated_at": "2026-12-29T20:39:33.779337+00:00",
   "repo": "eltonaguiar/findtorontoevents_antigravity.ca",
-  "window_start": "2026-12-21T16:39:46.211344+00:00",
-  "window_end": "2026-12-29T16:39:46.211344+00:00",
+  "window_start": "2026-12-21T20:39:33.779337+00:00",
+  "window_end": "2026-12-29T20:39:33.779337+00:00",
   "runs_scanned": 1000,
   "runs_window_truncated": false,
   "workflows_scanned": 400,
-  "api_calls_used": 75,
+  "api_calls_used": 73,
   "api_budget": 300,
   "rules": {
     "R1": {
@@ -64,17 +64,6 @@
           "note": "R1 candidate with live cadence: watch next 2 occurrences"
         },
         {
-          "workflow_id": 282011873,
-          "workflow": "CI Tests",
-          "branch": "fix/strategy-exploration-fx-tail",
-          "first_seen": "2026-12-27T16:39:46.022237+00:00",
-          "expect_by": "2026-12-29T17:39:46.022237+00:00",
-          "cadence_hours": 24.0,
-          "occurrences_seen": 0,
-          "state": "watching",
-          "note": "R1 candidate with live cadence: watch next 2 occurrences"
-        },
-        {
           "workflow_id": 282205733,
           "workflow": "Statistical Rigor Validation - Thousands of Signals",
           "branch": "main",
@@ -121,18 +110,18 @@
       ],
       "resolved": [
         {
-          "workflow_id": 282046147,
-          "workflow": "FRED Macro Refresh",
-          "branch": "main",
-          "first_seen": "2026-12-29T08:39:32.489289+00:00",
-          "expect_by": "2026-12-31T09:39:32.489289+00:00",
+          "workflow_id": 282011873,
+          "workflow": "CI Tests",
+          "branch": "fix/strategy-exploration-fx-tail",
+          "first_seen": "2026-12-27T16:39:46.022237+00:00",
+          "expect_by": "2026-12-29T17:39:46.022237+00:00",
           "cadence_hours": 24.0,
-          "occurrences_seen": 1,
-          "state": "resolved_flapping",
+          "occurrences_seen": 0,
+          "state": "escalated_scheduler_dead",
           "note": "R1 candidate with live cadence: watch next 2 occurrences"
         }
       ],
-      "notes": "9 watching, 1 resolved/escalated this cycle",
+      "notes": "8 watching, 1 resolved/escalated this cycle",
       "rule": "R2 monitor-next-run"
     },
     "R3": {
@@ -149,7 +138,7 @@
           "workflow": "CI",
           "branch": "main",
           "created_at": "2026-12-07T19:12:20Z",
-          "age_hours": 525.46,
+          "age_hours": 529.45,
           "jobs_count": 0,
           "phantom": true,
           "note": "uncancelable (REST 409/403 + UI fail) -> batch for GitHub Support"
@@ -159,7 +148,7 @@
           "workflow": "Verification Tests",
           "branch": "main",
           "created_at": "2026-12-07T19:12:20Z",
-          "age_hours": 525.46,
+          "age_hours": 529.45,
           "jobs_count": 0,
           "phantom": true,
           "note": "uncancelable (REST 409/403 + UI fail) -> batch for GitHub Support"
@@ -169,7 +158,7 @@
           "workflow": "Swarm State Sync",
           "branch": "main",
           "created_at": "2026-12-07T19:13:26Z",
-          "age_hours": 525.44,
+          "age_hours": 529.44,
           "jobs_count": 0,
           "phantom": true,
           "note": "uncancelable (REST 409/403 + UI fail) -> batch for GitHub Support"
@@ -179,7 +168,7 @@
           "workflow": "Multi-Asset Copytrader Scanner v2  Forex/Futures/Stocks/Commodities",
           "branch": "main",
           "created_at": "2026-12-07T19:22:24Z",
-          "age_hours": 525.29,
+          "age_hours": 529.29,
           "jobs_count": 0,
           "phantom": true,
           "note": "uncancelable (REST 409/403 + UI fail) -> batch for GitHub Support"
@@ -208,27 +197,16 @@
           "lifetime_s": 1811.0,
           "run_url": "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/actions/runs/52549400727",
           "verdict": "timeout-kill: job timeout-minutes killed the run mid-step \u2014 TIMEOUT problem (raise timeout-minutes or fix the slow step), NOT cancel churn"
-        },
-        {
-          "class": "timeout-kill",
-          "workflow_id": 281981718,
-          "workflow": "Polymarket Prediction Market Signals (Multi-Asset)",
-          "branch": "main",
-          "run_id": 52507722588,
-          "step": "Checkout repository",
-          "lifetime_s": 1211.0,
-          "run_url": "https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/actions/runs/52507722588",
-          "verdict": "timeout-kill: job timeout-minutes killed the run mid-step \u2014 TIMEOUT problem (raise timeout-minutes or fix the slow step), NOT cancel churn"
         }
       ],
-      "notes": "0 cancel-churn workflow(s) (>= 50% / 15, periodic, timeout-shaped excluded); 2 timeout-kill(s) (reported as `timeout-kill` with step name, not churn)",
+      "notes": "0 cancel-churn workflow(s) (>= 50% / 15, periodic, timeout-shaped excluded); 1 timeout-kill(s) (reported as `timeout-kill` with step name, not churn)",
       "rule": "R6 cancel churn"
     },
     "R7": {
       "status": "ok",
       "rows": [],
       "bucket_counts": {
-        "timeout-shaped": 2,
+        "timeout-shaped": 1,
         "eviction-shaped": 0,
         "stack-kill": 0,
         "pr-close": 0,
@@ -238,10 +216,10 @@
         "supersede": 0,
         "cancel-in-progress": 0
       },
-      "cancelled_examined": 2,
-      "jobs_probed": 2,
-      "annotation_probes": 2,
-      "notes": "CANCEL BUCKETS over 2 cancelled run(s) (identical created_at herds = cron stamps, NOT cancel evidence \u2014 08 \u00a73; v1.2: supersede sub-bucket = 'higher priority waiting request' + newer same/referenced run \u2264600s, reported under stack-kill): timeout-shaped=2, eviction-shaped=0, stack-kill=0, pr-close=0, external=0; stack-kill subs supersede=0 cancel-in-progress=0; external residual 0 = the true R7 signal",
+      "cancelled_examined": 1,
+      "jobs_probed": 1,
+      "annotation_probes": 1,
+      "notes": "CANCEL BUCKETS over 1 cancelled run(s) (identical created_at herds = cron stamps, NOT cancel evidence \u2014 08 \u00a73; v1.2: supersede sub-bucket = 'higher priority waiting request' + newer same/referenced run \u2264600s, reported under stack-kill): timeout-shaped=1, eviction-shaped=0, stack-kill=0, pr-close=0, external=0; stack-kill subs supersede=0 cancel-in-progress=0; external residual 0 = the true R7 signal",
       "rule": "R7 cancel buckets"
     },
     "R8": {
@@ -274,6 +252,27 @@
           "verdict": "NEVER RUN with live trigger (unknown) \u2014 dead trigger or broken filter"
         },
         {
+          "workflow_path": ".github/workflows/deploy-fte-index.yml",
+          "workflow": "Deploy findtorontoevents.ca core site",
+          "cadence": "daily",
+          "age_days": "SKIPPED(budget)",
+          "verdict": "SKIPPED(budget): latest-run probe cap reached"
+        },
+        {
+          "workflow_path": ".github/workflows/deploy-fte-integrations.yml",
+          "workflow": "Deploy findtorontoevents.ca integrations page",
+          "cadence": "daily",
+          "age_days": "SKIPPED(budget)",
+          "verdict": "SKIPPED(budget): latest-run probe cap reached"
+        },
+        {
+          "workflow_path": ".github/workflows/deploy-penny-backend.yml",
+          "workflow": "Deploy penny picks backend",
+          "cadence": "daily",
+          "age_days": "SKIPPED(budget)",
+          "verdict": "SKIPPED(budget): latest-run probe cap reached"
+        },
+        {
           "workflow_path": ".github/workflows/dispatch-registry-changed.yml",
           "workflow": "dispatch fte-registry-changed",
           "cadence": "daily",
@@ -284,6 +283,13 @@
           "workflow_path": ".github/workflows/dna-mutation-cycle.yml",
           "workflow": "DNA Mutation Cycle",
           "cadence": "daily",
+          "age_days": "SKIPPED(budget)",
+          "verdict": "SKIPPED(budget): latest-run probe cap reached"
+        },
+        {
+          "workflow_path": ".github/workflows/dxy-state-update.yml",
+          "workflow": "DXY State Update",
+          "cadence": "weekly",
           "age_days": "SKIPPED(budget)",
           "verdict": "SKIPPED(budget): latest-run probe cap reached"
         },
@@ -312,6 +318,27 @@
           "workflow_path": ".github/workflows/eq-forward-tracker.yml",
           "workflow": "EQ forward tracker (EQ-04/EQ-05)",
           "cadence": "daily",
+          "age_days": "SKIPPED(budget)",
+          "verdict": "SKIPPED(budget): latest-run probe cap reached"
+        },
+        {
+          "workflow_path": ".github/workflows/equities-agent.yml",
+          "workflow": "Equities & Stocks Agent",
+          "cadence": "weekly",
+          "age_days": "SKIPPED(budget)",
+          "verdict": "SKIPPED(budget): latest-run probe cap reached"
+        },
+        {
+          "workflow_path": ".github/workflows/etf-agent.yml",
+          "workflow": "ETF Agent",
+          "cadence": "weekly",
+          "age_days": "SKIPPED(budget)",
+          "verdict": "SKIPPED(budget): latest-run probe cap reached"
+        },
+        {
+          "workflow_path": ".github/workflows/etf-bond-scanner.yml",
+          "workflow": "ETF & Bond Scanner",
+          "cadence": "weekly",
           "age_days": "SKIPPED(budget)",
           "verdict": "SKIPPED(budget): latest-run probe cap reached"
         },
@@ -368,6 +395,13 @@
           "workflow_path": ".github/workflows/fix-survival.yml",
           "workflow": "Fix Survival",
           "cadence": "daily",
+          "age_days": "SKIPPED(budget)",
+          "verdict": "SKIPPED(budget): latest-run probe cap reached"
+        },
+        {
+          "workflow_path": ".github/workflows/forex-smart-picks.yml",
+          "workflow": "Forex Smart Picks Scanner",
+          "cadence": "weekly",
           "age_days": "SKIPPED(budget)",
           "verdict": "SKIPPED(budget): latest-run probe cap reached"
         },
@@ -449,9 +483,9 @@
           "verdict": "SKIPPED(budget): latest-run probe cap reached"
         },
         {
-          "workflow_path": ".github/workflows/goldmine-tracker.yml",
-          "workflow": "Goldmine Tracker - Archive & Maintain",
-          "cadence": "daily",
+          "workflow_path": ".github/workflows/growth-stock-screener-daily.yml",
+          "workflow": "Growth Stock Screener Daily",
+          "cadence": "weekly",
           "age_days": "SKIPPED(budget)",
           "verdict": "SKIPPED(budget): latest-run probe cap reached"
         },
@@ -489,66 +523,10 @@
           "cadence": "weekly",
           "age_days": "SKIPPED(budget)",
           "verdict": "SKIPPED(budget): latest-run probe cap reached"
-        },
-        {
-          "workflow_path": ".github/workflows/hc-parity.yml",
-          "workflow": "HC Evaluator Parity Test",
-          "cadence": "weekly",
-          "age_days": "SKIPPED(budget)",
-          "verdict": "SKIPPED(budget): latest-run probe cap reached"
-        },
-        {
-          "workflow_path": ".github/workflows/hierarchical-bayes.yml",
-          "workflow": "Hierarchical Bayesian Edge Update",
-          "cadence": "daily",
-          "age_days": "SKIPPED(budget)",
-          "verdict": "SKIPPED(budget): latest-run probe cap reached"
-        },
-        {
-          "workflow_path": ".github/workflows/holdout-power-refresh.yml",
-          "workflow": "Holdout Power Artifact Refresh",
-          "cadence": "daily",
-          "age_days": "SKIPPED(budget)",
-          "verdict": "SKIPPED(budget): latest-run probe cap reached"
-        },
-        {
-          "workflow_path": ".github/workflows/hypothesis-registry-guard.yml",
-          "workflow": "hypothesis-registry-guard",
-          "cadence": "daily",
-          "age_days": "SKIPPED(budget)",
-          "verdict": "SKIPPED(budget): latest-run probe cap reached"
-        },
-        {
-          "workflow_path": ".github/workflows/hyro-bridge-regen.yml",
-          "workflow": "Hyro Quan Bridge Regen",
-          "cadence": "daily",
-          "age_days": "SKIPPED(budget)",
-          "verdict": "SKIPPED(budget): latest-run probe cap reached"
-        },
-        {
-          "workflow_path": ".github/workflows/incidents-enhancements-nightly.yml",
-          "workflow": "Incidents + Enhancements \u2014 Nightly Page Render",
-          "cadence": "daily",
-          "age_days": "SKIPPED(budget)",
-          "verdict": "SKIPPED(budget): latest-run probe cap reached"
-        },
-        {
-          "workflow_path": ".github/workflows/incubator-pipeline.yml",
-          "workflow": "Incubator Pipeline  Strategy Graduation",
-          "cadence": "daily",
-          "age_days": "SKIPPED(budget)",
-          "verdict": "SKIPPED(budget): latest-run probe cap reached"
-        },
-        {
-          "workflow_path": ".github/workflows/index-creator-content.yml",
-          "workflow": "Index All Creator Content",
-          "cadence": "daily",
-          "age_days": "SKIPPED(budget)",
-          "verdict": "SKIPPED(budget): latest-run probe cap reached"
         }
       ],
       "dispatch_exempt": 49,
-      "notes": "99 stale/never-run live-trigger workflow(s); 49 dispatch-only EXEMPT",
+      "notes": "121 stale/never-run live-trigger workflow(s); 49 dispatch-only EXEMPT",
       "rule": "R9 stale-by-cadence"
     },
     "R10": {
@@ -573,8 +551,8 @@
             "Forward Test Daily",
             "Unified Audit Dashboard"
           ],
-          "chain_runs_in_window": 32,
-          "est_chain_runs_per_day": 4.0,
+          "chain_runs_in_window": 31,
+          "est_chain_runs_per_day": 3.9,
           "verdict": "fan-in amplification: add if: conclusion == 'success' + path-change guard"
         },
         {
@@ -665,12 +643,12 @@
   "counts": {
     "broken_now": 0,
     "prune": 0,
-    "monitor_next_run": 9,
+    "monitor_next_run": 8,
     "flapping": 0,
     "queue_hogs": 4,
-    "timeout_kills": 2,
+    "timeout_kills": 1,
     "cancel_buckets": {
-      "timeout-shaped": 2,
+      "timeout-shaped": 1,
       "eviction-shaped": 0,
       "stack-kill": 0,
       "pr-close": 0,
@@ -680,7 +658,7 @@
     "fan_in_chains": 6,
     "no_consumer_outputs": 3,
     "not_an_issue_recovered": 1,
-    "plain_green": 216
+    "plain_green": 192
   },
   "watchlist": [
     {
@@ -723,17 +701,6 @@
       "first_seen": "2026-12-27T08:53:03.414837+00:00",
       "expect_by": "2027-01-10T09:53:03.414837+00:00",
       "cadence_hours": 168.0,
-      "occurrences_seen": 0,
-      "state": "watching",
-      "note": "R1 candidate with live cadence: watch next 2 occurrences"
-    },
-    {
-      "workflow_id": 282011873,
-      "workflow": "CI Tests",
-      "branch": "fix/strategy-exploration-fx-tail",
-      "first_seen": "2026-12-27T16:39:46.022237+00:00",
-      "expect_by": "2026-12-29T17:39:46.022237+00:00",
-      "cadence_hours": 24.0,
       "occurrences_seen": 0,
       "state": "watching",
       "note": "R1 candidate with live cadence: watch next 2 occurrences"
@@ -783,5 +750,5 @@
       "note": "R1 candidate with live cadence: watch next 2 occurrences"
     }
   ],
-  "findings_hash": "a7bca464ae5461f811b35fc75bbbffe336cc7bc84fd59786f8a37e405e94c0dd"
+  "findings_hash": "35e097a0122c166bc5fe97aae298e9f493e457fbf9c6f8bbd7243cbf124fdb83"
 }
