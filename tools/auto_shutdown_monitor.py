@@ -327,10 +327,19 @@ _CLOSED_IN = ", ".join("'%s'" % s for s in CLOSED_STATUSES)
 # 2026-12-29 (issue #2854): when the live price fetch fails the resolver still
 # writes a close - exit_price=entry, pnl 0, exit_reason RESOLVE_FAILED_BREAKEVEN,
 # or RESOLVE_FAILED_MAX_RETRIES at the retry cap (alpha_engine/outcome_resolver.py).
-# Those rows are not trades: they drag every average toward zero and can make a
-# bleeding source (bond_scanner, Sharpe -8.99) look flat. Excluded from each gate
-# window by exit_reason, never by pnl=0 alone, so a genuine flat trade still counts.
-_FAKE_RESOLVE_EXCLUDED = "exit_reason IS NULL OR exit_reason NOT LIKE 'RESOLVE_FAILED%'"
+# Those rows are not trades: they drag every average toward zero. Excluded from
+# each gate window by exit_reason, never by pnl=0 alone, so a genuine flat trade
+# still counts.
+#
+# The two reasons are named exactly rather than matched with LIKE
+# 'RESOLVE_FAILED%'. A wildcard would also drop a future RESOLVE_FAILED_* that is
+# a real close, and a lone `%` in a query that pymysql formats with pyformat
+# placeholders raises ValueError at execute() time ("unsupported format
+# character"), because pymysql does `query % escaped_args` whenever args are
+# passed. No wildcard, no `%` to escape.
+_FAKE_RESOLVE_REASONS = ("RESOLVE_FAILED_BREAKEVEN", "RESOLVE_FAILED_MAX_RETRIES")
+_FAKE_RESOLVE_IN = ", ".join("'%s'" % r for r in _FAKE_RESOLVE_REASONS)
+_FAKE_RESOLVE_EXCLUDED = "exit_reason IS NULL OR exit_reason NOT IN (" + _FAKE_RESOLVE_IN + ")"
 
 LIVENESS_SQL = """SELECT source_system, DATEDIFF(NOW(), MAX(created_at)) AS days_since_pick
                   FROM trading_picks GROUP BY source_system"""
