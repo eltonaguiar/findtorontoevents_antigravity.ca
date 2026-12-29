@@ -94,11 +94,16 @@ def _git_repo(tmp_path: Path, added_files: dict[str, str]) -> tuple[str, str]:
     return base, git("rev-parse", "HEAD")
 
 
-def _execute(script: str, repo: Path, base: str, head: str) -> subprocess.CompletedProcess:
+def _execute(script: str, repo: Path, base: str, head: str, extra_env: dict | None = None) -> subprocess.CompletedProcess:
     # The workflow body interpolates `${{ ... }}`; substitute the two SHAs.
     body = script.replace("${{ github.event.pull_request.base.sha }}", base)
     body = body.replace("${{ github.event.pull_request.head.sha }}", head)
-    env = {k: v for k, v in os.environ.items() if k != "DB_PASSWORDS_JSON"}
+    env = {
+        k: v for k, v in os.environ.items()
+        if k not in ("DB_PASSWORDS_JSON", "GITHUB_SHA")
+    }
+    if extra_env:
+        env.update(extra_env)
     # Run from a file, not `bash -c`: Windows re-quotes argv when it spawns
     # bash.exe, which turns the body's inner double quotes into literal `\"`
     # and breaks parsing. A file is byte-exact on every platform.
@@ -170,6 +175,52 @@ def test_planted_credential_in_code_fails(workflow: dict, tmp_path: Path) -> Non
     )
     result = _execute(_run_script(workflow), tmp_path / "repo", base, head)
     assert result.returncode != 0
+
+
+def test_moved_base_uses_pr_merge_result(workflow: dict, tmp_path: Path) -> None:
+    """When main moved after the branch point, scan BASE..merge, not BASE..HEAD.
+
+    Repro of PR #2887: main scrubbed a legacy leak after the branch point. A
+    two-dot BASE..HEAD diff shows that scrub reversed (the leak appears as an
+    added line) and fails a clean PR. The checked-out merge commit is base + PR
+    diff, so BASE..merge has only the PR's own additions.
+    """
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=repo, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    git("init", "-q")
+    git("config", "user.email", "guard@example.test")
+    git("config", "user.name", "guard test")
+    (repo / "old.md").write_text(f"legacy: {PLANTED_PASSWORD}\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "baseline with leak")
+    branch_point = git("rev-parse", "HEAD")
+
+    git("checkout", "-q", "-b", "pr")
+    (repo / "notes").mkdir()
+    (repo / "notes" / "clean.md").write_text("no credentials here\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "clean PR change")
+    head = git("rev-parse", "HEAD")
+
+    git("checkout", "-q", "-")
+    git("rm", "-q", "old.md")
+    git("commit", "-q", "-m", "main: scrub legacy leak")
+    base = git("rev-parse", "HEAD")
+
+    git("merge", "-q", "--no-edit", "pr")
+    merge_sha = git("rev-parse", "HEAD")
+    assert branch_point != base != merge_sha
+
+    result = _execute(
+        _run_script(workflow), repo, base, head, {"GITHUB_SHA": merge_sha}
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_preexisting_leak_does_not_trip_the_gate(
