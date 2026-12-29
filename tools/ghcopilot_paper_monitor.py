@@ -533,16 +533,31 @@ def deploy(path, link_footer=False):
             ftp.storbinary("STOR /findtorontoevents.ca" + remote, io.BytesIO(local.read_bytes()))
             print("Uploaded", remote)
         if link_footer:
-            original = io.BytesIO()
-            ftp.retrbinary("RETR /findtorontoevents.ca/audit/index.html", original.write)
-            content = original.getvalue()
-            if b'id="ghcopilot-paper-footer"' not in content:
-                marker = content.lower().rfind(b"</body>")
+            # The live audit/index.html is also written by the competition and
+            # claw deploys, so a RETR can catch a half-uploaded file with no
+            # closing tag (run 52472787172, 2026-12-29 07:26Z: ValueError, the
+            # first failure in 60 runs). Re-read on a miss instead of failing the
+            # hour; the footer check is idempotent.
+            for attempt in range(3):
+                original = io.BytesIO()
+                ftp.retrbinary("RETR /findtorontoevents.ca/audit/index.html", original.write)
+                content = original.getvalue()
+                if b'id="ghcopilot-paper-footer"' in content:
+                    break
+                lower = content.lower()
+                marker = lower.rfind(b"</body>")
                 if marker < 0:
-                    raise ValueError("Live audit body boundary not found; refusing footer edit")
-                content = content[:marker] + FOOTER.encode() + content[marker:]
-                ftp.storbinary("STOR /findtorontoevents.ca/audit/index.html", io.BytesIO(content))
-                print("Inserted footer without regenerating audit HTML")
+                    marker = lower.rfind(b"</html>")
+                if marker >= 0:
+                    content = content[:marker] + FOOTER.encode() + content[marker:]
+                    ftp.storbinary("STOR /findtorontoevents.ca/audit/index.html", io.BytesIO(content))
+                    print("Inserted footer without regenerating audit HTML")
+                    break
+                print("audit/index.html read %d bytes with no closing tag "
+                      "(attempt %d/3); re-reading" % (len(content), attempt + 1))
+            else:
+                raise ValueError("Live audit body boundary not found after 3 reads; "
+                                 "refusing footer edit")
 
 
 def main():
