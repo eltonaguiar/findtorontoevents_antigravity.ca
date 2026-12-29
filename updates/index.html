@@ -223,6 +223,12 @@
 <!-- AUTO-INJECTED:INCIDENTS-ENHANCEMENTS:END -->
 
   <div class="update-entry">
+    <h2>Security: published DB password literals redacted from docs; leak guard now scans prose</h2>
+    <p class="update-meta">2026-12-29 · security · PR leak guard</p>
+    <p>The legacy 50webs MySQL password family appeared in plain text in 31 prose files on <code>main</code> (141 lines: handoffs, DB profiles, transcripts, <code>groksstuff.txt</code>). Every literal is now <code>&lt;REDACTED-see-secret-rotation&gt;</code>, and <code>db-password-leak-guard.yml</code> diffs <code>*.md</code> / <code>*.MD</code> / <code>*.txt</code> / <code>*.html</code> too, so a PR pasting a credential into a doc fails like one pasting it into code. Rotation itself is owner-only in cPanel. Details: <a href="2026-12-29-redact-prose-db-passwords.md">updates/2026-12-29-redact-prose-db-passwords.md</a>.</p>
+  </div>
+
+  <div class="update-entry">
     <h2>GHA: Kalshi snapshot → safe_commit_push (run 47175552892)</h2>
     <p class="update-meta">2026-12-04 · theorylab · workflow harden</p>
     <p>Bare <code>git pull --rebase</code> hung ~11m after a successful local snapshot commit (run 47175552892). Migrated <code>kalshi-snapshot.yml</code> to <code>safe_commit_push.sh</code> with <code>MAX_TOTAL_SECONDS=480</code>, pull timeout, and existing per-workflow concurrency. Details: <a href="2026-12-04-gha-kalshi-commit-harden.md">updates/2026-12-04-gha-kalshi-commit-harden.md</a>.</p>
@@ -1254,7 +1260,7 @@
     <li><strong>Intrabar OHLC CRYPTO resolver &mdash; full 4-PR chain</strong>. Non-CRYPTO classes jumped from 13&ndash;23% replay coverage to <strong>100%</strong> (EQUITY/COMMODITY/ETF/PENNY/BOND/FUTURES/FOREX). CRYPTO was a multi-layer block: PR #512 wired Binance/CoinGecko OHLC &rarr; KuCoin Tier-3 added (Binance/CoinGecko geo-blocked from GHA runners) &rarr; CRYPTO guard removed from <code>price_tracker.py:621</code> AND sibling guard removed from <code>resolve_db_picks.py:143</code>. All four landed; CRYPTO REPLAY rows expected to start populating on next price-tracker run.</li>
     <li><strong>BOND depromote</strong> (PR <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/pull/501">#501</a>): added BOND to <code>BLOCKED_ASSET_CLASSES</code>. Live BOND PF=0.37 (CLASS_DEGRADED) + money_ready_verdict INSUFF-N n=0.</li>
     <li><strong>macd_rsi_m048 shadow generator</strong> (PR <a href="https://github.com/eltonaguiar/findtorontoevents_antigravity.ca/pull/513">#513</a>): closes emission gap for the EAGLE-3 second promotion candidate. Strategy class existed but had no production caller. Daily 23:37Z GHA cron scans top-10 CRYPTO universe, appends shadow JSONL &mdash; no DB writes. 30-day shadow accumulation then graduates to real emission.</li>
-    <li><strong>INCIDENT #89 &mdash; DB password leak completely closed in code.</strong> 26 .py files had the literal hardcoded; <code>git grep stocks1234560 -- '*.py'</code> now returns <strong>0</strong>. 4 batches via 4 patterns (canonical helper, env-chain, docstring placeholders, convention-shape check). Forward-fence CI prevents new additions.</li>
+    <li><strong>INCIDENT #89 &mdash; DB password leak completely closed in code.</strong> 26 .py files had the literal hardcoded; <code>git grep <REDACTED-see-secret-rotation> -- '*.py'</code> now returns <strong>0</strong>. 4 batches via 4 patterns (canonical helper, env-chain, docstring placeholders, convention-shape check). Forward-fence CI prevents new additions.</li>
     <li><strong>Daily top-picks filter</strong>: operator-facing tool pulling OPEN picks from 6 robust AI tournament models (deepseek_v4 / claude_haiku_4_5 / cursor_agent / gpt4o / deepseek_r1 / mercury). Dedup by (symbol,direction), rank by (PF&times;confidence&times;recency), apply min(Quarter-Kelly, 2.0%) cap. Today's seed: <a href="/audit/data/daily_top_picks_filter.json">daily_top_picks_filter.json</a>.</li>
     <li><strong>/money-maker-readyv2 weekly filter</strong>: honest verdict &mdash; <strong>0/8 asset classes pass Tier-2</strong>. Closest viable filter is the AI tournament robust panel (above) but DISPUTED until intrabar resolver fully validates on CRYPTO. CRYPTO has 3 lab-grade strategy candidates passing PF&ge;1.5 + WR&ge;55% (battleground_luxalgo + 2 siblings) but all 100% single-source.</li>
   </ul>

@@ -37,7 +37,7 @@ These dominate by sample size, so any portfolio that gives them weight will be n
 
 ## Reproduce
 ```bash
-DB_PASS_STOCKS=stocks1234560 python3 tools/build_cpcv_pbo_results.py
+DB_PASS_STOCKS=<REDACTED-see-secret-rotation> python3 tools/build_cpcv_pbo_results.py
 # -> pbo=1.0000  T=83  S=56  -> /home/eaguiar2015/findtorontoevents_antigravity.ca/tools/cpcv_pbo_results.json
 ```
 
