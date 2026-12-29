@@ -49,7 +49,7 @@ echoing matched lines to the run log (line 70).
 python -c "import yaml; [yaml.safe_load(open(f)) for f in (...)]"     # both parse
 bash -n <extracted guard run block>                                   # syntax OK
 python check_heredocs.py                                              # 3 embedded python blocks compile
-Select-String -Path .github/workflows/*.yml -Pattern "qb8ddikg|cvstlkhr|stocks1234560"   # 0 hits
+Select-String -Path .github/workflows/*.yml -Pattern "qb8ddikg|cvstlkhr|<REDACTED-see-secret-rotation>"   # 0 hits
 ```
 
 Only the generic weak-suffix pattern remains, which is not a credential.

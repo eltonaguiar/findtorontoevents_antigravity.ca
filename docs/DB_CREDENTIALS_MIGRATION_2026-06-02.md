@@ -19,7 +19,7 @@ pw = (
     or os.environ.get("AUDIT_DB_PASS")
     or os.environ.get("DB_PASS")
     or os.environ.get("MYSQL_PASSWORD")
-    or "stocks1234560"  # last-resort convention
+    or "<REDACTED-see-secret-rotation>"  # last-resort convention
 )
 ```
 
@@ -31,13 +31,13 @@ Files that already follow this pattern (verified 2026-06-02):
 
 ## What still has a hardcoded fallback
 
-Only one file I found with a hardcoded `stocks1234560` fallback that's NOT wrapped in an env-var check:
+Only one file I found with a hardcoded `<REDACTED-see-secret-rotation>` fallback that's NOT wrapped in an env-var check:
 
 - `alpha_engine/rigorous_backtest_harness.py:109`
   ```python
-  pw = os.environ.get('DB_PASS_STOCKS', 'stocks1234560')
+  pw = os.environ.get('DB_PASS_STOCKS', '<REDACTED-see-secret-rotation>')
   ```
-  This is a one-line fix: remove the `'stocks1234560'` default and let the call fail loudly if env is unset.
+  This is a one-line fix: remove the `'<REDACTED-see-secret-rotation>'` default and let the call fail loudly if env is unset.
 
 ## What still leaks host/user in git history
 
@@ -75,7 +75,7 @@ The repo already has 2 DB-related env vars being read:
 2. **Pick one canonical password env var name.** Recommend `DB_PASS_STOCKS` (already in use by rigorous_backtest_harness + others). Remove the other aliases in a follow-up PR.
 3. **Update all workflow files** (`.github/workflows/*.yml`) to pass the env vars from secrets to jobs. Verify the existing sign-coherence-gate.yml + verified-pilot-daily.yml + 50+ others.
 4. **Add a `_resolve_db_password()` helper** to `alpha_engine/db_credentials.py` (new file) that does the env-var lookup once and is imported by every script. This is a low-risk refactor.
-5. **Remove the `stocks1234560` fallback** from `rigorous_backtest_harness.py:109` and the constants in `forward_test.py:74-76`. These should fail loud if env is unset, not silently use a hardcoded password.
+5. **Remove the `<REDACTED-see-secret-rotation>` fallback** from `rigorous_backtest_harness.py:109` and the constants in `forward_test.py:74-76`. These should fail loud if env is unset, not silently use a hardcoded password.
 6. **Audit `dbpasses.txt`** at `/home/eaguiar2015/dbpasses.txt` — confirm it's in `.gitignore`. If not, add it.
 
 ## Risk
@@ -86,7 +86,7 @@ The repo already has 2 DB-related env vars being read:
 
 ## Why this is P1 (security) and not P2 (cleanup)
 
-- The hardcoded `stocks1234560` fallback in `rigorous_backtest_harness.py` is in a public repo. If the DB ever moves off 50webs or the password rotates, every local consumer will silently use the old password.
+- The hardcoded `<REDACTED-see-secret-rotation>` fallback in `rigorous_backtest_harness.py` is in a public repo. If the DB ever moves off 50webs or the password rotates, every local consumer will silently use the old password.
 - The `forward_test.py` constants leak the host+user into git history permanently.
 - Anyone with read access to the repo can read these constants and attempt to use them with the public password convention.
 
