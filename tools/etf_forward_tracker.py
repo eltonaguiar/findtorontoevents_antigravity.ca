@@ -388,6 +388,19 @@ def backtest_window_end(row):
     return None
 
 
+def backtest_slice(trades, bt_end):
+    """The replay trades the hub's backtest ledger contains: exited by `bt_end`.
+
+    Cut on EXIT, not entry. The hub's window ends at the last exit its ledger
+    holds, so the ledger is exactly the trades that exited by that date. A cut
+    on `entry_ts <= forward_start` disagrees with it whenever a trade enters
+    after forward_start but exits before the window end - ET-03's last trade,
+    entered and exited on the window's final bar - and the row then fails its
+    own gate on every run.
+    """
+    return [t for t in trades if t["exit_ts"] <= bt_end]
+
+
 def main():  # noqa: D103
     ap = argparse.ArgumentParser()
     ap.add_argument("--panel", default=DEFAULT_PANEL)
@@ -443,18 +456,17 @@ def main():  # noqa: D103
             ok_all = False
             continue
         # Regression gate: replay must reproduce the hub's BACKTEST (n + window
-        # end). Judge the backtest slice only - judging the full replay makes the
-        # first post-forward_start trade raise the count and block its own emit.
-        bt = [t for t in trades if t["entry_ts"] <= forward_start]
+        # end), judged on the trades the hub ledger holds (exited by its end).
+        bt = backtest_slice(trades, bt_end)
         if not bt:
-            print(f"[error] {rid}: no backtest trades at or before forward_start")
+            print(f"[error] {rid}: no replay trades exited by the hub backtest end {bt_end}")
             ok_all = False
             continue
         hub_n = ev.get("n") or 0
-        # The gate judges the BACKTEST slice. The closed/open split below must
-        # NOT reuse that slice's last exit: `bt` stops at forward_start, so its
-        # last exit always precedes every forward trade. Splitting on it files
-        # every forward trade as still-open, and the ledger never closes one.
+        # The closed/open split below must NOT reuse this slice's last exit: it
+        # can precede a forward trade that exited later, and splitting on it files
+        # that trade as still-open, so the ledger never closes one. Split on the
+        # panel's last bar (data_end) instead.
         bt_replay_end = sorted(t["exit_ts"] for t in bt)[-1]
         n_ok = len(bt) == hub_n
         end_ok = abs((pd.Timestamp(bt_replay_end) - pd.Timestamp(bt_end)).days) <= 3
