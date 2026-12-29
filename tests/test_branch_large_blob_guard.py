@@ -11,6 +11,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import branch_large_blob_guard as guard  # noqa: E402
 
+
+def test_scan_uses_owner_pat_before_workflow_token():
+    """The 2026-12-27 scheduled scan died on GITHUB_TOKEN's installation rate
+    limit (HTTP 403 on /git/trees). Prefer GH_PAT; keep the workflow token as
+    the fallback when the secret is absent."""
+    wf = (
+        Path(__file__).resolve().parents[1]
+        / ".github" / "workflows" / "branch-large-file-dup-guard.yml"
+    ).read_text(encoding="utf-8")
+    assert "secrets.GH_PAT || secrets.GITHUB_TOKEN" in wf
+
 MB = 1024 * 1024
 
 
