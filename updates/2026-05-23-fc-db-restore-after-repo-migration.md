@@ -18,13 +18,13 @@ Several GitHub Actions workflows failed with the same class of problem for `ejag
 
 ## What changed
 
-1. Deployed `findtorontoevents.ca/fc/api/.env` via FTP with credentials from `dbpasses.txt` (`favcreators1234560`).
+1. Deployed `findtorontoevents.ca/fc/api/.env` via FTP with credentials from `dbpasses.txt` (`<REDACTED-see-secret-rotation>`).
 2. Fixed `favcreators/docs/api/db_test.php` for PHP 5.2 (`?:` → full ternary, `[]` → `array()`).
 3. Updated GitHub secrets from `dbpasses.txt` (via `printf`, **no trailing newline** — `echo` breaks MySQL auth):
    - `FINDTORONTOEVENTS_DB_CREDENTIALS` (all 10 DBs)
-   - `MYSQL_PASSWORD` / `DB_PASS_STOCKS` → `stocks1234560`
-   - `DB_PASSWORD` → `favcreators1234560`
-   - `TORONTOEVENT_DB_PASS` → `events1234560`
+   - `MYSQL_PASSWORD` / `DB_PASS_STOCKS` → `<REDACTED-see-secret-rotation>`
+   - `DB_PASSWORD` → `<REDACTED-see-secret-rotation>`
+   - `TORONTOEVENT_DB_PASS` → `<REDACTED-see-secret-rotation>`
 
 ## Verification
 

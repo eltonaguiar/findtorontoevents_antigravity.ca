@@ -371,7 +371,7 @@ git commit -m "feat(edge): weekly real-money filter + Kelly sizing <DATE>"
     - `tournament_picks` — AI Tournament picks (39 models). Clean: only OPEN/WIN/LOSS, 0 pnl contradictions.
     - `INCIDENT_*` / `ENHANCEMENT_*` — drive `/audit/incidents.html` (see below).
   - **`ejaguiar1_backtests`** — historical backtest results per strategy. Use to find **orphan backtested edges** (strategies with PF>1.5 in backtest but no production wiring — the Wire-Up Rule gap).
-  - Password convention (per repo memory): `<dbname-suffix>1234560` e.g. `ejaguiar1_stocks` → `stocks1234560`; prefer the env var `DB_PASS_STOCKS` / the `~/dbpasses.txt` entry over hard-coding.
+  - Password convention (per repo memory): `<dbname-suffix>1234560` e.g. `ejaguiar1_stocks` → `<REDACTED-see-secret-rotation>`; prefer the env var `DB_PASS_STOCKS` / the `~/dbpasses.txt` entry over hard-coding.
 - Connect read-only for audits: `pymysql.connect(host='mysql.50webs.com', user='ejaguiar1_stocks', password=<from dbpasses>, database='ejaguiar1_stocks')`.
 
 ## The /audit surfaces (what each page is, and how much to trust it)

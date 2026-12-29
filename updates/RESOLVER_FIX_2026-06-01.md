@@ -38,7 +38,7 @@ password = os.environ.get("DB_PASS_STOCKS", ..., "")  # ""
 **The Fix:** Added defaults from `dbpasses.txt`:
 ```python
 user = os.environ.get("DB_STOCKS_USER", "ejaguiar1_stocks")
-password = os.environ.get("DB_PASS_STOCKS", "stocks1234560")
+password = os.environ.get("DB_PASS_STOCKS", "<REDACTED-see-secret-rotation>")
 ```
 
 ### Bug 3: No Intrabar OHLC for Non-Crypto (P1 — Phantom EXPIRED)

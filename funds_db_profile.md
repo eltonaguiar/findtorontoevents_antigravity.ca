@@ -7,7 +7,7 @@
 
 > [!WARNING]
 > **The dedicated database `ejaguiar1_mutual_funds` is UNREACHABLE from this host.**
-> Every credential probe returned `ERROR 1045 (28000): Access denied for user `'ejaguiar1_mutual_funds'@'142.181.219.3' (using password: YES)`. Probe tried passwords `''`, `mutual_funds1234560`, `mutual_funds123456`, `MUTUAL_FUNDS1234560`; all refused. Consequently **no row count, no live `COUNT(*)`, and no fresh `information_schema` read is available for that database**, and its own table inventory cannot be enumerated here.
+> Every credential probe returned `ERROR 1045 (28000): Access denied for user `'ejaguiar1_mutual_funds'@'142.181.219.3' (using password: YES)`. Probe tried passwords `''`, `<REDACTED-see-secret-rotation>`, `mutual_funds123456`, `<REDACTED-see-secret-rotation>`; all refused. Consequently **no row count, no live `COUNT(*)`, and no fresh `information_schema` read is available for that database**, and its own table inventory cannot be enumerated here.
 > To keep the lane deliverable useful, the mutual-funds schema below is **proxied** from the reachable `ejaguiar1_stocks` account (same MySQL server, same application schema family). Proxy schemas are byte-for-byte `SHOW CREATE TABLE` output and include columns/types/indexes; they are NOT the dedicated DB's own catalog. Every true-`ejaguiar1_mutual_funds` row count is therefore labelled `UNAVAILABLE (DB unreachable)` rather than invented.
 
 ## Provenance of the mutual-funds inventory
@@ -15,8 +15,8 @@
 | Source | Reachability | Tables matched | DDL captured | Role in this doc |
 |---|---|---|---|---|
 | `ejaguiar1_mutual_funds` | **REFUSED (1045)** | — | — | authoritative target; schema unknown |
-| `ejaguiar1_stocks` / `stocks1234560` | OK | 95 | 95 | **proxy schema source** |
-| `ejaguiar1_backups` / `backups1234560` | OK | 89 | 89 | backup/proxy cross-check |
+| `ejaguiar1_stocks` / `<REDACTED-see-secret-rotation>` | OK | 95 | 95 | **proxy schema source** |
+| `ejaguiar1_backups` / `<REDACTED-see-secret-rotation>` | OK | 89 | 89 | backup/proxy cross-check |
 
 ### Dedicated-account refusal evidence
 

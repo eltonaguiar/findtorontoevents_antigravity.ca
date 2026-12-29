@@ -27,7 +27,7 @@ nothing in this repository can do it (see *Why the rotation is panel-only*).
    not "which value does each account use?".
 
    Also measured, same run: `ejaguiar1_movieshows` rejects the family value (`1045`) and
-   `ejaguiar1_debuglog` rejects both `debuglog` and `debuglog1234560` (`1045`) — the value
+   `ejaguiar1_debuglog` rejects both `debuglog` and `<REDACTED-see-secret-rotation>` (`1045`) — the value
    published in the HTML (item 3) is dead.
 
 2. **Two live credential files were committed, and the gate that exists to stop that was
