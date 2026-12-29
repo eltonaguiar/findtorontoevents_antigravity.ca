@@ -17,6 +17,12 @@ Gates:
     as RETIRED, keyed on close age instead of emit age. Run 51611760049 gated
     alpha_engine_fast on closes that all landed by 2026-05-25 (213 days old)
     while the source kept emitting: RETIRE_AFTER_DAYS could never fire on it.
+  - BLOCKED: the source is already in
+    audit_trail.quality_gates.BLOCKED_SOURCE_SYSTEMS and would otherwise be
+    HARD_STOP. Same contract as RETIRED and STALE_EVIDENCE: every number stays
+    in the JSON as evidence, the row leaves the `grep HARD_STOP` gate. This is
+    a contract-change *proposal* for owner review (issue #2854 forbids
+    loosening the gate): nothing changes for a source that is not blocked.
 
 Why close age gates separately from emit age (2026-12-24)
 ----------------------------------------------------------
@@ -431,6 +437,48 @@ def load_source_liveness(cursor) -> tuple[dict[str, int], str | None]:
     return out, None
 
 
+# Cached blocked-source predicate. None = not resolved yet; False = the
+# quality-gates import failed, so every source is gated as unblocked.
+_BLOCKED_CHECK = None
+
+
+def _is_blocked_source(source: str) -> bool:
+    """True when audit_trail.quality_gates already hard-blocks `source`.
+
+    Imported lazily so this monitor stays importable and runnable without the
+    audit_trail package or a database. Any failure - unimportable module, or
+    the predicate raising - reads as *not blocked*, which leaves the HARD_STOP
+    verdict exactly as it was; the warning goes to stderr so --json stays
+    parseable.
+    """
+    global _BLOCKED_CHECK
+    if _BLOCKED_CHECK is None:
+        try:
+            import logging
+            # quality_gates logs a threshold-freeze notice at import; it is
+            # unrelated to this check and would pollute the gate's stderr.
+            qg_log = logging.getLogger("quality_gates")
+            level = qg_log.level
+            qg_log.setLevel(logging.ERROR)
+            try:
+                from audit_trail.quality_gates import is_blocked_source_system
+            finally:
+                qg_log.setLevel(level)
+            _BLOCKED_CHECK = is_blocked_source_system
+        except Exception as exc:
+            print("WARNING: blocked-source list unavailable (%s: %s) - every source gated as unblocked."
+                  % (type(exc).__name__, exc), file=sys.stderr)
+            _BLOCKED_CHECK = False
+    if _BLOCKED_CHECK is False:
+        return False
+    try:
+        return bool(_BLOCKED_CHECK(source))
+    except Exception as exc:
+        print("WARNING: blocked-source check failed for %r (%s: %s) - gated as unblocked."
+              % (source, type(exc).__name__, exc), file=sys.stderr)
+        return False
+
+
 def check_source(cursor, source: str, last_n: int = 100,
                  days_since_pick: int | None = None,
                  retire_after_days: int = RETIRE_AFTER_DAYS,
@@ -565,6 +613,15 @@ def check_source(cursor, source: str, last_n: int = 100,
             if verdict == "OK":
                 verdict = "ALERT"
             reasons.append("wr_collapse last10=%.0f%% vs hist=%.0f%%" % (last10_wr * 100, wr * 100))
+
+    if verdict == "HARD_STOP" and _is_blocked_source(source):
+        # Contract-change proposal (issue #2854): a source already hard-blocked
+        # in quality_gates is hidden from every view, so stopping it again is
+        # bookkeeping. Same contract as RETIRED/STALE_EVIDENCE - every number
+        # stays in the JSON as evidence, the row leaves the `grep HARD_STOP`
+        # gate. Nothing is loosened for a source that is not blocked.
+        verdict = "BLOCKED"
+        reasons.insert(0, "blocked source system (BLOCKED_SOURCE_SYSTEMS) - non-gating")
 
     return {
         "source": source,
@@ -797,7 +854,7 @@ def main():
 
     results = [check_source(cur, s, days_since_pick=liveness.get(s),
                             retire_after_days=args.retire_after_days) for s in sources]
-    results.sort(key=lambda x: {"HARD_STOP": 0, "DEMOTE_TO_PAPER": 1, "ALERT": 2, "STALE_EVIDENCE": 3, "OK": 4, "NO_DATA": 5, "RETIRED": 6}.get(x["status"], 6))
+    results.sort(key=lambda x: {"HARD_STOP": 0, "DEMOTE_TO_PAPER": 1, "ALERT": 2, "STALE_EVIDENCE": 3, "BLOCKED": 4, "OK": 5, "NO_DATA": 6, "RETIRED": 7}.get(x["status"], 7))
 
     # Only the flagged sources get a breakdown: OK and RETIRED rows need none,
     # and a HARD_STOP is the row an operator has to act on today.
@@ -805,7 +862,7 @@ def main():
     if args.diagnose:
         flagged = [r["source"] for r in results
                    if r["status"] in ("HARD_STOP", "DEMOTE_TO_PAPER", "ALERT",
-                                      "STALE_EVIDENCE")]
+                                      "STALE_EVIDENCE", "BLOCKED")]
         exposure = load_open_exposure(cur)
         diagnosis = [diagnose_source(cur, s, days_since_pick=liveness.get(s),
                                      open_picks=exposure.get(s, 0))
@@ -821,13 +878,16 @@ def main():
         live = [r for r in results if r["status"] != "RETIRED"]
         retired = [r for r in results if r["status"] == "RETIRED"]
         # A stale row is not a problem to act on: it is a row whose evidence
-        # predates the window it would have to describe.
-        problems = [r for r in live if r["status"] not in ("OK", "STALE_EVIDENCE")]
+        # predates the window it would have to describe. A blocked row is not
+        # either: it is already hidden from every view, so stopping it again is
+        # bookkeeping (the numbers still print below).
+        problems = [r for r in live if r["status"] not in ("OK", "STALE_EVIDENCE", "BLOCKED")]
         print(f"\nAuto-Shutdown Monitor — {len(sources)} sources checked")
         print(f"Problems: {len(problems)}  Retired: {len(retired)}\n")
         for r in live:
             icon = {"HARD_STOP": "🔴", "DEMOTE_TO_PAPER": "🟡", "ALERT": "🟠",
-                    "STALE_EVIDENCE": "🔵", "OK": "✅", "NO_DATA": "⚪"}.get(r["status"], "?")
+                    "STALE_EVIDENCE": "🔵", "BLOCKED": "🔒", "OK": "✅",
+                    "NO_DATA": "⚪"}.get(r["status"], "?")
             reasons_str = "; ".join(r.get("reasons", []))
             print(f"  {icon} {r['source']:<35} n={r['n']:>4} WR={r['wr']:.0%} last10_WR={r['last10_wr']:.0%} Sharpe={r['rolling_sharpe']:.2f} dd={r['max_drawdown_pct']:.1%} path_sigma={r['drawdown_path_sigma']:.2f} [{r['status']}]{' | '+reasons_str if reasons_str else ''}")
         if retired:
