@@ -95,7 +95,11 @@ jobs:
       - name: Scan for duplicated large blobs across non-main branches
         id: scan
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 2026-12-29: the scheduled run on 12-27 died on GITHUB_TOKEN's
+          # installation rate limit (HTTP 403 on /git/trees, 4 retries, rc=2).
+          # Prefer the owner PAT (separate 5000/h budget); fall back to the
+          # workflow token when the secret is absent.
+          GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
           MIN_SIZE_MB: ${{ github.event.inputs.min_size_mb || '20' }}
           MIN_BRANCH_COPIES: ${{ github.event.inputs.min_branch_copies || '3' }}
           FAIL_ON_FINDINGS: ${{ github.event.inputs.fail_on_findings || (github.event_name == 'workflow_dispatch' && 'true' || 'false') }}
