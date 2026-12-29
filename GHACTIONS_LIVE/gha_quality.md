@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
-- workflows scanned: 436 (parse errors: 0)
-- aggregate score: 99.1/100
+- workflows scanned: 437 (parse errors: 0)
+- aggregate score: 99.0/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -33,8 +33,9 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Unified Audit Dashboard | 87 |
-| Statistical Rigor Validation - Thousands of Signals | 90 |
+| FRED Macro Refresh | 87 |
+| DB Password Leak Guard | 90 |
+| Secret rotation check (declared expiry) | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
@@ -45,7 +46,6 @@ _None._
 | ALPHA ENGINE - ETF Emitter | 94 |
 | ALPHA ENGINE Gainer Capture (15min) | 94 |
 | Commodities Agent | 94 |
-| Deploy Vetted Master-Picks | 94 |
 
 ## Advisory findings (P2)
 
@@ -85,7 +85,7 @@ _None._
 - Q1 (repo): 4 workflows share cron minute :39
 - Q1 (repo): 5 workflows share cron minute :4
 - Q1 (repo): 9 workflows share cron minute :40
-- Q1 (repo): 14 workflows share cron minute :41
+- Q1 (repo): 15 workflows share cron minute :41
 - Q1 (repo): 7 workflows share cron minute :42
 - Q1 (repo): 13 workflows share cron minute :43
 - Q1 (repo): 3 workflows share cron minute :44
