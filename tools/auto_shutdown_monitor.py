@@ -324,6 +324,14 @@ CLOSED_STATUSES = ("LOST", "SL_HIT", "TP_HIT", "WON", "WIN", "EXPIRED", "LOSS",
                     "TIME_EXIT")
 _CLOSED_IN = ", ".join("'%s'" % s for s in CLOSED_STATUSES)
 
+# 2026-12-29 (issue #2854): when the live price fetch fails the resolver still
+# writes a close - exit_price=entry, pnl 0, exit_reason RESOLVE_FAILED_BREAKEVEN,
+# or RESOLVE_FAILED_MAX_RETRIES at the retry cap (alpha_engine/outcome_resolver.py).
+# Those rows are not trades: they drag every average toward zero and can make a
+# bleeding source (bond_scanner, Sharpe -8.99) look flat. Excluded from each gate
+# window by exit_reason, never by pnl=0 alone, so a genuine flat trade still counts.
+_FAKE_RESOLVE_EXCLUDED = "exit_reason IS NULL OR exit_reason NOT LIKE 'RESOLVE_FAILED%'"
+
 LIVENESS_SQL = """SELECT source_system, DATEDIFF(NOW(), MAX(created_at)) AS days_since_pick
                   FROM trading_picks GROUP BY source_system"""
 
@@ -340,6 +348,7 @@ OPEN_SQL = ("SELECT source_system, COUNT(*) AS open_picks FROM trading_picks "
 DIAGNOSIS_SQL = ("SELECT pnl_pct, closed_at FROM trading_picks "
                  "WHERE source_system=%s AND pnl_pct IS NOT NULL "
                  "AND status IN (" + _CLOSED_IN + ") "
+                 "AND (" + _FAKE_RESOLVE_EXCLUDED + ") "
                  "ORDER BY closed_at DESC LIMIT %s")
 
 # A gate can rest on one old close. These windows answer "when", not "whether".
@@ -363,6 +372,7 @@ STRATEGY_SQL = ("SELECT strategy, COUNT(*) AS n, AVG(pnl_pct) AS avg_pnl_pct, "
                 "FROM (SELECT strategy, pnl_pct FROM trading_picks "
                 "WHERE source_system=%s AND pnl_pct IS NOT NULL "
                 "AND status IN (" + _CLOSED_IN + ") "
+                "AND (" + _FAKE_RESOLVE_EXCLUDED + ") "
                 "ORDER BY closed_at DESC LIMIT %s) AS gate_window "
                 "GROUP BY strategy HAVING COUNT(*) >= %s ORDER BY n DESC")
 
@@ -387,6 +397,7 @@ STATUS_SQL = ("SELECT status, COUNT(*) AS n, AVG(pnl_pct) AS avg_pnl_pct, "
               "FROM (SELECT status, pnl_pct FROM trading_picks "
               "WHERE source_system=%s AND pnl_pct IS NOT NULL "
               "AND status IN (" + _CLOSED_IN + ") "
+              "AND (" + _FAKE_RESOLVE_EXCLUDED + ") "
               "ORDER BY closed_at DESC LIMIT %s) AS gate_window "
               "GROUP BY status ORDER BY n DESC")
 
