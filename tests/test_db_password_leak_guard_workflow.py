@@ -94,6 +94,49 @@ def _git_repo(tmp_path: Path, added_files: dict[str, str]) -> tuple[str, str]:
     return base, git("rev-parse", "HEAD")
 
 
+def _git_repo_moved_base(
+    tmp_path: Path, added_files: dict[str, str]
+) -> tuple[str, str]:
+    """A PR branched before a base-branch edit: base is no longer an ancestor of head.
+
+    Mirrors 2026-12-29: main redacted a legacy password literal in ``old.md`` (#2884)
+    after the PR branched from the pre-redaction commit. A two-dot ``base..head`` diff
+    reports that base-branch edit inverted (the literal reads as *added* by the PR),
+    while the three-dot diff from the merge base sees only ``added_files``.
+    """
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=repo, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    git("init", "-q")
+    git("config", "user.email", "guard@example.test")
+    git("config", "user.name", "guard test")
+    (repo / "old.md").write_text(f"legacy: {PLANTED_PASSWORD}\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "fork point (legacy literal present)")
+    fork = git("rev-parse", "HEAD")
+
+    git("checkout", "-q", "-b", "feature")
+    for name, content in added_files.items():
+        target = repo / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "pr change")
+    head = git("rev-parse", "HEAD")
+
+    git("checkout", "-q", "-b", "main-moved", fork)
+    (repo / "old.md").write_text("legacy: <REDACTED>\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "redact the legacy literal on main")
+    base = git("rev-parse", "HEAD")
+    return base, head
+
+
 def _execute(script: str, repo: Path, base: str, head: str) -> subprocess.CompletedProcess:
     # The workflow body interpolates `${{ ... }}`; substitute the two SHAs.
     body = script.replace("${{ github.event.pull_request.base.sha }}", base)
@@ -195,3 +238,32 @@ def test_preexisting_leak_does_not_trip_the_gate(
     git("commit", "-q", "-m", "change")
     result = _execute(_run_script(workflow), repo, base, git("rev-parse", "HEAD"))
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+# ── merge-base regression (2026-12-29: PR #2888 false fail) ─────────────────
+
+
+def test_moved_base_does_not_report_main_redaction_as_pr_leak(
+    workflow: dict, tmp_path: Path
+) -> None:
+    """A PR branched before main redacted a literal must pass (three-dot diff)."""
+    base, head = _git_repo_moved_base(tmp_path, {"notes/clean.md": "no credentials here\n"})
+    assert subprocess.run(
+        ["git", "merge-base", "--is-ancestor", base, head], cwd=tmp_path / "repo"
+    ).returncode != 0, "fixture must have a base that is not an ancestor of head"
+    result = _execute(_run_script(workflow), tmp_path / "repo", base, head)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "OK - no new hardcoded DB password literals." in result.stdout
+
+
+def test_moved_base_still_catches_a_leak_added_by_the_pr(
+    workflow: dict, tmp_path: Path
+) -> None:
+    """The three-dot diff must still flag a literal the PR itself adds."""
+    base, head = _git_repo_moved_base(
+        tmp_path, {"notes/leak.md": f"connection password: {PLANTED_PASSWORD}\n"}
+    )
+    result = _execute(_run_script(workflow), tmp_path / "repo", base, head)
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert "introduces hardcoded DB password literal" in result.stdout
+    assert PLANTED_PASSWORD not in result.stdout
