@@ -1803,6 +1803,16 @@ jobs:
                   except Exception as e:
                       print(f"  [{label}] Failed {jsf}: {e}")
 
+              # Apache config (same file as findtorontoevents.ca): cache-control
+              # for the payload and the pf_registry.json deny block. 2026-12-29:
+              # this target never uploaded it, so /audit/data/pf_registry.json
+              # was publicly served here (HTTP 200) while findtorontoevents.ca
+              # returned 403.
+              try:
+                  ftp_upload(ftp, "audit_dashboard/.htaccess", "/audit", ".htaccess", label)
+              except Exception as e:
+                  print(f"  [{label}] .htaccess upload failed (non-fatal): {e}")
+
               # Data folder
               ensure_dir(ftp, "data")
               data_dir = Path("audit_dashboard/data")
@@ -1974,6 +1984,16 @@ jobs:
                   upload_research_tree(ftp, f"/{SITE_ROOT}/audit/research/asset_class", label)
               except Exception as e:
                   print(f"  [{label}] research artifact deploy failed (non-fatal): {e}")
+
+              # Apache config (same file as findtorontoevents.ca): cache-control
+              # for the payload and the pf_registry.json deny block. 2026-12-29:
+              # this target never uploaded it, so /audit/data/pf_registry.json
+              # was publicly served here (HTTP 200) while findtorontoevents.ca
+              # returned 403.
+              try:
+                  ftp_upload(ftp, "audit_dashboard/.htaccess", f"/{SITE_ROOT}/audit", ".htaccess", label)
+              except Exception as e:
+                  print(f"  [{label}] .htaccess upload failed (non-fatal): {e}")
 
               # Data folder
               ensure_dir(ftp, "data")
