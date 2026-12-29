@@ -34,7 +34,19 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.11'
-          cache: 'pip'
+          # No `cache: 'pip'` here (2026-12-29). It restores a pip cache shared
+          # with every other workflow on this Python version - 4.88 GB - and
+          # run 52445728854 spent 9m23s of this job's 10-minute cap restoring
+          # it before being cancelled. The narrow cache step below keeps the
+          # pymysql/pandas wheels this job actually needs.
+
+      - name: Cache pip wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-mysql-trading-sync-v1-${{ hashFiles('alpha_engine/requirements.txt') }}
+          restore-keys: |
+            pip-${{ runner.os }}-mysql-trading-sync-v1-
 
       - name: Install dependencies
         # 2026-12-09: pandas was missing. The job installed only pymysql, but
