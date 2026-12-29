@@ -62,5 +62,6 @@ def test_workflow_targets_external_archive_repo():
         encoding="utf-8"
     )
     assert "findtorontoevents_antigravity.ca-archive-2026-05-23" in wf
+    assert "closed_picks_archive" in wf
     assert "tools/sync_closed_picks_archive.py" in wf
     assert "github.event.inputs" in wf or "workflow_dispatch" in wf
