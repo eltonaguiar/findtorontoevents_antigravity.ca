@@ -114,7 +114,14 @@ ACTIONABLE = {"LONG", "SHORT", "BUY", "SELL", "STRONG_BUY", "STRONG_SELL"}
 # tolerance applies (which catches a miscomputed PnL); beyond it only a divergence too
 # large for drift to explain is flagged (which catches a wrong symbol or price scale —
 # the failure class the tight check was silently proxying for).
-_FRESH_MIN = float(os.environ.get("QA_FRESH_MIN", "15"))
+# 2026-12-30: default lowered 15 -> 5 min on observed drift. Run 52815372882
+# validated a 6-min-old snapshot against live quotes and flagged two EQUITY
+# MISMATCH criticals that were ordinary intraday movement, not bad data:
+# PANW published 100.45% vs finnhub 99.23% (1.22pp) and SNOW 29.70 vs 29.11
+# (0.59pp) - both just over the 0.5pp tolerance at 6 min of age. A real
+# miscomputed PnL is visible within the first minutes, so the tight check keeps
+# its value at 5 min while 15 min routinely turned drift into an hourly red.
+_FRESH_MIN = float(os.environ.get("QA_FRESH_MIN", "5"))
 
 # Freshness is asserted, not assumed. A stale picks file silently degrades every
 # comparison into a no-op (or into a drift false-positive), and the gate kept
