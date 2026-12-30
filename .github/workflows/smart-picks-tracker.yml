@@ -24,7 +24,9 @@ env:
 jobs:
   track:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 2026-12-30: raised from 10 - the push step can need up to MAX_TOTAL_SECONDS
+    # below plus the engine run; a job killed by timeout discards the whole run.
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@v7
@@ -65,11 +67,14 @@ jobs:
           fi
 
       - name: Commit and push
+        env:
+          # 2026-12-30: run 52685226409 - a lost push race (another job pushed main first)
+          # made the blobless fetch of origin/main exceed the 360s default budget, so
+          # rebase/merge never started and the run aborted. The repo is huge, so give
+          # the integrate+push loop more room (480) inside the raised job timeout.
+          MAX_TOTAL_SECONDS: '480'
         run: |
           bash .github/scripts/safe_commit_push.sh \
             "Smart picks batch $(date -u '+%Y-%m-%d %H:%M') UTC [skip ci]" \
             alpha_engine/data/smart_picks.json \
             alpha_engine/data/smart_picks_history.json
-
-
-
