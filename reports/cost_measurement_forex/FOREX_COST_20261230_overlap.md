@@ -1,10 +1,10 @@
 # FOREX cost - London/NY overlap measurement (20261230)
 
-**Status: `MEASURED_REPRESENTATIVE`** - generated 2026-12-30T13:50:23.707264+00:00
+**Status: `MEASURED_REPRESENTATIVE`** - generated 2026-12-30T14:02:15.652282+00:00
 
 - **Endpoint:** `https://api.tiingo.com/tiingo/fx/top` via [`tools/fx_cost_sampler.py`](../../tools/fx_cost_sampler.py)
-- **Session check:** weekday Wednesday 13:xx UTC inside 13:00-16:00 UTC -> `LONDON_NY_OVERLAP` (in-window: True)
-- **Sampling:** 31 polls, 20.0s apart, target n>=30 plausible quotes per pair
+- **Session check:** weekday Wednesday 14:xx UTC inside 13:00-16:00 UTC -> `LONDON_NY_OVERLAP` (in-window: True)
+- **Sampling:** 30 polls, 20.0s apart, target n>=30 plausible quotes per pair
 - **Commission:** `COMMISSION_UNKNOWN` - Tiingo top-of-book exposes bid/ask only; a retail commission cannot be determined from this feed and is NOT assumed zero. Round-trip cost here is SPREAD ONLY.
 - **Strategy verdict:** `UNCHANGED_UNKNOWN` - session measured but the strategy re-run did not complete -> no new information
 - **Verdict moves by this tool:** none by default - a blocked run changes no verdict; a measured run may write NOT_INVESTABLE or HUMAN_REVIEW_REQUIRED, never INVESTABLE, and never edits the programme tally
@@ -25,23 +25,23 @@
 
 | pair | n | min | p25 | median | p75 | max | mean | sd | distinct spreads | distinct mids | max identical run | median quote age s | verdict | rule |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| eurusd | 30 | 0.283 | 0.471 | 0.471 | 0.566 | 0.660 | 0.487 | 0.082 | 26 | 25 | 1 | 0.7 | **REPRESENTATIVE** | n=30>= 30, distinct=26, max_run=1, median=0.471bp<=8.0bp, IQR/median=0.200<=0.5 |
-| gbpusd | 31 | 0.472 | 0.629 | 0.708 | 0.786 | 0.865 | 0.692 | 0.089 | 30 | 30 | 1 | 0.7 | **REPRESENTATIVE** | n=31>= 30, distinct=30, max_run=1, median=0.708bp<=8.0bp, IQR/median=0.222<=0.5 |
-| usdjpy | 31 | 0.123 | 0.431 | 0.554 | 0.585 | 0.677 | 0.496 | 0.136 | 24 | 19 | 2 | 0.8 | **REPRESENTATIVE** | n=31>= 30, distinct=24, max_run=2, median=0.554bp<=8.0bp, IQR/median=0.278<=0.5 |
-| audusd | 31 | 0.463 | 0.772 | 0.772 | 0.926 | 1.081 | 0.812 | 0.149 | 30 | 29 | 1 | 0.7 | **REPRESENTATIVE** | n=31>= 30, distinct=30, max_run=1, median=0.772bp<=8.0bp, IQR/median=0.200<=0.5 |
-| usdcad | 31 | 0.554 | 0.624 | 0.693 | 0.762 | 1.040 | 0.702 | 0.102 | 30 | 28 | 2 | 0.6 | **REPRESENTATIVE** | n=31>= 30, distinct=30, max_run=2, median=0.693bp<=8.0bp, IQR/median=0.200<=0.5 |
-| usdchf | 31 | 0.576 | 0.691 | 0.807 | 0.922 | 0.922 | 0.799 | 0.107 | 23 | 20 | 2 | 0.9 | **REPRESENTATIVE** | n=31>= 30, distinct=23, max_run=2, median=0.807bp<=8.0bp, IQR/median=0.286<=0.5 |
-| eurgbp | 31 | 0.120 | 0.719 | 0.839 | 0.959 | 1.199 | 0.800 | 0.274 | 25 | 22 | 4 | 0.6 | **REPRESENTATIVE** | n=31>= 30, distinct=25, max_run=4, median=0.839bp<=8.0bp, IQR/median=0.285<=0.5 |
-| eurjpy | 31 | 0.058 | 0.319 | 0.464 | 0.522 | 0.870 | 0.440 | 0.205 | 31 | 30 | 1 | 0.6 | **REPRESENTATIVE** | n=31>= 30, distinct=31, max_run=1, median=0.464bp<=8.0bp, IQR/median=0.437<=0.5 |
+| eurusd | 30 | 0.188 | 0.377 | 0.377 | 0.377 | 0.565 | 0.377 | 0.078 | 24 | 21 | 1 | 0.5 | **REPRESENTATIVE** | n=30>= 30, distinct=24, max_run=1, median=0.377bp<=8.0bp, IQR/median=0.000<=0.5 |
+| gbpusd | 30 | 0.550 | 0.629 | 0.708 | 0.708 | 0.944 | 0.684 | 0.101 | 28 | 24 | 2 | 0.7 | **REPRESENTATIVE** | n=30>= 30, distinct=28, max_run=2, median=0.708bp<=8.0bp, IQR/median=0.111<=0.5 |
+| usdjpy | 30 | 0.185 | 0.554 | 0.554 | 0.616 | 0.739 | 0.554 | 0.102 | 25 | 23 | 2 | 0.6 | **REPRESENTATIVE** | n=30>= 30, distinct=25, max_run=2, median=0.554bp<=8.0bp, IQR/median=0.111<=0.5 |
+| audusd | 30 | 0.617 | 0.772 | 0.926 | 0.926 | 1.081 | 0.839 | 0.150 | 25 | 21 | 2 | 0.8 | **REPRESENTATIVE** | n=30>= 30, distinct=25, max_run=2, median=0.926bp<=8.0bp, IQR/median=0.167<=0.5 |
+| usdcad | 30 | 0.554 | 0.763 | 0.832 | 0.832 | 0.902 | 0.795 | 0.085 | 27 | 27 | 1 | 0.8 | **REPRESENTATIVE** | n=30>= 30, distinct=27, max_run=1, median=0.832bp<=8.0bp, IQR/median=0.084<=0.5 |
+| usdchf | 30 | 0.692 | 0.807 | 0.807 | 0.922 | 1.037 | 0.861 | 0.094 | 29 | 28 | 2 | 1.1 | **REPRESENTATIVE** | n=30>= 30, distinct=29, max_run=2, median=0.807bp<=8.0bp, IQR/median=0.143<=0.5 |
+| eurgbp | 30 | 0.599 | 0.839 | 0.959 | 1.079 | 1.318 | 0.963 | 0.162 | 25 | 18 | 2 | 0.6 | **REPRESENTATIVE** | n=30>= 30, distinct=25, max_run=2, median=0.959bp<=8.0bp, IQR/median=0.250<=0.5 |
+| eurjpy | 30 | 0.464 | 0.522 | 0.522 | 0.580 | 0.754 | 0.551 | 0.071 | 28 | 27 | 2 | 0.6 | **REPRESENTATIVE** | n=30>= 30, distinct=28, max_run=2, median=0.522bp<=8.0bp, IQR/median=0.111<=0.5 |
 
 ## Aggregate
 
 - verdict counts: `{'REPRESENTATIVE': 8}`
 - representative pairs: 8 / 8 (eurusd, gbpusd, usdjpy, audusd, usdcad, usdchf, eurgbp, eurjpy)
-- **decision cost:** 0.700404 bp - median of per-pair medians over REPRESENTATIVE probe pairs (n=8) - the all-pairs basis, matching the 55-cross traded universe
-- USD-major median-of-medians: 0.70040402863823 bp
-- all representative pairs: median 0.70040402863823 bp, mean 0.6635452615942317 bp, range [0.46424177711809017, 0.8392530647725264] bp
-- all pairs median-of-medians: 0.70040402863823 bp
+- **decision cost:** 0.75725 bp - median of per-pair medians over REPRESENTATIVE probe pairs (n=8) - the all-pairs basis, matching the 55-cross traded universe
+- USD-major median-of-medians: 0.7572495159968337 bp
+- all representative pairs: median 0.7572495159968337 bp, mean 0.7105349871721138 bp, range [0.3769175681616946, 0.9588761970979613] bp
+- all pairs median-of-medians: 0.7572495159968337 bp
 
 ## Chained FX mean-reversion re-run
 
@@ -61,6 +61,6 @@
 
 ## Provenance
 
-- raw samples: `reports/cost_measurement_forex/fx_overlap_samples_20261230T1350Z.json`
+- raw samples: `reports/cost_measurement_forex/fx_overlap_samples_20261230T1402Z.json`
 - does not overwrite: reports/cost_measurement_forex/FOREX_COST_20261122.json, reports/cost_measurement_forex/FOREX_COST_20261122.md, reports/cost_measurement_forex/fx_top_of_book_samples.json, reports/cost_measurement_forex/fx_top_of_book_samples_window2.json
 - kept previous artifact: no
