@@ -182,3 +182,17 @@ def test_continuous_futures_get_a_wider_mismatch_tolerance():
     assert mod.tolerance_for("BTCUSDT", "CRYPTO") == 0.5
     # and the widening must be bounded: a 10pp error still trips
     assert 10.0 > mod.tolerance_for("ZM=F", "COMMODITY")
+
+def test_critical_flag_is_named_in_the_log(monkeypatch, tmp_path, capsys):
+    """2026-12-30: run 52810023079 printed only "EQUITY ... bounds=1" then failed.
+
+    The critical line must name the symbol and the verdict, and the JSON must
+    still carry the flag.
+    """
+    rc, rep = _run(monkeypatch, tmp_path, [
+        _row(symbol="MBS", asset_class="BOND", entry_price=8.295,
+             current_price=58.215, pnl_pct=601.81)])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "CRITICAL" in out and "MBS" in out and "PNL_OUT_OF_BOUNDS" in out
+    assert any(f["symbol"] == "MBS" for f in rep["flags"])
