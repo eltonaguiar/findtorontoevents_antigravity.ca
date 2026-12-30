@@ -37,16 +37,41 @@ def load_picks(path):
     return data.get("picks", data.get("active_picks", []))
 
 
+def _iso_timestamp(raw) -> str:
+    """Convert a trailing " EST" / " EDT" / " UTC" stamp to ISO 8601.
+
+    System F rows carry timestamp_est ("2026-12-18T20:12:50 EST") and no
+    timestamp; audit_trail.recorder.compute_dedup_hash parses with
+    datetime.fromisoformat (Z -> +00:00 only), so " EST" fails and the hash falls
+    back to epoch 0 - every pick with the same symbol/direction/price would share
+    one hash on at_raw_picks' UNIQUE dedup_hash and be silently dropped.
+    """
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    for suffix, offset in ((" UTC", "+00:00"), (" EST", "-05:00"), (" EDT", "-04:00")):
+        if s.endswith(suffix):
+            return s[: -len(suffix)].replace(" ", "T", 1) + offset
+    return s
+
+
 def normalize(p):
+    # 2026-12-30: System F rows (system_f_clawsofdoom/data/active_picks.json) carry
+    # tp_price / sl_price / timestamp_est, never take_profit / stop_loss / timestamp.
+    # Reading only the latter names pushed every System F pick with tp=0, sl=0 and
+    # timestamp "", so every run logged "Battleground_F: 0/10 picks pushed" and the
+    # audit trail has 0 Battleground rows.
     return {
         "symbol": p.get("symbol", ""),
         "direction": p.get("direction", p.get("signal_type", "BUY")),
         "entry_price": p.get("entry_price", 0),
-        "take_profit": p.get("take_profit", 0),
-        "stop_loss": p.get("stop_loss", 0),
+        "take_profit": (p.get("take_profit") or p.get("tp_price") or 0),
+        "stop_loss": (p.get("stop_loss") or p.get("sl_price") or 0),
         "confidence": p.get("confidence", p.get("ml_score", 0.5)),
         "strategy": p.get("strategy", "battleground"),
-        "timestamp": p.get("timestamp", ""),
+        "timestamp": _iso_timestamp(
+            p.get("timestamp") or p.get("timestamp_est") or p.get("entry_time") or ""
+        ),
     }
 
 
