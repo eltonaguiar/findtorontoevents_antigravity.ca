@@ -258,3 +258,66 @@ def test_resolve_creds_falls_back_when_tools_package_absent(monkeypatch):
     monkeypatch.setitem(sys.modules, "tools.db_env", None)
     monkeypatch.setenv("AUDIT_DB_PASS", "env-pw")
     assert audit_push._resolve_mysql_creds()["password"] == "env-pw"
+
+
+def test_push_to_audit_uses_entry_time_for_dedup_timestamp(monkeypatch, tmp_path):
+    """2026-12-30: a QuanEngine signal has entry_time, not timestamp/generated_at.
+
+    Without it the dedup timestamp was "" (epoch 0), so a pick with the same
+    symbol/direction/entry_price as any older row collided on at_raw_picks'
+    UNIQUE dedup_hash and was silently dropped by INSERT IGNORE. Run 52836805262:
+    TAOUSDT 151.91999817 duplicated a 2026-12-16 row and the push recorded 0.
+    """
+    import audit_trail
+
+    captured = []
+    monkeypatch.setattr(audit_trail, "start_run", lambda **kw: "run-fix")
+    monkeypatch.setattr(audit_trail, "finish_run", lambda *a, **k: None)
+    monkeypatch.setattr(audit_trail, "record_event", lambda *a, **k: None)
+    monkeypatch.setattr(
+        audit_trail,
+        "record_raw_pick",
+        lambda source, pick, run_id: captured.append(pick) or "pick-id",
+    )
+    monkeypatch.setattr(audit_push, "LAST_RUN_PATH", str(tmp_path / "last_audit_run.json"))
+
+    sig = {
+        "symbol": "TAOUSDT", "direction": "BUY", "entry_price": 151.91999817,
+        "take_profit": 154.0, "stop_loss": 150.0, "confidence": 0.72,
+        "mode": "SCALP", "entry_time": "2026-12-30T20:53:33.199478",
+    }
+    result = audit_push.push_to_audit([sig])
+    assert result["recorded"] == 1
+    assert captured[0]["timestamp"] == "2026-12-30T20:53:33.199478"
+
+    # The dedup hash must be keyed on the trade time, not the epoch-0 fallback,
+    # and two signals at different times must not collide.
+    h_fixed = audit_trail.compute_dedup_hash("TAOUSDT", "LONG", 151.91999817, captured[0]["timestamp"])
+    h_epoch = audit_trail.compute_dedup_hash("TAOUSDT", "LONG", 151.91999817, "")
+    h_other = audit_trail.compute_dedup_hash("TAOUSDT", "LONG", 151.91999817, "2026-12-16T03:48:00.531189")
+    assert h_fixed != h_epoch
+    assert h_fixed != h_other
+
+
+def test_push_to_audit_explicit_timestamp_still_wins(monkeypatch, tmp_path):
+    import audit_trail
+
+    captured = []
+    monkeypatch.setattr(audit_trail, "start_run", lambda **kw: "run-fix")
+    monkeypatch.setattr(audit_trail, "finish_run", lambda *a, **k: None)
+    monkeypatch.setattr(audit_trail, "record_event", lambda *a, **k: None)
+    monkeypatch.setattr(
+        audit_trail,
+        "record_raw_pick",
+        lambda source, pick, run_id: captured.append(pick) or "pick-id",
+    )
+    monkeypatch.setattr(audit_push, "LAST_RUN_PATH", str(tmp_path / "last_audit_run.json"))
+
+    sig = {
+        "symbol": "ETHUSDT", "direction": "BUY", "entry_price": 1557.05,
+        "take_profit": 1600.0, "stop_loss": 1500.0,
+        "timestamp": "2026-12-30T20:00:00Z",
+        "entry_time": "2026-12-30T20:53:30",
+    }
+    audit_push.push_to_audit([sig])
+    assert captured[0]["timestamp"] == "2026-12-30T20:00:00Z"

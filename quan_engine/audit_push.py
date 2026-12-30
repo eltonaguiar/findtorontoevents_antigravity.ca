@@ -117,7 +117,17 @@ def push_to_audit(signals: list) -> dict:
             "stop_loss": sig.get("sl", sig.get("stop_loss", sig.get("sl_price", 0))),
             "confidence": _conf,
             "strategy": sig.get("strategy", sig.get("mode", "quan_engine")),
-            "timestamp": sig.get("timestamp", sig.get("generated_at", "")),
+            # 2026-12-30: active_signals rows carry entry_time (and created_at),
+            # never timestamp/generated_at, so the timestamp used to fall through to
+            # "" and dedup_hash rounded to epoch 0: symbol|direction|entry_price|0.
+            # That made every pick with the same symbol/direction/price collide with
+            # the first one ever recorded, and INSERT IGNORE in at_raw_picks
+            # (dedup_hash UNIQUE) silently dropped it - run 52836805262 pushed 1
+            # signal, got 0 recorded, and failed MySQL verification; its TAOUSDT
+            # 151.91999817 duplicated a 2026-12-16 row. Using entry_time restores
+            # the intended 5-minute dedup window.
+            "timestamp": (sig.get("timestamp") or sig.get("generated_at")
+                          or sig.get("entry_time") or sig.get("created_at") or ""),
             # Propagate source score; fall back to confidence*100 so the dashboard
             # doesn't treat quan_engine picks as unscored (avoids elite_scorer backfill)
             "score": sig.get("score") or sig.get("elite_score") or round(_conf * 100),
