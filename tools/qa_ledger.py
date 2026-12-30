@@ -254,11 +254,16 @@ def run() -> int:
                               "verdict": "SELF_INCONSISTENT",
                               "detail": f"published {pnl_f:.2f}% vs own prices {own:.2f}%"})
 
-        # 4) PnL reasonability bound
+        # 4) PnL reasonability bound.
+        # 2026-12-30: PANW (EQUITY) reached a real +102.5% winner (entry 263.22 ->
+        # ~531, no split) and the old >100% hard bound failed the hourly gate on it.
+        # A >100% gain is plausible for a real winner, so 100-300% is reported
+        # (counted, not critical) and only >300% stays critical - that is the band
+        # where a bad price, not a winner, is the likely cause (e.g. a bond at 601%).
         if abs(pnl_f) > 100.0:
             c["out_of_bounds"] += 1
             flags.append({"symbol": sym, "asset_class": aclass,
-                          "verdict": "PNL_OUT_OF_BOUNDS",
+                          "verdict": "PNL_OUT_OF_BOUNDS" if abs(pnl_f) > 300.0 else "PNL_ABOVE_100_WARN",
                           "detail": f"|pnl|={pnl_f:.1f}% > 100%"})
 
         # 4b) a FOREX row published from the same feed this ledger validates
