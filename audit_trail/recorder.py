@@ -409,7 +409,14 @@ def record_raw_pick(source_system: str, pick: dict, run_id: str) -> Optional[str
                 return None
 
         return pick_id
-    except Exception:
+    except Exception as e:
+        # 2026-12-30: this used to swallow every error (an IntegrityError from a
+        # duplicate dedup_hash included) with no trace, so the pick vanished and
+        # the caller only saw None.
+        _log.warning(
+            "record_raw_pick failed for %s %s (run %s): %s: %s",
+            source_system, symbol, run_id, type(e).__name__, e,
+        )
         conn.rollback()
         return None
 

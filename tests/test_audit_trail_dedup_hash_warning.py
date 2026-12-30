@@ -43,3 +43,29 @@ def test_distinct_timestamps_still_hash_distinctly():
     b = compute_dedup_hash("BTCUSDT", "LONG", 49938.75, "2026-12-26T03:15:16+00:00")
     z = compute_dedup_hash("BTCUSDT", "LONG", 49938.75, "")
     assert len({a, b, z}) == 3
+
+
+def test_duplicate_dedup_hash_is_logged_not_silent(caplog, monkeypatch):
+    """A UNIQUE violation on dedup_hash must leave a trace, not just return None."""
+    import pathlib
+    import sqlite3
+
+    from audit_trail import recorder
+
+    conn = sqlite3.connect(":memory:")
+    schema = pathlib.Path(recorder.__file__).with_name("schema.sql").read_text()
+    conn.executescript(schema)
+    conn.execute("PRAGMA foreign_keys = OFF")
+    monkeypatch.setattr(recorder, "get_connection", lambda: conn)
+    monkeypatch.setattr(recorder, "_HAS_MYSQL", False)
+    monkeypatch.setattr(recorder, "derive_asset_class", lambda s: "CRYPTO")
+    monkeypatch.setattr(recorder, "_now_iso", lambda: "2026-12-30T22:00:00+00:00")
+
+    pick = {"symbol": "BTCUSDT", "direction": "LONG", "entry_price": 49938.75,
+            "timestamp": "2026-12-26T01:17:59+00:00"}
+    with caplog.at_level(logging.WARNING, logger="audit_trail.recorder"):
+        first = recorder.record_raw_pick("AlphaEngine", pick, "run-1")
+        second = recorder.record_raw_pick("AlphaEngine", pick, "run-1")
+    assert first and second is None
+    assert any("record_raw_pick failed" in r.getMessage()
+               and "IntegrityError" in r.getMessage() for r in caplog.records), caplog.text
