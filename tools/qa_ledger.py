@@ -197,6 +197,7 @@ def run() -> int:
                                      "blank_tp_sl": 0, "demoted_no_tpsl": 0,
                                      "mismatch": 0, "stale_price": 0,
                                      "price_divergence": 0,
+                                     "pnl_divergence": 0,
                                      "out_of_bounds": 0, "self_inconsistent": 0,
                                      "quarantined": 0, "quarantine_leak": 0,
                                      "unverified_source": 0})
@@ -330,13 +331,26 @@ def run() -> int:
                           "detail": (f"published price {cur} vs external {ext_f} "
                                      f"({px_pct:.1f}% apart > {scale}pp, snapshot "
                                      f"{age_txt}) — drift cannot explain this")})
+        elif diff > scale:
+            # 2026-12-30: the stale branch only compared PRICES, so a published
+            # PnL wildly off the live quote while the published current_price
+            # happened to be close passed as stale_price. A diff past the scale
+            # threshold is the same "drift cannot explain this" class as a wrong
+            # price (wrong symbol, wrong scale, wrong PnL), so it stays critical.
+            c["pnl_divergence"] += 1
+            flags.append({"symbol": sym, "asset_class": aclass,
+                          "verdict": "PNL_DIVERGENCE",
+                          "detail": (f"published PnL {pnl_f:.2f}% vs external "
+                                     f"{recomputed:.2f}% (diff {diff:.2f}pp > "
+                                     f"{scale}pp, snapshot {age_txt}) — drift "
+                                     f"cannot explain this")})
         else:
             c["stale_price"] += 1
 
     critical = [f for f in flags if f["verdict"] in
                 ("UNPRICED", "UNVERIFIED_ZERO", "MISMATCH", "PNL_OUT_OF_BOUNDS",
                  "SELF_INCONSISTENT", "QUARANTINE_LEAK", "PRICE_DIVERGENCE",
-                 "STALE_SNAPSHOT")]
+                 "PNL_DIVERGENCE", "STALE_SNAPSHOT")]
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "snapshot_generated_at": d.get("generated_at"),
@@ -356,7 +370,7 @@ def run() -> int:
               f"zero={v['unverified_zero']} blank_tp/sl={v['blank_tp_sl']} "
               f"demoted={v['demoted_no_tpsl']} "
               f"mismatch={v['mismatch']} stale={v['stale_price']} "
-              f"div={v['price_divergence']} "
+              f"div={v['price_divergence']} pnl_div={v['pnl_divergence']} "
               f"bounds={v['out_of_bounds']} "
               f"self={v['self_inconsistent']} quar={v['quarantined']}"
               + (f" samefeed={v['unverified_source']}" if v["unverified_source"] else "")

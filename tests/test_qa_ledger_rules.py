@@ -92,6 +92,24 @@ def test_minutes_old_drift_is_not_a_critical_mismatch(monkeypatch, tmp_path):
     assert rep["by_class"]["EQUITY"]["mismatch"] == 1
 
 
+def test_stale_snapshot_with_wildly_wrong_pnl_stays_critical(monkeypatch, tmp_path):
+    """2026-12-30: past the fresh window the price is checked, so a PnL that
+    contradicts the live quote while the published price matches it passed as
+    stale_price. A diff past the scale threshold is drift the market cannot
+    explain and stays critical as PNL_DIVERGENCE."""
+    row = _row(entry_price=100.0, current_price=150.0, pnl_pct=50.0)
+    rc, rep = _run(monkeypatch, tmp_path, [row], external=(143.75, "ext"), age_min=6)
+    assert rc == 1
+    assert rep["by_class"]["EQUITY"]["pnl_divergence"] == 1
+    assert any(f["verdict"] == "PNL_DIVERGENCE" for f in rep["flags"])
+    # bounded: ordinary stale drift is still not critical
+    row = _row(entry_price=100.0, current_price=101.0, pnl_pct=1.0)
+    rc, rep = _run(monkeypatch, tmp_path, [row], external=(102.0, "ext"), age_min=6)
+    assert rc == 0
+    assert rep["by_class"]["EQUITY"]["pnl_divergence"] == 0
+    assert rep["by_class"]["EQUITY"]["stale_price"] == 1
+
+
 def test_quarantined_row_is_not_unpriced_and_passes(monkeypatch, tmp_path):
     rc, rep = _run(monkeypatch, tmp_path, [
         _row(symbol="MBS", asset_class="BOND", current_price=None, pnl_pct=None,
