@@ -57,6 +57,21 @@ def test_out_of_bounds_is_counted_so_the_summary_reconciles(monkeypatch, tmp_pat
     assert any(f["verdict"] == "PNL_OUT_OF_BOUNDS" for f in rep["flags"])
 
 
+def test_real_winner_above_100pct_is_reported_not_critical(monkeypatch, tmp_path):
+    """2026-12-30: PANW hit a real +102.5% and the old >100% bound failed the gate.
+
+    A >100% gain is plausible for a real winner: it must still be counted (so the
+    summary reconciles) but must not be critical. >300% stays critical.
+    """
+    rc, rep = _run(monkeypatch, tmp_path, [
+        _row(symbol="PANW", entry_price=263.22, current_price=533.05, pnl_pct=102.51)])
+    assert rc == 0
+    eq = rep["by_class"]["EQUITY"]
+    assert eq["out_of_bounds"] == 1
+    assert rep["flag_counts"]["critical"] == 0
+    assert any(f["verdict"] == "PNL_ABOVE_100_WARN" for f in rep["flags"])
+
+
 def test_quarantined_row_is_not_unpriced_and_passes(monkeypatch, tmp_path):
     rc, rep = _run(monkeypatch, tmp_path, [
         _row(symbol="MBS", asset_class="BOND", current_price=None, pnl_pct=None,
