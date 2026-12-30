@@ -140,6 +140,10 @@ SCALE_DIVERGENCE_PP = {"CRYPTO": 10.0}
 _DEFAULT_SCALE_DIVERGENCE_PP = 5.0
 
 
+# Cap on the per-flag critical lines printed to the run log (the JSON keeps all).
+_MAX_CRITICAL_LINES = 25
+
+
 def _snapshot_age_minutes(d: dict):
     """Age of the published snapshot in minutes, or None when unknown."""
     ts = d.get("generated_at")
@@ -375,6 +379,12 @@ def run() -> int:
               f"self={v['self_inconsistent']} quar={v['quarantined']}"
               + (f" samefeed={v['unverified_source']}" if v["unverified_source"] else "")
               + (f" LEAK={v['quarantine_leak']}" if v["quarantine_leak"] else ""))
+    # 2026-12-30: the class line only shows bounds=1 - name the pick and the
+    # verdict so the red can be read from the log without the artifact.
+    for f in critical[:_MAX_CRITICAL_LINES]:
+        print(f"  CRITICAL {f['asset_class']:16} {f['symbol']}: {f['verdict']} - {f.get('detail', '')}")
+    if len(critical) > _MAX_CRITICAL_LINES:
+        print(f"  ... and {len(critical) - _MAX_CRITICAL_LINES} more critical flags in {OUT_JSON}")
     return 1 if critical else 0
 
 
