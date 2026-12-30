@@ -85,6 +85,13 @@ def compute_dedup_hash(symbol: str, direction: str, entry_price: float,
         ts = dt.datetime.fromisoformat(str(signal_ts).replace("Z", "+00:00"))
         epoch_rounded = int(ts.timestamp() / 300) * 300
     except (ValueError, TypeError):
+        # 2026-12-30: keep the hash (changing it would rewrite dedup identity) but
+        # stop it being silent - an epoch-0 hash ignores trade time and can be
+        # swallowed by at_raw_picks' UNIQUE dedup_hash under INSERT IGNORE.
+        _log.warning(
+            "dedup hash: unparseable timestamp %r for %s %s - hashing at epoch 0",
+            signal_ts, symbol, direction,
+        )
         epoch_rounded = 0
     raw = f"{symbol}|{direction}|{entry_price:.8f}|{epoch_rounded}"
     return hashlib.sha256(raw.encode()).hexdigest()
