@@ -310,12 +310,18 @@ jobs:
         run: |
           echo " Verifying deployments..."
 
+          # 2026-12-29: run 52591106620 died with exit 28 on the JSON endpoint.
+          # This loop is report-only, but the bare `curl` had no timeout and the
+          # step runs under `bash -e`, so one hanging URL failed the whole job.
+          # Bound every request and keep a curl failure as a reported status.
           for url in \
             "https://torontoevent.net/kimi-claw/" \
             "https://torontoevent.net/riseoftheclaw.html" \
             "https://torontoevent.net/updates/" \
             "https://torontoevent.net/riseoftheclaw/data/live_competition.json"; do
-            status=$(curl -o /dev/null -s -w "%{http_code}" "$url")
+            status=$(curl -o /dev/null -s -w "%{http_code}" \
+              --connect-timeout 10 --max-time 20 --retry 2 --retry-delay 2 \
+              "$url") || status="curl-exit-$?"
             if [ "$status" = "200" ]; then
               echo "   $url ($status)"
             else
@@ -337,4 +343,3 @@ jobs:
           echo "### Data" >> $GITHUB_STEP_SUMMARY
           echo "- [Live Competition JSON](https://torontoevent.net/riseoftheclaw/data/live_competition.json)" >> $GITHUB_STEP_SUMMARY
           echo "- [Active Picks JSON](https://torontoevent.net/riseoftheclaw/data/active_picks.json)" >> $GITHUB_STEP_SUMMARY
-
