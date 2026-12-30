@@ -1,48 +1,51 @@
 {
-  "generated_at": "2026-12-30T13:18:31.511735+00:00",
+  "generated_at": "2026-12-30T13:48:37.680746+00:00",
   "metrics": {
-    "total_non_crypto": 34,
-    "flagged_count": 7,
-    "pass_count": 27,
-    "pass_rate": 79.4,
-    "avg_confidence": 0.717,
-    "avg_risk_reward": 3.05,
+    "total_non_crypto": 78,
+    "flagged_count": 9,
+    "pass_count": 72,
+    "pass_rate": 92.3,
+    "avg_confidence": 0.677,
+    "avg_risk_reward": 2.64,
     "direction_balance": {
-      "long": 24,
-      "short": 10,
-      "ratio": "24L/10S",
-      "pct_long": 70.6
+      "long": 57,
+      "short": 15,
+      "ratio": "57L/15S",
+      "pct_long": 73.1
     },
     "freshness_hours": 0.0,
     "coverage": {
-      "equity": 15,
-      "forex": 7,
-      "commodity": 12
+      "equity": 25,
+      "futures": 6,
+      "etf": 11,
+      "forex": 11,
+      "bond": 10,
+      "commodity": 15
     }
   },
   "flagged_picks": [
     {
-      "id": "multi_asset_forex_zscore_200d_fade::EURUSD=X::2026-12-30_1317",
+      "id": "v1::fallback::EURUSD=X|LONG|fx_cot_extremes|2026-12-30T13:21:41|FOREX",
+      "symbol": "EURUSD=X",
+      "category": "forex",
+      "strategy": "fx_cot_extremes",
+      "direction": "LONG",
+      "issues": [
+        "TP distance 8.1% exceeds forex max 5.0%"
+      ]
+    },
+    {
+      "id": "multi_asset_forex_zscore_200d_fade::EURUSD=X::2026-12-30_1347",
       "symbol": "EURUSD=X",
       "category": "forex",
       "strategy": "forex_zscore_200d_fade",
       "direction": "LONG",
       "issues": [
-        "TP distance 7.4% exceeds forex max 5.0%"
+        "TP distance 7.3% exceeds forex max 5.0%"
       ]
     },
     {
-      "id": "multi_asset_forex_zscore_200d_fade::USDCHF=X::2026-12-30_1317",
-      "symbol": "USDCHF=X",
-      "category": "forex",
-      "strategy": "forex_zscore_200d_fade",
-      "direction": "SHORT",
-      "issues": [
-        "TP distance 6.4% exceeds forex max 5.0%"
-      ]
-    },
-    {
-      "id": "multi_asset_forex_zscore_200d_fade::EURJPY=X::2026-12-30_1317",
+      "id": "multi_asset_forex_zscore_200d_fade::EURJPY=X::2026-12-30_1347",
       "symbol": "EURJPY=X",
       "category": "forex",
       "strategy": "forex_zscore_200d_fade",
@@ -52,19 +55,30 @@
       ]
     },
     {
-      "id": "multi_asset_cot_positioning::SI=F::2026-12-30_1317",
-      "symbol": "SI=F",
+      "id": "unknown",
+      "symbol": "TLT",
+      "category": "bond",
+      "strategy": "bond_ust_tsmom",
+      "direction": "?",
+      "issues": [
+        "LONG but TP (77.922) <= entry (79.45)",
+        "LONG but SL (80.1835) >= entry (79.45)"
+      ]
+    },
+    {
+      "id": "multi_asset_cot_positioning::GC=F::2026-12-30_1347",
+      "symbol": "GC=F",
       "category": "commodity",
       "strategy": "cot_positioning",
       "direction": "LONG",
       "issues": [
-        "TP distance 20.1% exceeds commodity max 15.0%",
-        "SL distance 15.1% exceeds commodity max 10.0%"
+        "TP distance 19.0% exceeds commodity max 15.0%",
+        "SL distance 14.3% exceeds commodity max 10.0%"
       ]
     },
     {
-      "id": "multi_asset_cot_positioning::ZC=F::2026-12-30_1317",
-      "symbol": "ZC=F",
+      "id": "multi_asset_cot_positioning::NG=F::2026-12-30_1347",
+      "symbol": "NG=F",
       "category": "commodity",
       "strategy": "cot_positioning",
       "direction": "LONG",
@@ -74,26 +88,37 @@
       ]
     },
     {
-      "id": "multi_asset_cot_positioning::NG=F::2026-12-30_1317",
-      "symbol": "NG=F",
-      "category": "commodity",
-      "strategy": "cot_positioning",
-      "direction": "LONG",
+      "id": "unknown",
+      "symbol": "EMB",
+      "category": "bond",
+      "strategy": "bond_yield_momentum",
+      "direction": "?",
       "issues": [
-        "TP distance 17.8% exceeds commodity max 15.0%",
-        "SL distance 13.4% exceeds commodity max 10.0%"
+        "LONG but TP (88.9224) <= entry (89.7)",
+        "LONG but SL (90.0733) >= entry (89.7)"
       ]
     },
     {
-      "id": "multi_asset_futures_bb_mean_reversion::NG=F::2026-12-30_1317",
+      "id": "unknown",
+      "symbol": "MUB",
+      "category": "bond",
+      "strategy": "bond_yield_momentum",
+      "direction": "?",
+      "issues": [
+        "LONG but TP (101.2501) <= entry (102.37)",
+        "LONG but SL (102.9075) >= entry (102.37)"
+      ]
+    },
+    {
+      "id": "multi_asset_futures_bb_mean_reversion::NG=F::2026-12-30_1347",
       "symbol": "NG=F",
       "category": "commodity",
       "strategy": "futures_bb_mean_reversion",
       "direction": "LONG",
       "issues": [
         "confidence 0.08 < 0.50 minimum",
-        "TP distance 28.4% exceeds commodity max 15.0%",
-        "SL distance 17.8% exceeds commodity max 10.0%"
+        "TP distance 29.6% exceeds commodity max 15.0%",
+        "SL distance 18.0% exceeds commodity max 10.0%"
       ]
     }
   ],
@@ -125,7 +150,7 @@
   },
   "multi_asset_mirror": {
     "path": "/home/runner/work/findtorontoevents_antigravity.ca/findtorontoevents_antigravity.ca/multi_asset/data/active_picks.json",
-    "total_picks": 19,
+    "total_picks": 17,
     "commodity_class_count": 11
   }
 }
