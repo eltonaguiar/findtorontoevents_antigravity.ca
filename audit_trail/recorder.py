@@ -85,6 +85,13 @@ def compute_dedup_hash(symbol: str, direction: str, entry_price: float,
         ts = dt.datetime.fromisoformat(str(signal_ts).replace("Z", "+00:00"))
         epoch_rounded = int(ts.timestamp() / 300) * 300
     except (ValueError, TypeError):
+        # 2026-12-30: keep the hash (changing it would rewrite dedup identity) but
+        # stop it being silent - an epoch-0 hash ignores trade time and can be
+        # swallowed by at_raw_picks' UNIQUE dedup_hash under INSERT IGNORE.
+        _log.warning(
+            "dedup hash: unparseable timestamp %r for %s %s - hashing at epoch 0",
+            signal_ts, symbol, direction,
+        )
         epoch_rounded = 0
     raw = f"{symbol}|{direction}|{entry_price:.8f}|{epoch_rounded}"
     return hashlib.sha256(raw.encode()).hexdigest()
@@ -402,7 +409,14 @@ def record_raw_pick(source_system: str, pick: dict, run_id: str) -> Optional[str
                 return None
 
         return pick_id
-    except Exception:
+    except Exception as e:
+        # 2026-12-30: this used to swallow every error (an IntegrityError from a
+        # duplicate dedup_hash included) with no trace, so the pick vanished and
+        # the caller only saw None.
+        _log.warning(
+            "record_raw_pick failed for %s %s (run %s): %s: %s",
+            source_system, symbol, run_id, type(e).__name__, e,
+        )
         conn.rollback()
         return None
 
