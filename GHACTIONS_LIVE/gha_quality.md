@@ -33,7 +33,7 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Statistical Rigor Validation - Thousands of Signals | 90 |
+| Secret rotation check (declared expiry) | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
