@@ -1,0 +1,126 @@
+{"job": "0_daily-snapshot.txt", "line": "﻿2026-12-31T22:10:59.2323417Z Current runner version: '2.338.2'"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2354109Z ##[group]Runner Image Provisioner"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2355044Z Hosted Compute Agent"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2355805Z Version: 20261216.650"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2356481Z Commit: 986ba954cf47196e0e30b8eb79190c7831863610"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2357235Z Build Date: 2026-12-16T19:58:31Z"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2358351Z Worker ID: {ae660e51-4149-4ae0-bda1-95b5ed015c3b}"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2359150Z Region: northcentralus"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2359858Z Cloud: Azure"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2360438Z ##[endgroup]"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2361874Z ##[group]Operating System"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2362638Z Ubuntu"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2363212Z 26.04.1"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2363844Z LTS"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2364458Z ##[endgroup]"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2365067Z ##[group]Runner Image"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2365772Z Image: ubuntu-26.04"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2366381Z Version: 20261220.41.1"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2367943Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261220.41/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2369478Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261220.41"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2370557Z ##[endgroup]"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2371751Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2374015Z Contents: read"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2374653Z Metadata: read"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2375330Z ##[endgroup]"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2377495Z Secret source: Actions"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2378944Z Cache mode: write"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.2379746Z Prepare workflow directory"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.3073415Z Prepare all required actions"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.3183009Z Complete job name: daily-snapshot"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4152968Z ##[group]Run echo \"=== Daily Picks Snapshot ===\""}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4153957Z \u001b[36;1mecho \"=== Daily Picks Snapshot ===\"\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4155513Z \u001b[36;1mRESULT=$(curl -s --max-time 30 \"https://findtorontoevents.ca/live-monitor/api/daily_picks.php?action=all&snapshot=1&key=<redacted>\")\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4157036Z \u001b[36;1mecho \"$RESULT\" | python3 -c \"\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4157987Z \u001b[36;1mimport sys, json\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4158649Z \u001b[36;1md = json.load(sys.stdin)\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4159304Z \u001b[36;1mif d.get('ok'):\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4160183Z \u001b[36;1m    print(f'Snapshot time: {d.get(\\\"snapshot_time\\\",\\\"?\\\")}')\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4161205Z \u001b[36;1m    print(f'Crypto picks: {d.get(\\\"crypto_count\\\",0)}')\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4162152Z \u001b[36;1m    print(f'Forex picks:  {d.get(\\\"forex_count\\\",0)}')\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4163070Z \u001b[36;1m    print(f'Stock picks:  {d.get(\\\"stock_count\\\",0)}')\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4164120Z \u001b[36;1m    print(f'Total:        {d.get(\\\"total\\\",0)}')\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4164949Z \u001b[36;1m    print(f'Wins (7d):    {d.get(\\\"wins_7d\\\",0)}')\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4165697Z \u001b[36;1m    if not d.get('total'):\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4166799Z \u001b[36;1m        print('::error::Snapshot is empty (total == 0) - upstream daily_picks.php returned no picks')\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4167935Z \u001b[36;1m        sys.exit(1)\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4168650Z \u001b[36;1melse:\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4169414Z \u001b[36;1m    print(f'::error::Snapshot failed: {d.get(\\\"error\\\",\\\"unknown\\\")}')\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4170270Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4171243Z \u001b[36;1m\" || { echo \"::error::Daily picks snapshot failed or empty. Raw: $RESULT\"; exit 1; }\u001b[0m"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4813799Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4814805Z env:"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4815785Z   SM_ADMIN_KEY: ***"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.4816456Z ##[endgroup]"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.5114301Z === Daily Picks Snapshot ==="}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.6376137Z ##[error]Snapshot failed: Database connection failed"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.6389407Z ##[error]Daily picks snapshot failed or empty. Raw: {\"ok\":false,\"error\":\"Database connection failed\",\"error_code\":1045}"}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.6401074Z ##[error]Process completed with exit code 1."}
+{"job": "0_daily-snapshot.txt", "line": "2026-12-31T22:10:59.6580110Z Cleaning up orphan processes"}
+{"job": "daily-snapshot", "line": "﻿2026-12-31T22:10:59.2322322Z Current runner version: '2.338.2'"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2354083Z ##[group]Runner Image Provisioner"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2355040Z Hosted Compute Agent"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2355800Z Version: 20261216.650"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2356474Z Commit: 986ba954cf47196e0e30b8eb79190c7831863610"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2357231Z Build Date: 2026-12-16T19:58:31Z"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2358342Z Worker ID: {ae660e51-4149-4ae0-bda1-95b5ed015c3b}"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2359104Z Region: northcentralus"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2359853Z Cloud: Azure"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2360434Z ##[endgroup]"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2361867Z ##[group]Operating System"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2362630Z Ubuntu"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2363209Z 26.04.1"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2363840Z LTS"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2364453Z ##[endgroup]"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2365063Z ##[group]Runner Image"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2365766Z Image: ubuntu-26.04"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2366377Z Version: 20261220.41.1"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2367720Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261220.41/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2369473Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261220.41"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2370551Z ##[endgroup]"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2371745Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2373992Z Contents: read"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2374646Z Metadata: read"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2375325Z ##[endgroup]"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2377478Z Secret source: Actions"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2378934Z Cache mode: write"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.2379740Z Prepare workflow directory"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.3073359Z Prepare all required actions"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.3182977Z Complete job name: daily-snapshot"}
+{"job": "daily-snapshot", "line": "﻿2026-12-31T22:10:59.4152936Z ##[group]Run echo \"=== Daily Picks Snapshot ===\""}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4153952Z \u001b[36;1mecho \"=== Daily Picks Snapshot ===\"\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4155505Z \u001b[36;1mRESULT=$(curl -s --max-time 30 \"https://findtorontoevents.ca/live-monitor/api/daily_picks.php?action=all&snapshot=1&key=<redacted>\")\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4157029Z \u001b[36;1mecho \"$RESULT\" | python3 -c \"\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4157979Z \u001b[36;1mimport sys, json\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4158642Z \u001b[36;1md = json.load(sys.stdin)\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4159301Z \u001b[36;1mif d.get('ok'):\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4160177Z \u001b[36;1m    print(f'Snapshot time: {d.get(\\\"snapshot_time\\\",\\\"?\\\")}')\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4161199Z \u001b[36;1m    print(f'Crypto picks: {d.get(\\\"crypto_count\\\",0)}')\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4162146Z \u001b[36;1m    print(f'Forex picks:  {d.get(\\\"forex_count\\\",0)}')\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4163065Z \u001b[36;1m    print(f'Stock picks:  {d.get(\\\"stock_count\\\",0)}')\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4163905Z \u001b[36;1m    print(f'Total:        {d.get(\\\"total\\\",0)}')\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4164945Z \u001b[36;1m    print(f'Wins (7d):    {d.get(\\\"wins_7d\\\",0)}')\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4165695Z \u001b[36;1m    if not d.get('total'):\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4166794Z \u001b[36;1m        print('::error::Snapshot is empty (total == 0) - upstream daily_picks.php returned no picks')\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4167928Z \u001b[36;1m        sys.exit(1)\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4168643Z \u001b[36;1melse:\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4169409Z \u001b[36;1m    print(f'::error::Snapshot failed: {d.get(\\\"error\\\",\\\"unknown\\\")}')\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4170264Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4171235Z \u001b[36;1m\" || { echo \"::error::Daily picks snapshot failed or empty. Raw: $RESULT\"; exit 1; }\u001b[0m"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4813753Z shell: /usr/bin/bash -e {0}"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4814796Z env:"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4815779Z   SM_ADMIN_KEY: ***"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.4816449Z ##[endgroup]"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.5114242Z === Daily Picks Snapshot ==="}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.6375984Z ##[error]Snapshot failed: Database connection failed"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.6389381Z ##[error]Daily picks snapshot failed or empty. Raw: {\"ok\":false,\"error\":\"Database connection failed\",\"error_code\":1045}"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:59.6401049Z ##[error]Process completed with exit code 1."}
+{"job": "daily-snapshot", "line": "﻿2026-12-31T22:10:59.6580084Z Cleaning up orphan processes"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:57.0830000Z Evaluating daily-snapshot.if"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:57.0830000Z Evaluating: success()"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:57.0830000Z Result: true"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:57.0860000Z Requested labels: ubuntu-latest"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:57.0860000Z Job defined at: eltonaguiar/findtorontoevents_antigravity.ca/.github/workflows/daily-p<redacted>"}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:57.0860000Z Waiting for a runner to pick up this job..."}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:57.3940000Z Job is waiting for a hosted runner to come online."}
+{"job": "daily-snapshot", "line": "2026-12-31T22:10:57.3970000Z Job is about to start running on the hosted runner: GitHub Actions 1001330149"}
