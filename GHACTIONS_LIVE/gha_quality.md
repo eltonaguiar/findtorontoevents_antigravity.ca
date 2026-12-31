@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 437 (parse errors: 0)
-- aggregate score: 99.1/100
+- aggregate score: 98.3/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -18,7 +18,7 @@
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 16 |
-| Q10 | dead-schedule | P2 | 27 |
+| Q10 | dead-schedule | P2 | 28 |
 | Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
@@ -31,21 +31,21 @@ _None._
 
 | Workflow | Score |
 |---|---|
+| Spike Scanner | 81 |
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Audit Impact Tracker | 91 |
-| Claude Code Gainer ML Tracker | 91 |
-| Cross-System Signal Aggregator | 91 |
-| Hourly Master Picks to Discord | 91 |
-| Prediction Market Agents | 91 |
-| Spike Scanner | 91 |
-| AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
-| ALPHA ENGINE - ETF Emitter | 94 |
-| ALPHA ENGINE Gainer Capture (15min) | 94 |
-| Commodities Agent | 94 |
-| Deploy Vetted Master-Picks | 94 |
-| KIMI Goldmine Data Collection | 94 |
-| Master Automation Scheduler | 94 |
+| Unified Audit Dashboard | 87 |
+| Deploy Health Watchdog | 87 |
+| Honest Kill Switch | 87 |
+| Model Picks Emission (finpredict-v4 tactical allocation) | 87 |
+| QUAN ENGINE - Live Autonomous Scanner | 87 |
+| Sign-Coherence Gate | 87 |
+| Sports CLV Closing Capture | 87 |
+| ALPHA ENGINE - Live Autonomous Scanner | 90 |
+| Backfill Missing Audit Trail Sources | 90 |
+| Check Streamer Live Status | 90 |
+| crypto-ohlcv refresh | 90 |
+| Daily Top-Picks Filter | 90 |
 
 ## Advisory findings (P2)
 
