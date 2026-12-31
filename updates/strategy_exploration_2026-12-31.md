@@ -1,4 +1,4 @@
-# Strategy Exploration Run — 2026-12-31T00:33:19.113496+00:00
+# Strategy Exploration Run — 2026-12-31T01:25:27.763302+00:00
 
 ## 1. Refreshing cached data
 --- yfinance refresh ---
@@ -79,17 +79,29 @@ except Exception as _e:
 
 class panel added from map: FUTURES -> ES_F_1d.csv
   class panel added from map: PENNY -> IWC_1d.csv
+  SPY: repaired null close on 2026-12-30 -> 729.609985 (last intraday close of that day)
   SPY: 8538 rows
+  QQQ: repaired null close on 2026-12-30 -> 669.549988 (last intraday close of that day)
   QQQ: 6996 rows
+  IWM: repaired null close on 2026-12-30 -> 262.429993 (last intraday close of that day)
   IWM: 6688 rows
+  GLD: repaired null close on 2026-12-30 -> 322.23999 (last intraday close of that day)
   GLD: 5563 rows
+  TLT: repaired null close on 2026-12-30 -> 79.169998 (last intraday close of that day)
   TLT: 6145 rows
+  HYG: repaired null close on 2026-12-30 -> 76.089996 (last intraday close of that day)
   HYG: 4963 rows
+  LQD: repaired null close on 2026-12-30 -> 102.690002 (last intraday close of that day)
   LQD: 6145 rows
+  IEF: repaired null close on 2026-12-30 -> 90.550003 (last intraday close of that day)
   IEF: 6145 rows
+  SHY: repaired null close on 2026-12-30 -> 81.165001 (last intraday close of that day)
   SHY: 6145 rows
+  AAPL: repaired null close on 2026-12-30 -> 339.809998 (last intraday close of that day)
   AAPL: 11605 rows
+  MSFT: repaired null close on 2026-12-30 -> 461.76001 (last intraday close of that day)
   MSFT: 10279 rows
+  NVDA: repaired null close on 2026-12-30 -> 136.574997 (last intraday close of that day)
   NVDA: 7028 rows
   EURUSD=X: 5989 rows
   GBPUSD=X: 6001 rows
@@ -106,9 +118,11 @@ class panel added from map: FUTURES -> ES_F_1d.csv
   SI_F: 6610 rows
   VIX: 9320 rows
   VIX3M: 5147 rows
+  VXX: repaired null close on 2026-12-30 -> 18.23 (last intraday close of that day)
   VXX: 2245 rows
   SPX: 24850 rows
   ES_F: 6636 rows
+  IWC: repaired null close on 2026-12-30 -> 161.860001 (last intraday close of that day)
   IWC: 5377 rows
   panel basis: price_only_close (auto_adjust=False) -> data/cache/hub_scan/PANEL_BASIS.json
 OK (exit 0)
@@ -160,9 +174,9 @@ TIMEOUT after 60s
 $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/registry_measure.py
   FX-10  FOREX     n=1654 mean=  -0.0384 t= -1.83 pf= 0.89 wr= 48.1
   CM-03  COMMODITY n=  27 mean=  16.8104 t=  3.06 pf= 3.89 wr= 66.7
-  CM-05  COMMODITY n= 171 mean=   1.7891 t=  3.22 pf= 1.87 wr= 57.3
+  CM-05  COMMODITY n= 171 mean=    1.786 t=  3.21 pf= 1.87 wr= 57.3
   CM-07  COMMODITY n=  83 mean=   0.9352 t=  1.09 pf= 1.41 wr= 50.6
-  CM-09  COMMODITY n= 168 mean=   1.2514 t=  0.78 pf= 1.38 wr= 50.6
+  CM-09  COMMODITY n= 168 mean=   1.2477 t=  0.78 pf= 1.38 wr= 50.6
   CM-12  COMMODITY n= 602 mean=  -0.5407 t= -1.09 pf= 0.68 wr= 46.7
   BD-01  BOND      n= 118 mean=     -0.1 t= -0.26 pf= 0.89 wr= 20.3
   BD-03  BOND      n= 118 mean=  -0.3535 t=  -1.9 pf= 0.61 wr= 44.9
@@ -199,9 +213,9 @@ OK (exit 0)
 --- strategy_explorer.py ---
 $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/strategy_explorer.py
 minervini_trend_template   COMMODITY    860   +0.703   +0.295   -0.085   0.346   True WEAK        
-engulfing_bull             EQUITY      1024   +0.438   +0.109   -0.170   0.337   True WEAK        
+engulfing_bull             EQUITY      1024   +0.438   +0.109   -0.170   0.336   True WEAK        
 cci_extreme                ETF          571   +0.386   +0.180   -0.080   0.331   True WEAK        
-dual_momentum_12_1         COMMODITY    980   +0.824   +0.295   -0.120    0.28   True WEAK        
+dual_momentum_12_1         COMMODITY    980   +0.824   +0.296   -0.120    0.28   True WEAK        
 connors_rsi2_uptrend       ETF         2085   +0.126   +0.031   -0.080   0.273   True WEAK        
 
 Best hub row per class (gates passed):
@@ -357,7 +371,7 @@ WORST OFFENDERS (top 10: DRIFT by gap, then NO_LEDGER by claim size, then SUBSET
 t basis of the published t: {"clustered": 73, "None": 123, "both": 97, "iid": 3}
 rows whose t_source label disagrees with the basis that reproduced it: 2
 DRIFT rows whose clustered stats are unreproducible because the ledger has no dates: 6
-refreshed manifest snapshot: hub_json 43d7e970ed876f12, trade_log 6504929b5d315281
+refreshed manifest snapshot: hub_json 83ea14c80d1a75a1, trade_log 31080c5fd565ba8f
 
 CANARY FAILED: 38 DRIFT + 0 NO_LEDGER rows do not reconcile with the hub's own ledger
 FAILED (exit 2)
@@ -431,7 +445,7 @@ Class performance:
   EQUITY     n=13180 mean=  1.2788 t= 10.72
   ETF        n=16053 mean=  0.6522 t=  9.14
   FOREX      n=19498 mean= -0.0164 t= -0.58
-  COMMODITY  n= 4245 mean=  0.5931 t=  2.12
+  COMMODITY  n= 4245 mean=  0.5928 t=  2.12
   BOND       n= 5978 mean=  0.0538 t=   1.5
   FUTURES    n=24256 mean=  0.0854 t=  2.51
   PENNY      n= 4165 mean=  0.5631 t=  2.78
@@ -439,7 +453,7 @@ Class performance:
   OPTIONS    n= 1235 mean=  0.2087 t=  0.81
 
 ### Data incident — panel freshness (not an off-by-one)
-verdict: REGRESSION  |  previous: git:HEAD (2026-12-30T12:46:29.234044+00:00)  |  current: 2026-12-31T00:56:04.586955+00:00
+verdict: REGRESSION  |  previous: git:HEAD (2026-12-30T12:46:29.234044+00:00)  |  current: 2026-12-31T01:42:11.106031+00:00
 3 closed trade(s) lost, 0 re-dated backwards, 10 re-dated forwards (panel advanced)
   lost by row: FU-01 x3
   FU-01 CL=F: latest exit 2026-12-30 -> 2026-12-28 (symbol, n 3267 -> 3266)
@@ -449,6 +463,6 @@ verdict: REGRESSION  |  previous: git:HEAD (2026-12-30T12:46:29.234044+00:00)  |
   LOST      FU-01 GC=F 2026-12-30..2026-12-30 TIME x1
   LOST      FU-01 HG=F 2026-12-30..2026-12-30 TIME x1
 
---- Run complete at 2026-12-31T00:57:01.171216+00:00 ---
+--- Run complete at 2026-12-31T01:42:49.966214+00:00 ---
 
 **RUN FAILED — panel freshness: a row's latest exit moved backwards. This regen must not be published as a fresh hub; see docs/strategy_hub/panel_freshness.json and the section above.**
