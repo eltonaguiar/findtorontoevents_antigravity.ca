@@ -1,0 +1,399 @@
+{"job": "0_live-refresh.txt", "line": "﻿2026-12-31T14:45:50.6795910Z Current runner version: '2.338.2'"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6816374Z ##[group]Runner Image Provisioner"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6817141Z Hosted Compute Agent"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6817637Z Version: 20261207.648"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6818156Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6818855Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6819455Z Worker ID: {8fcdd2e4-bb81-46d7-b269-e59c99b022fc}"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6820135Z Region: westus3"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6820665Z Cloud: Azure"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6821243Z ##[endgroup]"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6822455Z ##[group]Operating System"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6822985Z Ubuntu"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6823472Z 26.04.1"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6823952Z LTS"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6824383Z ##[endgroup]"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6824921Z ##[group]Runner Image"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6825433Z Image: ubuntu-26.04"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6825941Z Version: 20261214.36.1"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6826999Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6828313Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6829102Z ##[endgroup]"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6830061Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6831777Z Contents: read"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6832662Z Metadata: read"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6833134Z ##[endgroup]"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6834802Z Secret source: Actions"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6835662Z Cache mode: write"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.6836248Z Prepare workflow directory"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.7279925Z Prepare all required actions"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.7350029Z Complete job name: live-refresh"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8311372Z ##[group]Run set -euo pipefail"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8312506Z \u001b[36;1mset -euo pipefail\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8313510Z \u001b[36;1mecho \"=== Fetching live prices (crypto + forex + stocks) ===\"\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8315241Z \u001b[36;1mBODY=$(curl -sS --max-time 45 --retry 2 --retry-delay 10 --retry-all-errors --fail-with-body \\\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8317075Z \u001b[36;1m  \"https://findtorontoevents.ca/live-monitor/api/live_prices.php?action=fetch&key=<redacted>\") || {\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8319155Z \u001b[36;1m    echo \"::error title=live-monitor-unreachable::live_prices.php did not answer - the monitor cannot price the book\"\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8320653Z \u001b[36;1m    exit 1\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8397885Z \u001b[36;1m  }\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8398688Z \u001b[36;1mprintf '%s' \"$BODY\" | python3 -c '\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8399445Z \u001b[36;1mimport json, sys\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8400043Z \u001b[36;1mtry:\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8400600Z \u001b[36;1m    d = json.load(sys.stdin)\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8401554Z \u001b[36;1mexcept Exception as exc:\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8402611Z \u001b[36;1m    print(\"::error title=live-monitor-bad-p<redacted> was not JSON: %s\" % exc)\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8403668Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8404274Z \u001b[36;1mif not d.get(\"ok\"):\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8405160Z \u001b[36;1m    print(\"::error title=price-fetch-failed::%s\" % d.get(\"error\", \"unknown\"))\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8406171Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8406916Z \u001b[36;1mprint(\"Crypto: %d/14\" % d.get(\"crypto_fetched\", 0))\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8407826Z \u001b[36;1mprint(\"Forex:  %d/10\" % d.get(\"forex_fetched\", 0))\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8409013Z \u001b[36;1mprint(\"Stocks: %d/12 (market_open=%s)\" % (d.get(\"stock_fetched\", 0), d.get(\"market_open\", False)))\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8410239Z \u001b[36;1mprint(\"Total:  %d updated\" % d.get(\"total_updated\", 0))\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8411550Z \u001b[36;1merrs = d.get(\"crypto_errors\", []) + d.get(\"forex_errors\", []) + d.get(\"stock_errors\", [])\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8412612Z \u001b[36;1mfor e in errs[:5]:\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8413238Z \u001b[36;1m    print(\"  Error: %s\" % e)\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.8413894Z \u001b[36;1m'\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.9126710Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.9127376Z env:"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.9127884Z   SM_ADMIN_KEY: ***"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.9128279Z ##[endgroup]"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:50.9275185Z === Fetching live prices (crypto + forex + stocks) ==="}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:45:51.3974815Z curl: (22) The requested URL returned error: 503"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:01.5760309Z curl: (22) The requested URL returned error: 503"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7572869Z curl: (22) The requested URL returned error: 503"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7621812Z ##[error]live_prices.php did not answer - the monitor cannot price the book"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7636463Z ##[error]Process completed with exit code 1."}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7753960Z ##[group]Run python3 - <<'PY'"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7754289Z \u001b[36;1mpython3 - <<'PY'\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7754525Z \u001b[36;1mimport os\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7754748Z \u001b[36;1mimport sys\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7754963Z \u001b[36;1m\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7755159Z \u001b[36;1msteps = [\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7755452Z \u001b[36;1m    (\"Fetch live prices\", os.environ.get(\"O_FETCH\", \"\")),\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7755820Z \u001b[36;1m    (\"Track positions\", os.environ.get(\"O_TRACK\", \"\")),\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7756160Z \u001b[36;1m    (\"Scan signals\", os.environ.get(\"O_SCAN\", \"\")),\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7756534Z \u001b[36;1m    (\"Auto-execute signals\", os.environ.get(\"O_EXECUTE\", \"\")),\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7756908Z \u001b[36;1m    (\"Expire old signals\", os.environ.get(\"O_EXPIRE\", \"\")),\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7757304Z \u001b[36;1m    (\"Recalculate Kelly fractions\", os.environ.get(\"O_KELLY\", \"\")),\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7757696Z \u001b[36;1m    (\"Portfolio summary\", os.environ.get(\"O_PORTFOLIO\", \"\")),\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7758040Z \u001b[36;1m]\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7758311Z \u001b[36;1mrows = \"\\n\".join(f\"| {n} | {o or 'unknown'} |\" for n, o in steps)\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7758654Z \u001b[36;1mprint(\"| step | outcome |\")\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7758912Z \u001b[36;1mprint(\"|---|---|\")\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7759144Z \u001b[36;1mprint(rows)\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7759411Z \u001b[36;1msummary = os.environ.get(\"GITHUB_STEP_SUMMARY\")\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7759707Z \u001b[36;1mif summary:\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7759971Z \u001b[36;1m    with open(summary, \"a\", encoding=\"utf-8\") as fh:\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7760405Z \u001b[36;1m        fh.write(\"## live-monitor step outcomes\\n\\n| step | outcome |\\n|---|---|\\n\" + rows + \"\\n\")\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7760828Z \u001b[36;1mbad = [(n, o) for n, o in steps if o != \"success\"]\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7761590Z \u001b[36;1mfor n, o in bad:\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7762011Z \u001b[36;1m    print(f\"::error title=live-monitor step failed::{n} concluded {o!r} - its output for this hour is missing\")\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7762441Z \u001b[36;1mif bad:\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7762679Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7762969Z \u001b[36;1mprint(f\"# all {len(steps)} masked steps succeeded\")\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7763265Z \u001b[36;1mPY\u001b[0m"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7796903Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7797160Z env:"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7797601Z   SM_ADMIN_KEY: ***"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7797837Z   O_FETCH: failure"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7798053Z   O_TRACK: skipped"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7798261Z   O_SCAN: skipped"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7798475Z   O_EXECUTE: skipped"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7798695Z   O_EXPIRE: skipped"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7798927Z   O_KELLY: skipped"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7799150Z   O_PORTFOLIO: skipped"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7799384Z ##[endgroup]"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7940084Z | step | outcome |"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7940566Z |---|---|"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7940937Z | Fetch live prices | failure |"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7941533Z | Track positions | skipped |"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7941961Z | Scan signals | skipped |"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7942402Z | Auto-execute signals | skipped |"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7942842Z | Expire old signals | skipped |"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7943265Z | Recalculate Kelly fractions | skipped |"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7943706Z | Portfolio summary | skipped |"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7945446Z ##[error]Fetch live prices concluded 'failure' - its output for this hour is missing"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7947604Z ##[error]Track positions concluded 'skipped' - its output for this hour is missing"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7949600Z ##[error]Scan signals concluded 'skipped' - its output for this hour is missing"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7952041Z ##[error]Auto-execute signals concluded 'skipped' - its output for this hour is missing"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7954099Z ##[error]Expire old signals concluded 'skipped' - its output for this hour is missing"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7956280Z ##[error]Recalculate Kelly fractions concluded 'skipped' - its output for this hour is missing"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7958308Z ##[error]Portfolio summary concluded 'skipped' - its output for this hour is missing"}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.7966372Z ##[error]Process completed with exit code 1."}
+{"job": "0_live-refresh.txt", "line": "2026-12-31T14:46:11.8055109Z Cleaning up orphan processes"}
+{"job": "1_hour-learning.txt", "line": "﻿2026-12-31T14:46:04.7324957Z Current runner version: '2.338.2'"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7350981Z ##[group]Runner Image Provisioner"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7352103Z Hosted Compute Agent"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7352766Z Version: 20261207.648"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7353405Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7354173Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7354922Z Worker ID: {ed46b7b1-b45a-4da6-85d9-e87d47342f5e}"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7355638Z Region: us-east-1"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7356212Z Cloud: AWS"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7356783Z ##[endgroup]"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7358461Z ##[group]Operating System"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7359115Z Ubuntu"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7359638Z 26.04.1"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7360152Z LTS"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7360690Z ##[endgroup]"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7361311Z ##[group]Runner Image"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7362207Z Image: ubuntu-26.04"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7362813Z Version: 20261214.36.1"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7364101Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7365704Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7366686Z ##[endgroup]"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7367788Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7370010Z Contents: read"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7370648Z Metadata: read"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7371259Z ##[endgroup]"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7373524Z Secret source: Actions"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7374844Z Cache mode: write"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7375623Z Prepare workflow directory"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7856497Z Prepare all required actions"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.7916876Z Complete job name: hour-learning"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.8565242Z ##[group]Run echo \"=== Hour-Learning: Analyzing optimal TP/SL/Hold parameters ===\""}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.8566155Z \u001b[36;1mecho \"=== Hour-Learning: Analyzing optimal TP/SL/Hold parameters ===\"\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.8567330Z \u001b[36;1mRESULT=$(curl -s --max-time 120 \"https://findtorontoevents.ca/live-monitor/api/hour_learning.php?action=analyze&key=<redacted>\") || true\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.8568392Z \u001b[36;1mecho \"$RESULT\" | python3 -c \"\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.8568887Z \u001b[36;1mimport sys, json\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.8569366Z \u001b[36;1md = json.load(sys.stdin)\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.8569831Z \u001b[36;1mif d.get('ok'):\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.8570556Z \u001b[36;1m    print(f'Algorithms analyzed: {d.get(\\\"analyzed\\\",0)}')\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.8571142Z \u001b[36;1m    for r in d.get('results', []):\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.8572363Z \u001b[36;1m        print(f'  {r.get(\\\"algorithm\\\",\\\"?\\\"):22s} Best: TP={r.get(\\\"best_tp\\\",0)}% SL={r.get(\\\"best_sl\\\",0)}% Hold={r.get(\\\"best_hold\\\",0)}h WR={r.get(\\\"win_rate\\\",0)}%')\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.8573236Z \u001b[36;1melse:\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.8573789Z \u001b[36;1m    print(f'Learning: {d.get(\\\"error\\\",\\\"not enough trades yet\\\")}')\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:04.8574381Z \u001b[36;1m\" || echo \"Learning: $RESULT\"\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.1339807Z shell: /usr/bin/bash -e {0}"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.1340483Z env:"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.1341163Z   SM_ADMIN_KEY: ***"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.1341465Z ##[endgroup]"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.1488089Z === Hour-Learning: Analyzing optimal TP/SL/Hold parameters ==="}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.4201905Z Learning: Database connection failed"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.4314564Z ##[group]Run echo \"=== Applying learned parameters to signal defaults ===\""}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.4315074Z \u001b[36;1mecho \"=== Applying learned parameters to signal defaults ===\"\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.4315807Z \u001b[36;1mRESULT=$(curl -s --max-time 30 \"https://findtorontoevents.ca/live-monitor/api/hour_learning.php?action=apply&key=<redacted>\") || true\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.4316423Z \u001b[36;1mecho \"$RESULT\" | python3 -c \"\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.4316739Z \u001b[36;1mimport sys, json\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.4317039Z \u001b[36;1md = json.load(sys.stdin)\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.4317337Z \u001b[36;1mif d.get('ok'):\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.4317650Z \u001b[36;1m    print(f'Applied: {d.get(\\\"applied\\\",0)} algorithm updates')\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.4318022Z \u001b[36;1melse:\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.4318366Z \u001b[36;1m    print(f'Apply: {d.get(\\\"error\\\",\\\"nothing to apply\\\")}')\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.4318855Z \u001b[36;1m\" || echo \"Apply: $RESULT\"\u001b[0m"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.4346718Z shell: /usr/bin/bash -e {0}"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.4347139Z env:"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.4347603Z   SM_ADMIN_KEY: ***"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.4347859Z ##[endgroup]"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.4390186Z === Applying learned parameters to signal defaults ==="}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.5318153Z Apply: Database connection failed"}
+{"job": "1_hour-learning.txt", "line": "2026-12-31T14:46:06.5423524Z Cleaning up orphan processes"}
+{"job": "hour-learning", "line": "﻿2026-12-31T14:46:04.7324412Z Current runner version: '2.338.2'"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7350937Z ##[group]Runner Image Provisioner"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7352087Z Hosted Compute Agent"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7352762Z Version: 20261207.648"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7353399Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7354165Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7354918Z Worker ID: {ed46b7b1-b45a-4da6-85d9-e87d47342f5e}"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7355634Z Region: us-east-1"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7356207Z Cloud: AWS"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7356779Z ##[endgroup]"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7358450Z ##[group]Operating System"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7359111Z Ubuntu"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7359634Z 26.04.1"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7360148Z LTS"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7360685Z ##[endgroup]"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7361307Z ##[group]Runner Image"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7362195Z Image: ubuntu-26.04"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7362809Z Version: 20261214.36.1"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7363893Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7365698Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7366681Z ##[endgroup]"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7367782Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7369993Z Contents: read"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7370643Z Metadata: read"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7371255Z ##[endgroup]"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7373502Z Secret source: Actions"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7374802Z Cache mode: write"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7375616Z Prepare workflow directory"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7856474Z Prepare all required actions"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.7916854Z Complete job name: hour-learning"}
+{"job": "hour-learning", "line": "﻿2026-12-31T14:46:04.8565211Z ##[group]Run echo \"=== Hour-Learning: Analyzing optimal TP/SL/Hold parameters ===\""}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.8566151Z \u001b[36;1mecho \"=== Hour-Learning: Analyzing optimal TP/SL/Hold parameters ===\"\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.8567327Z \u001b[36;1mRESULT=$(curl -s --max-time 120 \"https://findtorontoevents.ca/live-monitor/api/hour_learning.php?action=analyze&key=<redacted>\") || true\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.8568389Z \u001b[36;1mecho \"$RESULT\" | python3 -c \"\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.8568884Z \u001b[36;1mimport sys, json\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.8569363Z \u001b[36;1md = json.load(sys.stdin)\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.8569828Z \u001b[36;1mif d.get('ok'):\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.8570553Z \u001b[36;1m    print(f'Algorithms analyzed: {d.get(\\\"analyzed\\\",0)}')\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.8571139Z \u001b[36;1m    for r in d.get('results', []):\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.8572251Z \u001b[36;1m        print(f'  {r.get(\\\"algorithm\\\",\\\"?\\\"):22s} Best: TP={r.get(\\\"best_tp\\\",0)}% SL={r.get(\\\"best_sl\\\",0)}% Hold={r.get(\\\"best_hold\\\",0)}h WR={r.get(\\\"win_rate\\\",0)}%')\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.8573233Z \u001b[36;1melse:\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.8573750Z \u001b[36;1m    print(f'Learning: {d.get(\\\"error\\\",\\\"not enough trades yet\\\")}')\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:04.8574378Z \u001b[36;1m\" || echo \"Learning: $RESULT\"\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.1339750Z shell: /usr/bin/bash -e {0}"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.1340477Z env:"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.1341160Z   SM_ADMIN_KEY: ***"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.1341462Z ##[endgroup]"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.1488032Z === Hour-Learning: Analyzing optimal TP/SL/Hold parameters ==="}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.4201805Z Learning: Database connection failed"}
+{"job": "hour-learning", "line": "﻿2026-12-31T14:46:06.4314535Z ##[group]Run echo \"=== Applying learned parameters to signal defaults ===\""}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.4315070Z \u001b[36;1mecho \"=== Applying learned parameters to signal defaults ===\"\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.4315803Z \u001b[36;1mRESULT=$(curl -s --max-time 30 \"https://findtorontoevents.ca/live-monitor/api/hour_learning.php?action=apply&key=<redacted>\") || true\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.4316419Z \u001b[36;1mecho \"$RESULT\" | python3 -c \"\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.4316736Z \u001b[36;1mimport sys, json\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.4317035Z \u001b[36;1md = json.load(sys.stdin)\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.4317326Z \u001b[36;1mif d.get('ok'):\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.4317647Z \u001b[36;1m    print(f'Applied: {d.get(\\\"applied\\\",0)} algorithm updates')\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.4318013Z \u001b[36;1melse:\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.4318363Z \u001b[36;1m    print(f'Apply: {d.get(\\\"error\\\",\\\"nothing to apply\\\")}')\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.4318851Z \u001b[36;1m\" || echo \"Apply: $RESULT\"\u001b[0m"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.4346692Z shell: /usr/bin/bash -e {0}"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.4347061Z env:"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.4347599Z   SM_ADMIN_KEY: ***"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.4347856Z ##[endgroup]"}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.4390158Z === Applying learned parameters to signal defaults ==="}
+{"job": "hour-learning", "line": "2026-12-31T14:46:06.5318052Z Apply: Database connection failed"}
+{"job": "hour-learning", "line": "﻿2026-12-31T14:46:06.5423494Z Cleaning up orphan processes"}
+{"job": "hour-learning", "line": "2026-12-31T14:45:44.1550000Z Evaluating hour-learning.if"}
+{"job": "hour-learning", "line": "2026-12-31T14:45:44.1550000Z Evaluating: (success() && (((github.event.schedule == '42 * * * *') || (github.event_name == 'workflow_dispatch'))))"}
+{"job": "hour-learning", "line": "2026-12-31T14:45:44.1550000Z Expanded: (true && (('42 * * * *' == '42 * * * *') || (github.event_name == 'workflow_dispatch')))"}
+{"job": "hour-learning", "line": "2026-12-31T14:45:44.1550000Z Result: true"}
+{"job": "hour-learning", "line": "2026-12-31T14:45:44.3340000Z Requested labels: ubuntu-latest"}
+{"job": "hour-learning", "line": "2026-12-31T14:45:44.3340000Z Job defined at: eltonaguiar/findtorontoevents_antigravity.ca/.github/workflows/live-monitor-refresh.yml@refs/heads/main"}
+{"job": "hour-learning", "line": "2026-12-31T14:45:44.3340000Z Waiting for a runner to pick up this job..."}
+{"job": "hour-learning", "line": "2026-12-31T14:45:44.6070000Z Job is about to start running on the hosted runner: GitHub Actions 1001328363"}
+{"job": "hour-learning", "line": "2026-12-31T14:45:44.6050000Z Job is waiting for a hosted runner to come online."}
+{"job": "live-refresh", "line": "﻿2026-12-31T14:46:11.7753942Z ##[group]Run python3 - <<'PY'"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7754285Z \u001b[36;1mpython3 - <<'PY'\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7754522Z \u001b[36;1mimport os\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7754746Z \u001b[36;1mimport sys\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7754960Z \u001b[36;1m\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7755157Z \u001b[36;1msteps = [\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7755439Z \u001b[36;1m    (\"Fetch live prices\", os.environ.get(\"O_FETCH\", \"\")),\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7755817Z \u001b[36;1m    (\"Track positions\", os.environ.get(\"O_TRACK\", \"\")),\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7756153Z \u001b[36;1m    (\"Scan signals\", os.environ.get(\"O_SCAN\", \"\")),\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7756530Z \u001b[36;1m    (\"Auto-execute signals\", os.environ.get(\"O_EXECUTE\", \"\")),\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7756899Z \u001b[36;1m    (\"Expire old signals\", os.environ.get(\"O_EXPIRE\", \"\")),\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7757294Z \u001b[36;1m    (\"Recalculate Kelly fractions\", os.environ.get(\"O_KELLY\", \"\")),\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7757693Z \u001b[36;1m    (\"Portfolio summary\", os.environ.get(\"O_PORTFOLIO\", \"\")),\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7758005Z \u001b[36;1m]\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7758308Z \u001b[36;1mrows = \"\\n\".join(f\"| {n} | {o or 'unknown'} |\" for n, o in steps)\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7758651Z \u001b[36;1mprint(\"| step | outcome |\")\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7758909Z \u001b[36;1mprint(\"|---|---|\")\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7759142Z \u001b[36;1mprint(rows)\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7759407Z \u001b[36;1msummary = os.environ.get(\"GITHUB_STEP_SUMMARY\")\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7759704Z \u001b[36;1mif summary:\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7759968Z \u001b[36;1m    with open(summary, \"a\", encoding=\"utf-8\") as fh:\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7760401Z \u001b[36;1m        fh.write(\"## live-monitor step outcomes\\n\\n| step | outcome |\\n|---|---|\\n\" + rows + \"\\n\")\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7760825Z \u001b[36;1mbad = [(n, o) for n, o in steps if o != \"success\"]\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7761584Z \u001b[36;1mfor n, o in bad:\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7762006Z \u001b[36;1m    print(f\"::error title=live-monitor step failed::{n} concluded {o!r} - its output for this hour is missing\")\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7762432Z \u001b[36;1mif bad:\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7762677Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7762966Z \u001b[36;1mprint(f\"# all {len(steps)} masked steps succeeded\")\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7763262Z \u001b[36;1mPY\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7796889Z shell: /usr/bin/bash -e {0}"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7797157Z env:"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7797598Z   SM_ADMIN_KEY: ***"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7797827Z   O_FETCH: failure"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7798050Z   O_TRACK: skipped"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7798259Z   O_SCAN: skipped"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7798473Z   O_EXECUTE: skipped"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7798693Z   O_EXPIRE: skipped"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7798924Z   O_KELLY: skipped"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7799146Z   O_PORTFOLIO: skipped"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7799381Z ##[endgroup]"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7940039Z | step | outcome |"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7940559Z |---|---|"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7940931Z | Fetch live prices | failure |"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7941526Z | Track positions | skipped |"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7941953Z | Scan signals | skipped |"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7942363Z | Auto-execute signals | skipped |"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7942837Z | Expire old signals | skipped |"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7943258Z | Recalculate Kelly fractions | skipped |"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7943701Z | Portfolio summary | skipped |"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7945435Z ##[error]Fetch live prices concluded 'failure' - its output for this hour is missing"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7947595Z ##[error]Track positions concluded 'skipped' - its output for this hour is missing"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7949591Z ##[error]Scan signals concluded 'skipped' - its output for this hour is missing"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7952031Z ##[error]Auto-execute signals concluded 'skipped' - its output for this hour is missing"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7954087Z ##[error]Expire old signals concluded 'skipped' - its output for this hour is missing"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7956269Z ##[error]Recalculate Kelly fractions concluded 'skipped' - its output for this hour is missing"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7958300Z ##[error]Portfolio summary concluded 'skipped' - its output for this hour is missing"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7966156Z ##[error]Process completed with exit code 1."}
+{"job": "live-refresh", "line": "﻿2026-12-31T14:46:11.8055091Z Cleaning up orphan processes"}
+{"job": "live-refresh", "line": "﻿2026-12-31T14:45:50.6795148Z Current runner version: '2.338.2'"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6816350Z ##[group]Runner Image Provisioner"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6817136Z Hosted Compute Agent"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6817634Z Version: 20261207.648"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6818153Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6818851Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6819452Z Worker ID: {8fcdd2e4-bb81-46d7-b269-e59c99b022fc}"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6820130Z Region: westus3"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6820660Z Cloud: Azure"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6821241Z ##[endgroup]"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6822448Z ##[group]Operating System"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6822981Z Ubuntu"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6823470Z 26.04.1"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6823949Z LTS"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6824379Z ##[endgroup]"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6824917Z ##[group]Runner Image"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6825430Z Image: ubuntu-26.04"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6825938Z Version: 20261214.36.1"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6826829Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6828310Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6829099Z ##[endgroup]"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6830058Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6831760Z Contents: read"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6832657Z Metadata: read"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6833132Z ##[endgroup]"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6834792Z Secret source: Actions"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6835656Z Cache mode: write"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.6836244Z Prepare workflow directory"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.7279888Z Prepare all required actions"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.7350010Z Complete job name: live-refresh"}
+{"job": "live-refresh", "line": "﻿2026-12-31T14:45:50.8311340Z ##[group]Run set -euo pipefail"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8312495Z \u001b[36;1mset -euo pipefail\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8313501Z \u001b[36;1mecho \"=== Fetching live prices (crypto + forex + stocks) ===\"\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8315226Z \u001b[36;1mBODY=$(curl -sS --max-time 45 --retry 2 --retry-delay 10 --retry-all-errors --fail-with-body \\\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8317021Z \u001b[36;1m  \"https://findtorontoevents.ca/live-monitor/api/live_prices.php?action=fetch&key=<redacted>\") || {\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8319143Z \u001b[36;1m    echo \"::error title=live-monitor-unreachable::live_prices.php did not answer - the monitor cannot price the book\"\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8320643Z \u001b[36;1m    exit 1\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8397856Z \u001b[36;1m  }\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8398681Z \u001b[36;1mprintf '%s' \"$BODY\" | python3 -c '\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8399440Z \u001b[36;1mimport json, sys\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8400038Z \u001b[36;1mtry:\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8400595Z \u001b[36;1m    d = json.load(sys.stdin)\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8401482Z \u001b[36;1mexcept Exception as exc:\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8402603Z \u001b[36;1m    print(\"::error title=live-monitor-bad-p<redacted> was not JSON: %s\" % exc)\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8403661Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8404270Z \u001b[36;1mif not d.get(\"ok\"):\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8405147Z \u001b[36;1m    print(\"::error title=price-fetch-failed::%s\" % d.get(\"error\", \"unknown\"))\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8406164Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8406910Z \u001b[36;1mprint(\"Crypto: %d/14\" % d.get(\"crypto_fetched\", 0))\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8407820Z \u001b[36;1mprint(\"Forex:  %d/10\" % d.get(\"forex_fetched\", 0))\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8409004Z \u001b[36;1mprint(\"Stocks: %d/12 (market_open=%s)\" % (d.get(\"stock_fetched\", 0), d.get(\"market_open\", False)))\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8410230Z \u001b[36;1mprint(\"Total:  %d updated\" % d.get(\"total_updated\", 0))\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8411540Z \u001b[36;1merrs = d.get(\"crypto_errors\", []) + d.get(\"forex_errors\", []) + d.get(\"stock_errors\", [])\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8412592Z \u001b[36;1mfor e in errs[:5]:\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8413233Z \u001b[36;1m    print(\"  Error: %s\" % e)\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.8413889Z \u001b[36;1m'\u001b[0m"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.9126681Z shell: /usr/bin/bash -e {0}"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.9127373Z env:"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.9127881Z   SM_ADMIN_KEY: ***"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.9128276Z ##[endgroup]"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:50.9275153Z === Fetching live prices (crypto + forex + stocks) ==="}
+{"job": "live-refresh", "line": "2026-12-31T14:45:51.3974754Z curl: (22) The requested URL returned error: 503"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:01.5760170Z curl: (22) The requested URL returned error: 503"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7572752Z curl: (22) The requested URL returned error: 503"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7621787Z ##[error]live_prices.php did not answer - the monitor cannot price the book"}
+{"job": "live-refresh", "line": "2026-12-31T14:46:11.7636441Z ##[error]Process completed with exit code 1."}
+{"job": "live-refresh", "line": "2026-12-31T14:45:44.1560000Z Evaluating live-refresh.if"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:44.1560000Z Evaluating: success()"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:44.1560000Z Result: true"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:44.3320000Z Requested labels: ubuntu-latest"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:44.3320000Z Job defined at: eltonaguiar/findtorontoevents_antigravity.ca/.github/workflows/live-monitor-refresh.yml@refs/heads/main"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:44.3320000Z Waiting for a runner to pick up this job..."}
+{"job": "live-refresh", "line": "2026-12-31T14:45:44.6080000Z Job is about to start running on the hosted runner: GitHub Actions 1001328364"}
+{"job": "live-refresh", "line": "2026-12-31T14:45:44.6060000Z Job is waiting for a hosted runner to come online."}
