@@ -69,3 +69,38 @@ def test_duplicate_dedup_hash_is_logged_not_silent(caplog, monkeypatch):
     assert first and second is None
     assert any("record_raw_pick failed" in r.getMessage()
                and "IntegrityError" in r.getMessage() for r in caplog.records), caplog.text
+
+
+def test_record_reads_engine_stamp_aliases(monkeypatch):
+    """2026-12-31: engines stamp emitted_at / entry_time / created_at, not timestamp.
+
+    record_raw_pick read only timestamp/generated_at/time, so those picks were
+    stored with an empty signal_timestamp and an epoch-0 dedup hash.
+    """
+    import pathlib
+    import sqlite3
+
+    from audit_trail import recorder
+
+    conn = sqlite3.connect(":memory:")
+    conn.executescript(pathlib.Path(recorder.__file__).with_name("schema.sql").read_text())
+    conn.execute("PRAGMA foreign_keys = OFF")
+    monkeypatch.setattr(recorder, "get_connection", lambda: conn)
+    monkeypatch.setattr(recorder, "_HAS_MYSQL", False)
+    monkeypatch.setattr(recorder, "derive_asset_class", lambda s: "CRYPTO")
+    monkeypatch.setattr(recorder, "_now_iso", lambda: "2026-12-31T00:10:00+00:00")
+
+    for pick in (
+        {"symbol": "ARKMUSDT", "direction": "LONG", "entry_price": 0.42,
+         "emitted_at": "2026-12-30T13:21:53+00:00"},
+        {"symbol": "SOLUSDT", "direction": "LONG", "entry_price": 132.5,
+         "entry_time": "2026-12-30T20:20:15+00:00"},
+        {"symbol": "BNBUSDT", "direction": "LONG", "entry_price": 431.77,
+         "timestamp": "2026-12-04 19:35:54 EST"},
+    ):
+        assert recorder.record_raw_pick("AlphaEngine", pick, "run-1")
+
+    got = {r[0]: r[1] for r in conn.execute("select symbol, signal_timestamp from raw_picks")}
+    assert got["ARKMUSDT"] == "2026-12-30T13:21:53+00:00"
+    assert got["SOLUSDT"] == "2026-12-30T20:20:15+00:00"
+    assert got["BNBUSDT"] == "2026-12-04T19:35:54-05:00"

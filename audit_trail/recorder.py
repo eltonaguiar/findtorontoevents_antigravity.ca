@@ -97,6 +97,29 @@ def compute_dedup_hash(symbol: str, direction: str, entry_price: float,
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+# 2026-12-31: engines write their own stamp names (emitted_at, entry_time,
+# created_at, opened_at, opened_utc, signal_time) and some write " UTC"/" EST".
+# An empty or unparseable stamp hashes to epoch 0 (see compute_dedup_hash), so
+# every pick of one symbol|direction|entry_price shares a hash and at_raw_picks'
+# UNIQUE dedup_hash drops the duplicates. Reading the aliases here fixes it for
+# every caller, not just the ones whose audit_push normalizer was patched.
+_SIGNAL_TS_KEYS = ("timestamp", "signal_time", "generated_at", "time", "emitted_at",
+                   "entry_time", "created_at", "opened_at", "opened_utc")
+_TZ_SUFFIXES = ((" UTC", "+00:00"), (" EST", "-05:00"), (" EDT", "-04:00"))
+
+def _extract_signal_ts(pick: dict) -> str:
+    raw = ""
+    for key in _SIGNAL_TS_KEYS:
+        raw = pick.get(key)
+        if raw:
+            break
+    s = str(raw or "").strip()
+    for suffix, offset in _TZ_SUFFIXES:
+        if s.endswith(suffix):
+            return s[: -len(suffix)].replace(" ", "T", 1) + offset
+    return s
+
+
 # ── Validation ──
 
 def _validate_pick(pick: dict, source_system: str) -> Optional[str]:
@@ -311,7 +334,7 @@ def record_raw_pick(source_system: str, pick: dict, run_id: str) -> Optional[str
         )
     conf = _extract_price(pick, "confidence", "ml_score") or 0.5
     strategy = _extract_strategy(pick)
-    signal_ts = pick.get("timestamp", pick.get("generated_at", pick.get("time", "")))
+    signal_ts = _extract_signal_ts(pick)
 
     # Compute risk/reward
     rr = None
