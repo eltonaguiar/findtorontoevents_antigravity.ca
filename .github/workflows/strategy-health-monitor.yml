@@ -35,7 +35,7 @@ jobs:
         env:
           MYSQL_HOST: mysql.50webs.com
           MYSQL_USER: ejaguiar1_stocks
-          MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
+          MYSQL_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
           MYSQL_DB: ejaguiar1_stocks
         run: python -m strategy_health.monitor
 

@@ -9,10 +9,10 @@ ini_set('display_errors', '0');
 
 $servername = 'mysql.50webs.com';
 $username   = 'ejaguiar1_stocks';
-$password   = 'stocks';
+$password   = '';
 $dbname     = 'ejaguiar1_stocks';
 // --- Credential override (2026-11-23) ---------------------------------------
-// The hardcoded $password above is STALE: on the live PHP 5.2 host it yields
+// There is no hardcoded password fallback: on the live PHP 5.2 host a stale
 //   Access denied for user 'ejaguiar1_stocks'@'<web-host-ip>' (using password: YES)
 // taking this system's endpoints down. The live server already holds the current
 // password in the FTP-deployed, gitignored .env that live-monitor/api/db_config.php

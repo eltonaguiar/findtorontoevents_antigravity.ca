@@ -39,7 +39,7 @@ jobs:
 
       - name: Run populate_alpha_macro
         env:
-          DB_STOCKS_PASSWORD: ${{ secrets.DB_STOCKS_PASSWORD }}
-          DB_BACKTESTS_PASSWORD: ${{ secrets.DB_BACKTESTS_PASSWORD }}
+          DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
+          DB_BACKTESTS_PASSWORD: ${{ secrets.DB_PASS_BACKTESTS || secrets.MYSQL_PASSWORD || secrets.DB_BACKTESTS_PASSWORD }}
         run: |
           python alpha_engine/populate_alpha_macro.py --lookback-days ${{ inputs.lookback_days || 450 }}

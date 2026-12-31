@@ -73,10 +73,20 @@ except Exception:
 
 
 def connect():
+    password = (
+        os.environ.get("DB_STOCKS_PASSWORD")
+        or os.environ.get("DB_PASS_STOCKS")
+        or os.environ.get("MYSQL_PASSWORD")
+    )
+    if not password:
+        raise RuntimeError(
+            "no stocks DB password found — set DB_STOCKS_PASSWORD, "
+            "DB_PASS_STOCKS or MYSQL_PASSWORD"
+        )
     return pymysql.connect(
         host=os.environ.get("DB_STOCKS_HOST", "mysql.50webs.com"),
         user=os.environ.get("DB_STOCKS_USER", "ejaguiar1_stocks"),
-        password=os.environ.get("DB_STOCKS_PASSWORD", "stocks"),
+        password=password,
         database=os.environ.get("DB_STOCKS_NAME", "ejaguiar1_stocks"),
         port=int(os.environ.get("DB_STOCKS_PORT", "3306")),
         connect_timeout=30,

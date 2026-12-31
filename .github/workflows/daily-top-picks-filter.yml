@@ -40,7 +40,7 @@ jobs:
 
       - name: Regenerate filter
         env:
-          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
         run: |
           python tools/daily_top_picks_filter.py \
             --top 10 \

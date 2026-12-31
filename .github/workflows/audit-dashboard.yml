@@ -223,8 +223,8 @@ jobs:
           # green. Wire the existing secret (same pattern as the sibling 'Sync paper trades' step).
           DB_STOCKS_HOST: mysql.50webs.com
           DB_STOCKS_USER: ejaguiar1_stocks
-          DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
-          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+          DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
           DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
 
@@ -236,8 +236,8 @@ jobs:
           PAPER_TRADE_MYSQL_ENABLED: '1'
           DB_STOCKS_HOST: mysql.50webs.com
           DB_STOCKS_USER: ejaguiar1_stocks
-          DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
-          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+          DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
           DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
           HF_GATE_EQUITY_BANNED_SOURCES: 'stocks_competition,fast_stocks_competition,multi_asset_institutional,kimi_signal_tracking,ml_bg_system_f'
@@ -324,7 +324,7 @@ jobs:
         env:
           AUDIT_DB_HOST: mysql.50webs.com
           AUDIT_DB_USER: ejaguiar1_stocks
-          AUDIT_DB_PASS: ${{ secrets.MYSQL_PASSWORD }}
+          AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
           AUDIT_DB_NAME: ejaguiar1_stocks
           DB_HEALTH_READ_TIMEOUT: '180'
           PYTHONUTF8: '1'
@@ -336,8 +336,8 @@ jobs:
         env:
           DB_STOCKS_HOST: mysql.50webs.com
           DB_STOCKS_USER: ejaguiar1_stocks
-          DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
-          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+          DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
           DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
           PYTHONUTF8: '1'
@@ -403,8 +403,8 @@ jobs:
         env:
           DB_STOCKS_HOST: mysql.50webs.com
           DB_STOCKS_USER: ejaguiar1_stocks
-          DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
-          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+          DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
           DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
           PYTHONUTF8: '1'
@@ -426,8 +426,8 @@ jobs:
         env:
           DB_STOCKS_HOST: mysql.50webs.com
           DB_STOCKS_USER: ejaguiar1_stocks
-          DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
-          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+          DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
           DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
           PYTHONUTF8: '1'
@@ -444,8 +444,8 @@ jobs:
         env:
           DB_STOCKS_HOST: mysql.50webs.com
           DB_STOCKS_USER: ejaguiar1_stocks
-          DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
-          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+          DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
           DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
           PYTHONUTF8: '1'
@@ -476,8 +476,8 @@ jobs:
         env:
           DB_STOCKS_HOST: mysql.50webs.com
           DB_STOCKS_USER: ejaguiar1_stocks
-          DB_STOCKS_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
-          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+          DB_STOCKS_PASSWORD: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
           DB_NAME_STOCKS: ${{ vars.DB_NAME_STOCKS || vars.DB_STOCKS_NAME || 'ejaguiar1_stocks' }}
           DB_STOCKS_NAME: ejaguiar1_stocks
           PYTHONUTF8: '1'
@@ -738,7 +738,7 @@ jobs:
           # them), so money_ready_verdict's _intrabar_truth_map() + DB-backed sleeves
           # fail-open in GHA -> live JSON had intrabar_truth: null. This makes the
           # honest at_signal_outcomes.intrabar_* per-class block reach /audit.
-          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
           # 2026-06-12 P0A root-cause: reresolve_intrabar_signal_outcomes.py calls
           # get_backups_creds() for its mandatory backup-before-mutation; with no
           # backups password in the runner env it raised ValueError inside
@@ -941,7 +941,7 @@ jobs:
           AUDIT_DB_HOST: mysql.50webs.com
           AUDIT_DB_PORT: '3306'
           AUDIT_DB_USER: ejaguiar1_stocks
-          AUDIT_DB_PASS: ${{ secrets.MYSQL_PASSWORD }}
+          AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
           AUDIT_DB_NAME: ejaguiar1_stocks
         run: |
           pip install pymysql -q 2>/dev/null || true
@@ -959,7 +959,7 @@ jobs:
           AUDIT_DB_HOST: mysql.50webs.com
           AUDIT_DB_PORT: '3306'
           AUDIT_DB_USER: ejaguiar1_stocks
-          AUDIT_DB_PASS: ${{ secrets.MYSQL_PASSWORD }}
+          AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
           AUDIT_DB_NAME: ejaguiar1_stocks
           HF_GATE_EQUITY_BANNED_SOURCES: 'stocks_competition,fast_stocks_competition,multi_asset_institutional,kimi_signal_tracking,ml_bg_system_f'
           HF_GATE_CRYPTO_BANNED_SOURCES: 'copy_trader_bitget,copy_trader_binance_smart_money,claude_gainer,ml_base_signals,ml_bg_system_f,regime_terminal,dna_rapid_fire_mutations,crypto_winners,dna_random_walk_scalper'

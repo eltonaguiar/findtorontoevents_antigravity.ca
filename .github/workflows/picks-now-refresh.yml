@@ -9,7 +9,7 @@ on:
   workflow_dispatch:  # manual trigger
 
 env:
-  AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD }}
+  AUDIT_DB_PASS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
 
 permissions:
   contents: write
@@ -54,12 +54,12 @@ jobs:
 
       - name: Build intrabar sym×dir overlay (picks-now pro gate)
         env:
-          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
         run: python3 tools/build_intrabar_sym_dir_stats.py || echo "::warning::[sym_dir] non-fatal (gate falls back to class-only)"
 
       - name: Generate picks
         env:
-          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
           FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: python3 tools/picks_now_professional.py
@@ -96,12 +96,12 @@ jobs:
 
       - name: Sync genome mega_mutation picks to at_raw_picks
         env:
-          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
         run: python3 tools/genome_to_raw_picks_sync.py || echo "::warning::[genome_sync] skipped (no open picks)"
 
       - name: Save picks to MySQL tracking table
         env:
-          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
         run: python3 tools/save_picks_to_db.py
 
       # Self-healing track record: ensure the tracker's symbols have OHLC bars
@@ -109,12 +109,12 @@ jobs:
       # for any pick that has matured (first-touch TP vs SL, intrabar).
       - name: Refresh OHLC coverage for tracker symbols
         env:
-          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
         run: python3 tools/refresh_stock_ohlcv.py --execute --period 30d --include-picks-now || echo "::warning::[ohlcv] non-fatal"
 
       - name: Resolve matured picks-now outcomes
         env:
-          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS }}
+          DB_PASS_STOCKS: ${{ secrets.DB_PASS_STOCKS || secrets.MYSQL_PASSWORD || secrets.DB_STOCKS_PASSWORD }}
         run: python3 tools/resolve_picks_now.py --apply || echo "::warning::[resolve] non-fatal"
 
       - name: Commit + push picks_now.json (safe_commit_push — contention-aware)
