@@ -79,11 +79,13 @@ def test_show_returns_false_when_event_data_null_and_feed_loaded():
 
 def test_show_returns_true_when_event_data_null_and_feed_not_loaded():
     """Fix 2 race-safety: when __RAW_EVENTS__ hasn't loaded yet, code must
-    fall back to __parseCardDisplayedDate__ rather than blanking the grid."""
+    fall back to __parseCardDisplayedDate__ rather than blanking the grid.
+    The call may go through the per-card _getDispDate() cache added for
+    filter performance, which wraps __parseCardDisplayedDate__."""
     src = _src()
     pattern = re.compile(
         r"!\s*eventData\s*&&\s*window\.__RAW_EVENTS__[^}]*?\}\s*else\s*\{[^}]*?"
-        r"__parseCardDisplayedDate__",
+        r"(?:__parseCardDisplayedDate__|_getDispDate)",
         re.DOTALL,
     )
     assert pattern.search(src), (
