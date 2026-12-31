@@ -1,4 +1,4 @@
-# Strategy Exploration Run — 2026-12-31T01:25:27.763302+00:00
+# Strategy Exploration Run — 2026-12-31T01:54:16.126241+00:00
 
 ## 1. Refreshing cached data
 --- yfinance refresh ---
@@ -79,7 +79,7 @@ except Exception as _e:
 
 class panel added from map: FUTURES -> ES_F_1d.csv
   class panel added from map: PENNY -> IWC_1d.csv
-  SPY: repaired null close on 2026-12-30 -> 729.609985 (last intraday close of that day)
+  SPY: repaired null close on 2026-12-30 -> 729.580017 (last intraday close of that day)
   SPY: 8538 rows
   QQQ: repaired null close on 2026-12-30 -> 669.549988 (last intraday close of that day)
   QQQ: 6996 rows
@@ -172,7 +172,7 @@ TIMEOUT after 60s
 ## 2. Registry measurement
 --- registry_measure.py ---
 $ /opt/hostedtoolcache/Python/3.11.18/x64/bin/python3 tools/registry_measure.py
-  FX-10  FOREX     n=1654 mean=  -0.0384 t= -1.83 pf= 0.89 wr= 48.1
+  FX-10  FOREX     n=1654 mean=  -0.0384 t= -1.84 pf= 0.89 wr= 48.1
   CM-03  COMMODITY n=  27 mean=  16.8104 t=  3.06 pf= 3.89 wr= 66.7
   CM-05  COMMODITY n= 171 mean=    1.786 t=  3.21 pf= 1.87 wr= 57.3
   CM-07  COMMODITY n=  83 mean=   0.9352 t=  1.09 pf= 1.41 wr= 50.6
@@ -371,7 +371,7 @@ WORST OFFENDERS (top 10: DRIFT by gap, then NO_LEDGER by claim size, then SUBSET
 t basis of the published t: {"clustered": 73, "None": 123, "both": 97, "iid": 3}
 rows whose t_source label disagrees with the basis that reproduced it: 2
 DRIFT rows whose clustered stats are unreproducible because the ledger has no dates: 6
-refreshed manifest snapshot: hub_json 83ea14c80d1a75a1, trade_log 31080c5fd565ba8f
+refreshed manifest snapshot: hub_json f54d5391e7430956, trade_log db28df42b65b8f9f
 
 CANARY FAILED: 38 DRIFT + 0 NO_LEDGER rows do not reconcile with the hub's own ledger
 FAILED (exit 2)
@@ -453,7 +453,7 @@ Class performance:
   OPTIONS    n= 1235 mean=  0.2087 t=  0.81
 
 ### Data incident — panel freshness (not an off-by-one)
-verdict: REGRESSION  |  previous: git:HEAD (2026-12-30T12:46:29.234044+00:00)  |  current: 2026-12-31T01:42:11.106031+00:00
+verdict: REGRESSION  |  previous: git:HEAD (2026-12-30T12:46:29.234044+00:00)  |  current: 2026-12-31T02:10:57.915693+00:00
 3 closed trade(s) lost, 0 re-dated backwards, 10 re-dated forwards (panel advanced)
   lost by row: FU-01 x3
   FU-01 CL=F: latest exit 2026-12-30 -> 2026-12-28 (symbol, n 3267 -> 3266)
@@ -463,6 +463,6 @@ verdict: REGRESSION  |  previous: git:HEAD (2026-12-30T12:46:29.234044+00:00)  |
   LOST      FU-01 GC=F 2026-12-30..2026-12-30 TIME x1
   LOST      FU-01 HG=F 2026-12-30..2026-12-30 TIME x1
 
---- Run complete at 2026-12-31T01:42:49.966214+00:00 ---
+--- Run complete at 2026-12-31T02:11:36.251664+00:00 ---
 
 **RUN FAILED — panel freshness: a row's latest exit moved backwards. This regen must not be published as a fresh hub; see docs/strategy_hub/panel_freshness.json and the section above.**
