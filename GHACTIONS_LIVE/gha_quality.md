@@ -1,7 +1,7 @@
 # GHA quality framework (Q1-Q10)
 
 - workflows scanned: 437 (parse errors: 0)
-- aggregate score: 98.1/100
+- aggregate score: 98.3/100
 - blocking violations: 0
 - runtime signals merged: True
 
@@ -18,7 +18,7 @@
 | Q7 | silent-failure | P0 | 0 |
 | Q8 | missing-timeout | P1 | 0 |
 | Q9 | secret-sprawl | P2 | 16 |
-| Q10 | dead-schedule | P2 | 27 |
+| Q10 | dead-schedule | P2 | 28 |
 | Q13 | outcome-ref-unresolved | P1 | 0 |
 | Q12 | schedule-string-drift | P1 | 0 |
 | Q11 | dispatch-default-shadows-var | P2 | 1 |
@@ -34,18 +34,18 @@ _None._
 | Spike Scanner | 81 |
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
-| Scrape events | 85 |
 | Unified Audit Dashboard | 87 |
 | Deploy Health Watchdog | 87 |
+| Honest Kill Switch | 87 |
+| Mega Mutation Live Tracker | 87 |
 | QUAN ENGINE - Live Autonomous Scanner | 87 |
 | Sports CLV Closing Capture | 87 |
 | ALPHA ENGINE - Live Autonomous Scanner | 90 |
-| Auto-Shutdown Source Monitor | 90 |
 | Backfill Missing Audit Trail Sources | 90 |
-| Backtest Trades Import (scheduled) | 90 |
 | Check Streamer Live Status | 90 |
 | Clean Ledger v2 Rebuild | 90 |
-| Cross-DB Strategy Consistency Audit | 90 |
+| crypto-ohlcv refresh | 90 |
+| Crypto Winner Scanner  Auto Scan | 90 |
 
 ## Advisory findings (P2)
 
