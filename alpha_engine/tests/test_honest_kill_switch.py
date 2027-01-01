@@ -441,8 +441,16 @@ class TestEdgeCases:
     def test_evaluated_at_is_set(self, sample_stats):
         """The summary should have an evaluated_at timestamp."""
         results = hks.evaluate_strategies(sample_stats)
-        assert "evaluated_at" in results["summary"]
-        assert "2026" in results["summary"]["evaluated_at"]
+        ts = results["summary"].get("evaluated_at")
+        assert ts, "evaluated_at must be set"
+        # Parse it and check it is the moment of evaluation, not a fixed year:
+        # a hardcoded "2026" here broke at the year rollover (2027-01-01).
+        from datetime import datetime, timezone
+        parsed = datetime.fromisoformat(ts)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        age = abs((datetime.now(timezone.utc) - parsed).total_seconds())
+        assert age < 300, f"evaluated_at {ts} is not a fresh timestamp (age {age:.0f}s)"
 
 
 if __name__ == "__main__":
