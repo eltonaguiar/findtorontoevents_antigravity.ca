@@ -257,3 +257,67 @@ def test_crypto_weekend_gap_still_blocks():
             {"time": mon.isoformat(), "open": 100, "high": 101, "low": 99, "close": 100}]
     with pytest.raises(ValueError, match="unverified session closure"):
         resolve_leg(trade, bars, mon + timedelta(hours=2), "CRYPTO")
+
+
+def _fixed_chart(timestamps=(), regular=None):
+    meta = {"currentTradingPeriod": {"regular": regular}} if regular is not None else {}
+    n = len(timestamps)
+    return {"chart": {"result": [{"meta": meta, "timestamp": list(timestamps),
+                                  "indicators": {"quote": [{"open": [1] * n, "high": [2] * n,
+                                                            "low": [.5] * n, "close": [1.5] * n}]}}],
+                      "error": None}}
+
+
+def _fake_requests(chart):
+    class Resp:
+        def __init__(self, data):
+            self._data = data
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self._data
+
+    class FakeRequests:
+        class RequestException(Exception):
+            pass
+
+        @staticmethod
+        def get(url, **kwargs):
+            return Resp(chart)
+
+    return FakeRequests
+
+
+def test_market_bars_closed_session_is_not_an_error(monkeypatch):
+    """Zero bars in a holiday/weekend window is a closure, not a provider failure."""
+    from tools import ghcopilot_paper_monitor as m
+
+    start = datetime(2027, 1, 1, 2, 28, tzinfo=timezone.utc)   # New Year's Day, NYSE closed
+    regular = {"start": int(datetime(2026, 12, 31, 14, 30, tzinfo=timezone.utc).timestamp()),
+               "end": int(datetime(2026, 12, 31, 21, 0, tzinfo=timezone.utc).timestamp())}
+    monkeypatch.setitem(__import__("sys").modules, "requests", _fake_requests(_fixed_chart(regular=regular)))
+    assert m.market_bars("XOM", start, start + timedelta(hours=18)) == []
+
+
+def test_market_bars_open_session_with_no_bars_still_errors(monkeypatch):
+    from tools import ghcopilot_paper_monitor as m
+
+    start = datetime(2026, 12, 31, 15, 0, tzinfo=timezone.utc)   # inside the NYSE session
+    regular = {"start": int(datetime(2026, 12, 31, 14, 30, tzinfo=timezone.utc).timestamp()),
+               "end": int(datetime(2026, 12, 31, 21, 0, tzinfo=timezone.utc).timestamp())}
+    monkeypatch.setitem(__import__("sys").modules, "requests", _fake_requests(_fixed_chart(regular=regular)))
+    monkeypatch.setattr(__import__("time"), "sleep", lambda seconds: None)
+    with pytest.raises(ValueError, match="Market data unavailable"):
+        m.market_bars("XOM", start, start + timedelta(hours=2))
+
+
+def test_market_bars_unknown_calendar_is_not_a_closure(monkeypatch):
+    """No exchange calendar in the payload: never give the benefit of the doubt."""
+    from tools import ghcopilot_paper_monitor as m
+
+    monkeypatch.setitem(__import__("sys").modules, "requests", _fake_requests(_fixed_chart()))
+    monkeypatch.setattr(__import__("time"), "sleep", lambda seconds: None)
+    with pytest.raises(ValueError, match="Market data unavailable"):
+        m.market_bars("PG", NOW, NOW + timedelta(hours=2))
