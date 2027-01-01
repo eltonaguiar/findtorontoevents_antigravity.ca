@@ -1,17 +1,96 @@
 {
-  "generated_at": "2027-01-01T01:08:28.380582+00:00",
+  "generated_at": "2027-01-01T04:40:51.569607+00:00",
   "host": "mysql.50webs.com",
   "database": "ejaguiar1_stocks",
   "engine": "MySQL 8.4.7",
   "checks": {
-    "status_standardization": {
-      "name": "status_standardization",
+    "open_bloat": {
+      "name": "open_bloat",
       "ok": true,
-      "elapsed_s": 0.4,
+      "elapsed_s": 39.2,
       "attempts": 1,
       "data": {
-        "non_canonical": {},
-        "n_non_canonical": 0,
+        "open_count": 1655,
+        "info_schema_estimate": 154929,
+        "bt_backtest_trades": {
+          "open_count": 36920509,
+          "total_count": 42368974,
+          "info_schema_estimate": 28972288,
+          "count_suspect": false
+        },
+        "trading_picks": {
+          "open_count": 1655,
+          "active_count": 0,
+          "total_count": 174649,
+          "info_schema_estimate": 154929,
+          "count_suspect": false
+        },
+        "last_terminal_write": "2027-01-01 04:31:56",
+        "hours_since_last_close": 0,
+        "validator_frozen": false,
+        "open_bloat": {
+          "open": 1655,
+          "active": 0,
+          "fail": true
+        },
+        "tier": "red",
+        "threshold_pass": false
+      },
+      "tier_label": "Tier 1",
+      "passed": false,
+      "verdict": "red"
+    },
+    "won_pnl_contradiction": {
+      "name": "won_pnl_contradiction",
+      "ok": true,
+      "elapsed_s": 0.54,
+      "attempts": 1,
+      "data": {
+        "by_status": [
+          {
+            "status": "TP_HIT",
+            "n": 8428,
+            "avg_pnl": 3.31620691,
+            "negative_pnl_count": 7
+          },
+          {
+            "status": "SL_HIT",
+            "n": 4407,
+            "avg_pnl": -3.13743812,
+            "negative_pnl_count": 4407
+          },
+          {
+            "status": "LOST",
+            "n": 7086,
+            "avg_pnl": -2.02092808,
+            "negative_pnl_count": 7045
+          }
+        ],
+        "contradiction_detected": false,
+        "tier": "green",
+        "threshold_pass": true
+      },
+      "tier_label": "Tier 3",
+      "passed": true,
+      "verdict": "green"
+    },
+    "pnl_integrity": {
+      "name": "pnl_integrity",
+      "ok": true,
+      "elapsed_s": 1.49,
+      "attempts": 1,
+      "data": {
+        "sampled": 25359,
+        "id_range": [
+          21226048,
+          21426048
+        ],
+        "metric": "sign_consistency (direction-aware, leverage-agnostic)",
+        "gt1pct_mismatch": 148,
+        "sign_mismatch": 148,
+        "mismatch_pct": 0.58,
+        "naive_magnitude_mismatch": 7099,
+        "naive_magnitude_mismatch_pct": 27.99,
         "tier": "green",
         "threshold_pass": true
       },
@@ -22,111 +101,111 @@
     "ghost_rows": {
       "name": "ghost_rows",
       "ok": true,
-      "elapsed_s": 558.99,
+      "elapsed_s": 653.78,
       "attempts": 1,
       "data": {
-        "total_ghost_rows": 74738,
+        "total_ghost_rows": 24066,
         "cohort_count": 11,
         "top_cohorts": [
           {
             "asset_class": "MEMECOIN",
-            "strategy": "CTRENDFactorStrategy",
+            "strategy": "meta_strategy",
             "symbol": "DOGEUSDT",
-            "direction": "SHORT",
-            "pnl_pct": 0.0,
-            "n": 12617,
-            "distinct_entries": 4,
-            "sampled_at": 500000
-          },
-          {
-            "asset_class": "MEMECOIN",
-            "strategy": "VolumePriceConfirmationReversalStrategy",
-            "symbol": "DOGEUSDT",
-            "direction": "SHORT",
-            "pnl_pct": 4.0427,
-            "n": 10177,
+            "direction": "LONG",
+            "pnl_pct": 1.3226,
+            "n": 3569,
             "distinct_entries": 1,
-            "sampled_at": 500000
+            "sampled_at": 150000
           },
           {
             "asset_class": "MEMECOIN",
-            "strategy": "ComboVolscaledTightStrategy",
+            "strategy": "meta_strategy",
             "symbol": "DOGEUSDT",
-            "direction": "SHORT",
-            "pnl_pct": 0.0,
-            "n": 8226,
+            "direction": "LONG",
+            "pnl_pct": 5.0,
+            "n": 3160,
             "distinct_entries": 4,
-            "sampled_at": 500000
+            "sampled_at": 150000
           },
           {
             "asset_class": "MEMECOIN",
-            "strategy": "CTRENDFactorStrategy",
-            "symbol": "DOGEUSDT",
-            "direction": "LONG",
-            "pnl_pct": 0.0,
-            "n": 7072,
-            "distinct_entries": 3,
-            "sampled_at": 500000
-          },
-          {
-            "asset_class": "MEMECOIN",
-            "strategy": "HurstRegimeFilterStrategy",
-            "symbol": "DOGEUSDT",
+            "strategy": "meta_strategy",
+            "symbol": "WIFUSDT",
             "direction": "SHORT",
-            "pnl_pct": 0.0,
-            "n": 6974,
+            "pnl_pct": -3.0,
+            "n": 2763,
             "distinct_entries": 3,
-            "sampled_at": 500000
+            "sampled_at": 150000
           },
           {
             "asset_class": "MEMECOIN",
-            "strategy": "VolScaledTsmomStrategy",
+            "strategy": "meta_strategy",
+            "symbol": "PEPEUSDT",
+            "direction": "LONG",
+            "pnl_pct": 5.0847,
+            "n": 2052,
+            "distinct_entries": 1,
+            "sampled_at": 150000
+          },
+          {
+            "asset_class": "MEMECOIN",
+            "strategy": "meta_strategy",
+            "symbol": "FLOKIUSDT",
+            "direction": "LONG",
+            "pnl_pct": -2.9926,
+            "n": 2043,
+            "distinct_entries": 1,
+            "sampled_at": 150000
+          },
+          {
+            "asset_class": "MEMECOIN",
+            "strategy": "meta_strategy",
+            "symbol": "BONKUSDT",
+            "direction": "LONG",
+            "pnl_pct": -3.0252,
+            "n": 2043,
+            "distinct_entries": 1,
+            "sampled_at": 150000
+          },
+          {
+            "asset_class": "MEMECOIN",
+            "strategy": "meta_strategy",
+            "symbol": "WIFUSDT",
+            "direction": "LONG",
+            "pnl_pct": -3.0,
+            "n": 2017,
+            "distinct_entries": 2,
+            "sampled_at": 150000
+          },
+          {
+            "asset_class": "MEMECOIN",
+            "strategy": "meta_strategy",
+            "symbol": "SHIBUSDT",
+            "direction": "LONG",
+            "pnl_pct": -3.0722,
+            "n": 1836,
+            "distinct_entries": 1,
+            "sampled_at": 150000
+          },
+          {
+            "asset_class": "MEMECOIN",
+            "strategy": "meta_strategy",
             "symbol": "DOGEUSDT",
+            "direction": "LONG",
+            "pnl_pct": -1.7434,
+            "n": 1772,
+            "distinct_entries": 1,
+            "sampled_at": 150000
+          },
+          {
+            "asset_class": "MEMECOIN",
+            "strategy": "meta_strategy",
+            "symbol": "ORDIUSDT",
             "direction": "SHORT",
-            "pnl_pct": 0.0,
-            "n": 6547,
-            "distinct_entries": 4,
-            "sampled_at": 500000
-          },
-          {
-            "asset_class": "MEMECOIN",
-            "strategy": "EchoForecastStrategy",
-            "symbol": "DOGEUSDT",
-            "direction": "LONG",
-            "pnl_pct": 0.0,
-            "n": 6059,
-            "distinct_entries": 2,
-            "sampled_at": 500000
-          },
-          {
-            "asset_class": "MEMECOIN",
-            "strategy": "DrawdownRecoveryRSIStrategy",
-            "symbol": "DOGEUSDT",
-            "direction": "LONG",
-            "pnl_pct": 0.0,
-            "n": 5898,
-            "distinct_entries": 3,
-            "sampled_at": 500000
-          },
-          {
-            "asset_class": "MEMECOIN",
-            "strategy": "HurstRegimeFilterStrategy",
-            "symbol": "DOGEUSDT",
-            "direction": "LONG",
-            "pnl_pct": 0.0,
-            "n": 5411,
-            "distinct_entries": 3,
-            "sampled_at": 500000
-          },
-          {
-            "asset_class": "MEMECOIN",
-            "strategy": "DrawdownRecoveryRSIETHStrategy",
-            "symbol": "DOGEUSDT",
-            "direction": "LONG",
-            "pnl_pct": 0.0,
-            "n": 4638,
-            "distinct_entries": 2,
-            "sampled_at": 500000
+            "pnl_pct": 5.0,
+            "n": 1692,
+            "distinct_entries": 1,
+            "sampled_at": 150000
           },
           {
             "asset_class": "EQUITY",
@@ -142,7 +221,7 @@
         "per_class_errors": {},
         "per_class_sample": {
           "CRYPTO": 150000,
-          "MEMECOIN": 500000,
+          "MEMECOIN": 150000,
           "FOREX": 500000,
           "EQUITY": 500000,
           "FUTURES": 500000,
@@ -158,93 +237,17 @@
       "passed": false,
       "verdict": "red"
     },
-    "won_pnl_contradiction": {
-      "name": "won_pnl_contradiction",
+    "status_standardization": {
+      "name": "status_standardization",
       "ok": true,
-      "elapsed_s": 0.55,
+      "elapsed_s": 0.66,
       "attempts": 1,
       "data": {
-        "by_status": [
-          {
-            "status": "TP_HIT",
-            "n": 8427,
-            "avg_pnl": 3.31601048,
-            "negative_pnl_count": 7
-          },
-          {
-            "status": "SL_HIT",
-            "n": 4405,
-            "avg_pnl": -3.13831551,
-            "negative_pnl_count": 4405
-          },
-          {
-            "status": "LOST",
-            "n": 7081,
-            "avg_pnl": -2.02069725,
-            "negative_pnl_count": 7040
-          }
-        ],
-        "contradiction_detected": false,
-        "tier": "green",
-        "threshold_pass": true
-      },
-      "tier_label": "Tier 3",
-      "passed": true,
-      "verdict": "green"
-    },
-    "pnl_integrity": {
-      "name": "pnl_integrity",
-      "ok": true,
-      "elapsed_s": 1.14,
-      "attempts": 1,
-      "data": {
-        "sampled": 25356,
-        "id_range": [
-          21195654,
-          21395654
-        ],
-        "metric": "sign_consistency (direction-aware, leverage-agnostic)",
-        "gt1pct_mismatch": 148,
-        "sign_mismatch": 148,
-        "mismatch_pct": 0.58,
-        "naive_magnitude_mismatch": 7099,
-        "naive_magnitude_mismatch_pct": 28.0,
-        "tier": "green",
-        "threshold_pass": true
-      },
-      "tier_label": "Tier 1",
-      "passed": true,
-      "verdict": "green"
-    },
-    "open_bloat": {
-      "name": "open_bloat",
-      "ok": true,
-      "elapsed_s": 35.35,
-      "attempts": 1,
-      "data": {
-        "open_count": 1565,
-        "info_schema_estimate": 154893,
-        "bt_backtest_trades": {
-          "open_count": 36879907,
-          "total_count": 42308186,
-          "info_schema_estimate": 28911500,
-          "count_suspect": false
+        "non_canonical": {
+          "LOSS": 195,
+          "WIN": 132
         },
-        "trading_picks": {
-          "open_count": 1565,
-          "active_count": 0,
-          "total_count": 174613,
-          "info_schema_estimate": 154893,
-          "count_suspect": false
-        },
-        "last_terminal_write": "2026-12-31 15:43:21",
-        "hours_since_last_close": 9,
-        "validator_frozen": false,
-        "open_bloat": {
-          "open": 1565,
-          "active": 0,
-          "fail": true
-        },
+        "n_non_canonical": 327,
         "tier": "red",
         "threshold_pass": false
       },
@@ -254,10 +257,10 @@
     }
   },
   "overall": {
-    "elapsed_s": 596.42,
+    "elapsed_s": 695.67,
     "checks_run": 5,
-    "checks_passed": 3,
-    "checks_failed": 2,
+    "checks_passed": 2,
+    "checks_failed": 3,
     "any_red": true,
     "harness_healthy": false,
     "banner_should_show": true
