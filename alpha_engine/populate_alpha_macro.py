@@ -35,6 +35,7 @@ Output: writes to `ejaguiar1_stocks.alpha_macro` via tools.db_env.get_stocks_cre
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -69,6 +70,13 @@ BATCH_INSERT_CHUNK = 30
 
 def _f(x):
     return float(x) if isinstance(x, Decimal) else x
+
+
+def _finite_or_none(x):
+    """pymysql raises 'nan can not be used with MySQL'; map NaN/inf to NULL."""
+    if isinstance(x, float) and not math.isfinite(x):
+        return None
+    return x
 
 
 def fetch_history(ticker: str, lookback_days: int) -> "pd.DataFrame | None":
@@ -171,20 +179,22 @@ def upsert_rows(cur, rows: list[dict]) -> int:
                     regime = VALUES(regime),
                     regime_score = VALUES(regime_score),
                     regime_detail = VALUES(regime_detail)
-            """, (
-                r["trade_date"],
-                r["vix_close"],
-                r["spy_close"],
-                r["spy_sma50"],
-                r["spy_sma200"],
-                r["tnx_close"],
-                r["two_yr_yield"],
-                r["yield_spread"],
-                r["dxy_close"],
-                r["dxy_sma50"],
-                r["regime"],
-                r["regime_score"],
-                r["regime_detail"],
+            """, tuple(
+                _finite_or_none(v) for v in (
+                    r["trade_date"],
+                    r["vix_close"],
+                    r["spy_close"],
+                    r["spy_sma50"],
+                    r["spy_sma200"],
+                    r["tnx_close"],
+                    r["two_yr_yield"],
+                    r["yield_spread"],
+                    r["dxy_close"],
+                    r["dxy_sma50"],
+                    r["regime"],
+                    r["regime_score"],
+                    r["regime_detail"],
+                )
             ))
             upserted += 1
     return upserted
@@ -239,11 +249,17 @@ def main() -> int:
         except (KeyError, ValueError, TypeError) as e:
             print(f"  [WARN] {d}: missing data ({e})", file=sys.stderr)
             continue
+        if not all(math.isfinite(v) for v in (vix_v, spy_v, tnx_v, fvx_v, dxy_v)):
+            print(f"  [WARN] {d}: non-finite close, skipping row", file=sys.stderr)
+            continue
 
         # SMAs: average of last N closes up to and including `d`
         def sma(series, window):
             sub = series.loc[:d].tail(window)
-            return float(sub["Close"].mean()) if len(sub) >= window else None
+            if len(sub) < window:
+                return None
+            v = float(sub["Close"].mean())
+            return v if math.isfinite(v) else None
 
         spy_sma50 = sma(spy, 50) if spy is not None else None
         spy_sma200 = sma(spy, 200) if spy is not None else None
