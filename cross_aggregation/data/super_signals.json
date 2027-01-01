@@ -1,5 +1,5 @@
 {
-  "generated_at": "2027-01-01T15:35:02Z",
+  "generated_at": "2027-01-01T16:06:12Z",
   "market_direction": "LONG",
   "cross_pair_ratio": 0.734,
   "active_symbols": 79,
@@ -15,34 +15,41 @@
       "stop_loss": 46220.95714286,
       "agreeing_systems": [
         "alpha_engine",
-        "battleground",
         "claude_gainer_st",
         "kimi",
         "luxalgo_filters"
       ],
-      "agreement_count": 5,
+      "agreement_count": 4,
       "cross_pair_ratio": 0.734,
       "signal_tier": "SUPER",
       "source_system": "kimi",
-      "generated_at": "2027-01-01T15:35:02Z",
+      "generated_at": "2027-01-01T16:06:12Z",
       "strategy": "super signal (super) via kimi",
       "conflict_resolution": {
-        "recommended_direction": "LONG",
-        "conflict_confidence": 0.9596,
+        "recommended_direction": "SHORT",
+        "conflict_confidence": 0.75,
         "rules_applied": [
           {
-            "rule_id": 2,
-            "rule": "SUPER consensus (4+ systems) beats any individual signal",
-            "effect": "4 systems agree on LONG \u2014 confidence boosted to 0.96"
+            "rule_id": 0,
+            "rule": "Battleground DNA (Rank 1) always wins unless SUPER 4+ consensus",
+            "effect": "Battleground SHORT overrides LONG consensus"
           }
         ],
-        "overrides": [],
+        "overrides": [
+          {
+            "overrider": "battleground",
+            "overridden": "weighted_vote",
+            "reason": "Battleground DNA (65.2% WR, +105% PnL, 210 trades) overrides non-SUPER consensus"
+          }
+        ],
         "warnings": [
           "kimi (kimi_standalone) is BANNED \u2014 signal suppressed (20% WR solo, only useful as confirmer)"
         ],
         "suppressed_systems": [
           "kimi"
-        ]
+        ],
+        "direction_conflict": true,
+        "conflict_note": "Consensus says LONG but conflict rules recommend SHORT"
       },
       "_conflict_lessons": {
         "system_canonical": "kimi_standalone",
@@ -72,7 +79,7 @@
       "cross_pair_ratio": 0.734,
       "signal_tier": "SUPER",
       "source_system": "kimi",
-      "generated_at": "2027-01-01T15:35:02Z",
+      "generated_at": "2027-01-01T16:06:12Z",
       "strategy": "super signal (super) via kimi",
       "conflict_resolution": {
         "recommended_direction": "LONG",
@@ -113,7 +120,7 @@
       "cross_pair_ratio": 0.734,
       "signal_tier": "STRONG",
       "source_system": "kimi",
-      "generated_at": "2027-01-01T15:35:02Z",
+      "generated_at": "2027-01-01T16:06:12Z",
       "strategy": "super signal (strong) via kimi",
       "conflict_resolution": {
         "recommended_direction": "SHORT",
@@ -156,7 +163,7 @@
       "cross_pair_ratio": 0.734,
       "signal_tier": "STRONG",
       "source_system": "kimi",
-      "generated_at": "2027-01-01T15:35:02Z",
+      "generated_at": "2027-01-01T16:06:12Z",
       "strategy": "super signal (strong) via kimi",
       "conflict_resolution": {
         "recommended_direction": "SHORT",
@@ -199,7 +206,7 @@
       "cross_pair_ratio": 0.734,
       "signal_tier": "STRONG",
       "source_system": "claude_gainer_st",
-      "generated_at": "2027-01-01T15:35:02Z",
+      "generated_at": "2027-01-01T16:06:12Z",
       "strategy": "super signal (strong) via claude_gainer_st",
       "conflict_resolution": {
         "recommended_direction": "LONG",
@@ -233,7 +240,7 @@
       "cross_pair_ratio": 0.734,
       "signal_tier": "STRONG",
       "source_system": "claude_gainer_st",
-      "generated_at": "2027-01-01T15:35:02Z",
+      "generated_at": "2027-01-01T16:06:12Z",
       "strategy": "super signal (strong) via claude_gainer_st",
       "conflict_resolution": {
         "recommended_direction": "LONG",
@@ -267,7 +274,7 @@
       "cross_pair_ratio": 0.734,
       "signal_tier": "STRONG",
       "source_system": "mercury2",
-      "generated_at": "2027-01-01T15:35:02Z",
+      "generated_at": "2027-01-01T16:06:12Z",
       "strategy": "super signal (strong) via mercury2",
       "conflict_resolution": {
         "recommended_direction": "LONG",
@@ -290,8 +297,8 @@
     "BTCUSDT": {
       "dominant_direction": "LONG",
       "system_agreement": 6,
-      "long": 5,
-      "short": 1,
+      "long": 4,
+      "short": 2,
       "systems": [
         "alpha_engine",
         "kimi",
@@ -317,8 +324,8 @@
         },
         {
           "system": "battleground",
-          "direction": "LONG",
-          "strategy": "smc_fair_value_gap_v1",
+          "direction": "SHORT",
+          "strategy": "crypto_rsi_whaleconfirmed_v1",
           "trust_tier": "WATCH",
           "vote_weight": 1.0
         },
@@ -1413,7 +1420,7 @@
         }
       ]
     },
-    "CVX": {
+    "XOM": {
       "dominant_direction": "LONG",
       "system_agreement": 1,
       "long": 1,
@@ -1431,7 +1438,7 @@
         }
       ]
     },
-    "XOM": {
+    "CVX": {
       "dominant_direction": "LONG",
       "system_agreement": 1,
       "long": 1,
@@ -2002,8 +2009,8 @@
     "summary": {
       "BTCUSDT": {
         "consensus_dir": "LONG",
-        "lessons_dir": "LONG",
-        "aligned": true,
+        "lessons_dir": "SHORT",
+        "aligned": false,
         "rules_count": 1,
         "warnings_count": 1
       },
