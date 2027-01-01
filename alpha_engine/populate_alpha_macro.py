@@ -35,6 +35,7 @@ Output: writes to `ejaguiar1_stocks.alpha_macro` via tools.db_env.get_stocks_cre
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -85,7 +86,10 @@ def fetch_history(ticker: str, lookback_days: int) -> "pd.DataFrame | None":
         # both; prefer 'Close' for raw index values.
         if "Close" not in df.columns and "Adj Close" in df.columns:
             df = df.rename(columns={"Adj Close": "Close"})
-        df = df[["Close"]].copy()
+        df = df[["Close"]].dropna()
+        if df.empty:
+            print(f"  [WARN] {ticker}: no non-NaN Close values", file=sys.stderr)
+            return None
         # Drop timezone + convert to date so the index matches MySQL DATE values
         # (avoids tz-naive vs tz-aware comparison in .loc[:date] slicing)
         if df.index.tz is not None:
@@ -110,7 +114,8 @@ def compute_regime(vix, spy, spy_sma50, spy_sma200, tnx, dxy, dxy_sma50) -> tupl
       - crisis:    VIX>=30
     regime_score is 0-100 (higher = more bullish).
     """
-    if any(x is None for x in (vix, spy, spy_sma50, spy_sma200, tnx, dxy, dxy_sma50)):
+    if any(x is None or not math.isfinite(float(x))
+           for x in (vix, spy, spy_sma50, spy_sma200, tnx, dxy, dxy_sma50)):
         return "unknown", 0, "{}"
     bull_eq = spy > spy_sma200
     above_sma50 = spy > spy_sma50
@@ -239,11 +244,17 @@ def main() -> int:
         except (KeyError, ValueError, TypeError) as e:
             print(f"  [WARN] {d}: missing data ({e})", file=sys.stderr)
             continue
+        if not all(math.isfinite(x) for x in (vix_v, spy_v, tnx_v, fvx_v, dxy_v)):
+            print(f"  [WARN] {d}: non-finite close; skipping", file=sys.stderr)
+            continue
 
         # SMAs: average of last N closes up to and including `d`
         def sma(series, window):
             sub = series.loc[:d].tail(window)
-            return float(sub["Close"].mean()) if len(sub) >= window else None
+            if len(sub) < window:
+                return None
+            val = float(sub["Close"].mean())
+            return val if math.isfinite(val) else None
 
         spy_sma50 = sma(spy, 50) if spy is not None else None
         spy_sma200 = sma(spy, 200) if spy is not None else None
@@ -258,13 +269,13 @@ def main() -> int:
             "trade_date": d,
             "vix_close": round(vix_v, 4),
             "spy_close": round(spy_v, 4),
-            "spy_sma50": round(spy_sma50, 4) if spy_sma50 else 0,
-            "spy_sma200": round(spy_sma200, 4) if spy_sma200 else 0,
+            "spy_sma50": round(spy_sma50, 4) if spy_sma50 is not None else 0,
+            "spy_sma200": round(spy_sma200, 4) if spy_sma200 is not None else 0,
             "tnx_close": round(tnx_v, 4),
             "two_yr_yield": round(fvx_v, 4),
             "yield_spread": yield_spread,
             "dxy_close": round(dxy_v, 4),
-            "dxy_sma50": round(dxy_sma50, 4) if dxy_sma50 else 0,
+            "dxy_sma50": round(dxy_sma50, 4) if dxy_sma50 is not None else 0,
             "regime": regime,
             "regime_score": regime_score,
             "regime_detail": regime_detail,
