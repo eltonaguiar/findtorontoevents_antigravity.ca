@@ -349,6 +349,23 @@ MARKET_DATA_PASSES = 2
 MARKET_DATA_PASS_DELAY_S = 20
 
 
+def no_session_in_window(meta, start, now):
+    """True when the exchange calendar says no regular session touched [start, now].
+
+    Yahoo's chart meta carries ``currentTradingPeriod.regular`` (the running session,
+    the one just ended, or the next one). Any of those readings answers the same way:
+    a window that opens after that session closed, or ends before it opens, contains
+    no trading, so an empty chart is expected rather than a provider failure.
+    An unknown calendar never gets the benefit of the doubt.
+    """
+    regular = ((meta or {}).get("currentTradingPeriod") or {}).get("regular") or {}
+    try:
+        opened, closed = int(regular["start"]), int(regular["end"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return closed <= start.timestamp() or opened >= now.timestamp()
+
+
 def market_bars(symbol, start, now):
     import time
 
@@ -384,10 +401,15 @@ def market_bars(symbol, start, now):
                     bars.append({"time": datetime.fromtimestamp(stamp, timezone.utc).isoformat(),
                                  **values})
                 if not bars:
+                    if no_session_in_window(data.get("meta"), start, now):
+                        # The exchange had no regular session inside the window (weekend,
+                        # holiday, overnight): zero bars is a closure, not a data failure.
+                        # Nothing can be advanced, and the trade keeps its pending state.
+                        return []
                     raise ValueError("No usable hourly bars")
                 return validate_bars(bars)
             except (requests.RequestException, ValueError, KeyError, IndexError) as exc:
-                errors.append(f"pass {pass_no} {host}: {type(exc).__name__}")
+                errors.append(f"pass {pass_no} {host}: {type(exc).__name__}: {str(exc)[:160]}")
     raise ValueError("Market data unavailable; " + "; ".join(errors))
 
 
