@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -31,6 +32,10 @@ from alpha_engine import polymarket_signals
 from prediction_market_agents import polymarket_momentum_agent
 
 BASE_TS = 1_800_000_000  # fixed synthetic epoch for history fixtures
+# A hardcoded endDate (was 2027-01-01) becomes "expired" on that day and the
+# expiry filter silently drops the fixture; keep it relative to now.
+_FUTURE_END = (datetime.now(timezone.utc) + timedelta(days=365)).strftime(
+    "%Y-%m-%dT%H:%M:%SZ")
 
 GAMMA_MARKET_FIXTURE_UPDOWN = {
     "id": "900001",
@@ -38,7 +43,7 @@ GAMMA_MARKET_FIXTURE_UPDOWN = {
     "slug": "bitcoin-up-or-down-nov-16-2pm",
     "active": True,
     "closed": False,
-    "endDate": "2027-01-01T00:00:00Z",
+    "endDate": _FUTURE_END,
     "outcomes": '["Up", "Down"]',
     "outcomePrices": '["0.62", "0.38"]',
     "volume": "48231.55",
@@ -54,7 +59,7 @@ GAMMA_MARKET_FIXTURE_PRICE_ABOVE = {
     "slug": "will-ethereum-reach-3000",
     "active": True,
     "closed": False,
-    "endDate": "2027-01-01T00:00:00Z",
+    "endDate": _FUTURE_END,
     "outcomes": '["Yes", "No"]',
     "outcomePrices": '["0.75", "0.25"]',
     "volume": "25000.0",
