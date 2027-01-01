@@ -33,9 +33,10 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
+| CI Tests | 90 |
+| FINDTORONTOEVENTS.CA Database Backups | 90 |
 | GHCOPILOT prospective paper monitor | 90 |
-| Populate alpha_macro Daily | 90 |
-| Statistical Rigor Validation - Thousands of Signals | 90 |
+| Secret rotation check (declared expiry) | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
 | Cross-System Signal Aggregator | 91 |
@@ -45,7 +46,6 @@ _None._
 | AI Tournament Pipeline — Daily Picks + DB Ingest | 94 |
 | ALPHA ENGINE - ETF Emitter | 94 |
 | ALPHA ENGINE Gainer Capture (15min) | 94 |
-| Commodities Agent | 94 |
 
 ## Advisory findings (P2)
 
