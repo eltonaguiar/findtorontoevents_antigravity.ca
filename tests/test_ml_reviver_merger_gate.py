@@ -26,6 +26,21 @@ if str(REPO_ROOT) not in sys.path:
 import alpha_engine.ml_reviver_merger as merger  # noqa: E402
 from alpha_engine.active_picks_store import merge_write as real_merge_write  # noqa: E402
 
+# --- audit3 denylist isolation (2026-11-19 pattern, same as
+# tests/test_feed_hygiene_additional_fixes.py) ---------------------------------
+# These tests exercise the reviver age/expiry gate on synthetic CRYPTO fixtures.
+# When the live audit3 ledger marks CRYPTO a KILL class, the class gate rejects
+# them before the rule under test is reached. The denylist has its own tests in
+# tests/test_audit3_enforcement.py; disable it here and restore on teardown.
+
+
+def setUpModule():
+    os.environ["AUDIT3_DENYLIST_DISABLED"] = "1"
+
+
+def tearDownModule():
+    os.environ.pop("AUDIT3_DENYLIST_DISABLED", None)
+
 NOW = datetime.now(timezone.utc)
 
 
