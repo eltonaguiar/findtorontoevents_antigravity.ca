@@ -5,6 +5,24 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 from alpha_engine.active_picks_store import merge_write, infer_owner
 from alpha_engine.feed_hygiene import sanitize_active_picks
+# --- audit3 denylist isolation (2026-11-19 pattern, same as
+# tests/test_feed_hygiene_additional_fixes.py) ---------------------------------
+# These tests exercise owner selection on synthetic CRYPTO fixtures. When the
+# live audit3 ledger marks CRYPTO a KILL class, the class gate rejects the
+# fixtures before the rule under test is reached. The denylist has its own
+# tests in tests/test_audit3_enforcement.py; disable it here and restore the
+# environment when the module finishes.
+import os as _os
+
+
+def setUpModule():
+    _os.environ["AUDIT3_DENYLIST_DISABLED"] = "1"
+
+
+def tearDownModule():
+    _os.environ.pop("AUDIT3_DENYLIST_DISABLED", None)
+
+
 
 def ct_pick(i): return {'symbol': 'AAA%d' % i, 'strategy': 'copy_test_%d' % i,
     'source_system': 'copy_trader_intel', 'direction': 'LONG', 'entry_price': 101.0 + i,
@@ -39,5 +57,7 @@ class T(unittest.TestCase):
             self.assertGreaterEqual(len(ct), 1, 'CT slice must not be empty')
             self.assertEqual(stats['foreign_preserved'], 1)
 
+# Also cover the module-level runner below when the file is run directly.
+_os.environ["AUDIT3_DENYLIST_DISABLED"] = "1"
 suite = unittest.TestLoader().loadTestsFromTestCase(T)
 unittest.TextTestRunner(verbosity=2).run(suite)
