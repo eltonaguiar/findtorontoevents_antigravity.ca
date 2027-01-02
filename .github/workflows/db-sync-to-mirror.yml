@@ -594,6 +594,7 @@ jobs:
         run: |
           echo "<?php http_response_code(404); exit;" > /tmp/stub.php
 
+          CLEAN_FAILED=0
           echo " Cleaning the 50webs source server (both served docroots)..."
           # The export runner is reachable from the SECOND 50webs docroot too, and leaving
           # it there is not cosmetic. Run 51641287262 (2026-12-24) died mid-export (stocks,
@@ -642,7 +643,8 @@ jobs:
               echo "rm -f $NAME" >> "$SCRIPT"
             done
             echo "quit" >> "$SCRIPT"
-            timeout 180 lftp -f "$SCRIPT" 2>/dev/null || echo " Cleanup of /$DOCROOT attempted"
+            timeout 180 lftp -f "$SCRIPT" 2>/dev/null \
+              || { echo "::warning title=db-sync cleanup::lftp cleanup failed for /$DOCROOT - leftover temp files stay until the reaper retries (every 10 min)"; CLEAN_FAILED=$((CLEAN_FAILED + 1)); }
           done
 
 
@@ -660,8 +662,13 @@ jobs:
           rm -rf _sync_dumps
           quit
           LFTPEOF
-          timeout 180 lftp -f /tmp/lftp_dst_clean.script 2>/dev/null || echo " Mirror cleanup attempted"
-          echo " Cleanup complete (the reaper re-checks every docroot every 10 minutes)"
+          timeout 180 lftp -f /tmp/lftp_dst_clean.script 2>/dev/null \
+            || { echo "::warning title=db-sync cleanup::mirror lftp cleanup failed - leftover dump files stay until the reaper retries"; CLEAN_FAILED=$((CLEAN_FAILED + 1)); }
+          if [ "${CLEAN_FAILED:-0}" -eq 0 ]; then
+            echo " Cleanup complete (the reaper re-checks every docroot every 10 minutes)"
+          else
+            echo " Cleanup INCOMPLETE: ${CLEAN_FAILED} lftp target(s) failed - not fatal, the reaper retries every 10 minutes"
+          fi
 
       - name: Summary
         if: always()

@@ -1,6 +1,6 @@
 # BOND research P5 — SYNTHESIS swarm briefing
 
-You are one of 3 AI engines voting on the BOND research run at run_2026-12-19T06-33-57Z.
+You are one of 3 AI engines voting on the BOND research run at run_2026-12-26T06-36-44Z.
 
 P3 backtest + P4 cross-test are complete. Numbers are real (yfinance prices, SMA-crossover proxy of spec.entry, 5y window, 5bp round-trip costs) but the signal is SIMPLIFIED — spec.entry text is not yet parsed faithfully. A faithful-signal translator is queued for v3.
 
@@ -92,7 +92,7 @@ P3 backtest + P4 cross-test are complete. Numbers are real (yfinance prices, SMA
   - sizing: linear: position size = composite_zscore * 0.3 of portfolio, capped at 40% per side
   - universe: ['IEF', 'SHY', 'TLT']
   - regime: skip when macro data release is within 3 trading days (avoid look-ahead bias) OR when any macro component is missing (use last available)
-  - P3: PF=0.76 WR=69.2% MDD=12.0% Sharpe=-0.11 n=13
+  - P3: PF=0.88 WR=69.2% MDD=11.0% Sharpe=-0.04 n=13
   - P4: INDEPENDENT (max|ρ|=0.0 vs (no shipped strategies found))
   - notes: v3a REAL — yfinance prices for IEF (1255 bars). Signal: mean_reversion_zscore (keyword-routed from spec.entry). LLM-driven signal translation queued f
 
@@ -112,7 +112,7 @@ P3 backtest + P4 cross-test are complete. Numbers are real (yfinance prices, SMA
   - sizing: equal weight across selected ETFs, targeting 10% annualized volatility
   - universe: ['IEF', 'TLT', 'IEI']
   - regime: skip when VIX > 20
-  - P3: PF=0.47 WR=20.7% MDD=14.4% Sharpe=-0.49 n=29
+  - P3: PF=0.46 WR=20.7% MDD=14.4% Sharpe=-0.5 n=29
   - P4: INDEPENDENT (max|ρ|=0.0 vs (no shipped strategies found))
   - notes: v3a REAL — yfinance prices for IEF (1255 bars). Signal: momentum (keyword-routed from spec.entry). LLM-driven signal translation queued for v3b.
 
@@ -164,7 +164,7 @@ If most candidates fail T2 floor (esp. n<100), the run-level verdict should be M
   "schema_version": "v1",
   "engine": "<your name>",
   "asset_class": "BOND",
-  "run_id": "run_2026-12-19T06-33-57Z",
+  "run_id": "run_2026-12-26T06-36-44Z",
   "synthesis": [
     {
       "spec_id": "<from list above>",

@@ -108,14 +108,19 @@ jobs:
             bash .github/scripts/assert_no_conflict_markers.sh || exit 1
             git commit -m "data: Auto-update backtest results $(date -u '+%Y-%m-%d %H:%M UTC') [skip ci]"
             git remote set-url origin "https://x-access-token:${TOKEN_FOR_PUSH}@github.com/${GITHUB_REPOSITORY}.git"
+            pushed=false
             for i in 1 2 3; do
               # Stash unstaged .db changes so git pull --rebase can proceed
               git stash --include-untracked 2>/dev/null || true
-              bash .github/scripts/safe_push.sh && break
+              if bash .github/scripts/safe_push.sh; then pushed=true; break; fi
               git stash pop 2>/dev/null || true
               echo "Push attempt $i failed, retrying..."
               sleep 5
             done
+            if [ "$pushed" = false ]; then
+              echo "::error::push failed after all retries - this run's output was NOT published to main"
+              exit 1
+            fi
           fi
 
       - name: Deploy dashboard to FTP
@@ -305,12 +310,18 @@ jobs:
         run: |
           echo " Verifying deployments..."
 
+          # 2026-12-29: run 52591106620 died with exit 28 on the JSON endpoint.
+          # This loop is report-only, but the bare `curl` had no timeout and the
+          # step runs under `bash -e`, so one hanging URL failed the whole job.
+          # Bound every request and keep a curl failure as a reported status.
           for url in \
             "https://torontoevent.net/kimi-claw/" \
             "https://torontoevent.net/riseoftheclaw.html" \
             "https://torontoevent.net/updates/" \
             "https://torontoevent.net/riseoftheclaw/data/live_competition.json"; do
-            status=$(curl -o /dev/null -s -w "%{http_code}" "$url")
+            status=$(curl -o /dev/null -s -w "%{http_code}" \
+              --connect-timeout 10 --max-time 20 --retry 2 --retry-delay 2 \
+              "$url") || status="curl-exit-$?"
             if [ "$status" = "200" ]; then
               echo "   $url ($status)"
             else
@@ -332,4 +343,3 @@ jobs:
           echo "### Data" >> $GITHUB_STEP_SUMMARY
           echo "- [Live Competition JSON](https://torontoevent.net/riseoftheclaw/data/live_competition.json)" >> $GITHUB_STEP_SUMMARY
           echo "- [Active Picks JSON](https://torontoevent.net/riseoftheclaw/data/active_picks.json)" >> $GITHUB_STEP_SUMMARY
-

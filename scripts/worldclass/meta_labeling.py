@@ -42,6 +42,44 @@ from config import INTEL_API, ADMIN_KEY, API_HEADERS, ALL_ALGOS, MOMENTUM_ALGOS,
 API_BASE = "https://findtorontoevents.ca/live-monitor/api"
 
 
+class StoreError(RuntimeError):
+    """A write to world_class_intelligence.php failed or was rejected."""
+
+
+def _post_intel(data, what):
+    """POST to the intelligence API and fail loud on any non-ok answer.
+
+    2026-12-25 (#2781): the writes in main() were `requests.post(...)` inside bare
+    `try/except` blocks that only printed, and the GET fallbacks ignored the
+    response body, so a rejected write left the step green. worldclass-intelligence
+    runs this as a required step.
+    """
+    resp = requests.post(INTEL_API, data=data, headers=API_HEADERS, timeout=15)
+    if resp.status_code >= 400:
+        raise StoreError(f"{what} failed: HTTP {resp.status_code} {resp.text[:200]}")
+    try:
+        result = resp.json()
+    except ValueError as exc:
+        raise StoreError(f"{what} returned non-JSON: {resp.text[:200]}") from exc
+    if not result.get("ok"):
+        raise StoreError(f"{what} rejected: {result.get('error', result)}")
+    return result
+
+
+def _get_intel(params, what):
+    """GET from the intelligence API and fail loud on any non-ok answer."""
+    resp = requests.get(INTEL_API, params=params, headers=API_HEADERS, timeout=30)
+    if resp.status_code >= 400:
+        raise StoreError(f"{what} failed: HTTP {resp.status_code} {resp.text[:200]}")
+    try:
+        result = resp.json()
+    except ValueError as exc:
+        raise StoreError(f"{what} returned non-JSON: {resp.text[:200]}") from exc
+    if not result.get("ok"):
+        raise StoreError(f"{what} rejected: {result.get('error', result)}")
+    return result
+
+
 def fetch_trade_history():
     """Fetch closed trades from the live trading API."""
     try:
@@ -413,24 +451,10 @@ def main():
 
     if not trades:
         print("  No trade history available. Running Kelly computation via PHP API instead.")
-        # Trigger server-side Kelly computation
-        try:
-            resp = requests.get(INTEL_API,
-                              params={"action": "compute_kelly", "key": ADMIN_KEY},
-                              headers=API_HEADERS, timeout=30)
-            print(f"  Kelly computation: {resp.json()}")
-        except Exception as e:
-            print(f"  Kelly computation error: {e}")
-
-        # Trigger server-side algo health computation
-        try:
-            resp = requests.get(INTEL_API,
-                              params={"action": "compute_algo_health", "key": ADMIN_KEY},
-                              headers=API_HEADERS, timeout=30)
-            print(f"  Algo health computation: {resp.json()}")
-        except Exception as e:
-            print(f"  Algo health error: {e}")
-
+        kelly = _get_intel({"action": "compute_kelly", "key": ADMIN_KEY}, "compute_kelly")
+        print(f"  Kelly computation: {kelly}")
+        health = _get_intel({"action": "compute_algo_health", "key": ADMIN_KEY}, "compute_algo_health")
+        print(f"  Algo health computation: {health}")
         print("\nMeta-labeling requires trade history. Will train once sufficient data exists.")
         return
 
@@ -454,7 +478,7 @@ def main():
         overall_precision = precision_score(labels, y_pred, zero_division=0)
         overall_accuracy = accuracy_score(labels, y_pred)
 
-        requests.post(INTEL_API, data={
+        result = _post_intel({
             "action": "store",
             "key": ADMIN_KEY,
             "metric_name": "meta_label_model",
@@ -468,37 +492,30 @@ def main():
                 "features": feature_names,
                 "trained_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
             })
-        }, headers=API_HEADERS, timeout=15)
+        }, "store meta_label_model")
+        print(f"  Stored meta_label_model: {result}")
 
     # ──── Compute Kelly Fractions ────
     print("\n--- Computing Kelly Fractions ---")
     kelly_data = compute_kelly_fractions(trades)
     if kelly_data:
-        try:
-            resp = requests.post(INTEL_API, data={
-                "action": "store_kelly",
-                "key": ADMIN_KEY,
-                "kelly_data": json.dumps(kelly_data)
-            }, headers=API_HEADERS, timeout=15)
-            result = resp.json()
-            print(f"  Stored {result.get('stored', 0)} Kelly fractions")
-        except Exception as e:
-            print(f"  Kelly store error: {e}")
+        result = _post_intel({
+            "action": "store_kelly",
+            "key": ADMIN_KEY,
+            "kelly_data": json.dumps(kelly_data)
+        }, "store_kelly")
+        print(f"  Stored {result.get('stored', 0)} Kelly fractions")
 
     # ──── Compute Alpha Decay + Online Weights ────
     print("\n--- Computing Alpha Decay + Online Learning Weights ---")
     health_data = compute_algo_health(trades)
     if health_data:
-        try:
-            resp = requests.post(INTEL_API, data={
-                "action": "store_algo_health",
-                "key": ADMIN_KEY,
-                "health_data": json.dumps(health_data)
-            }, headers=API_HEADERS, timeout=15)
-            result = resp.json()
-            print(f"  Stored {result.get('stored', 0)} algo health records")
-        except Exception as e:
-            print(f"  Health store error: {e}")
+        result = _post_intel({
+            "action": "store_algo_health",
+            "key": ADMIN_KEY,
+            "health_data": json.dumps(health_data)
+        }, "store_algo_health")
+        print(f"  Stored {result.get('stored', 0)} algo health records")
 
         # Print summary
         print(f"\n  Alpha Decay Summary:")

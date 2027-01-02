@@ -24,7 +24,7 @@ surfaced in the prior "document into DB" directive:
 was a self-contained **operator runbook** that pairs with them.
 
 The **next high-leverage item I started but did NOT finish** is the **DB password leak**
-(`INCIDENT_OVERALL #89` — P0/OPEN). 44 files on `main` contain the literal `stocks1234560`
+(`INCIDENT_OVERALL #89` — P0/OPEN). 44 files on `main` contain the literal `<REDACTED-see-secret-rotation>`
 (26 are real Python code leaks; 15 are docs-of-the-leak; 3 are audit data files). The
 spec at `docs/DB_CREDENTIALS_MIGRATION_2026-06-02.md` says "only one file" — **wrong**;
 the real scope is 26. **§6 below has a ready-to-execute plan for the next session.**
@@ -148,23 +148,23 @@ The spec at `docs/DB_CREDENTIALS_MIGRATION_2026-06-02.md` says "only one file ha
 hardcoded fallback." **It is wrong.** Run this in the next session:
 
 ```bash
-git grep -l "stocks1234560" origin/main -- '*.py' | wc -l
+git grep -l "<REDACTED-see-secret-rotation>" origin/main -- '*.py' | wc -l
 # Expected: 26
 ```
 
 The 26 files split into 3 patterns:
-- **`os.environ.get(..., 'stocks1234560')` fallback** (12 files): `world_class_strategies.py:101`,
+- **`os.environ.get(..., '<REDACTED-see-secret-rotation>')` fallback** (12 files): `world_class_strategies.py:101`,
   `rigorous_backtest_harness.py:109`, `strategy_verification_engine.py:116`,
   `ingest_to_db.py:91,218`, `populate_picks.py:1219`, `export_json.py:57`, `init_db.py:76`,
   `run_daily.py:88`, `shadow_pilot_tracker.py:53`, `sign_coherence_check.py:49`,
-  `sign_flip_purge.py:51` — sed-rename: `'stocks1234560'` → `None` then add an
+  `sign_flip_purge.py:51` — sed-rename: `'<REDACTED-see-secret-rotation>'` → `None` then add an
   `os.environ['DB_PASS_STOCKS']` access AFTER the env-var lookup, with a clear error
   if both fail.
 - **Module-level constants** (3 files): `generate_strategy_roadmap.py:17` (`STOCKS_PW = ...`),
   `build_metric_dimension_tracking.py:12` (`STOCKS_PW = ...`),
   `backfill_source_system_from_strategy.py:40` (`DB_PASS = ...`) — delete the constant,
   inline `os.environ['DB_PASS_STOCKS']` at the call site.
-- **Bare `pymysql.connect(..., password='stocks1234560', ...)`** (8 files):
+- **Bare `pymysql.connect(..., password='<REDACTED-see-secret-rotation>', ...)`** (8 files):
   `tools/ai_tournament/{concentration_monitor,edge_significance_gate,generate_super_secure_picks,
   kill_gate,performance_report}.py`, `tools/phase3_mc_watchlist.py:13`, `tools/resolver_deepdive.py:12`,
   `verified_strategies/paper_pilot/macd_rsi_m048_pilot.py` — wrap in a `_resolve_db_password()`
@@ -220,7 +220,7 @@ def resolve_stocks_db_password() -> str:
 
 Then the 26 sites change from:
 ```python
-password=os.environ.get("DB_PASS_STOCKS", "stocks1234560")
+password=os.environ.get("DB_PASS_STOCKS", "<REDACTED-see-secret-rotation>")
 ```
 to:
 ```python
@@ -243,7 +243,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Block live DB password literal
         run: |
-          if grep -r "stocks1234560" --include="*.py" --include="*.yml" --include="*.sh" .; then
+          if grep -r "<REDACTED-see-secret-rotation>" --include="*.py" --include="*.yml" --include="*.sh" .; then
             echo "FATAL: live DB password literal found in committed code."
             echo "Use os.environ['DB_PASS_STOCKS'] or alpha_engine.db_credentials.resolve_stocks_db_password()."
             echo "See INCIDENT_OVERALL #89 and docs/DB_CREDENTIALS_MIGRATION_2026-06-02.md."
@@ -258,7 +258,7 @@ pattern. It does NOT touch the existing 26 files (those need the 6.2 refactor fi
 
 ```sql
 UPDATE INCIDENT_OVERALL
-SET description = 'git grep finds stocks1234560 in 26 Python files on main + 15 doc files documenting the leak + 3 audit-data files. NOT 5+ files as initially reported. Files include tools/ai_tournament/*.py (5), tools/portfolios/*.py (3), alpha_engine/* (5), audit_trail/* (2), verified_strategies/paper_pilot/* (1), tools/* (10). Most are os.environ.get(..., "stocks1234560") fallbacks; a few are module-level STOCKS_PW/DB_PASS constants; a few are bare pymysql.connect(..., password="stocks1234560", ...) calls. Pre-existing widespread leak. PRs #481/#482/#485 are MERGED, NOT blocked.',
+SET description = 'git grep finds <REDACTED-see-secret-rotation> in 26 Python files on main + 15 doc files documenting the leak + 3 audit-data files. NOT 5+ files as initially reported. Files include tools/ai_tournament/*.py (5), tools/portfolios/*.py (3), alpha_engine/* (5), audit_trail/* (2), verified_strategies/paper_pilot/* (1), tools/* (10). Most are os.environ.get(..., "<REDACTED-see-secret-rotation>") fallbacks; a few are module-level STOCKS_PW/DB_PASS constants; a few are bare pymysql.connect(..., password="<REDACTED-see-secret-rotation>", ...) calls. Pre-existing widespread leak. PRs #481/#482/#485 are MERGED, NOT blocked.',
     recommended_fix = CONCAT(
       recommended_fix, '\n\n[2026-06-03 verified scope: 26 .py files, not 5+. Plan: (1) alpha_engine/db_credentials.py helper, (2) sed-refactor 26 sites, (3) .github/workflows/db-secret-scan.yml gate, (4) operator rotates password LAST.]'
     ),
@@ -300,7 +300,7 @@ the password rotation itself (which is the last step, and operator-driven).
 
 - **Endpoint:** `mysql.50webs.com:3306`
 - **Status:** UP — verified this session with a `SELECT category, COUNT(*) FROM trading_picks GROUP BY category` query
-- **Credentials:** `ejaguiar1_stocks` / `stocks1234560` (from `/home/eaguiar2015/dbpasses.txt`)
+- **Credentials:** `ejaguiar1_stocks` / `<REDACTED-see-secret-rotation>` (from `/home/eaguiar2015/dbpasses.txt`)
 - **CAUTION:** the credential is the very thing `INCIDENT_OVERALL #89` is about. Don't
   commit it; use `os.environ['DB_PASS_STOCKS']` or the `dbpasses.txt` reader.
 

@@ -41,15 +41,27 @@ def gh_request(method: str, path: str, token: str, **kwargs) -> requests.Respons
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "actions-failure-guardian/1.0",
     }
-    # Retry transient server errors (502/503/504) with backoff — the guardian is
-    # this repo's own health watchdog, so a transient GitHub 5xx must not kill it
-    # (observed: run 46865746362, 2026-12-02 10:54Z — "Failed to fetch runs page
-    # 4: 502" turned the watchdog red and left the failure unmonitored).
+    # Retry transient server errors (502/503/504) and transient transport errors
+    # (timeout, connection reset) with backoff — the guardian is this repo's own
+    # health watchdog, so a transient GitHub 5xx or a single read timeout must not
+    # kill it (observed: run 46865746362, 2026-12-02 10:54Z — "Failed to fetch runs
+    # page 4: 502" turned the watchdog red and left the failure unmonitored; run
+    # 52077493831, 2026-12-27 07:51Z — requests.exceptions.ReadTimeout in
+    # _get_last_commit_dt did the same, because only HTTP statuses were retried and
+    # the exception escaped the loop before any retry could happen).
     _last_resp = None
     for _attempt in range(4):
-        _last_resp = requests.request(
-            method, f"{API_BASE}{path}", headers=headers, timeout=30, **kwargs
-        )
+        try:
+            _last_resp = requests.request(
+                method, f"{API_BASE}{path}", headers=headers, timeout=30, **kwargs
+            )
+        except requests.RequestException as exc:
+            if _attempt == 3:
+                raise
+            print(f"::warning::guardian: {method} {path} failed on attempt "
+                  f"{_attempt + 1}/4 ({type(exc).__name__}: {exc}) - retrying")
+            time.sleep(2 * (_attempt + 1))
+            continue
         if _last_resp.status_code not in (500, 502, 503, 504):
             break
         if _attempt < 3:

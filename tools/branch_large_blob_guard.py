@@ -46,6 +46,34 @@ API = "https://api.github.com"
 
 RETRY_STATUS = {403, 429, 500, 502, 503, 504}
 
+# A primary rate-limit window resets within the hour, so a wait up to this cap is worth
+# taking inside a 180-minute job; anything longer is reported instead of silently slept.
+MAX_RESET_WAIT = 900.0
+
+
+def rate_limit_wait(headers, backoff: float, now: float | None = None) -> float:
+    """Seconds to wait before retrying a rate-limited request.
+
+    Retry-After wins when present. Otherwise, when the PRIMARY limit is exhausted
+    (x-ratelimit-remaining: 0), the reset time is the only useful answer: exponential
+    backoff caps at 120s, so it cannot outlast an hourly window and the old code burned
+    all 5 attempts in ~2.5 minutes and failed the run (2026-12-27 run 52069163562).
+    A reset further away than MAX_RESET_WAIT raises instead of sleeping for an hour.
+    """
+    ra = (headers.get("Retry-After") or "").strip()
+    if ra.replace(".", "", 1).isdigit():
+        return float(ra)
+    remaining = (headers.get("x-ratelimit-remaining") or "").strip()
+    reset = (headers.get("x-ratelimit-reset") or "").strip()
+    if remaining == "0" and reset.isdigit():
+        wait = max(0.0, int(reset) - (time.time() if now is None else now)) + 5.0
+        if wait > MAX_RESET_WAIT:
+            raise RuntimeError(
+                f"primary API rate limit resets in {wait / 60:.0f} min "
+                f"(more than the {MAX_RESET_WAIT / 60:.0f} min this job will wait)")
+        return wait
+    return backoff
+
 
 def api_get(url: str, token: str, attempts: int = 5) -> dict:
     """GET with backoff, and with the failure reason PRINTED rather than swallowed.
@@ -75,8 +103,11 @@ def api_get(url: str, token: str, attempts: int = 5) -> dict:
                 body = "<unreadable body>"
             short = url.split("?")[0]
             if e.code in RETRY_STATUS and i < attempts - 1:
-                ra = (e.headers.get("Retry-After") or "").strip()
-                wait = float(ra) if ra.replace(".", "", 1).isdigit() else delay
+                try:
+                    wait = rate_limit_wait(e.headers, delay)
+                except RuntimeError as limit_err:
+                    raise RuntimeError(
+                        f"API HTTP {e.code} for {short}: {limit_err}: {body[:200]}") from None
                 print(f"  api_get HTTP {e.code} on {short} - retry {i + 1}/{attempts - 1} "
                       f"in {wait:.0f}s body={body[:160]!r}", file=sys.stderr)
                 time.sleep(wait)

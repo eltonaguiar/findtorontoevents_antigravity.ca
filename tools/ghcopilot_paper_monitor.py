@@ -349,6 +349,23 @@ MARKET_DATA_PASSES = 2
 MARKET_DATA_PASS_DELAY_S = 20
 
 
+def no_session_in_window(meta, start, now):
+    """True when the exchange calendar says no regular session touched [start, now].
+
+    Yahoo's chart meta carries ``currentTradingPeriod.regular`` (the running session,
+    the one just ended, or the next one). Any of those readings answers the same way:
+    a window that opens after that session closed, or ends before it opens, contains
+    no trading, so an empty chart is expected rather than a provider failure.
+    An unknown calendar never gets the benefit of the doubt.
+    """
+    regular = ((meta or {}).get("currentTradingPeriod") or {}).get("regular") or {}
+    try:
+        opened, closed = int(regular["start"]), int(regular["end"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return closed <= start.timestamp() or opened >= now.timestamp()
+
+
 def market_bars(symbol, start, now):
     import time
 
@@ -384,10 +401,15 @@ def market_bars(symbol, start, now):
                     bars.append({"time": datetime.fromtimestamp(stamp, timezone.utc).isoformat(),
                                  **values})
                 if not bars:
+                    if no_session_in_window(data.get("meta"), start, now):
+                        # The exchange had no regular session inside the window (weekend,
+                        # holiday, overnight): zero bars is a closure, not a data failure.
+                        # Nothing can be advanced, and the trade keeps its pending state.
+                        return []
                     raise ValueError("No usable hourly bars")
                 return validate_bars(bars)
             except (requests.RequestException, ValueError, KeyError, IndexError) as exc:
-                errors.append(f"pass {pass_no} {host}: {type(exc).__name__}")
+                errors.append(f"pass {pass_no} {host}: {type(exc).__name__}: {str(exc)[:160]}")
     raise ValueError("Market data unavailable; " + "; ".join(errors))
 
 
@@ -533,16 +555,31 @@ def deploy(path, link_footer=False):
             ftp.storbinary("STOR /findtorontoevents.ca" + remote, io.BytesIO(local.read_bytes()))
             print("Uploaded", remote)
         if link_footer:
-            original = io.BytesIO()
-            ftp.retrbinary("RETR /findtorontoevents.ca/audit/index.html", original.write)
-            content = original.getvalue()
-            if b'id="ghcopilot-paper-footer"' not in content:
-                marker = content.lower().rfind(b"</body>")
+            # The live audit/index.html is also written by the competition and
+            # claw deploys, so a RETR can catch a half-uploaded file with no
+            # closing tag (run 52472787172, 2026-12-29 07:26Z: ValueError, the
+            # first failure in 60 runs). Re-read on a miss instead of failing the
+            # hour; the footer check is idempotent.
+            for attempt in range(3):
+                original = io.BytesIO()
+                ftp.retrbinary("RETR /findtorontoevents.ca/audit/index.html", original.write)
+                content = original.getvalue()
+                if b'id="ghcopilot-paper-footer"' in content:
+                    break
+                lower = content.lower()
+                marker = lower.rfind(b"</body>")
                 if marker < 0:
-                    raise ValueError("Live audit body boundary not found; refusing footer edit")
-                content = content[:marker] + FOOTER.encode() + content[marker:]
-                ftp.storbinary("STOR /findtorontoevents.ca/audit/index.html", io.BytesIO(content))
-                print("Inserted footer without regenerating audit HTML")
+                    marker = lower.rfind(b"</html>")
+                if marker >= 0:
+                    content = content[:marker] + FOOTER.encode() + content[marker:]
+                    ftp.storbinary("STOR /findtorontoevents.ca/audit/index.html", io.BytesIO(content))
+                    print("Inserted footer without regenerating audit HTML")
+                    break
+                print("audit/index.html read %d bytes with no closing tag "
+                      "(attempt %d/3); re-reading" % (len(content), attempt + 1))
+            else:
+                raise ValueError("Live audit body boundary not found after 3 reads; "
+                                 "refusing footer edit")
 
 
 def main():

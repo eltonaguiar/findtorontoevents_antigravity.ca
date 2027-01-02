@@ -1,0 +1,452 @@
+{"job": "0_index-content.txt", "line": "﻿2026-12-31T03:50:36.9097040Z Current runner version: '2.338.2'"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9124825Z ##[group]Runner Image Provisioner"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9125725Z Hosted Compute Agent"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9126320Z Version: 20261207.648"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9127044Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9127821Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9128550Z Worker ID: {347568bb-5362-45e9-bbc9-0147dddf6d55}"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9129294Z Region: northcentralus"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9129888Z Cloud: Azure"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9130478Z ##[endgroup]"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9131957Z ##[group]Operating System"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9132800Z Ubuntu"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9133468Z 26.04.1"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9133994Z LTS"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9134561Z ##[endgroup]"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9135168Z ##[group]Runner Image"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9135761Z Image: ubuntu-26.04"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9136401Z Version: 20261214.36.1"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9137627Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9139308Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9140255Z ##[endgroup]"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9141437Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9143637Z Contents: read"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9144402Z Metadata: read"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9144977Z ##[endgroup]"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9147124Z Secret source: Actions"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9148112Z Cache mode: write"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9149187Z Prepare workflow directory"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9598239Z Prepare all required actions"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:36.9795655Z Complete job name: index-content"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1061290Z ##[group]Run cat > /tmp/curl_index_batch.sh << 'EOF'"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1062622Z \u001b[36;1mcat > /tmp/curl_index_batch.sh << 'EOF'\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1063464Z \u001b[36;1m#!/usr/bin/env bash\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1064494Z \u001b[36;1m# Retry wrapper for long-running fc/api/index_all_creators.php calls.\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1065665Z \u001b[36;1m# curl exit 56 = CURLE_RECV_ERROR (peer closed / recv fail) — common when a\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1066766Z \u001b[36;1m# host/proxy cuts a response around ~120s. Retries are safe: endpoint is\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1067755Z \u001b[36;1m# idempotent (content_already_exists).\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1068467Z \u001b[36;1mset -u\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1069120Z \u001b[36;1mOFFSET=\"$1\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1069716Z \u001b[36;1mLIMIT=\"$2\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1070286Z \u001b[36;1mOUTFILE=\"$3\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1070917Z \u001b[36;1mLABEL=\"${4:-batch}\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1072010Z \u001b[36;1mURL=\"https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=${OFFSET}&limit=${LIMIT}\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1073516Z \u001b[36;1mMAX_ATTEMPTS=3\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1074132Z \u001b[36;1mCONNECT_TIMEOUT=30\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1074738Z \u001b[36;1mMAX_TIME=300\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1075380Z \u001b[36;1mattempt=1\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1075942Z \u001b[36;1mdelay=15\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1076554Z \u001b[36;1m\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1077199Z \u001b[36;1mwhile [ \"$attempt\" -le \"$MAX_ATTEMPTS\" ]; do\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1078082Z \u001b[36;1m  echo \"→ ${LABEL}: attempt ${attempt}/${MAX_ATTEMPTS} GET ${URL}\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1078978Z \u001b[36;1m  set +e\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1079558Z \u001b[36;1m  HTTP_CODE=$(curl -sS \\\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1151789Z \u001b[36;1m    --connect-timeout \"${CONNECT_TIMEOUT}\" \\\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1153269Z \u001b[36;1m    --max-time \"${MAX_TIME}\" \\\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1154294Z \u001b[36;1m    -o \"${OUTFILE}\" \\\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1155232Z \u001b[36;1m    -w \"%{http_code}\" \\\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1156350Z \u001b[36;1m    \"${URL}\" 2>/tmp/curl_index_stderr.txt)\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1157442Z \u001b[36;1m  RC=$?\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1157922Z \u001b[36;1m  set -e\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1158533Z \u001b[36;1m  STDERR=\"$(cat /tmp/curl_index_stderr.txt 2>/dev/null || true)\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1159307Z \u001b[36;1m\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1159900Z \u001b[36;1m  if [ \"$RC\" -eq 0 ] && [ \"$HTTP_CODE\" = \"200\" ] && [ ! -s \"${OUTFILE}\" ]; then\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1161107Z \u001b[36;1m    # HTTP 200 with a 0-byte body is NOT success: the endpoint answered and\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1162077Z \u001b[36;1m    # produced nothing (issue #1389). Retry, then fail - never print success.\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1163331Z \u001b[36;1m    echo \"⚠ ${LABEL}: attempt ${attempt} answered HTTP 200 with a 0-byte body\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1164182Z \u001b[36;1m    if [ \"$attempt\" -ge \"$MAX_ATTEMPTS\" ]; then\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1165759Z \u001b[36;1m      echo \"::error title=Empty response body::${LABEL} answered HTTP 200 with a 0-byte body after ${MAX_ATTEMPTS} attempts. url=${URL}. The endpoint accepted the request and returned nothing, so nothing was indexed.\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1167250Z \u001b[36;1m      exit 1\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1167717Z \u001b[36;1m    fi\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1168211Z \u001b[36;1m    echo \"Retrying in ${delay}s...\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1168809Z \u001b[36;1m    sleep \"${delay}\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1169322Z \u001b[36;1m    delay=$((delay * 2))\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1169883Z \u001b[36;1m    attempt=$((attempt + 1))\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1170438Z \u001b[36;1m    continue\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1170902Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1171321Z \u001b[36;1m\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1171823Z \u001b[36;1m  if [ \"$RC\" -eq 0 ] && [ \"$HTTP_CODE\" = \"200\" ]; then\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1172960Z \u001b[36;1m    echo \"✓ ${LABEL}: HTTP 200 on attempt ${attempt} ($(wc -c < \"${OUTFILE}\") bytes)\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1174401Z \u001b[36;1m    exit 0\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1175202Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1175952Z \u001b[36;1m\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1177261Z \u001b[36;1m  echo \"⚠ ${LABEL}: attempt ${attempt} failed rc=${RC} http=${HTTP_CODE:-?} stderr=${STDERR}\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1179311Z \u001b[36;1m  if [ \"$attempt\" -ge \"$MAX_ATTEMPTS\" ]; then\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1183017Z \u001b[36;1m    echo \"::error title=Index creator content curl failed::${LABEL} failed after ${MAX_ATTEMPTS} attempts. url=${URL} last_curl_exit=${RC} last_http=${HTTP_CODE:-?} stderr=${STDERR}. curl 56=CURLE_RECV_ERROR (peer reset/recv); often a ~120s host/proxy cut on large batches.\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1186390Z \u001b[36;1m    if [ -f \"${OUTFILE}\" ]; then\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1187586Z \u001b[36;1m      echo \"Partial body (first 500 bytes):\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1188739Z \u001b[36;1m      head -c 500 \"${OUTFILE}\" || true\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1189764Z \u001b[36;1m      echo\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1190553Z \u001b[36;1m    fi\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1191544Z \u001b[36;1m    # curl exits 0 for a reachable server that answers 500, so\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1193231Z \u001b[36;1m    # `exit \"${RC:-1}\"` exited 0 and left the step GREEN while only\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1194755Z \u001b[36;1m    # printing an ::error annotation. A non-200 must fail the step.\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1196120Z \u001b[36;1m    if [ \"$RC\" -ne 0 ]; then exit \"$RC\"; fi\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1197139Z \u001b[36;1m    exit 1\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1197948Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1198785Z \u001b[36;1m  echo \"Retrying in ${delay}s...\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1199812Z \u001b[36;1m  sleep \"${delay}\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1200626Z \u001b[36;1m  delay=$((delay * 2))\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1201516Z \u001b[36;1m  attempt=$((attempt + 1))\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1202649Z \u001b[36;1mdone\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1203385Z \u001b[36;1mEOF\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1204166Z \u001b[36;1mchmod +x /tmp/curl_index_batch.sh\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1764921Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.1765805Z ##[endgroup]"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.2107058Z ##[group]Run echo \"Indexing creator content into creator_mentions (batch 1: 0-14)...\""}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.2108174Z \u001b[36;1mecho \"Indexing creator content into creator_mentions (batch 1: 0-14)...\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.2109117Z \u001b[36;1m/tmp/curl_index_batch.sh 0 15 /tmp/index_result_1.json \"batch1\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.2109856Z \u001b[36;1mecho \"Batch 1 result:\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.2110687Z \u001b[36;1mpython3 -m json.tool < /tmp/index_result_1.json 2>/dev/null || cat /tmp/index_result_1.json\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.2144849Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.2145391Z ##[endgroup]"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.2214439Z Indexing creator content into creator_mentions (batch 1: 0-14)..."}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.2335248Z → batch1: attempt 1/3 GET https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=0&limit=15"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.5297119Z ✓ batch1: HTTP 200 on attempt 1 (120 bytes)"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.5298877Z Batch 1 result:"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.5676927Z {"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.5678960Z     \"error\": \"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\""}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.5681083Z }"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.5775667Z ##[group]Run echo \"Indexing creator content into creator_mentions (batch 2: 15-29)...\""}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.5776773Z \u001b[36;1mecho \"Indexing creator content into creator_mentions (batch 2: 15-29)...\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.5777726Z \u001b[36;1m/tmp/curl_index_batch.sh 15 15 /tmp/index_result_2.json \"batch2\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.5778454Z \u001b[36;1mecho \"Batch 2 result:\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.5779283Z \u001b[36;1mpython3 -m json.tool < /tmp/index_result_2.json 2>/dev/null || cat /tmp/index_result_2.json\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.5815813Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.5816337Z ##[endgroup]"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.5874227Z Indexing creator content into creator_mentions (batch 2: 15-29)..."}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.5913992Z → batch2: attempt 1/3 GET https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=15&limit=15"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.6785071Z ✓ batch2: HTTP 200 on attempt 1 (120 bytes)"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.6786662Z Batch 2 result:"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.7156642Z {"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.7159401Z     \"error\": \"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\""}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.7162017Z }"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.7269851Z ##[group]Run echo \"Indexing creator content into creator_mentions (batch 3: 30-44)...\""}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.7271401Z \u001b[36;1mecho \"Indexing creator content into creator_mentions (batch 3: 30-44)...\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.7273075Z \u001b[36;1m/tmp/curl_index_batch.sh 30 15 /tmp/index_result_3.json \"batch3\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.7274303Z \u001b[36;1mecho \"Batch 3 result:\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.7275599Z \u001b[36;1mpython3 -m json.tool < /tmp/index_result_3.json 2>/dev/null || cat /tmp/index_result_3.json\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.7313358Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.7314315Z ##[endgroup]"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.7376430Z Indexing creator content into creator_mentions (batch 3: 30-44)..."}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.7416216Z → batch3: attempt 1/3 GET https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=30&limit=15"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.8734872Z ✓ batch3: HTTP 200 on attempt 1 (120 bytes)"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.8738309Z Batch 3 result:"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.9133774Z {"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.9135468Z     \"error\": \"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\""}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.9137462Z }"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.9286302Z ##[group]Run echo \"Indexing creator content into creator_mentions (batch 4: 45-59)...\""}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.9287730Z \u001b[36;1mecho \"Indexing creator content into creator_mentions (batch 4: 45-59)...\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.9289158Z \u001b[36;1m/tmp/curl_index_batch.sh 45 15 /tmp/index_result_4.json \"batch4\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.9290184Z \u001b[36;1mecho \"Batch 4 result:\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.9291320Z \u001b[36;1mpython3 -m json.tool < /tmp/index_result_4.json 2>/dev/null || cat /tmp/index_result_4.json\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.9329133Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.9329982Z ##[endgroup]"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.9393914Z Indexing creator content into creator_mentions (batch 4: 45-59)..."}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:37.9444340Z → batch4: attempt 1/3 GET https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=45&limit=15"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.0103781Z ✓ batch4: HTTP 200 on attempt 1 (120 bytes)"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.0106412Z Batch 4 result:"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.0469899Z {"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.0471749Z     \"error\": \"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\""}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.0473770Z }"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.0576881Z ##[group]Run echo \"Indexing creator content into creator_mentions (batch 5: 60-74)...\""}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.0578275Z \u001b[36;1mecho \"Indexing creator content into creator_mentions (batch 5: 60-74)...\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.0579519Z \u001b[36;1m/tmp/curl_index_batch.sh 60 15 /tmp/index_result_5.json \"batch5\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.0580538Z \u001b[36;1mecho \"Batch 5 result:\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.0581665Z \u001b[36;1mpython3 -m json.tool < /tmp/index_result_5.json 2>/dev/null || cat /tmp/index_result_5.json\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.0626900Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.0628182Z ##[endgroup]"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.0718553Z Indexing creator content into creator_mentions (batch 5: 60-74)..."}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.0758793Z → batch5: attempt 1/3 GET https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=60&limit=15"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1375167Z ✓ batch5: HTTP 200 on attempt 1 (120 bytes)"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1376963Z Batch 5 result:"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1743590Z {"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1745885Z     \"error\": \"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\""}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1748322Z }"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1856293Z ##[group]Run echo \"=== Index Creator Content Summary ===\""}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1857406Z \u001b[36;1mecho \"=== Index Creator Content Summary ===\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1858296Z \u001b[36;1m\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1858993Z \u001b[36;1mTOTAL_ADDED=0\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1859752Z \u001b[36;1mANY_FAIL=0\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1860477Z \u001b[36;1m\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1861179Z \u001b[36;1mfor i in 1 2 3 4 5; do\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1862029Z \u001b[36;1m  FILE=\"/tmp/index_result_${i}.json\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1863060Z \u001b[36;1m  if [ -f \"$FILE\" ]; then\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1863939Z \u001b[36;1m    if grep -q '\"ok\":true' \"$FILE\"; then\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1865069Z \u001b[36;1m      ADDED=$(grep -o '\"content_added\":[0-9]*' \"$FILE\" | grep -o '[0-9]*' || echo \"0\")\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1866445Z \u001b[36;1m      PROCESSED=$(grep -o '\"creators_processed\":[0-9]*' \"$FILE\" | grep -o '[0-9]*' || echo \"0\")\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1867844Z \u001b[36;1m      ERRORS=$(grep -o '\"errors\":[0-9]*' \"$FILE\" | grep -o '[0-9]*' || echo \"0\")\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1869241Z \u001b[36;1m      ENSURED=$(grep -o '\"creators_ensured_in_table\":[0-9]*' \"$FILE\" | grep -o '[0-9]*' || echo \"0\")\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1870837Z \u001b[36;1m      echo \"Batch $i: $PROCESSED creators processed, $ADDED content added, $ENSURED creators ensured, $ERRORS errors\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1872167Z \u001b[36;1m      TOTAL_ADDED=$((TOTAL_ADDED + ADDED))\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1873127Z \u001b[36;1m    else\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1874134Z \u001b[36;1m      echo \"::error title=Batch missing ok:true::Batch $i response did not contain ok:true\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1875251Z \u001b[36;1m      cat \"$FILE\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1876030Z \u001b[36;1m      ANY_FAIL=1\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1876785Z \u001b[36;1m    fi\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1877485Z \u001b[36;1m  else\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1878451Z \u001b[36;1m    echo \"::error title=Missing batch result::Batch $i output file missing: $FILE\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1879537Z \u001b[36;1m    ANY_FAIL=1\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1880281Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1880978Z \u001b[36;1mdone\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1881664Z \u001b[36;1m\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1882438Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1883234Z \u001b[36;1mecho \"Total new content added: $TOTAL_ADDED\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1884164Z \u001b[36;1mif [ \"$ANY_FAIL\" -ne 0 ]; then\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1885413Z \u001b[36;1m  echo \"::error title=Index creator content incomplete::One or more batches lacked ok:true — see logs above.\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1886647Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1887348Z \u001b[36;1mfi\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1888115Z \u001b[36;1mecho \"Creator content indexing complete\"\u001b[0m"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1925861Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1926749Z ##[endgroup]"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.1988953Z === Index Creator Content Summary ==="}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.2034853Z ##[error]Batch 1 response did not contain ok:true"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.2047728Z {\"error\":\"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\"}::error title=Batch missing ok:true::Batch 2 response did not contain ok:true"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.2084981Z {\"error\":\"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\"}::error title=Batch missing ok:true::Batch 3 response did not contain ok:true"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.2124868Z {\"error\":\"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\"}::error title=Batch missing ok:true::Batch 4 response did not contain ok:true"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.2162529Z {\"error\":\"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\"}::error title=Batch missing ok:true::Batch 5 response did not contain ok:true"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.2187080Z {\"error\":\"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\"}"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.2188919Z Total new content added: 0"}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.2192891Z ##[error]One or more batches lacked ok:true — see logs above."}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.2197801Z ##[error]Process completed with exit code 1."}
+{"job": "0_index-content.txt", "line": "2026-12-31T03:50:38.2309209Z Cleaning up orphan processes"}
+{"job": "index-content", "line": "﻿2026-12-31T03:50:36.9096067Z Current runner version: '2.338.2'"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9124801Z ##[group]Runner Image Provisioner"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9125720Z Hosted Compute Agent"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9126317Z Version: 20261207.648"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9127039Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9127818Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9128543Z Worker ID: {347568bb-5362-45e9-bbc9-0147dddf6d55}"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9129290Z Region: northcentralus"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9129884Z Cloud: Azure"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9130474Z ##[endgroup]"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9131946Z ##[group]Operating System"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9132795Z Ubuntu"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9133464Z 26.04.1"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9133991Z LTS"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9134557Z ##[endgroup]"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9135164Z ##[group]Runner Image"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9135758Z Image: ubuntu-26.04"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9136398Z Version: 20261214.36.1"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9137459Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9139304Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9140252Z ##[endgroup]"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9141432Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9143617Z Contents: read"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9144398Z Metadata: read"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9144974Z ##[endgroup]"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9147106Z Secret source: Actions"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9148108Z Cache mode: write"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9149177Z Prepare workflow directory"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9598202Z Prepare all required actions"}
+{"job": "index-content", "line": "2026-12-31T03:50:36.9795627Z Complete job name: index-content"}
+{"job": "index-content", "line": "﻿2026-12-31T03:50:37.1061262Z ##[group]Run cat > /tmp/curl_index_batch.sh << 'EOF'"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1062611Z \u001b[36;1mcat > /tmp/curl_index_batch.sh << 'EOF'\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1063459Z \u001b[36;1m#!/usr/bin/env bash\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1064489Z \u001b[36;1m# Retry wrapper for long-running fc/api/index_all_creators.php calls.\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1065660Z \u001b[36;1m# curl exit 56 = CURLE_RECV_ERROR (peer closed / recv fail) — common when a\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1066763Z \u001b[36;1m# host/proxy cuts a response around ~120s. Retries are safe: endpoint is\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1067752Z \u001b[36;1m# idempotent (content_already_exists).\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1068463Z \u001b[36;1mset -u\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1069116Z \u001b[36;1mOFFSET=\"$1\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1069712Z \u001b[36;1mLIMIT=\"$2\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1070282Z \u001b[36;1mOUTFILE=\"$3\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1070913Z \u001b[36;1mLABEL=\"${4:-batch}\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1071914Z \u001b[36;1mURL=\"https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=${OFFSET}&limit=${LIMIT}\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1073511Z \u001b[36;1mMAX_ATTEMPTS=3\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1074129Z \u001b[36;1mCONNECT_TIMEOUT=30\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1074736Z \u001b[36;1mMAX_TIME=300\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1075377Z \u001b[36;1mattempt=1\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1075939Z \u001b[36;1mdelay=15\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1076550Z \u001b[36;1m\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1077195Z \u001b[36;1mwhile [ \"$attempt\" -le \"$MAX_ATTEMPTS\" ]; do\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1078078Z \u001b[36;1m  echo \"→ ${LABEL}: attempt ${attempt}/${MAX_ATTEMPTS} GET ${URL}\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1078974Z \u001b[36;1m  set +e\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1079555Z \u001b[36;1m  HTTP_CODE=$(curl -sS \\\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1151757Z \u001b[36;1m    --connect-timeout \"${CONNECT_TIMEOUT}\" \\\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1153244Z \u001b[36;1m    --max-time \"${MAX_TIME}\" \\\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1154280Z \u001b[36;1m    -o \"${OUTFILE}\" \\\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1155216Z \u001b[36;1m    -w \"%{http_code}\" \\\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1156333Z \u001b[36;1m    \"${URL}\" 2>/tmp/curl_index_stderr.txt)\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1157412Z \u001b[36;1m  RC=$?\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1157919Z \u001b[36;1m  set -e\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1158529Z \u001b[36;1m  STDERR=\"$(cat /tmp/curl_index_stderr.txt 2>/dev/null || true)\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1159303Z \u001b[36;1m\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1159897Z \u001b[36;1m  if [ \"$RC\" -eq 0 ] && [ \"$HTTP_CODE\" = \"200\" ] && [ ! -s \"${OUTFILE}\" ]; then\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1161097Z \u001b[36;1m    # HTTP 200 with a 0-byte body is NOT success: the endpoint answered and\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1162074Z \u001b[36;1m    # produced nothing (issue #1389). Retry, then fail - never print success.\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1163326Z \u001b[36;1m    echo \"⚠ ${LABEL}: attempt ${attempt} answered HTTP 200 with a 0-byte body\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1164178Z \u001b[36;1m    if [ \"$attempt\" -ge \"$MAX_ATTEMPTS\" ]; then\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1165747Z \u001b[36;1m      echo \"::error title=Empty response body::${LABEL} answered HTTP 200 with a 0-byte body after ${MAX_ATTEMPTS} attempts. url=${URL}. The endpoint accepted the request and returned nothing, so nothing was indexed.\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1167247Z \u001b[36;1m      exit 1\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1167714Z \u001b[36;1m    fi\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1168208Z \u001b[36;1m    echo \"Retrying in ${delay}s...\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1168806Z \u001b[36;1m    sleep \"${delay}\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1169319Z \u001b[36;1m    delay=$((delay * 2))\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1169880Z \u001b[36;1m    attempt=$((attempt + 1))\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1170435Z \u001b[36;1m    continue\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1170899Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1171318Z \u001b[36;1m\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1171819Z \u001b[36;1m  if [ \"$RC\" -eq 0 ] && [ \"$HTTP_CODE\" = \"200\" ]; then\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1172952Z \u001b[36;1m    echo \"✓ ${LABEL}: HTTP 200 on attempt ${attempt} ($(wc -c < \"${OUTFILE}\") bytes)\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1174384Z \u001b[36;1m    exit 0\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1175191Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1175938Z \u001b[36;1m\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1177238Z \u001b[36;1m  echo \"⚠ ${LABEL}: attempt ${attempt} failed rc=${RC} http=${HTTP_CODE:-?} stderr=${STDERR}\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1178962Z \u001b[36;1m  if [ \"$attempt\" -ge \"$MAX_ATTEMPTS\" ]; then\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1182990Z \u001b[36;1m    echo \"::error title=Index creator content curl failed::${LABEL} failed after ${MAX_ATTEMPTS} attempts. url=${URL} last_curl_exit=${RC} last_http=${HTTP_CODE:-?} stderr=${STDERR}. curl 56=CURLE_RECV_ERROR (peer reset/recv); often a ~120s host/proxy cut on large batches.\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1186366Z \u001b[36;1m    if [ -f \"${OUTFILE}\" ]; then\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1187569Z \u001b[36;1m      echo \"Partial body (first 500 bytes):\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1188726Z \u001b[36;1m      head -c 500 \"${OUTFILE}\" || true\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1189753Z \u001b[36;1m      echo\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1190545Z \u001b[36;1m    fi\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1191535Z \u001b[36;1m    # curl exits 0 for a reachable server that answers 500, so\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1193221Z \u001b[36;1m    # `exit \"${RC:-1}\"` exited 0 and left the step GREEN while only\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1194730Z \u001b[36;1m    # printing an ::error annotation. A non-200 must fail the step.\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1196112Z \u001b[36;1m    if [ \"$RC\" -ne 0 ]; then exit \"$RC\"; fi\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1197120Z \u001b[36;1m    exit 1\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1197934Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1198769Z \u001b[36;1m  echo \"Retrying in ${delay}s...\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1199800Z \u001b[36;1m  sleep \"${delay}\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1200617Z \u001b[36;1m  delay=$((delay * 2))\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1201504Z \u001b[36;1m  attempt=$((attempt + 1))\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1202634Z \u001b[36;1mdone\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1203376Z \u001b[36;1mEOF\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1204156Z \u001b[36;1mchmod +x /tmp/curl_index_batch.sh\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1764884Z shell: /usr/bin/bash -e {0}"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.1765798Z ##[endgroup]"}
+{"job": "index-content", "line": "﻿2026-12-31T03:50:37.2107036Z ##[group]Run echo \"Indexing creator content into creator_mentions (batch 1: 0-14)...\""}
+{"job": "index-content", "line": "2026-12-31T03:50:37.2108170Z \u001b[36;1mecho \"Indexing creator content into creator_mentions (batch 1: 0-14)...\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.2109114Z \u001b[36;1m/tmp/curl_index_batch.sh 0 15 /tmp/index_result_1.json \"batch1\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.2109853Z \u001b[36;1mecho \"Batch 1 result:\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.2110684Z \u001b[36;1mpython3 -m json.tool < /tmp/index_result_1.json 2>/dev/null || cat /tmp/index_result_1.json\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.2144839Z shell: /usr/bin/bash -e {0}"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.2145388Z ##[endgroup]"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.2214414Z Indexing creator content into creator_mentions (batch 1: 0-14)..."}
+{"job": "index-content", "line": "2026-12-31T03:50:37.2335221Z → batch1: attempt 1/3 GET https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=0&limit=15"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.5297068Z ✓ batch1: HTTP 200 on attempt 1 (120 bytes)"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.5298857Z Batch 1 result:"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.5676891Z {"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.5678863Z     \"error\": \"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\""}
+{"job": "index-content", "line": "2026-12-31T03:50:37.5681078Z }"}
+{"job": "index-content", "line": "﻿2026-12-31T03:50:37.5775648Z ##[group]Run echo \"Indexing creator content into creator_mentions (batch 2: 15-29)...\""}
+{"job": "index-content", "line": "2026-12-31T03:50:37.5776770Z \u001b[36;1mecho \"Indexing creator content into creator_mentions (batch 2: 15-29)...\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.5777723Z \u001b[36;1m/tmp/curl_index_batch.sh 15 15 /tmp/index_result_2.json \"batch2\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.5778451Z \u001b[36;1mecho \"Batch 2 result:\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.5779279Z \u001b[36;1mpython3 -m json.tool < /tmp/index_result_2.json 2>/dev/null || cat /tmp/index_result_2.json\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.5815803Z shell: /usr/bin/bash -e {0}"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.5816334Z ##[endgroup]"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.5874204Z Indexing creator content into creator_mentions (batch 2: 15-29)..."}
+{"job": "index-content", "line": "2026-12-31T03:50:37.5913969Z → batch2: attempt 1/3 GET https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=15&limit=15"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.6785003Z ✓ batch2: HTTP 200 on attempt 1 (120 bytes)"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.6786643Z Batch 2 result:"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.7156570Z {"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.7159253Z     \"error\": \"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\""}
+{"job": "index-content", "line": "2026-12-31T03:50:37.7161999Z }"}
+{"job": "index-content", "line": "﻿2026-12-31T03:50:37.7269831Z ##[group]Run echo \"Indexing creator content into creator_mentions (batch 3: 30-44)...\""}
+{"job": "index-content", "line": "2026-12-31T03:50:37.7271396Z \u001b[36;1mecho \"Indexing creator content into creator_mentions (batch 3: 30-44)...\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.7273069Z \u001b[36;1m/tmp/curl_index_batch.sh 30 15 /tmp/index_result_3.json \"batch3\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.7274299Z \u001b[36;1mecho \"Batch 3 result:\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.7275595Z \u001b[36;1mpython3 -m json.tool < /tmp/index_result_3.json 2>/dev/null || cat /tmp/index_result_3.json\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.7313344Z shell: /usr/bin/bash -e {0}"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.7314311Z ##[endgroup]"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.7376406Z Indexing creator content into creator_mentions (batch 3: 30-44)..."}
+{"job": "index-content", "line": "2026-12-31T03:50:37.7416178Z → batch3: attempt 1/3 GET https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=30&limit=15"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.8734818Z ✓ batch3: HTTP 200 on attempt 1 (120 bytes)"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.8738281Z Batch 3 result:"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.9133728Z {"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.9135385Z     \"error\": \"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\""}
+{"job": "index-content", "line": "2026-12-31T03:50:37.9137457Z }"}
+{"job": "index-content", "line": "﻿2026-12-31T03:50:37.9286277Z ##[group]Run echo \"Indexing creator content into creator_mentions (batch 4: 45-59)...\""}
+{"job": "index-content", "line": "2026-12-31T03:50:37.9287724Z \u001b[36;1mecho \"Indexing creator content into creator_mentions (batch 4: 45-59)...\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.9289152Z \u001b[36;1m/tmp/curl_index_batch.sh 45 15 /tmp/index_result_4.json \"batch4\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.9290180Z \u001b[36;1mecho \"Batch 4 result:\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.9291316Z \u001b[36;1mpython3 -m json.tool < /tmp/index_result_4.json 2>/dev/null || cat /tmp/index_result_4.json\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.9329119Z shell: /usr/bin/bash -e {0}"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.9329978Z ##[endgroup]"}
+{"job": "index-content", "line": "2026-12-31T03:50:37.9393880Z Indexing creator content into creator_mentions (batch 4: 45-59)..."}
+{"job": "index-content", "line": "2026-12-31T03:50:37.9444298Z → batch4: attempt 1/3 GET https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=45&limit=15"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.0103711Z ✓ batch4: HTTP 200 on attempt 1 (120 bytes)"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.0106379Z Batch 4 result:"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.0469850Z {"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.0471640Z     \"error\": \"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\""}
+{"job": "index-content", "line": "2026-12-31T03:50:38.0473761Z }"}
+{"job": "index-content", "line": "﻿2026-12-31T03:50:38.0576863Z ##[group]Run echo \"Indexing creator content into creator_mentions (batch 5: 60-74)...\""}
+{"job": "index-content", "line": "2026-12-31T03:50:38.0578270Z \u001b[36;1mecho \"Indexing creator content into creator_mentions (batch 5: 60-74)...\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.0579515Z \u001b[36;1m/tmp/curl_index_batch.sh 60 15 /tmp/index_result_5.json \"batch5\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.0580534Z \u001b[36;1mecho \"Batch 5 result:\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.0581661Z \u001b[36;1mpython3 -m json.tool < /tmp/index_result_5.json 2>/dev/null || cat /tmp/index_result_5.json\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.0626881Z shell: /usr/bin/bash -e {0}"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.0628171Z ##[endgroup]"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.0718519Z Indexing creator content into creator_mentions (batch 5: 60-74)..."}
+{"job": "index-content", "line": "2026-12-31T03:50:38.0758760Z → batch5: attempt 1/3 GET https://findtorontoevents.ca/fc/api/index_all_creators.php?offset=60&limit=15"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1375092Z ✓ batch5: HTTP 200 on attempt 1 (120 bytes)"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1376947Z Batch 5 result:"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1743543Z {"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1745813Z     \"error\": \"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\""}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1748312Z }"}
+{"job": "index-content", "line": "﻿2026-12-31T03:50:38.1856274Z ##[group]Run echo \"=== Index Creator Content Summary ===\""}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1857401Z \u001b[36;1mecho \"=== Index Creator Content Summary ===\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1858292Z \u001b[36;1m\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1858989Z \u001b[36;1mTOTAL_ADDED=0\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1859749Z \u001b[36;1mANY_FAIL=0\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1860474Z \u001b[36;1m\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1861175Z \u001b[36;1mfor i in 1 2 3 4 5; do\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1862026Z \u001b[36;1m  FILE=\"/tmp/index_result_${i}.json\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1863056Z \u001b[36;1m  if [ -f \"$FILE\" ]; then\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1863935Z \u001b[36;1m    if grep -q '\"ok\":true' \"$FILE\"; then\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1865065Z \u001b[36;1m      ADDED=$(grep -o '\"content_added\":[0-9]*' \"$FILE\" | grep -o '[0-9]*' || echo \"0\")\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1866441Z \u001b[36;1m      PROCESSED=$(grep -o '\"creators_processed\":[0-9]*' \"$FILE\" | grep -o '[0-9]*' || echo \"0\")\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1867809Z \u001b[36;1m      ERRORS=$(grep -o '\"errors\":[0-9]*' \"$FILE\" | grep -o '[0-9]*' || echo \"0\")\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1869237Z \u001b[36;1m      ENSURED=$(grep -o '\"creators_ensured_in_table\":[0-9]*' \"$FILE\" | grep -o '[0-9]*' || echo \"0\")\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1870833Z \u001b[36;1m      echo \"Batch $i: $PROCESSED creators processed, $ADDED content added, $ENSURED creators ensured, $ERRORS errors\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1872164Z \u001b[36;1m      TOTAL_ADDED=$((TOTAL_ADDED + ADDED))\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1873123Z \u001b[36;1m    else\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1874131Z \u001b[36;1m      echo \"::error title=Batch missing ok:true::Batch $i response did not contain ok:true\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1875248Z \u001b[36;1m      cat \"$FILE\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1876026Z \u001b[36;1m      ANY_FAIL=1\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1876782Z \u001b[36;1m    fi\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1877482Z \u001b[36;1m  else\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1878447Z \u001b[36;1m    echo \"::error title=Missing batch result::Batch $i output file missing: $FILE\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1879534Z \u001b[36;1m    ANY_FAIL=1\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1880278Z \u001b[36;1m  fi\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1880971Z \u001b[36;1mdone\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1881662Z \u001b[36;1m\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1882435Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1883231Z \u001b[36;1mecho \"Total new content added: $TOTAL_ADDED\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1884153Z \u001b[36;1mif [ \"$ANY_FAIL\" -ne 0 ]; then\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1885408Z \u001b[36;1m  echo \"::error title=Index creator content incomplete::One or more batches lacked ok:true — see logs above.\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1886644Z \u001b[36;1m  exit 1\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1887345Z \u001b[36;1mfi\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1888111Z \u001b[36;1mecho \"Creator content indexing complete\"\u001b[0m"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1925847Z shell: /usr/bin/bash -e {0}"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1926744Z ##[endgroup]"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.1988925Z === Index Creator Content Summary ==="}
+{"job": "index-content", "line": "2026-12-31T03:50:38.2034825Z ##[error]Batch 1 response did not contain ok:true"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.2047677Z {\"error\":\"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\"}::error title=Batch missing ok:true::Batch 2 response did not contain ok:true"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.2084951Z {\"error\":\"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\"}::error title=Batch missing ok:true::Batch 3 response did not contain ok:true"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.2124837Z {\"error\":\"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\"}::error title=Batch missing ok:true::Batch 4 response did not contain ok:true"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.2162492Z {\"error\":\"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\"}::error title=Batch missing ok:true::Batch 5 response did not contain ok:true"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.2187059Z {\"error\":\"Database connection failed: Access denied for user 'ejaguiar1_favcreators'@'localhost' (using password: YES)\"}"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.2188904Z Total new content added: 0"}
+{"job": "index-content", "line": "2026-12-31T03:50:38.2192869Z ##[error]One or more batches lacked ok:true — see logs above."}
+{"job": "index-content", "line": "2026-12-31T03:50:38.2197453Z ##[error]Process completed with exit code 1."}
+{"job": "index-content", "line": "﻿2026-12-31T03:50:38.2309189Z Cleaning up orphan processes"}
+{"job": "index-content", "line": "2026-12-31T03:50:30.1370000Z Evaluating index-content.if"}
+{"job": "index-content", "line": "2026-12-31T03:50:30.1370000Z Evaluating: success()"}
+{"job": "index-content", "line": "2026-12-31T03:50:30.1370000Z Result: true"}
+{"job": "index-content", "line": "2026-12-31T03:50:30.3610000Z Job is about to start running on the hosted runner: GitHub Actions 1001325652"}
+{"job": "index-content", "line": "2026-12-31T03:50:30.3610000Z Job is waiting for a hosted runner to come online."}
+{"job": "index-content", "line": "2026-12-31T03:50:30.3560000Z Requested labels: ubuntu-latest"}
+{"job": "index-content", "line": "2026-12-31T03:50:30.3560000Z Job defined at: eltonaguiar/findtorontoevents_antigravity.ca/.github/workflows/index-creator-content.yml@refs/heads/main"}
+{"job": "index-content", "line": "2026-12-31T03:50:30.3560000Z Waiting for a runner to pick up this job..."}

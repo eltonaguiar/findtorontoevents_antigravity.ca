@@ -284,11 +284,26 @@ jobs:
             echo "No changes to commit"
           else
             git commit -m "chore: update events from scraper (GitHub Actions)"
+            # 2026-12-26: this loop printed "Push attempt $i failed" after a
+            # SUCCESSFUL push too, and under the runner's default `bash -e` the
+            # first failing safe_push aborted the step, so attempts 2-3 never
+            # ran. safe_push.sh already retries internally (8 attempts with
+            # backoff, 270s budget); keep one bounded outer retry that breaks on
+            # success and FAILS the step when every attempt fails, so a dropped
+            # events update is red instead of silently green.
+            pushed=0
             for i in 1 2 3; do
-              bash .github/scripts/safe_push.sh "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
-              echo "Push attempt $i failed, retrying..."
-              sleep 3
+              if bash .github/scripts/safe_push.sh "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"; then
+                pushed=1
+                break
+              fi
+              echo "Push attempt $i/3 failed; retrying in $((i*10))s"
+              sleep $((i*10))
             done
+            if [ "$pushed" -ne 1 ]; then
+              echo "::error title=scrape-events::push of events.json failed after safe_push plus 3 outer attempts"
+              exit 1
+            fi
           fi
 
       # Trigger the server to re-sync its database from its own events.json

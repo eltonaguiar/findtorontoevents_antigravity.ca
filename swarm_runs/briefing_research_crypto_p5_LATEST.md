@@ -1,6 +1,6 @@
 # CRYPTO research P5 — SYNTHESIS swarm briefing
 
-You are one of 3 AI engines voting on the CRYPTO research run at run_2026-12-19T06-34-27Z.
+You are one of 3 AI engines voting on the CRYPTO research run at run_2026-12-26T06-37-09Z.
 
 P3 backtest + P4 cross-test are complete. Numbers are real (yfinance prices, SMA-crossover proxy of spec.entry, 5y window, 5bp round-trip costs) but the signal is SIMPLIFIED — spec.entry text is not yet parsed faithfully. A faithful-signal translator is queued for v3.
 
@@ -102,7 +102,7 @@ P3 backtest + P4 cross-test are complete. Numbers are real (yfinance prices, SMA
   - sizing: equal-weight long/short, each leg 25% of portfolio; total gross 100%
   - universe: ['BTC-USD', 'ETH-USD', 'SOL-USD', 'BNB-USD', 'XRP-USD']
   - regime: skip when model confidence (average predicted probability across top/bottom picks) < 0.55 OR when BTC-USD 7-day return > 30% (euphoria distorts signals)
-  - P3: PF=0.21 WR=100.0% MDD=66.7% Sharpe=0.2 n=1
+  - P3: PF=4.48 WR=100.0% MDD=66.7% Sharpe=0.22 n=1
   - P4: INDEPENDENT (max|ρ|=0.0 vs (no shipped strategies found))
   - notes: v3a REAL — yfinance prices for BTC-USD (1826 bars). Signal: breakout (keyword-routed from spec.entry). LLM-driven signal translation queued for v3b.
 
@@ -184,7 +184,7 @@ If most candidates fail T2 floor (esp. n<100), the run-level verdict should be M
   "schema_version": "v1",
   "engine": "<your name>",
   "asset_class": "CRYPTO",
-  "run_id": "run_2026-12-19T06-34-27Z",
+  "run_id": "run_2026-12-26T06-37-09Z",
   "synthesis": [
     {
       "spec_id": "<from list above>",

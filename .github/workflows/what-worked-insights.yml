@@ -44,7 +44,15 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -f alpha_engine/data/what_worked.json 2>/dev/null || true
+          # 2026-12-26: `git add ... || true` hid a missing output file - when the analyzer
+          # exited 0 without writing what_worked.json the add failed, the index stayed
+          # empty and the step printed "No changes to commit" and went green. Fail loudly
+          # instead, so "No changes to commit" now means only that the file is unchanged.
+          if [ ! -f alpha_engine/data/what_worked.json ]; then
+            echo "::error title=what-worked::alpha_engine/data/what_worked.json was not produced by the analyzer"
+            exit 1
+          fi
+          git add -f alpha_engine/data/what_worked.json
           if git diff --cached --quiet; then
             echo "No changes to commit"
           else

@@ -22,11 +22,14 @@ from __future__ import annotations
 import math
 import random
 import re
+import sqlite3
 import statistics
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pymysql
+import pymysql.cursors
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -113,7 +116,10 @@ def test_high_sharpe_wide_dispersion_source_is_not_hard_stop():
 
 
 def test_dead_live_source_still_hard_stops():
-    res = check_source(FakeCursor(DEAD_SOURCE), "bond_scanner")
+    # `unblocked_scanner`, not `bond_scanner`: a source already in
+    # BLOCKED_SOURCE_SYSTEMS gets the non-gating BLOCKED verdict instead (see
+    # tests/test_auto_shutdown_monitor_blocked.py), which is a different contract.
+    res = check_source(FakeCursor(DEAD_SOURCE), "unblocked_scanner")
     assert res["n"] == 81
     assert res["wr"] < 0.10
     assert res["rolling_sharpe"] < 0
@@ -133,7 +139,7 @@ def test_retired_source_is_never_hard_stop():
     assert "HARD_STOP" not in res["status"]
 
     # One day short of the window it is still a live source and still stopped.
-    assert check_source(FakeCursor(DEAD_SOURCE), "bond_scanner",
+    assert check_source(FakeCursor(DEAD_SOURCE), "unblocked_scanner",
                         days_since_pick=RETIRE_AFTER_DAYS - 1)["status"] == "HARD_STOP"
 
 
@@ -446,8 +452,8 @@ def test_report_gates_live_sources_and_retires_dead_ones(monkeypatch, capsys):
 
 
 def test_report_still_fails_the_gate_on_a_live_dead_source(monkeypatch, capsys):
-    db = FakeDB({"bond_scanner": DEAD_SOURCE},
-                liveness_rows=[{"source_system": "bond_scanner", "days_since_pick": 2}])
+    db = FakeDB({"unblocked_scanner": DEAD_SOURCE},
+                liveness_rows=[{"source_system": "unblocked_scanner", "days_since_pick": 2}])
     _, out, _ = _run_main(monkeypatch, db, capsys)
     assert out.count("HARD_STOP") == 1
     assert "Problems: 1" in out
@@ -560,7 +566,7 @@ def test_a_live_bleed_still_fails_the_gate_beside_a_stale_row(monkeypatch, capsy
 
 
 def test_report_warns_and_treats_everything_as_live_without_liveness(monkeypatch, capsys):
-    db = FakeDB({"bond_scanner": DEAD_SOURCE}, liveness_error=RuntimeError("no access"))
+    db = FakeDB({"unblocked_scanner": DEAD_SOURCE}, liveness_error=RuntimeError("no access"))
     results, out, err = _run_main(monkeypatch, db, capsys)
     assert results[0]["status"] == "HARD_STOP"
     assert out.count("HARD_STOP") == 1
@@ -634,18 +640,18 @@ def test_diagnosis_window_dates_follow_the_fetch_order():
 
 
 def test_diagnose_prints_for_flagged_sources_only_and_moves_no_verdict(monkeypatch, capsys):
-    db = FakeDB({"bond_scanner": DEAD_SOURCE, "mega_mutation": HIGH_SHARPE},
-                liveness_rows=[{"source_system": "bond_scanner", "days_since_pick": 2},
+    db = FakeDB({"unblocked_scanner": DEAD_SOURCE, "mega_mutation": HIGH_SHARPE},
+                liveness_rows=[{"source_system": "unblocked_scanner", "days_since_pick": 2},
                                {"source_system": "mega_mutation", "days_since_pick": 1}])
     plain, out_plain, _ = _run_main(monkeypatch, db, capsys)
-    db2 = FakeDB({"bond_scanner": DEAD_SOURCE, "mega_mutation": HIGH_SHARPE},
-                 liveness_rows=[{"source_system": "bond_scanner", "days_since_pick": 2},
+    db2 = FakeDB({"unblocked_scanner": DEAD_SOURCE, "mega_mutation": HIGH_SHARPE},
+                 liveness_rows=[{"source_system": "unblocked_scanner", "days_since_pick": 2},
                                 {"source_system": "mega_mutation", "days_since_pick": 1}])
     flagged, out, _ = _run_main(monkeypatch, db2, capsys, argv=["--diagnose"])
     assert [(r["source"], r["status"]) for r in plain] == \
            [(r["source"], r["status"]) for r in flagged]
     assert "Diagnosis of the flagged sources" in out
-    assert out.count("\nbond_scanner\n") == 1
+    assert out.count("\nunblocked_scanner\n") == 1
     assert "mega_mutation\n  last 100" not in out      # OK rows get no breakdown
     assert out_plain.count("Diagnosis") == 0
     assert "HARD_STOP" in out                          # the gate line still fires
@@ -654,12 +660,12 @@ def test_diagnose_prints_for_flagged_sources_only_and_moves_no_verdict(monkeypat
 def test_diagnose_json_stays_parseable(monkeypatch, capsys):
     import json
 
-    db = FakeDB({"bond_scanner": DEAD_SOURCE},
-                liveness_rows=[{"source_system": "bond_scanner", "days_since_pick": 2}])
+    db = FakeDB({"unblocked_scanner": DEAD_SOURCE},
+                liveness_rows=[{"source_system": "unblocked_scanner", "days_since_pick": 2}])
     _, out, err = _run_main(monkeypatch, db, capsys, argv=["--json", "--diagnose"])
     payload = json.loads(out)
     assert payload["sources"][0]["status"] == "HARD_STOP"
-    assert payload["diagnosis"][0]["source"] == "bond_scanner"
+    assert payload["diagnosis"][0]["source"] == "unblocked_scanner"
     assert err == ""
 
 
@@ -941,3 +947,54 @@ def test_time_exit_closes_are_counted_in_verdict_and_diagnosis():
     assert [w["n"] for w in diag["windows"]] == [100, 30, 10]
     assert sum(s["n"] for s in diag["statuses"]) == 100
     assert [s["status"] for s in diag["statuses"]] == ["TIME_EXIT"]
+
+
+# ---- issue #2854: RESOLVE_FAILED closes are not trades, and no bare `%` -----
+# pymysql's paramstyle is pyformat, and a query with args is formatted as
+# `query % escaped_args`. A lone `%` in a LIKE pattern is therefore a runtime
+# ValueError ("unsupported format character") for every execute() that passes
+# params - DIAGNOSIS_SQL, STRATEGY_SQL and STATUS_SQL all do. These tests run the
+# real query strings through pymysql's own formatter, so a bare `%` fails here
+# instead of in the nightly gate.
+
+class _EscapingConnection:
+    """The one Connection method pymysql's Cursor.mogrify needs."""
+
+    def escape(self, obj, mapping=None):
+        return pymysql.converters.escape_item(obj, "utf8mb4", mapping=mapping)
+
+
+@pytest.mark.parametrize("name,params", [
+    ("DIAGNOSIS_SQL", ("bond_scanner", 100)),
+    ("STRATEGY_SQL", ("bond_scanner", 100, 3)),
+    ("STATUS_SQL", ("bond_scanner", 100)),
+])
+def test_gate_queries_format_with_their_real_params(name, params):
+    """Every parameterized gate query must survive `query % args`."""
+    sql = pymysql.cursors.Cursor(_EscapingConnection()).mogrify(
+        getattr(mon, name), params)
+    assert "%s" not in sql
+    assert "'bond_scanner'" in sql
+    for reason in mon._FAKE_RESOLVE_REASONS:
+        assert "'%s'" % reason in sql
+
+
+def test_fake_resolve_predicate_keeps_nulls_and_real_closes():
+    """Exclude exactly the two reasons the resolver writes on a failed fetch.
+
+    NULL exit_reason (a legacy close) and every other reason stay. An unknown
+    RESOLVE_FAILED_* stays too: only the two recorded fake-close reasons are
+    known non-trades, and a gate that drops an unfamiliar row is the failure
+    that hides a bleed.
+    """
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE t (exit_reason TEXT)")
+    db.executemany("INSERT INTO t VALUES (?)", [
+        (None,), ("TP_HIT",), ("TIME_EXIT",), ("SL_HIT",), ("",),
+        ("RESOLVE_FAILED_BREAKEVEN",), ("RESOLVE_FAILED_MAX_RETRIES",),
+        ("RESOLVE_FAILED_SOMETHING_ELSE",),
+    ])
+    kept = {r[0] for r in db.execute(
+        "SELECT exit_reason FROM t WHERE " + mon._FAKE_RESOLVE_EXCLUDED)}
+    assert kept == {None, "", "TP_HIT", "TIME_EXIT", "SL_HIT",
+                    "RESOLVE_FAILED_SOMETHING_ELSE"}

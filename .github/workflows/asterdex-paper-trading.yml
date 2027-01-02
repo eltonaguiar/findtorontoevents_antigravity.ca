@@ -38,7 +38,11 @@ jobs:
     if: github.event.schedule != '39 0 * * *'
     runs-on: ubuntu-latest
     # 2026-05-13: 4m insufficient for large-repo checkout + deps + trade step on queue delay.
-    timeout-minutes: 12
+    # 2026-12-29: run 52464060549 burned the full 12m cap and was recorded as
+    # "cancelled" (GitHub logs a timeout as cancelled, so the failure digest sees
+    # it only as a cancelled run and the hang is invisible). Normal runs are
+    # 1-3m; 25m gives a slow trade step room to finish instead of dying silently.
+    timeout-minutes: 25
     concurrency:
       group: asterdex-paper-trading-${{ github.event_name }}
       # Job-level block does not inherit the workflow flag; keep both false so a

@@ -42,7 +42,21 @@ if [ -f "$LABELS_FILE" ]; then
   # payload its own gate had just rejected, for 47 minutes).
   _label_rc=0
   python3 tools/apply_dsr_probation_labels.py --apply || _label_rc=$?
-  if [ "$_label_rc" -eq 3 ] && [ -n "${PUSH_PRE_MERGE_HEAD:-}" ]; then
+  # Verify as well as re-stamp, and treat BOTH failures as the same class of
+  # defect: a line-based merge hybridised the payload.
+  #  - exit 3 is the tool's own "REFUSING: two contradictory rows" verdict
+  #    (2026-12-09: differing duplicate rows);
+  #  - exit 1 from --check is the same hybrid seen as a declared count that no
+  #    longer matches its rows. Measured 2026-12-26T06:22Z: the merge kept main's
+  #    rows in this run's payload, so `n_strategies_audited=103 but the payload
+  #    has 105 rows`, and the run failed here with the deploy-freshness check
+  #    right behind it. The old code only repaired the exit-3 shape.
+  _check_rc="$_label_rc"
+  if [ "$_check_rc" -eq 0 ]; then
+    python3 tools/apply_dsr_probation_labels.py --check || _check_rc=$?
+  fi
+  if [ "$_check_rc" -ne 0 ] && [ -n "${PUSH_PRE_MERGE_HEAD:-}" ] \
+     && ! git diff --quiet "$PUSH_PRE_MERGE_HEAD" -- "$LABELS_FILE"; then
     # Hybrid repair (2026-12-09). `git pull -X ours` merges hunk by hunk, so when
     # this run's freshly generated payload and main's copy both carry a row for the
     # same strategy at non-overlapping positions, BOTH rows survive with different
@@ -53,18 +67,18 @@ if [ -f "$LABELS_FILE" ]; then
     # runs in the same job), so the pre-merge copy is authoritative: restore it and
     # re-stamp instead of failing the run and leaving the dashboard stale for a
     # whole cron interval.
-    echo "merge hybridised ${LABELS_FILE} (differing duplicate rows); restoring the pre-merge payload ${PUSH_PRE_MERGE_HEAD}"
+    echo "merge hybridised ${LABELS_FILE} (label gate rc=${_check_rc}); restoring the pre-merge payload ${PUSH_PRE_MERGE_HEAD}"
     if git checkout "$PUSH_PRE_MERGE_HEAD" -- "$LABELS_FILE" \
-       && python3 tools/apply_dsr_probation_labels.py --apply; then
+       && python3 tools/apply_dsr_probation_labels.py --apply \
+       && python3 tools/apply_dsr_probation_labels.py --check; then
       echo "restored the pre-merge payload and re-stamped its labels"
-      _label_rc=0
+      _check_rc=0
     else
       echo "::error::the pre-merge payload also fails the label gate; refusing to push a payload this run cannot verify"
       exit 3
     fi
   fi
-  [ "$_label_rc" -eq 0 ] || exit "$_label_rc"
-  python3 tools/apply_dsr_probation_labels.py --check || exit 1
+  [ "$_check_rc" -eq 0 ] || exit "$_check_rc"
   # `git checkout <commit> -- <path>` stages the restored copy, so a worktree-only
   # diff misses it; check the index too or the repair never becomes a commit.
   if ! git diff --quiet -- "$LABELS_FILE" \

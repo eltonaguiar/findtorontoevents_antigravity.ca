@@ -1,0 +1,238 @@
+{"job": "0_track-and-maintain.txt", "line": "﻿2026-12-31T07:05:59.2399197Z Current runner version: '2.338.2'"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2436284Z ##[group]Runner Image Provisioner"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2437676Z Hosted Compute Agent"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2438856Z Version: 20261207.648"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2440070Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2441362Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2442758Z Worker ID: {6f14decb-2d2f-4738-93f8-962402cdb8a1}"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2444253Z Region: eastus"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2445600Z Cloud: Azure"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2446523Z ##[endgroup]"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2448919Z ##[group]Operating System"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2450110Z Ubuntu"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2451190Z 26.04.1"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2452075Z LTS"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2453921Z ##[endgroup]"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2455153Z ##[group]Runner Image"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2457051Z Image: ubuntu-26.04"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2458198Z Version: 20261214.36.1"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2460560Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2463460Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2465527Z ##[endgroup]"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2467859Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2470944Z Contents: read"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2472079Z Metadata: read"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2473220Z ##[endgroup]"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2476650Z Secret source: Actions"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2478303Z Cache mode: write"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.2479712Z Prepare workflow directory"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.3188043Z Prepare all required actions"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.3262516Z Complete job name: track-and-maintain"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4212965Z ##[group]Run echo \" Triggering goldmine tracker archive + outcomes...\""}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4214246Z \u001b[36;1mecho \" Triggering goldmine tracker archive + outcomes...\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4215556Z \u001b[36;1m\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4216431Z \u001b[36;1m# Step 1: Archive new picks from all source systems\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4217381Z \u001b[36;1mARCHIVE=$(curl -sf --max-time 25 \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4218647Z \u001b[36;1m  \"https://findtorontoevents.ca/live-monitor/api/goldmine_tracker.php?action=archive&key=<redacted>\" \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4219872Z \u001b[36;1m  2>&1 || echo '{\"ok\":false,\"error\":\"timeout or blocked\"}')\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4220812Z \u001b[36;1mecho \"Archive response: $ARCHIVE\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4221522Z \u001b[36;1m\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4222222Z \u001b[36;1m# Step 1b: Run health check to refresh/auto-resolve alerts\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4223150Z \u001b[36;1mHEALTH=$(curl -sf --max-time 25 \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4224684Z \u001b[36;1m  \"https://findtorontoevents.ca/live-monitor/api/goldmine_tracker.php?action=check_health&key=<redacted>\" \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4226115Z \u001b[36;1m  2>&1 || echo '{\"ok\":false,\"error\":\"timeout or blocked\"}')\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4227023Z \u001b[36;1mecho \"Health check response: $HEALTH\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4227740Z \u001b[36;1m\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4228558Z \u001b[36;1m# Step 2: Run maintenance (expire stale picks, deduplicate alerts, fix prices)\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4229589Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4230270Z \u001b[36;1mecho \" Running maintenance tasks...\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4231048Z \u001b[36;1mMAINT=$(curl -sf --max-time 25 \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4232119Z \u001b[36;1m  \"https://findtorontoevents.ca/live-monitor/api/goldmine_maintenance.php?action=run\" \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4233269Z \u001b[36;1m  2>&1 || echo '{\"ok\":false,\"error\":\"timeout or blocked\"}')\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4234145Z \u001b[36;1mecho \"Maintenance response: $MAINT\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4235181Z \u001b[36;1m\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4235802Z \u001b[36;1m# Step 3: Check final status\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4236501Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4237101Z \u001b[36;1mecho \" Final status check...\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4237898Z \u001b[36;1mSTATUS=$(curl -sf --max-time 10 \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4238957Z \u001b[36;1m  \"https://findtorontoevents.ca/live-monitor/api/goldmine_maintenance.php?action=status\" \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4240101Z \u001b[36;1m  2>&1 || echo '{\"ok\":false,\"error\":\"timeout\"}')\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4241100Z \u001b[36;1mecho \"Status: $STATUS\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4241802Z \u001b[36;1m\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4242399Z \u001b[36;1m# Step 4: Show alert count\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4243042Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4243651Z \u001b[36;1mecho \" Current alerts...\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4244374Z \u001b[36;1mALERTS=$(curl -sf --max-time 10 \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4245719Z \u001b[36;1m  \"https://findtorontoevents.ca/live-monitor/api/goldmine_tracker.php?action=alerts\" \\\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4246883Z \u001b[36;1m  2>&1 || echo '{\"ok\":false}')\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4248156Z \u001b[36;1mALERT_COUNT=$(echo \"$ALERTS\" | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('active_count','?'))\" 2>/dev/null || echo \"?\")\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4249518Z \u001b[36;1mecho \"Active alerts: $ALERT_COUNT\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4250353Z \u001b[36;1m\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4251099Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4251830Z \u001b[36;1mecho \" Goldmine tracker maintenance complete\"\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4252685Z \u001b[36;1mpython3 - \"$ARCHIVE\" \"$HEALTH\" <<'PYEOF'\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4253438Z \u001b[36;1mimport json, sys\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4254027Z \u001b[36;1m\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4254883Z \u001b[36;1mfails = []\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4255786Z \u001b[36;1mfor name, raw in ((\"archive\", sys.argv[1]), (\"check_health\", sys.argv[2])):\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4256766Z \u001b[36;1m    try:\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4257336Z \u001b[36;1m        d = json.loads(raw)\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4258041Z \u001b[36;1m    except Exception:\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4258873Z \u001b[36;1m        fails.append(f\"{name}: response is not JSON ({raw[:120]!r})\")\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4260038Z \u001b[36;1m        continue\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4260914Z \u001b[36;1m    if not isinstance(d, dict) or d.get(\"ok\") is not True:\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4261812Z \u001b[36;1m        err = d.get(\"error\") if isinstance(d, dict) else None\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4262761Z \u001b[36;1m        fails.append(f\"{name}: ok is not true (error: {err!r})\")\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4263618Z \u001b[36;1mif fails:\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4264228Z \u001b[36;1m    for f in fails:\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4265505Z \u001b[36;1m        print(f\"::error title=goldmine tracker silent failure::{f}\")\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4266398Z \u001b[36;1m    print(\"GOLDMINE TRACKER FAILED\")\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4267129Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4267882Z \u001b[36;1mprint(\"Goldmine tracker archive + health both ok\")\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4268648Z \u001b[36;1mPYEOF\u001b[0m"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4836282Z shell: /usr/bin/bash -e {0}"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4837232Z env:"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4837880Z   SM_ADMIN_KEY: ***"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.4838356Z ##[endgroup]"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.5033404Z  Triggering goldmine tracker archive + outcomes..."}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:05:59.9780177Z Archive response: {\"ok\":false,\"error\":\"timeout or blocked\"}"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:06:00.1150926Z Health check response: {\"ok\":false,\"error\":\"timeout or blocked\"}"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:06:00.1152290Z "}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:06:00.1152768Z  Running maintenance tasks..."}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:06:00.4825922Z Maintenance response: {\"ok\":false,\"error\":\"DB connection failed: Access denied for user 'ejaguiar1_stocks'@'198.23.52.86' (using password: YES)\"}"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:06:00.4827412Z "}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:06:00.4827808Z  Final status check..."}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:06:00.6644931Z Status: {\"ok\":false,\"error\":\"DB connection failed: Access denied for user 'ejaguiar1_stocks'@'198.23.52.86' (using password: YES)\"}"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:06:00.6646153Z "}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:06:00.6646417Z  Current alerts..."}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:06:00.8033910Z Active alerts: ?"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:06:00.8035116Z "}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:06:00.8035846Z  Goldmine tracker maintenance complete"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:06:00.8234865Z ##[error]archive: ok is not true (error: 'timeout or blocked')"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:06:00.8247905Z ##[error]check_health: ok is not true (error: 'timeout or blocked')"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:06:00.8250076Z GOLDMINE TRACKER FAILED"}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:06:00.8261576Z ##[error]Process completed with exit code 1."}
+{"job": "0_track-and-maintain.txt", "line": "2026-12-31T07:06:00.8437555Z Cleaning up orphan processes"}
+{"job": "track-and-maintain", "line": "﻿2026-12-31T07:05:59.2398020Z Current runner version: '2.338.2'"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2436256Z ##[group]Runner Image Provisioner"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2437658Z Hosted Compute Agent"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2438834Z Version: 20261207.648"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2440048Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2441342Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2442733Z Worker ID: {6f14decb-2d2f-4738-93f8-962402cdb8a1}"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2444238Z Region: eastus"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2445583Z Cloud: Azure"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2446513Z ##[endgroup]"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2448894Z ##[group]Operating System"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2450098Z Ubuntu"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2451074Z 26.04.1"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2452066Z LTS"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2453896Z ##[endgroup]"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2455134Z ##[group]Runner Image"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2457026Z Image: ubuntu-26.04"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2458183Z Version: 20261214.36.1"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2460279Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2463413Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2465501Z ##[endgroup]"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2467835Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2470917Z Contents: read"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2472053Z Metadata: read"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2473202Z ##[endgroup]"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2476625Z Secret source: Actions"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2478291Z Cache mode: write"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.2479696Z Prepare workflow directory"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.3188004Z Prepare all required actions"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.3262482Z Complete job name: track-and-maintain"}
+{"job": "track-and-maintain", "line": "﻿2026-12-31T07:05:59.4212938Z ##[group]Run echo \" Triggering goldmine tracker archive + outcomes...\""}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4214240Z \u001b[36;1mecho \" Triggering goldmine tracker archive + outcomes...\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4215547Z \u001b[36;1m\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4216427Z \u001b[36;1m# Step 1: Archive new picks from all source systems\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4217375Z \u001b[36;1mARCHIVE=$(curl -sf --max-time 25 \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4218642Z \u001b[36;1m  \"https://findtorontoevents.ca/live-monitor/api/goldmine_tracker.php?action=archive&key=<redacted>\" \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4219868Z \u001b[36;1m  2>&1 || echo '{\"ok\":false,\"error\":\"timeout or blocked\"}')\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4220808Z \u001b[36;1mecho \"Archive response: $ARCHIVE\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4221519Z \u001b[36;1m\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4222218Z \u001b[36;1m# Step 1b: Run health check to refresh/auto-resolve alerts\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4223145Z \u001b[36;1mHEALTH=$(curl -sf --max-time 25 \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4224282Z \u001b[36;1m  \"https://findtorontoevents.ca/live-monitor/api/goldmine_tracker.php?action=check_health&key=<redacted>\" \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4226111Z \u001b[36;1m  2>&1 || echo '{\"ok\":false,\"error\":\"timeout or blocked\"}')\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4227019Z \u001b[36;1mecho \"Health check response: $HEALTH\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4227736Z \u001b[36;1m\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4228554Z \u001b[36;1m# Step 2: Run maintenance (expire stale picks, deduplicate alerts, fix prices)\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4229584Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4230265Z \u001b[36;1mecho \" Running maintenance tasks...\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4231043Z \u001b[36;1mMAINT=$(curl -sf --max-time 25 \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4232115Z \u001b[36;1m  \"https://findtorontoevents.ca/live-monitor/api/goldmine_maintenance.php?action=run\" \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4233266Z \u001b[36;1m  2>&1 || echo '{\"ok\":false,\"error\":\"timeout or blocked\"}')\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4234141Z \u001b[36;1mecho \"Maintenance response: $MAINT\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4235174Z \u001b[36;1m\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4235797Z \u001b[36;1m# Step 3: Check final status\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4236487Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4237077Z \u001b[36;1mecho \" Final status check...\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4237894Z \u001b[36;1mSTATUS=$(curl -sf --max-time 10 \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4238953Z \u001b[36;1m  \"https://findtorontoevents.ca/live-monitor/api/goldmine_maintenance.php?action=status\" \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4240097Z \u001b[36;1m  2>&1 || echo '{\"ok\":false,\"error\":\"timeout\"}')\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4241096Z \u001b[36;1mecho \"Status: $STATUS\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4241798Z \u001b[36;1m\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4242395Z \u001b[36;1m# Step 4: Show alert count\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4243039Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4243647Z \u001b[36;1mecho \" Current alerts...\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4244371Z \u001b[36;1mALERTS=$(curl -sf --max-time 10 \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4245712Z \u001b[36;1m  \"https://findtorontoevents.ca/live-monitor/api/goldmine_tracker.php?action=alerts\" \\\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4246879Z \u001b[36;1m  2>&1 || echo '{\"ok\":false}')\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4248138Z \u001b[36;1mALERT_COUNT=$(echo \"$ALERTS\" | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('active_count','?'))\" 2>/dev/null || echo \"?\")\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4249514Z \u001b[36;1mecho \"Active alerts: $ALERT_COUNT\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4250341Z \u001b[36;1m\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4251092Z \u001b[36;1mecho \"\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4251827Z \u001b[36;1mecho \" Goldmine tracker maintenance complete\"\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4252681Z \u001b[36;1mpython3 - \"$ARCHIVE\" \"$HEALTH\" <<'PYEOF'\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4253433Z \u001b[36;1mimport json, sys\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4254024Z \u001b[36;1m\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4254875Z \u001b[36;1mfails = []\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4255743Z \u001b[36;1mfor name, raw in ((\"archive\", sys.argv[1]), (\"check_health\", sys.argv[2])):\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4256761Z \u001b[36;1m    try:\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4257333Z \u001b[36;1m        d = json.loads(raw)\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4258037Z \u001b[36;1m    except Exception:\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4258868Z \u001b[36;1m        fails.append(f\"{name}: response is not JSON ({raw[:120]!r})\")\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4259752Z \u001b[36;1m        continue\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4260909Z \u001b[36;1m    if not isinstance(d, dict) or d.get(\"ok\") is not True:\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4261809Z \u001b[36;1m        err = d.get(\"error\") if isinstance(d, dict) else None\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4262757Z \u001b[36;1m        fails.append(f\"{name}: ok is not true (error: {err!r})\")\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4263615Z \u001b[36;1mif fails:\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4264224Z \u001b[36;1m    for f in fails:\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4265497Z \u001b[36;1m        print(f\"::error title=goldmine tracker silent failure::{f}\")\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4266394Z \u001b[36;1m    print(\"GOLDMINE TRACKER FAILED\")\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4267125Z \u001b[36;1m    sys.exit(1)\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4267879Z \u001b[36;1mprint(\"Goldmine tracker archive + health both ok\")\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4268624Z \u001b[36;1mPYEOF\u001b[0m"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4836240Z shell: /usr/bin/bash -e {0}"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4837222Z env:"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4837875Z   SM_ADMIN_KEY: ***"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.4838352Z ##[endgroup]"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.5033348Z  Triggering goldmine tracker archive + outcomes..."}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:59.9780093Z Archive response: {\"ok\":false,\"error\":\"timeout or blocked\"}"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:06:00.1150813Z Health check response: {\"ok\":false,\"error\":\"timeout or blocked\"}"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:06:00.1152277Z "}
+{"job": "track-and-maintain", "line": "2026-12-31T07:06:00.1152760Z  Running maintenance tasks..."}
+{"job": "track-and-maintain", "line": "2026-12-31T07:06:00.4825831Z Maintenance response: {\"ok\":false,\"error\":\"DB connection failed: Access denied for user 'ejaguiar1_stocks'@'198.23.52.86' (using password: YES)\"}"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:06:00.4827404Z "}
+{"job": "track-and-maintain", "line": "2026-12-31T07:06:00.4827794Z  Final status check..."}
+{"job": "track-and-maintain", "line": "2026-12-31T07:06:00.6644817Z Status: {\"ok\":false,\"error\":\"DB connection failed: Access denied for user 'ejaguiar1_stocks'@'198.23.52.86' (using password: YES)\"}"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:06:00.6646145Z "}
+{"job": "track-and-maintain", "line": "2026-12-31T07:06:00.6646402Z  Current alerts..."}
+{"job": "track-and-maintain", "line": "2026-12-31T07:06:00.8033819Z Active alerts: ?"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:06:00.8035092Z "}
+{"job": "track-and-maintain", "line": "2026-12-31T07:06:00.8035831Z  Goldmine tracker maintenance complete"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:06:00.8234806Z ##[error]archive: ok is not true (error: 'timeout or blocked')"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:06:00.8247871Z ##[error]check_health: ok is not true (error: 'timeout or blocked')"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:06:00.8250070Z GOLDMINE TRACKER FAILED"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:06:00.8261551Z ##[error]Process completed with exit code 1."}
+{"job": "track-and-maintain", "line": "﻿2026-12-31T07:06:00.8437537Z Cleaning up orphan processes"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:52.0620000Z Evaluating track-and-maintain.if"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:52.0620000Z Evaluating: success()"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:52.0620000Z Result: true"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:52.2970000Z Requested labels: ubuntu-latest"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:52.2970000Z Job defined at: eltonaguiar/findtorontoevents_antigravity.ca/.github/workflows/goldmine-tracker.yml@refs/heads/main"}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:52.2970000Z Waiting for a runner to pick up this job..."}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:52.3120000Z Job is waiting for a hosted runner to come online."}
+{"job": "track-and-maintain", "line": "2026-12-31T07:05:52.3140000Z Job is about to start running on the hosted runner: GitHub Actions 1001326496"}

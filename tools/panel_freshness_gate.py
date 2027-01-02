@@ -360,18 +360,33 @@ def trade_incident(prev_hub, cur_hub, limit=25):
 
 
 # ------------------------------------------------------------ panel max dates
+_NULL_TOKENS = {"", "nan", "none", "null", "na", "n/a"}
+
+
+def _is_null_cell(value):
+    """A price cell the reader cannot use: empty or a NaN spelling.
+
+    pandas writes NaN as an empty field, but a hand-edited or re-serialised file
+    can carry the literal spellings too, and `astype(float).dropna()` drops all
+    of them alike.
+    """
+    return str(value).strip().lower() in _NULL_TOKENS
+
+
 def _scan_panel_file(path):
-    """Header + first/last bar + row count of one panel CSV (no pandas)."""
+    """Header + first/last bar + row count + null-close census of one panel CSV (no pandas)."""
     try:
         size = os.path.getsize(path)
         mtime = dt.datetime.fromtimestamp(os.path.getmtime(path), dt.timezone.utc)
     except OSError:
         return None
     header, first, last, n, tail = [], None, None, 0, []
+    null_close, null_close_last, last_close_null = 0, None, False
     try:
         with open(path, newline="", encoding="utf-8", errors="replace") as fh:
             rd = csv.reader(fh)
             header = [h.strip() for h in next(rd, [])]
+            ci = next((k for k, h in enumerate(header) if h.lower() == "close"), None)
             for row in rd:
                 if not row:
                     continue
@@ -383,6 +398,11 @@ def _scan_panel_file(path):
                     first = d
                 last = d
                 tail.append(d)
+                last_close_null = bool(ci is not None and ci < len(row)
+                                       and _is_null_cell(row[ci]))
+                if last_close_null:
+                    null_close += 1
+                    null_close_last = d
     except OSError:
         return None
     conv = _convention(header)
@@ -390,6 +410,9 @@ def _scan_panel_file(path):
             "first_date": _iso(first), "last_date": _iso(last),
             "columns": header, "convention": conv,
             "bytes": size, "mtime_utc": mtime.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "null_close_rows": null_close,
+            "null_close_last_date": _iso(null_close_last),
+            "last_row_close_null": last_close_null,
             "tail_dates": tail[-_TAIL_SESSIONS:]}
 
 
@@ -471,6 +494,18 @@ def panel_table(panel_dir, hub=None, resolve=True):
         if info["convention"] == "close_only":
             warnings.append("%s: %s is close-only (%s) - OHLC rules cannot read it"
                             % (sym, info["file"], ",".join(info["columns"])))
+        # A bar with no close is not a bar: the reader drops it, so the row's last
+        # usable date is EARLIER than last_date and already-closed trades get
+        # re-dated backwards (issue #2846: EURUSD=X's 12-25 bar had OHLC and a
+        # null close, and every FX row that closed on 12-25 moved back a bar).
+        if info.get("null_close_rows"):
+            warnings.append(
+                "%s: %s has %d row(s) with a null close%s - the reader drops "
+                "them, so its last USABLE bar is earlier than %s"
+                % (sym, info["file"], info["null_close_rows"],
+                   " (the last row, %s)" % info["null_close_last_date"]
+                   if info.get("last_row_close_null") else "",
+                   info["last_date"]))
 
     if resolve:
         mod = _panel_paths()
@@ -551,12 +586,23 @@ def render_panel_markdown(entries, panel_max):
 
 
 # ---------------------------------------------------------------------- output
-def _fmt_regression(reg):
+def _fmt_regression(reg, panel=None):
     head = "REGRESSION row=%s symbol=%s kind=%s latest_exit %s -> %s (n %s -> %s)" % (
         reg["row"], reg["symbol"] or "(row)", reg["kind"],
         reg["previous"], reg["current"], reg.get("n_previous"), reg.get("n_current"))
     if reg.get("message"):
         head += "  # " + reg["message"]
+    # Name the panel's own last bar: when it stops short of the previous exit the
+    # upstream feed stopped serving data, and that is the cause rather than a bug
+    # in the strategy (EURUSD=X serves a 12-25 row with a null close, 2026-12-27).
+    sym = reg.get("symbol")
+    last = (((panel or {}).get("symbols") or {}).get(sym) or {}).get("last_date") if sym else None
+    if last:
+        head += "  [panel %s ends %s" % (sym, last)
+        prev = as_date(reg.get("previous"))
+        if prev and as_date(last) and as_date(last) < prev:
+            head += " - before the previous exit, so the source stopped serving bars"
+        head += "]"
     return head
 
 
@@ -650,9 +696,9 @@ def main(argv=None):
              _rel(a.current), len(cur.get("strategies") or []),
              len(prev.get("strategies") or []) if prev else 0))
     for reg in fatal:
-        print(_fmt_regression(reg))
+        print(_fmt_regression(reg, panel))
     for reg in waived:
-        print("ALLOWED   " + _fmt_regression(reg) + "  # " + reg["reason"])
+        print("ALLOWED   " + _fmt_regression(reg, panel) + "  # " + reg["reason"])
     if prev is not None:
         print("data incident: %d closed trade(s) lost, %d re-dated backwards, "
               "%d re-dated forwards (panel advanced), rows %s"

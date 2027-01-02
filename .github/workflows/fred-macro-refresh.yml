@@ -27,7 +27,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
 
@@ -93,6 +93,12 @@ jobs:
 
       - name: Commit if changed
         if: ${{ !inputs.probe_fred_csv }}
+        # 2026-12-29: the default 360s push budget was exhausted ("Commit/push
+        # budget 360s exhausted before backoff", run 52469362883) - this repo's
+        # hourly commit storm keeps the remote busy, so give the retry loop room
+        # within the job's 25-minute timeout.
+        env:
+          MAX_TOTAL_SECONDS: "900"
         run: |
           if [ -f .github/scripts/safe_commit_push.sh ]; then
             bash .github/scripts/safe_commit_push.sh "auto: FRED macro context refresh $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]" tools/data/fred_macro_context.json

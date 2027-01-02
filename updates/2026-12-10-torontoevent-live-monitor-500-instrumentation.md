@@ -57,7 +57,7 @@ Two plausible shapes, both now distinguishable in one run:
 - secrets hold a rotated password that no longer matches the GoDaddy MySQL user → 1045.
 
 Independent evidence: on the shared 50webs host the rotated fleet password is good — `ejaguiar1_stocks` /
-`stocks1234560` connected successfully from a non-hosted IP (`142.181.219.3`) while `admin` failed with
+`<REDACTED-see-secret-rotation>` connected successfully from a non-hosted IP (`142.181.219.3`) while `admin` failed with
 `1045 Access denied for user 'admin'@'142.181.219.3'`. So "admin" is not a valid user anywhere in this fleet.
 
 ## Verification

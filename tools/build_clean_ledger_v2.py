@@ -17,6 +17,7 @@ Usage:
 import argparse
 import hashlib
 import sys
+import time
 from collections import defaultdict
 from datetime import datetime, timedelta
 
@@ -140,32 +141,73 @@ CLEAN_STATUSES = (
 # Both have been observed on mysql.50webs.com (see populate_pick_outcomes_v2).
 LOST_CONNECTION_ERRNOS = (2006, 2013)
 
+# Total attempts per statement, and the wait before each retry.  A single
+# immediate retry just re-ran the statement into the same dead socket: the
+# remote host (mysql.50webs.com) drops connections under load and needs a
+# moment before it accepts the reconnect.
+RETRY_ATTEMPTS = 3
+RETRY_BACKOFF_SECONDS = (1.0, 2.0)
 
-def run_sql(cursor, sql, dry_run, label="", retries=1):
+
+def run_sql(cursor, sql, dry_run, label="", retries=None, sleeper=None):
     """Execute or print a SQL statement.
 
-    Retries ``retries`` times on a lost connection (2006/2013) after
+    Retries a lost connection (2006/2013) with a growing backoff after
     ``connection.ping(reconnect=True)``.  Safe here because --execute runs with
     autocommit=True (every statement self-commits) and the whole builder is
     idempotent (it drops and recreates both v2 tables).  Only statements that
     do not depend on TEMPORARY tables go through run_sql; the fuzzy DELETE uses
     the _dirty_keys temp table and therefore keeps its own direct execute.
+
+    ``retries`` (extra attempts, default RETRY_ATTEMPTS - 1) and ``sleeper``
+    (default time.sleep) exist so tests can pin the retry shape without waiting.
     """
     if dry_run:
         preview = sql.strip().replace("\n", " ")[:180]
         print(f"[DRY-RUN] {label}: {preview}...")
         return 0
-    for attempt in range(retries + 1):
+    attempts = (retries + 1) if retries is not None else RETRY_ATTEMPTS
+    sleeper = sleeper or time.sleep
+    for attempt in range(1, attempts + 1):
         try:
             cursor.execute(sql)
             return cursor.rowcount
         except pymysql.err.OperationalError as e:
             code = e.args[0] if e.args else None
-            if code not in LOST_CONNECTION_ERRNOS or attempt == retries:
+            if code not in LOST_CONNECTION_ERRNOS or attempt == attempts:
                 raise
+            wait = RETRY_BACKOFF_SECONDS[min(attempt - 1,
+                                             len(RETRY_BACKOFF_SECONDS) - 1)]
             print(f"  WARN {label}: MySQL {code} (lost connection); "
-                  f"reconnecting and retrying (attempt {attempt + 2})")
+                  f"reconnecting and retrying in {wait:g}s "
+                  f"(attempt {attempt + 1}/{attempts})")
             cursor.connection.ping(reconnect=True)
+            sleeper(wait)
+
+
+def _escape_workflow_command(text):
+    """Escape data for a GitHub Actions workflow command (::error ... ::)."""
+    return (str(text).replace("%", "%25")
+            .replace("\r", "%0D")
+            .replace("\n", "%0A"))
+
+
+def failure_annotation(exc):
+    """One ``::error title=...`` line naming the real cause of a failed rebuild.
+
+    Without it a rebuild failure (run 51987438303, 2026-12-26) showed only a
+    traceback in the log and nothing in the annotations view.
+    """
+    if isinstance(exc, pymysql.err.MySQLError) and exc.args:
+        code = exc.args[0]
+        detail = exc.args[1] if len(exc.args) > 1 else ""
+        title = f"clean-ledger-v2 rebuild failed: MySQL {code}"
+        body = f"MySQL {code}: {detail}"
+    else:
+        title = f"clean-ledger-v2 rebuild failed: {type(exc).__name__}"
+        body = f"{type(exc).__name__}: {exc}"
+    return f"::error title={_escape_workflow_command(title)}::" \
+           f"{_escape_workflow_command(body)}"
 
 
 # ---------------------------------------------------------------------------
@@ -696,8 +738,9 @@ def main():
     print("=" * 60)
 
     # Use autocommit so flaky remote connections don't lose large txns.
-    conn = get_conn(autocommit=not dry_run)
+    conn = None
     try:
+        conn = get_conn(autocommit=not dry_run)
         with conn.cursor() as cursor:
             # trading_picks_v2
             print("\n--- trading_picks_v2 ---")
@@ -722,11 +765,15 @@ def main():
             print("\nDry-run complete. No changes committed.")
         else:
             print("\nDone.")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - annotate, then fail exactly as before
         print(f"\nERROR: {e}", file=sys.stderr)
+        # The annotation is what the Actions UI shows; the traceback stays in
+        # the log for the full stack.
+        print(failure_annotation(e))
         raise
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
 
 
 if __name__ == "__main__":

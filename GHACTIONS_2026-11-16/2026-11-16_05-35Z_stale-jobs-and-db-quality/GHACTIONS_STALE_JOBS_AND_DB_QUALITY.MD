@@ -30,7 +30,7 @@ Now reported as an OPTIONAL warning; required sources still fail the gate.
 | Workflow | Branch / event | Disposition |
 |---|---|---|
 | Mermaid Test Deploy | `wiring`, push, 2026-11-15 18:23 | dead test branch (`git failed with exit code 128`); archive the branch, don't fix |
-| DB Secret Scan | `fix/md-action-items-2026-06-05`, PR, 2026-06-05 | flags `stocks1234560`; `git grep` on `main` = **0 files** — stale June PR, close it |
+| DB Secret Scan | `fix/md-action-items-2026-06-05`, PR, 2026-06-05 | flags `<REDACTED-see-secret-rotation>`; `git grep` on `main` = **0 files** — stale June PR, close it |
 
 ### 19 never-run workflows (archive → observe → delete)
 

@@ -71,6 +71,7 @@ jobs:
         run: python3 tools/merge_model_picks.py
 
       - name: Freshness assert (fail-LOUD if picks_now.json was NOT regenerated)
+        id: freshness
         # The screener can exit 0 without writing a fresh JSON (data-fetch fallbacks), so the
         # Commit/FTP steps ship the STALE file and the live page silently freezes — observed
         # 11 days stale (2026-06-12 -> 06-23) while every run reported "success". Assert the
@@ -124,7 +125,11 @@ jobs:
         # safe_commit_push.sh (#1400: 8 retries + jitter + 360s default). Raise budget to
         # 480s under main storms. continue-on-error + ::warning keeps FTP deploy running
         # (live page still refreshes) while surfacing repo-side push fails in the UI.
-        if: always()
+        # 2026-12-27: still runs after an EARLIER failure (the 2026-10-17 intent:
+        # save_picks_to_db may die after the JSON was written), but not after the
+        # freshness assert failed - that is exactly the stale-file case it exists
+        # to catch, and always() used to ship the stale file anyway.
+        if: always() && steps.freshness.outcome == 'success'
         continue-on-error: true
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
@@ -145,7 +150,10 @@ jobs:
             || echo "::warning::picks_now.json push failed after safe_commit_push retries (FTP still ships fresh; next run retries)"
 
       - name: FTP deploy picks-now assets to production
-        if: always()
+        # 2026-12-27: was always(), so a stale picks_now.json was deployed to
+        # production after the assert said it was stale. Deploying stale data is
+        # worse than not deploying: the live page looks refreshed.
+        if: always() && steps.freshness.outcome == 'success'
         env:
           FTP_USER: ${{ secrets.FTP_USERNAME_50WEBS }}
           FTP_PASS: ${{ secrets.FTP_PASSWORD_50WEBS }}

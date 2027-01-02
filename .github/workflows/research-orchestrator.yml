@@ -99,28 +99,54 @@ jobs:
           else
             CLASSES="$CLASS_INPUT"
           fi
+          # 2026-12-26: every step below was `|| true` (P1 only warned) under `set -e`,
+          # so a class whose whole chain failed still ended green and committed.
+          # Each class keeps running regardless, but a CORE failure (P1 producer or the
+          # orchestrator itself) is counted and fails the job at the end; swarm and
+          # briefing steps stay non-fatal enrichment, with their failures counted too.
+          CORE_FAILED=0
+          ENRICH_FAILED=0
           for cls in $CLASSES; do
             echo "::group::P1 + P2 + P5 — $cls"
-            # P1
-            python -m tools.research.fire_class_p1 --class "$cls" || echo "::warning::P1 failed for $cls"
-            # Build P2 briefing
-            python -m tools.research.build_p2_briefing --class "$cls" || true
-            # P2
-            python tools/swarm/swarm_run.py --config "tools/swarm/examples/research_${cls}_p2.yaml" || true
-            # First orchestrator run (P3+P4)
-            python -m tools.research.orchestrator --class "$cls" --enable-swarm || true
+            # P1 (core producer)
+            if ! python -m tools.research.fire_class_p1 --class "$cls"; then
+              echo "::error title=research-orchestrator::P1 failed for $cls"
+              CORE_FAILED=$((CORE_FAILED + 1))
+            fi
+            # Build P2 briefing (enrichment)
+            python -m tools.research.build_p2_briefing --class "$cls" \
+              || { echo "::warning title=research-orchestrator::P2 briefing failed for $cls"; ENRICH_FAILED=$((ENRICH_FAILED + 1)); }
+            # P2 (enrichment)
+            python tools/swarm/swarm_run.py --config "tools/swarm/examples/research_${cls}_p2.yaml" \
+              || { echo "::warning title=research-orchestrator::P2 swarm failed for $cls"; ENRICH_FAILED=$((ENRICH_FAILED + 1)); }
+            # First orchestrator run (P3+P4) - core
+            if ! python -m tools.research.orchestrator --class "$cls" --enable-swarm; then
+              echo "::error title=research-orchestrator::orchestrator (P3+P4) failed for $cls"
+              CORE_FAILED=$((CORE_FAILED + 1))
+            fi
             # P5 briefing from latest run
             LATEST=$(ls -td "research/asset_class/${cls}/run_"* 2>/dev/null | head -1 || echo "")
             if [ -n "$LATEST" ]; then
-              python -m tools.research.build_p5_briefing --class "$cls" --run "$LATEST" || true
+              python -m tools.research.build_p5_briefing --class "$cls" --run "$LATEST" \
+                || { echo "::warning title=research-orchestrator::P5 briefing failed for $cls"; ENRICH_FAILED=$((ENRICH_FAILED + 1)); }
               cp "swarm_runs/briefing_research_${cls}_p5_$(basename "$LATEST").md" \
-                 "swarm_runs/briefing_research_${cls}_p5_LATEST.md" || true
-              python tools/swarm/swarm_run.py --config "tools/swarm/examples/research_${cls}_p5.yaml" || true
-              # Re-run orchestrator picking up P5 swarm output
-              python -m tools.research.orchestrator --class "$cls" --enable-swarm || true
+                 "swarm_runs/briefing_research_${cls}_p5_LATEST.md" \
+                || { echo "::warning title=research-orchestrator::P5 briefing copy failed for $cls"; ENRICH_FAILED=$((ENRICH_FAILED + 1)); }
+              python tools/swarm/swarm_run.py --config "tools/swarm/examples/research_${cls}_p5.yaml" \
+                || { echo "::warning title=research-orchestrator::P5 swarm failed for $cls"; ENRICH_FAILED=$((ENRICH_FAILED + 1)); }
+              # Re-run orchestrator picking up P5 swarm output - core
+              if ! python -m tools.research.orchestrator --class "$cls" --enable-swarm; then
+                echo "::error title=research-orchestrator::orchestrator (P5 re-run) failed for $cls"
+                CORE_FAILED=$((CORE_FAILED + 1))
+              fi
             fi
             echo "::endgroup::"
           done
+          echo "research classes: core failures=$CORE_FAILED enrichment failures=$ENRICH_FAILED"
+          if [ "$CORE_FAILED" -ne 0 ]; then
+            echo "::error title=research-orchestrator::$CORE_FAILED core step(s) failed across classes - the research refresh is incomplete"
+            exit 1
+          fi
           # Refresh index after all classes
           python -m tools.research.build_research_index
 

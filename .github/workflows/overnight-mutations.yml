@@ -12,6 +12,10 @@ on:
       symbols:
         description: "Comma-separated symbols"
         default: "BTCUSDT,SOLUSDT,ETHUSDT,BNBUSDT,DOGEUSDT,AVAXUSDT"
+      fetch_check:
+        description: "Only verify candle fetching (no evolution, no commit)"
+        type: boolean
+        default: false
   schedule:
     - cron: "55 2 * * 6"
 
@@ -47,13 +51,19 @@ jobs:
         run: pip install numpy
 
       - name: Run massive mutations
-        run: python alpha_engine/run_massive_mutations.py
+        run: |
+          if [ "${{ inputs.fetch_check }}" = "true" ]; then
+            python alpha_engine/run_massive_mutations.py --fetch-check
+          else
+            python alpha_engine/run_massive_mutations.py
+          fi
         env:
           GENERATIONS: ${{ github.event.inputs.generations || '500' }}
           POPULATION: ${{ github.event.inputs.population || '200' }}
           SYMBOLS: ${{ github.event.inputs.symbols || 'BTCUSDT,SOLUSDT,ETHUSDT,BNBUSDT,DOGEUSDT,AVAXUSDT' }}
 
       - name: Commit results
+        if: ${{ !inputs.fetch_check }}
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
         run: |

@@ -99,6 +99,11 @@ ENV_MAX_AGE = "DEPLOY_FRESHNESS_MAX_AGE_HOURS"
 HEAD_BYTES = 256 * 1024
 FETCH_ATTEMPTS = 3
 RETRY_SLEEPS = (10, 30)
+# Shorter backoff for the stamp retry: a truncated head usually heals on the
+# next request, and an honestly stamp-less payload would otherwise cost a full
+# 40s of sleeps per surface (the CLI tests noticed first: two of them hit the
+# 30s pytest timeout).
+STAMP_RETRY_SLEEPS = (3, 7)
 FUTURE_TOLERANCE_HOURS = 0.25
 TIMEOUT_SECONDS = 60
 # A deploy updates the surfaces one at a time, so brief disagreement is normal.
@@ -229,6 +234,41 @@ def read_head(url: str, head_bytes: int = HEAD_BYTES,
     return None, f"{attempts} attempts failed for {url} — last: {last_error}"
 
 
+def read_head_with_stamp(url: str, head_bytes: int = HEAD_BYTES,
+                         timeout: int = TIMEOUT_SECONDS,
+                         attempts: int = FETCH_ATTEMPTS,
+                         sleeps=STAMP_RETRY_SLEEPS) -> Tuple[Optional[str], Optional[str], int]:
+    """Read a payload head, retrying while it carries no `generated_at`.
+
+    `read_head` retries transport *exceptions* only, but a front proxy can
+    answer 200 with a truncated body: the request succeeds, a few KB arrive and
+    `generated_at` - the document's first key - is simply not there. Run
+    52334835515 (2026-12-28) failed exactly that way: the torontoevent.net
+    surface served a head without the stamp (7200 bytes, twice), the gate
+    reported it unverifiable, and the very next attempt published and verified
+    fine. A head without the stamp is not an answer about freshness, so it gets
+    the same bounded retry as a dropped connection - while a real answer (404)
+    is still not retried.
+
+    Returns (head, error, attempts_used). `error` is None whenever the last
+    attempt produced a readable head, stamp or not: the caller's
+    "missing generated_at" message is more precise than a transport error.
+    """
+    used = 0
+    head, error = None, None
+    while used < attempts:
+        used += 1
+        head, error = read_head(url, head_bytes=head_bytes, timeout=timeout,
+                                attempts=1)
+        if error is not None:
+            return head, error, used
+        if extract_generated_at(head or "") is not None:
+            return head, None, used
+        if used < attempts:
+            time.sleep(sleeps[min(used - 1, len(sleeps) - 1)])
+    return head, None, used
+
+
 def _emit(level: str, title: str, message: str) -> None:
     """Emit a GitHub Actions annotation, or plain text when run locally."""
     if os.environ.get("GITHUB_ACTIONS") == "true":
@@ -243,7 +283,7 @@ def check_url(url: str, now: dt.datetime, max_age: float, timeout: int) -> dict:
     Returns the same dict shape as ``evaluate`` plus ``url`` and the parsed
     ``generated_at`` (None when unreadable), so the caller can compare surfaces.
     """
-    head, error = read_head(url, timeout=timeout)
+    head, error, _attempts = read_head_with_stamp(url, timeout=timeout)
     if error is not None:
         return {"url": url, "status": "unknown", "age_hours": None,
                 "generated_at": None,

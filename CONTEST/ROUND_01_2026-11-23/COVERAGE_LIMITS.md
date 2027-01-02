@@ -77,21 +77,21 @@ for freshness guidance see the `## Observation log`.
   "generated": "2026-11-23",
   "source_report": "CONTEST/ROUND_01_2026-11-23/COVERAGE_BIAS.md",
   "snapshot": {
-    "captured_at_ref": "05ceeee730dce6bb197992010ac60e0722ae3417",
-    "ledger_generated_at": "2026-12-19T06:34:58.790197+00:00",
+    "captured_at_ref": "85b96c9daf355a4d19256e5957c48038a951e42e",
+    "ledger_generated_at": "2027-01-01T00:49:20.016796+00:00",
     "note": "Point-in-time. The ledger refreshes hourly; these integers are not live. Use tools/check_excluded_summary.py for live state."
   },
   "coverage": {
-    "covered": 3213,
+    "covered": 3389,
     "universe": 3500,
-    "scored_rows": 8305,
-    "total_closed_picks": 16536
+    "scored_rows": 8872,
+    "total_closed_picks": 18164
   },
   "rates": {
-    "covered_of_universe": 0.918,
-    "scored_of_closed": 0.502,
-    "covered_of_scored": 0.387,
-    "covered_of_closed": 0.194
+    "covered_of_universe": 0.968,
+    "scored_of_closed": 0.488,
+    "covered_of_scored": 0.382,
+    "covered_of_closed": 0.187
   },
   "label": "COVERAGE-LIMITED",
   "applies_to": [
@@ -178,3 +178,13 @@ re-derives it. Earlier entries are never edited.
   updated together. The §1-§2 prose still quotes the original 2026-11-23 read
   (3,190 covered of 14,997 closed) and stays as the dated analysis; the label
   and the finding are unchanged.
+
+- **2027-01-01T01:55Z -- snapshot refresh (CI unblock).** The drift check went
+  red on main: block said covered=3213 vs live ledger 3389 (176 rows, 5.2% >
+  the 5% band). Re-read `audit_dashboard/data/audit3_ledger.json`
+  (`generated_at` 2027-01-01T00:49:20Z): covered 3389, universe 3500,
+  scored_rows 8872, total_closed_picks 18164. The block's coverage integers,
+  recomputed rates and `snapshot.captured_at_ref`/`ledger_generated_at` were
+  updated together (ref 85b96c9d). The §1-§2 prose still quotes the original
+  2026-11-23 read and stays as the dated analysis; the label and the finding
+  are unchanged.

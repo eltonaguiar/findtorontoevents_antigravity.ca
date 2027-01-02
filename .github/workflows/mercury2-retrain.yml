@@ -50,18 +50,35 @@ jobs:
         env:
           TOKEN_FOR_PUSH: ${{ secrets.GH_PAT || github.token }}
         run: |
+          set -euo pipefail
           git config user.name "Mercury 2 Bot"
           git config user.email "mercury2@findtorontoevents.ca"
-          git add mercury2/models/ mercury2/data/training_summary.json || true
-          git add ml_battleground/retrain_trigger.json ml_battleground/baseline_metrics.json 2>/dev/null || true
-          git diff --cached --quiet && echo "No changes" && exit 0
+          # Split per path, no `|| true`: an unmatched pathspec makes `git add`
+          # exit 128 and stage NOTHING, so a missing artifact used to end in a
+          # green "No changes" that silently dropped the retrained models.
+          git add mercury2/models/ mercury2/data/training_summary.json
+          git add ml_battleground/retrain_trigger.json ml_battleground/baseline_metrics.json
+          if git diff --cached --quiet; then
+            echo "No changes"
+            exit 0
+          fi
           git commit -m " Mercury 2 retrain $(date -u +%Y-%m-%dT%H:%M:%SZ) [skip ci]"
+          # The old `safe_push.sh && break` loop fell through after 3 failures and
+          # the step still exited 0 - a retrain that never reached main looked green.
+          pushed=0
           for i in 1 2 3; do
-            bash .github/scripts/safe_push.sh && break
+            if bash .github/scripts/safe_push.sh; then
+              pushed=1
+              break
+            fi
             echo "Push attempt $i failed, retrying in ${i}0s..."
             sleep ${i}0
             git rebase --abort 2>/dev/null || true
           done
+          if [ "$pushed" != "1" ]; then
+            echo "::error title=mercury2-retrain::push failed after 3 attempts - the retrained models are NOT on main"
+            exit 1
+          fi
 
 
 # re-registered 2026-05-23 after stripped-history reset (4aaa6ff848f)

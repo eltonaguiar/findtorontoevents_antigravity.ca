@@ -388,8 +388,8 @@ This plan addresses these issues through immediate data fixes, engine diversific
 From `dbpasses.txt` and `.env.dbpw`:
 - **Host**: mysql.50webs.com
 - **Stocks DB**: ejaguiar1_stocks / password: `get_stocks_creds()` (per CLAUDE.md credential rule)
-- **Backtests DB**: ejaguiar1_backtests / password: backtests1234560
-- **Backups DB**: ejaguiar1_backups / password: backups1234560
+- **Backtests DB**: ejaguiar1_backtests / password: <REDACTED-see-secret-rotation>
+- **Backups DB**: ejaguiar1_backups / password: <REDACTED-see-secret-rotation>
 - **Canonical Source**: `DB_PASSWORDS_JSON` or `.env.dbpw`
 
 ### Appendix C: Current Leaderboard Interpretation

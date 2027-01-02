@@ -64,9 +64,9 @@ Component: `git-branch-state`. Documents the data-loss pattern where the doc-onl
 
 ```bash
 # Verify row visibility
-DB_PASS_STOCKS=stocks1234560 python3 tools/audit_pick_funnel/cli_track.py list --kind enhancement --limit 5 --class OVERALL
-DB_PASS_STOCKS=stocks1234560 python3 tools/audit_pick_funnel/cli_track.py list --kind incident --limit 5 --class OVERALL --severity P2
+DB_PASS_STOCKS=<REDACTED-see-secret-rotation> python3 tools/audit_pick_funnel/cli_track.py list --kind enhancement --limit 5 --class OVERALL
+DB_PASS_STOCKS=<REDACTED-see-secret-rotation> python3 tools/audit_pick_funnel/cli_track.py list --kind incident --limit 5 --class OVERALL --severity P2
 
 # Re-render the page (also rewrites the feed JSON + updates/index.html injection)
-DB_PASS_STOCKS=stocks1234560 python3 tools/audit_pick_funnel/render_incidents_page.py
+DB_PASS_STOCKS=<REDACTED-see-secret-rotation> python3 tools/audit_pick_funnel/render_incidents_page.py
 ```

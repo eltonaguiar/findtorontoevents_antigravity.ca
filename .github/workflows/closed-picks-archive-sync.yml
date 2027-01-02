@@ -1,0 +1,72 @@
+name: Closed Picks Archive Sync
+
+# #2870: closed_picks.json is trimmed to CLOSED_PICKS_RETENTION rows. The local
+# append-only closed_picks.archive.jsonl is gitignored, so history past the cap
+# was lost when the runner was discarded. This job snapshots every row that
+# appears in the committed hot ledger into the external archive repo, deduped,
+# so the full closed-picks history survives rotation.
+#
+# Destination (owner approved 2026-12-29):
+#   eltonaguiar/findtorontoevents_antigravity.ca-archive-2026-05-23
+#   branch closed_picks_archive, file archives/closed_picks/closed_picks.archive.jsonl
+# A dedicated branch keeps the growing archive out of the repo's main snapshot
+# tree and makes the shallow clone/push small.
+#
+# Needs secrets.GH_PAT (owner token with write access to the archive repo).
+
+on:
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: closed-picks-archive-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout hot closed-picks ledger and sync script
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            alpha_engine/data/closed_picks.json
+            tools/sync_closed_picks_archive.py
+          sparse-checkout-cone-mode: false
+
+      - name: Append hot rows to external archive repo
+        env:
+          ARCHIVE_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ARCHIVE_TOKEN:-}" ]; then
+            echo "::error title=archive-sync::GH_PAT is not set - cannot push to the archive repo"
+            exit 1
+          fi
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          ARCHIVE_REPO="https://x-access-token:${ARCHIVE_TOKEN}@github.com/eltonaguiar/findtorontoevents_antigravity.ca-archive-2026-05-23.git"
+          rm -rf /tmp/closed-picks-archive
+          git clone --quiet --depth 1 --branch closed_picks_archive "$ARCHIVE_REPO" /tmp/closed-picks-archive
+          cd /tmp/closed-picks-archive
+
+          ARCHIVE_PATH="archives/closed_picks/closed_picks.archive.jsonl"
+          mkdir -p "$(dirname "$ARCHIVE_PATH")"
+          python3 "$GITHUB_WORKSPACE/tools/sync_closed_picks_archive.py" \
+            --hot "$GITHUB_WORKSPACE/alpha_engine/data/closed_picks.json" \
+            --archive "$ARCHIVE_PATH"
+
+          git add -- "$ARCHIVE_PATH"
+          if git diff --cached --quiet; then
+            echo "archive unchanged"
+            exit 0
+          fi
+          git commit -q -m "chore(archive): closed picks sync $(date -u '+%Y-%m-%d') [skip ci]"
+          git push --quiet origin HEAD:closed_picks_archive
+          echo "archive updated"

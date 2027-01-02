@@ -21,16 +21,41 @@ def load_picks():
     return data.get("picks", data.get("active_picks", []))
 
 
+def _iso_timestamp(raw) -> str:
+    """Normalize the engine's "YYYY-MM-DD HH:MM:SS UTC" stamp to ISO 8601.
+
+    audit_trail.recorder.compute_dedup_hash parses with datetime.fromisoformat
+    (Z -> +00:00 only), so a trailing " UTC" fails and the hash rounds to epoch 0
+    - every SignalEngine pick would share one symbol|direction|entry_price|0
+    hash and collide on at_raw_picks' UNIQUE dedup_hash.
+    """
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    for suffix, offset in ((" UTC", "+00:00"), (" EST", "-05:00"), (" EDT", "-04:00")):
+        if s.endswith(suffix):
+            return s[: -len(suffix)].replace(" ", "T", 1) + offset
+    return s
+
+
 def normalize(p):
+    # 2026-12-30: the engine (risk_engine.evaluate_pick) writes entry/tp/sl and
+    # opened_at/opened_utc, not entry_price/take_profit/stop_loss/timestamp - so
+    # every pick was rejected as "entry_price must be > 0, got 0.0" and the
+    # audit push recorded 0/2 on every run (52841042499: "SignalEngine: 0/2
+    # picks pushed to audit trail", swallowed by `|| echo ... non-fatal`).
     return {
         "symbol": p.get("symbol", ""),
         "direction": p.get("direction", p.get("signal_type", "BUY")),
-        "entry_price": p.get("entry_price", 0),
-        "take_profit": p.get("take_profit", p.get("tp_price", 0)),
-        "stop_loss": p.get("stop_loss", p.get("sl_price", 0)),
+        "entry_price": p.get("entry_price", p.get("entry", 0)),
+        "take_profit": p.get("take_profit", p.get("tp_price", p.get("tp", 0))),
+        "stop_loss": p.get("stop_loss", p.get("sl_price", p.get("sl", 0))),
         "confidence": p.get("confidence", p.get("ml_score", 0.5)),
         "strategy": p.get("strategy", "signal_engine"),
-        "timestamp": p.get("timestamp", ""),
+        "timestamp": _iso_timestamp(
+            p.get("timestamp") or p.get("generated_at")
+            or p.get("opened_utc") or p.get("opened_at") or ""
+        ),
     }
 
 

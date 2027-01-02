@@ -187,3 +187,52 @@ def test_blocking_gates_do_not_starve_on_a_deploy_failure():
     for name in ("Anti-overfit GATE", FRESHNESS_STEP_PREFIX):
         step = _step(name)
         assert step.get("if") == "always()", name
+
+
+# ── .htaccess (cache-control + pf_registry deny) reaches every target ────
+HTACCESS = ROOT / "audit_dashboard" / ".htaccess"
+
+
+def _function_body(deploy_code: str, name: str) -> str:
+    """Source of one `def name(status):` in the embedded deploy script."""
+    start = deploy_code.index(f"def {name}(status):")
+    rest = deploy_code[start:]
+    end = min((i for i in (rest.find("\n          def ", 1), rest.find("\n          try:", 1))
+               if i != -1), default=len(rest))
+    return rest[:end]
+
+
+def test_htaccess_is_uploaded_by_every_target(deploy_code):
+    """2026-12-29: only findtorontoevents.ca uploaded audit_dashboard/.htaccess.
+
+    The pf_registry.json deny block therefore existed on one of three
+    surfaces: https://findtorontoevents.ca/audit/data/pf_registry.json returned
+    403 while tdotevent.ca and torontoevent.net served it with HTTP 200.
+    Every deploy function must upload it, guarded so a failure is non-fatal
+    (an FTP hiccup on an Apache config file must not fail a target whose
+    payload landed).
+    """
+    for fn, remote_dir in (
+        ("deploy_findtorontoevents", 'f"/{SITE_ROOT}/audit"'),
+        ("deploy_tdotevent_ca", 'f"/{SITE_ROOT}/audit"'),
+        ("deploy_torontoevent_net", '"/audit"'),
+    ):
+        body = _function_body(deploy_code, fn)
+        assert f'ftp_upload(ftp, "audit_dashboard/.htaccess", {remote_dir}, ".htaccess", label)' in body, (
+            f"{fn} does not upload .htaccess to {remote_dir}")
+        assert ".htaccess upload failed (non-fatal)" in body, (
+            f"{fn} must keep the .htaccess upload non-fatal")
+
+
+def test_htaccess_deny_block_is_portable_apache_22_and_24():
+    """The deny must work on the 50webs PHP-5-era Apache AND on 2.4 hosts.
+
+    <Files> matches by basename at any depth, which is what makes it cover
+    /audit/data/pf_registry.json from a file in /audit/. Both authz forms are
+    needed because the loaded authz module differs per host.
+    """
+    text = HTACCESS.read_text(encoding="utf-8")
+    block = text[text.index('<Files "pf_registry.json">'):]
+    block = block[:block.index("</Files>")]
+    assert "<IfModule mod_authz_core.c>" in block and "Require all denied" in block
+    assert "<IfModule !mod_authz_core.c>" in block and "Deny from all" in block

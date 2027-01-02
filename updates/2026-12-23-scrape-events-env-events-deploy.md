@@ -20,7 +20,7 @@ HTTP 200
 - The committed `favcreators/docs/api/.env.events` (and `favcreators/public/api/.env.events`)
   contained `EVENTS_MYSQL_PASSWORD=event123456`.
 - Verified against `mysql.50webs.com` (read-only): `ejaguiar1_events` with `event123456` -> 1045,
-  `event123` -> 1045, `events1234560` -> LOGIN OK (7 tables). All 10 supplied 50webs accounts log in OK.
+  `event123` -> 1045, `<REDACTED-see-secret-rotation>` -> LOGIN OK (7 tables). All 10 supplied 50webs accounts log in OK.
 - No workflow deployed `.env.events` at all: `deploy-fc-api-hotfix.yml` deployed only `.env`
   (favcreators DB), so the server kept the stale/wrong file and every scrape-events run fails.
 
@@ -47,7 +47,7 @@ Also verified live: `https://findtorontoevents.ca/favcreators/api/events_sync.ph
 ## How it was verified
 
 - All 10 50webs credentials from the owner (`mysql.50webs.com`) log in OK read-only;
-  `ejaguiar1_events` with `events1234560` -> LOGIN OK (7 tables); `event123456` and `event123` -> 1045.
+  `ejaguiar1_events` with `<REDACTED-see-secret-rotation>` -> LOGIN OK (7 tables); `event123456` and `event123` -> 1045.
 - `actionlint -shellcheck= .github/workflows/deploy-fc-api-hotfix.yml` -> exit 0; YAML parses.
 - Ran the workflow's *Generate .env files from secrets* Python block locally in a scratch dir with
   fake `FINDTORONTOEVENTS_DB_CREDENTIALS`: wrote `.env` and `.env.events` (with the events user/pass);

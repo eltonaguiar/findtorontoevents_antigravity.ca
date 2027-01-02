@@ -1,6 +1,6 @@
 # Audit dashboard Apache config for findtorontoevents.ca/audit
 # Uploaded via .github/workflows/audit-dashboard.yml deploy_findtorontoevents()
-# Last updated: 2026-05-03
+# Last updated: 2026-12-29
 
 # ---------------------------------------------------------------------------
 # Compression — mod_deflate
@@ -31,6 +31,32 @@
     # gzipped body never gets served to a no-encoding client.
     Header append Vary Accept-Encoding env=!dont-vary
 </IfModule>
+
+# ---------------------------------------------------------------------------
+# Public access deny: pf_registry.json
+# ---------------------------------------------------------------------------
+# 2026-12-29 (Orca item 9 / card Home-229): /audit/data/pf_registry.json was
+# publicly served (HTTP 200, ~19.9 MB) at findtorontoevents.ca. It has zero
+# client-side consumers: every reader (alpha_engine/money_ready_verdict.py,
+# alpha_engine/emitter_whitelist.py, tools/build_pf_registry.py, ...) loads the
+# repo copy from disk at build time. The file stays in audit_dashboard/data/ as
+# a build input; only the public URL is denied. This .htaccess is deployed to
+# /findtorontoevents.ca/audit/.htaccess by audit-dashboard.yml, and the file
+# lives in /audit/data/, so a basename <Files> match covers it.
+#
+# Portable Apache 2.2/2.4 form: the 50webs host is a PHP 5.x-era Apache whose
+# active authz module is not verified from here, so both the mod_authz_core
+# (2.4) and legacy (2.2) forms are present. Apache evaluates only the one that
+# matches the loaded module.
+<Files "pf_registry.json">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</Files>
 
 # ---------------------------------------------------------------------------
 # Cache control for the data payload

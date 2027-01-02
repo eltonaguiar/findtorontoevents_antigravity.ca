@@ -413,6 +413,18 @@ def retrain_model():
     X_train, X_test = X[:split_idx], X[split_idx:]
     y_train, y_test = y[:split_idx], y[split_idx:]
 
+    # Too little data to fit a model: with 1 combined sample split_idx is 0, so
+    # StandardScaler got an empty (0, n_features) array and the run crashed
+    # (ValueError: Found array with 0 sample(s)) - after 2026-12-26 that failed
+    # the tracker job via its Step 9 gate instead of skipping the retrain.
+    # Keep every existing model file untouched and report "no retrain".
+    if len(X_train) < 2 or len(np.unique(y_train)) < 2:
+        print(
+            f"[SKIP] Not enough training data to retrain "
+            f"({len(X_train)} train samples, {len(np.unique(y_train))} class(es)) - keeping the current model"
+        )
+        return True
+
     # SMOTE oversampling for class imbalance
     n_pos_train = int(sum(y_train == 1))
     n_neg_train = int(sum(y_train == 0))

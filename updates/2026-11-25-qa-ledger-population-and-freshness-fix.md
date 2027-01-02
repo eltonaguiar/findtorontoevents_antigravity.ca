@@ -108,3 +108,38 @@ The three workflow defects from the earlier document are unchanged and are writt
 ready-to-apply diffs in `plans/2026-11-25-gha-publisher-and-hub-sync-patchset.md`:
 one-publisher rule for Pages (`live_tracker.yml` vs `deploy-riseoftheclaw.yml`), gating
 `deploy-pages` on a real artifact, and making `hub-sync.yml` fail when it changes nothing.
+
+## 6. Amendment 2026-12-30: fresh window 15 -> 5 min, PNL_DIVERGENCE (PR #2910)
+
+The 15-minute `QA_FRESH_MIN` default still let ordinary intraday drift fail the hourly gate. On
+2026-12-30 the QA Market Validation workflow went red hourly from 16:09Z:
+
+- `PNL_OUT_OF_BOUNDS` on PANW at +100.5% (a real winner). Fixed first: 100-300% is now the
+  non-critical `PNL_ABOVE_100_WARN`; only >300% stays `PNL_OUT_OF_BOUNDS`.
+- `MISMATCH` on run 52815372882 attempt 1 (18:49:53Z, archived log
+  `gha_logs/2026-12-30/52815372882.jsonl`): `186 picks from a snapshot 6 min old ... 3 flags
+  (2 critical)`, `EQUITY n=31 ... mismatch=2 ... bounds=1`, i.e. PANW published 100.45% vs
+  finnhub 99.23% (1.22pp) and SNOW 29.70% vs 29.11% (0.59pp) against the 0.5pp tolerance.
+  Run 52798916115 failed the same way at 11 min on PLTR (0.77pp).
+
+What changed in `tools/qa_ledger.py` (PR #2910, branch `fix/qa-fresh-window-5min`, head
+`78419ae4a`):
+
+1. **`_FRESH_MIN` default 15 -> 5 minutes.** Inside the window the tight per-class tolerance still
+   applies (a miscomputed PnL shows up in the first minutes); beyond it only a divergence drift
+   cannot explain is critical.
+2. **`PNL_DIVERGENCE` in the stale branch.** The stale branch previously compared only PRICES, so
+   a row whose `current_price` matched the quote but whose published PnL was far off (e.g. +50%
+   published vs +43.75% implied) passed as `stale_price`. Now a PnL diff above the per-class scale
+   threshold (5pp; 10pp crypto) is critical `PNL_DIVERGENCE`, counted as `pnl_divergence` and
+   printed as `pnl_div=` on the per-class line.
+3. **Tests** in `tests/test_qa_ledger_rules.py`:
+   - `test_minutes_old_drift_is_not_a_critical_mismatch` — 6-min-old 1pp equity diff -> `stale_price`,
+     not `MISMATCH`; same diff at 3 min -> critical `MISMATCH`. Fails on the old 15-min default.
+   - `test_stale_snapshot_with_wildly_wrong_pnl_stays_critical` — 6-min-old row, price matched,
+     7pp PnL diff -> critical `PNL_DIVERGENCE`; ordinary drift stays non-critical. Fails on main and
+     on the first #2910 head `8f24360c`.
+
+Verified: `pytest tests/test_qa_ledger_rules.py` 12 passed; `python3 tools/qa_ledger_selftest.py`
+all passed; negative controls: main -> 2 failed / 10 passed, previous PR head -> 1 failed /
+11 passed.

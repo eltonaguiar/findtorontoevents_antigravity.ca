@@ -69,6 +69,8 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
 
       - uses: actions/setup-python@v7
         with:
@@ -79,7 +81,7 @@ jobs:
         run: pip install --quiet pymysql pytest
 
       - name: Self-test (offline)
-        run: python -m pytest -q tests/test_pinnacle_closing_capture.py tests/test_sports_clv_writer.py tests/test_sports_clv_freshness.py
+        run: python -m pytest -q tests/test_pinnacle_closing_capture.py tests/test_clv_capture_db_unreachable.py tests/test_sports_clv_writer.py tests/test_sports_clv_freshness.py
 
       - name: Capture Pinnacle close
         env:
@@ -97,9 +99,23 @@ jobs:
             ARGS="$ARGS --write"
           fi
           echo "python3 live-monitor/pinnacle_closing_capture.py $ARGS"
-          python3 live-monitor/pinnacle_closing_capture.py $ARGS
+          # Keep the capture's own exit status: exit 4 means closing lines were
+          # captured but the DB was unreachable and they were preserved to
+          # reports/sports_clv_preserved_last.json. It is reported below with
+          # its own marker and still fails the step (a capture that was not
+          # written must not look green), but it must not hide the stats check.
+          # exit 5 means the monthly credit meter was unreadable, so the run
+          # spent nothing by design (fail closed): also reported with its own
+          # marker and failed, never mistaken for a clean tick.
+          # `bash -e` aborts on the first non-zero command, so the capture's own
+          # exit status must be captured with `||` - otherwise rc=4 (closing lines
+          # preserved because the DB was unreachable) never reaches the marker
+          # branch below, and rc=3 (no API key) skips the stats check entirely.
+          CAPTURE_RC=0
+          python3 live-monitor/pinnacle_closing_capture.py $ARGS || CAPTURE_RC=$?
           # A capture that found events but landed none is a real failure, not noise.
-          python3 - <<'PY'
+          STATS_RC=0
+          python3 - <<'PY' || STATS_RC=$?
           import json, sys
           r = json.load(open('reports/sports_clv_capture_last.json'))
           t = r['totals']
@@ -111,6 +127,21 @@ jobs:
                     % t['events_in_window'])
               sys.exit(1)
           PY
+          # Precedence: a preserved capture (4) is reported first - its lines
+          # cannot be re-fetched - then a fail-closed meter (5), then the stats
+          # verdict, then the capture's own status.
+          if [ "$CAPTURE_RC" = "4" ]; then
+            echo "::error title=CAPTURE_LOST_DB_UNREACHABLE::closing lines captured but not written (DB unreachable); preserved to reports/sports_clv_preserved_last.json for backfill"
+            exit 4
+          fi
+          if [ "$CAPTURE_RC" = "5" ]; then
+            echo "::error title=CREDIT_METER_UNREADABLE::the monthly Odds API credit meter could not be read, so NO odds credits were spent (fail closed); restore DB reachability, or dispatch this workflow for an un-metered probe"
+            exit 5
+          fi
+          if [ "$STATS_RC" != "0" ]; then
+            exit "$STATS_RC"
+          fi
+          exit "$CAPTURE_RC"
 
       - name: Upload capture report
         if: always()
@@ -120,6 +151,17 @@ jobs:
           path: reports/sports_clv_capture_last.json
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Upload preserved closing lines (DB unreachable)
+        # A closing line cannot be re-fetched after kickoff: if the DB was down,
+        # keep every captured leg on the artifact so it can be backfilled by hand.
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sports-clv-preserved
+          path: reports/sports_clv_preserved_last.json
+          if-no-files-found: ignore
+          retention-days: 30
 
   freshness:
     needs: capture
@@ -132,6 +174,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
       - uses: actions/setup-python@v7
         with:
           python-version: '3.11'

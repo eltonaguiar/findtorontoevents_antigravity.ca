@@ -43,7 +43,7 @@ is why both appear in the sidebar while their files are absent from `main`.
 - Its only two runs were both **failures**, both `pull_request`, 2026-06-05
   06:05:26Z and 06:57:28Z.
 - Its content survives only as a snippet in
-  `HANDOFF_CLAUDE_CLI_2026-06-03.md` §6.3 (a `grep -r "stocks1234560"` gate).
+  `HANDOFF_CLAUDE_CLI_2026-06-03.md` §6.3 (a `grep -r "<REDACTED-see-secret-rotation>"` gate).
 - **Already replaced on `main`** by `db-password-leak-guard.yml`, which blocks *new*
   hardcoded DB password literals in `.py` / `.sh` / `.yml` / `.yaml` on PRs
   (`INCIDENT_OVERALL #89` forward fence).

@@ -1,18 +1,18 @@
 {
  "schema": "gha_quality.v1",
- "n_workflows": 435,
+ "n_workflows": 437,
  "n_parse_errors": 0,
- "aggregate_score": 99.1,
+ "aggregate_score": 99.0,
  "by_rule": {
   "Q1": 59,
   "Q10": 27,
   "Q11": 1,
   "Q4": 4,
-  "Q6": 82,
+  "Q6": 84,
   "Q9": 16
  },
  "by_severity": {
-  "P2": 189
+  "P2": 191
  },
  "blocking_violations": 0,
  "q7_acknowledged": 7,
@@ -210,8 +210,8 @@
    "rule_name": "cron-stampede",
    "severity": "P2",
    "workflow": "(repo)",
-   "detail": "8 workflows share cron minute :23",
-   "evidence": "ALPHA ENGINE - Dynamic Runner (Cloud or Local) (23 */4 * * *); Benchmark Comparison  Daily (23 7 * * *); Claude Gainer ML  Live Scanner (23 */2 * * *); Feature Stability Check (Weekly) (23 6 * * 1); Statistical Rigor Validation - Thousands of Signals (23 0 * * *); Zero-Job Run Guard (23 * * * *); audit3 ledger (23 */6 * * *); strategy-hub-db-publish (23 * * * *)"
+   "detail": "9 workflows share cron minute :23",
+   "evidence": "ALPHA ENGINE - Dynamic Runner (Cloud or Local) (23 */4 * * *); Benchmark Comparison  Daily (23 7 * * *); Claude Gainer ML  Live Scanner (23 */2 * * *); Feature Stability Check (Weekly) (23 6 * * 1); Statistical Rigor Validation - Thousands of Signals (23 0 * * *); Zero-Job Run Guard (23 * * * *); audit3 ledger (23 */6 * * *); push-failure-masking-guard (23 7 * * *); strategy-hub-db-publish (23 * * * *)"
   },
   {
    "rule": "Q1",
@@ -378,8 +378,8 @@
    "rule_name": "cron-stampede",
    "severity": "P2",
    "workflow": "(repo)",
-   "detail": "14 workflows share cron minute :41",
-   "evidence": "AI Tournament Price Tracker (41 23 * * *); CRYPTO SMART PICKS - Portfolio A/B/C/D Scanner (41 */2 * * *); Claude Gainer Short-Term Predictor (41 */2 * * *); DB Sync: Bi-directional User Data (41 8 * * *); Daily Stock Picks Generator (STOCKSUNIFY) (41 21 * * 1-5); Deals & Freebies  Verify & Refresh (41 14 * * 1); ML Gatekeeper Train A/B (Phase D) (41 19 * * *); MOMENTUM SCALP SCANNER - Dynamic Universe Expansion (41 */4 * * *); Recommended Portfolio Generator (41 * * * *); Secret Scan (M-043) (41 4 * * *); anti-overfit-gate (41 5 * * *); audit3 evidence registry (41 5 * * 1); forward observations ingest (41 */6 * * *); robust-edge-miner (41 */12 * * *)"
+   "detail": "15 workflows share cron minute :41",
+   "evidence": "AI Tournament Price Tracker (41 23 * * *); CRYPTO SMART PICKS - Portfolio A/B/C/D Scanner (41 */2 * * *); Claude Gainer Short-Term Predictor (41 */2 * * *); Closed Picks Archive Sync (41 5 * * *); DB Sync: Bi-directional User Data (41 8 * * *); Daily Stock Picks Generator (STOCKSUNIFY) (41 21 * * 1-5); Deals & Freebies  Verify & Refresh (41 14 * * 1); ML Gatekeeper Train A/B (Phase D) (41 19 * * *); MOMENTUM SCALP SCANNER - Dynamic Universe Expansion (41 */4 * * *); Recommended Portfolio Generator (41 * * * *); Secret Scan (M-043) (41 4 * * *); anti-overfit-gate (41 5 * * *); audit3 evidence registry (41 5 * * 1); forward observations ingest (41 */6 * * *); robust-edge-miner (41 */12 * * *)"
   },
   {
    "rule": "Q1",
@@ -588,6 +588,14 @@
    "workflow": "Scrape events",
    "detail": "1 commit/push step(s) with no [skip ci]",
    "evidence": "Commit and push if changed"
+  },
+  {
+   "rule": "Q6",
+   "rule_name": "orphan-artifact",
+   "severity": "P2",
+   "workflow": "Baby Strat Real Forward Monitor",
+   "detail": "produced but never consumed: .py.meta.json",
+   "evidence": ""
   },
   {
    "rule": "Q6",
@@ -1073,6 +1081,14 @@
    "rule": "Q6",
    "rule_name": "orphan-artifact",
    "severity": "P2",
+   "workflow": "Meme Coin Scanner Auto Scan & Resolve",
+   "detail": "produced but never consumed: meme_scanner_active.json",
+   "evidence": ""
+  },
+  {
+   "rule": "Q6",
+   "rule_name": "orphan-artifact",
+   "severity": "P2",
    "workflow": "ML Battleground Daily Retrain",
    "detail": "produced but never consumed: ml_battleground/retrain_summary.json",
    "evidence": ""
@@ -1354,7 +1370,7 @@
    "rule_name": "secret-sprawl",
    "severity": "P2",
    "workflow": "(repo)",
-   "detail": "GH_PAT used by 229 workflows (bound 8)",
+   "detail": "GH_PAT used by 231 workflows (bound 8)",
    "evidence": ""
   },
   {
@@ -1639,7 +1655,7 @@
   "Auto-Shutdown Source Monitor": 100,
   "Automated Reporting": 100,
   "Autonomous Trading Bot - Runs Automatically Every 4 Hours": 100,
-  "Baby Strat Real Forward Monitor": 100,
+  "Baby Strat Real Forward Monitor": 97,
   "Backfill OHLCV Features": 100,
   "Backfill Missing Audit Trail Sources": 100,
   "Run Backtests & Deploy Dashboards": 97,
@@ -1666,6 +1682,7 @@
   "Claude's Test - Portfolio Manager": 97,
   "Clean Ledger v2 Rebuild": 100,
   "Clear Channel Command": 100,
+  "Closed Picks Archive Sync": 100,
   "Closed Picks Command": 100,
   "Coinglass DNA Scanner": 97,
   "Commodities Agent": 94,
@@ -1702,7 +1719,7 @@
   "DB Password Leak Guard": 100,
   "DB Sync: Bi-directional User Data": 100,
   "DB sync: reap temp PHP scripts": 97,
-  "DB Sync: findtorontoevents.ca  torontoevent.net": 100,
+  "DB Sync: findtorontoevents.ca  torontoevent.net": 90,
   "Deals & Freebies  Verify & Refresh": 100,
   "Decile Separation Test": 97,
   "Deploy Alpha Engine Dashboard": 100,
@@ -1831,7 +1848,7 @@
   "Measure test costs": 100,
   "Mega Mutation Live Tracker": 100,
   "Meme Coin Scanner v2  Fixed & Monitored": 100,
-  "Meme Coin Scanner Auto Scan & Resolve": 100,
+  "Meme Coin Scanner Auto Scan & Resolve": 97,
   "Mercury 2  Weekly Retrain": 100,
   "Mercury 2  Signal Scanner": 100,
   "Meta-Strategy Permutation Engine": 100,
@@ -1914,6 +1931,7 @@
   "Protected Path Guard": 100,
   "Proven Strategies Scanner": 100,
   "provenance-verify": 100,
+  "push-failure-masking-guard": 100,
   "QA Market Validation": 100,
   "QUAN ENGINE - Live Autonomous Scanner": 97,
   "Quant Auditor (deep nightly)": 100,
@@ -1928,7 +1946,7 @@
   "Refresh Top Movies Data": 100,
   "Daily Regime Detection + Position Sizing": 100,
   "Regime Terminal  HMM Live Scanner": 97,
-  "Research Orchestrator (weekly)": 100,
+  "Research Orchestrator (weekly)": 90,
   "Resolver Step 5-6 \u2014 at_raw_picks Backfill": 100,
   "Resolver Step 7 \u2014 active_picks_sync APPLY": 100,
   "[RiseOfTheClaw] Weekly Backtest + Elimination": 100,
@@ -1941,7 +1959,7 @@
   "Schema Drift Watchdog": 100,
   "Scrape events": 95,
   "SEC EDGAR  Insider Trades & 13F Holdings": 100,
-  "Secret rotation check (declared expiry)": 100,
+  "Secret rotation check (declared expiry)": 90,
   "Secret Rotation Reminder": 100,
   "Secret Scan (M-043)": 100,
   "Self-Optimizing Trading Bot - Auto-Validates & Tweaks": 97,
@@ -2001,7 +2019,7 @@
   "[torontoevent.net] Deploy Live Monitor APIs": 100,
   "[torontoevent.net] Deploy Rise of the Claw": 97,
   "[torontoevent.net] Goldmine Tracker - Archive & Maintain": 100,
-  "[torontoevent.net] Rapid Validation Engine": 100,
+  "[torontoevent.net] Rapid Validation Engine": 90,
   "[torontoevent.net] Spike Scanner": 97,
   "Traditional Test Portfolios (5-8)": 97,
   "Tribunal Runtime Gate": 100,

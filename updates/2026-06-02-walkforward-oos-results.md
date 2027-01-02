@@ -46,7 +46,7 @@ Ran rolling walk-forward validation (train=20, test=10, step=5) per (strategy, a
 
 ## Reproduce
 ```bash
-DB_PASS_STOCKS=stocks1234560 python3 tools/build_walkforward_oos_results.py
+DB_PASS_STOCKS=<REDACTED-see-secret-rotation> python3 tools/build_walkforward_oos_results.py
 # -> PASS=18 BORDERLINE=1 FAIL=34 INSUFFICIENT_FOLDS=6 -> tools/walkforward_oos_results.json
 ```
 

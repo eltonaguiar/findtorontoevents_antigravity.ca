@@ -173,29 +173,33 @@ def calculate_hurst(prices, max_lag=100):
 
 
 def store_metric(metric_name, asset_class, value, label, metadata=None):
-    """Store a metric via the PHP intelligence API."""
-    try:
-        data = {
-            "action": "store",
-            "key": ADMIN_KEY,
-            "metric_name": metric_name,
-            "asset_class": asset_class,
-            "metric_value": str(value),
-            "metric_label": label,
-        }
-        if metadata:
-            data["metadata"] = json.dumps(metadata)
+    """Store a metric via the PHP intelligence API. Raises on any failure.
 
-        resp = requests.post(INTEL_API, data=data, headers=API_HEADERS, timeout=15)
+    2026-12-25 (#2781): used to catch every exception and return False, and main()
+    ignored the return value, so a rejected write (e.g. `Invalid key`) left the
+    required worldclass-intelligence step green.
+    """
+    data = {
+        "action": "store",
+        "key": ADMIN_KEY,
+        "metric_name": metric_name,
+        "asset_class": asset_class,
+        "metric_value": str(value),
+        "metric_label": label,
+    }
+    if metadata:
+        data["metadata"] = json.dumps(metadata)
+
+    resp = requests.post(INTEL_API, data=data, headers=API_HEADERS, timeout=15)
+    if resp.status_code >= 400:
+        raise RuntimeError(f"store {metric_name} ({asset_class}) failed: HTTP {resp.status_code} {resp.text[:200]}")
+    try:
         result = resp.json()
-        if result.get("ok"):
-            return True
-        else:
-            print(f"  API error: {result.get('error', 'unknown')}")
-            return False
-    except Exception as e:
-        print(f"  Store error: {e}")
-        return False
+    except ValueError as exc:
+        raise RuntimeError(f"store {metric_name} ({asset_class}) returned non-JSON: {resp.text[:200]}") from exc
+    if not result.get("ok"):
+        raise RuntimeError(f"store {metric_name} ({asset_class}) rejected: {result.get('error', result)}")
+    return True
 
 
 def main():
@@ -261,6 +265,9 @@ def main():
             "hurst": round(hurst, 4),
             "hurst_label": hurst_label
         }
+
+    if not results:
+        raise SystemExit("no asset class produced HMM/Hurst data - nothing was stored")
 
     # ──── Summary ────
     print(f"\n{'=' * 60}")

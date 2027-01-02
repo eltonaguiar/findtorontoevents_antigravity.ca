@@ -10,6 +10,7 @@ import logging
 import os
 import pathlib
 import sys
+from datetime import datetime, timezone
 
 logging.basicConfig(
     level=logging.INFO,
@@ -86,6 +87,36 @@ def normalize(pick: dict) -> dict:
     }
 
 
+# 2026-12-30: master_picks_tracker.json's producer has not run since 2026-03-03
+# (last_updated), so a manual run would push 9-month-old picks into the ledger as
+# if they were live. Picks older than this are skipped; 0 disables the guard.
+MAX_PICK_AGE_DAYS = float(os.environ.get("SIGNAL_AGGREGATOR_MAX_PICK_AGE_DAYS", "7"))
+
+
+def _is_stale(pick: dict) -> bool:
+    """True when the pick's timestamp is older than MAX_PICK_AGE_DAYS (0 = never)."""
+    if MAX_PICK_AGE_DAYS <= 0:
+        return False
+    raw = str(pick.get("timestamp") or "").strip()
+    if not raw:
+        return False
+    try:
+        ts = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        log.warning("unparseable pick timestamp %r for %s - not skipping", raw, pick.get("symbol"))
+        return False
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    age_days = (datetime.now(timezone.utc) - ts).total_seconds() / 86400
+    if age_days > MAX_PICK_AGE_DAYS:
+        log.warning(
+            "skipping stale %s pick %s dated %s (%.1f days old > %.0f)",
+            SOURCE_SYSTEM, pick.get("symbol"), raw, age_days, MAX_PICK_AGE_DAYS,
+        )
+        return True
+    return False
+
+
 def push_to_audit(picks: list) -> dict:
     """Push picks to the central audit trail SQLite + MySQL dual-write."""
     try:
@@ -104,6 +135,9 @@ def push_to_audit(picks: list) -> dict:
     skipped = 0
 
     for pick in picks:
+        if _is_stale(pick):
+            skipped += 1
+            continue
         pick_id = record_raw_pick(SOURCE_SYSTEM, normalize(pick), run_id)
         if pick_id:
             recorded += 1

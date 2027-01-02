@@ -957,6 +957,28 @@ def _generate_inverse_pick(strategy_name: str, config: dict) -> Optional[dict]:
 # Main entry point
 # ---------------------------------------------------------------------------
 
+ML_REVIVER_ENABLED_ENV = "ML_REVIVER_ENABLED"
+DISABLED_MESSAGE = (
+    "[ML REVIVER] DISABLED — fabricated WRs + halted ML layer "
+    "(ML_AUDIT_2026-07-04). No picks emitted."
+)
+
+
+def is_reviver_enabled() -> bool:
+    """The single DISABLED kill switch for the ML reviver.
+
+    DISABLED 2026-07-11 (reports/ML_AUDIT_2026-07-04.md): this reviver's
+    hardcoded historical_wr/closed_picks are FABRICATED — verified vs live
+    at_signal_outcomes: FET 0.941/17-closed -> DB 5 trades @ 40%; BNB 0.60/35
+    -> 0 trades; RENDER 1.0/3 -> 0. The ml_enhanced_* class it revives is a
+    28% WR / -0.96%-net LOSER, and the ML layer is globally halted
+    (ml_trading_enabled=False). This path was re-injecting losing ML picks.
+    Gated OFF by default; set ML_REVIVER_ENABLED=1 only after retraining on
+    clean data + look-ahead-free validation (the 3 controls).
+    """
+    return os.environ.get(ML_REVIVER_ENABLED_ENV, "0") == "1"
+
+
 def revive_ml_picks() -> list[dict]:
     """
     Main function: revive ML strategy picks.
@@ -967,16 +989,8 @@ def revive_ml_picks() -> list[dict]:
 
     Returns list of picks in alpha_engine format.
     """
-    # DISABLED 2026-07-11 (reports/ML_AUDIT_2026-07-04.md): this reviver's hardcoded
-    # historical_wr/closed_picks are FABRICATED — verified vs live at_signal_outcomes:
-    # FET 0.941/17-closed -> DB 5 trades @ 40%; BNB 0.60/35 -> 0 trades; RENDER 1.0/3 -> 0.
-    # The ml_enhanced_* class it revives is a 28% WR / -0.96%-net LOSER, and the ML layer is
-    # globally halted (ml_trading_enabled=False). This path was re-injecting losing ML picks.
-    # Gated OFF by default; set ML_REVIVER_ENABLED=1 only after retraining on clean data +
-    # look-ahead-free validation (the 3 controls).
-    import os as _os
-    if _os.environ.get("ML_REVIVER_ENABLED", "0") != "1":
-        print("[ML REVIVER] DISABLED — fabricated WRs + halted ML layer (ML_AUDIT_2026-07-04). No picks emitted.")
+    if not is_reviver_enabled():
+        print(DISABLED_MESSAGE)
         return []
     now = datetime.now(timezone.utc)
     all_picks: list[dict] = []

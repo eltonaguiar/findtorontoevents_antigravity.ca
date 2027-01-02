@@ -65,7 +65,7 @@ Nothing else changes: `_HIDDEN_SYSTEMS` / `_GHOST_SYSTEMS` exclusions, payload s
 - The two PM producers still run non-fatally in `audit-dashboard.yml`. If the shadow
   feeds should be live, the fix is a dedicated failing job with credentials — a scope
   decision, not a health-gate bug.
-- `stocks1234560` hardcoded-password failures come from a June PR branch
+- `<REDACTED-see-secret-rotation>` hardcoded-password failures come from a June PR branch
   (`fix/md-action-items-2026-06-05`); `git grep` on `main` finds **0** files, so `main`
   is clean. The stale PR should be closed rather than "fixed".
 

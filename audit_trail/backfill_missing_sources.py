@@ -13,6 +13,7 @@ Run:  py -m audit_trail.backfill_missing_sources
 import functools
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -317,6 +318,25 @@ def _is_transient_db_error(exc):
     return _db_error_code(exc) in TRANSIENT_DB_ERRORS
 
 
+def _db_failure_annotation(exc, host):
+    """One ::error:: line naming the host and a credential-free cause.
+
+    A digest that only shows a bare exit 1 forces every reviewer to open the
+    full log to find out why (#2795 triage: the cause was the DNS outage,
+    #2816). The exception is still raised afterwards, so the run fails exactly
+    as it did before.
+    """
+    code = _db_error_code(exc)
+    args = getattr(exc, "args", ()) or ()
+    cause = str(args[1]) if len(args) > 1 and args[1] else str(exc)
+    # pymysql can quote the account in a connect error: keep host and reason only.
+    cause = re.sub(r"\(using password: [A-Z]+\)", "", cause)
+    cause = re.sub(r"for user '[^']*'(@'[^']*')?", "for user ***", cause)
+    cause = " ".join(cause.split())[:200]
+    detail = f"{type(exc).__name__} {code}" if code is not None else type(exc).__name__
+    return f"::error::DB connect failed host={host} {detail}: {cause}"
+
+
 def _with_transient_retry(fn, attempts=DB_RETRY_ATTEMPTS, sleeper=None):
     """Run `fn()`, retrying only on a transient connection loss.
 
@@ -373,7 +393,13 @@ def main():
         # whole run, #backfill). INSERT IGNORE keeps a retry safe.
         # partial, not a closure: a late-bound lambda would run the last source
         # five times if this ever became deferred (a retry queue, a pool)
-        total += _with_transient_retry(functools.partial(_run_source, creds, name, fn), attempts=DB_RETRY_ATTEMPTS + 2)
+        call = functools.partial(_run_source, creds, name, fn)
+        try:
+            total += _with_transient_retry(call, attempts=DB_RETRY_ATTEMPTS + 2)
+        except Exception as exc:  # noqa: BLE001 - annotate, then fail exactly as before
+            if isinstance(exc, (pymysql.MySQLError, OSError)):
+                print(_db_failure_annotation(exc, creds.get("host", "unknown")))
+            raise
 
     _print_inventory(creds, total)
 

@@ -308,24 +308,11 @@ def row_is_expired(row, now: _dt.datetime) -> bool:
         return False
 
 
-def row_set_reversion(local_raw: str, remote_raw: str, now: _dt.datetime | None = None):
-    """(rows the working copy DROPS that `ref` still holds,
-        rows the working copy RESURRECTS that `ref` deleted, with an older stamp)
+def _row_set_counts(local_raw: str, remote_raw: str, now: _dt.datetime | None = None):
+    """(dropped, resurrected) between the working copy and `ref`, or None.
 
-    Both are the signature of a stale whole-file overlay. Measured 2026-12-24:
-    copy-trader commit 51f8bef9671c resurrected 26 deleted
-    atr_percentile_gate_scanner rows (last_checked 19:03:36Z) and dropped 19
-    rows another producer had just added, while both copies agreed on the
-    newest last_checked - so a marker-max comparison alone passed the reversion.
-
-    Only rows that are still LIVE count as dropped: rows the pruner would expire
-    (expires_at in the past, or past the asset-class hold window) are excluded,
-    because pruning them is the house policy ("Expiry, not erasure",
-    active_picks_store.merge_write prune_expired=True) and must not be refused.
-    Rows superseded by strictly newer rows the local copy added are excluded too
-    (see _row_is_superseded): that is a rolling publisher, not a reversion.
-
-    None when the rows cannot be identified or nothing was lost.
+    Shared by both public modes: --stale-paths refuses a copy that DROPS live
+    rows, the push path (run) refuses one that RESURRECTS deleted rows.
     """
     local_rows = _index_rows(local_raw)
     remote_rows = _index_rows(remote_raw)
@@ -348,8 +335,6 @@ def row_set_reversion(local_raw: str, remote_raw: str, now: _dt.datetime | None 
         and not row_is_expired(row, when)
         and not _row_is_superseded(row, added_horizon, local_horizon)
     )
-    if dropped == 0:
-        return None
     resurrected = sum(
         1
         for ident, row in local_rows.items()
@@ -358,6 +343,49 @@ def row_set_reversion(local_raw: str, remote_raw: str, now: _dt.datetime | None 
         and _row_stamp(row) < remote_newest
     )
     return (dropped, resurrected)
+
+
+def row_set_reversion(local_raw: str, remote_raw: str, now: _dt.datetime | None = None):
+    """(rows the working copy DROPS that `ref` still holds,
+        rows the working copy RESURRECTS that `ref` deleted, with an older stamp)
+
+    Both are the signature of a stale whole-file overlay. Measured 2026-12-24:
+    copy-trader commit 51f8bef9671c resurrected 26 deleted
+    atr_percentile_gate_scanner rows (last_checked 19:03:36Z) and dropped 19
+    rows another producer had just added, while both copies agreed on the
+    newest last_checked - so a marker-max comparison alone passed the reversion.
+
+    Only rows that are still LIVE count as dropped: rows the pruner would expire
+    (expires_at in the past, or past the asset-class hold window) are excluded,
+    because pruning them is the house policy ("Expiry, not erasure",
+    active_picks_store.merge_write prune_expired=True) and must not be refused.
+    Rows superseded by strictly newer rows the local copy added are excluded too
+    (see _row_is_superseded): that is a rolling publisher, not a reversion.
+
+    None when the rows cannot be identified or nothing was lost.
+    """
+    counts = _row_set_counts(local_raw, remote_raw, now)
+    if counts is None or counts[0] == 0:
+        return None
+    return counts
+
+
+def row_set_reversion_for_push(local_raw: str, remote_raw: str, now: _dt.datetime | None = None):
+    """(dropped, resurrected) when the copy RESURRECTS rows `ref` deleted.
+
+    The push path sees every producer's write, so it cannot use the
+    --stale-paths rule (refuse on dropped rows): a routine push drops rows all
+    the time - the outcome resolver closes picks (measured 2026-12-26, commit
+    769c6929ea4d: 71 -> 63 rows, 8 dropped, 0 resurrected) and the pruner
+    archives expired ones. Bringing back a row `ref` deleted is never routine:
+    measured 2026-12-24, copy-trader commit 51f8bef9671c resurrected 26
+    atr_percentile_gate_scanner rows, and the ml-reviver merger re-added 8
+    July-dated rows every 2h (#2823). So only a resurrection is refused here.
+    """
+    counts = _row_set_counts(local_raw, remote_raw, now)
+    if counts is None or counts[1] == 0:
+        return None
+    return counts
 
 
 def _json_marker_max(raw: str) -> _dt.datetime | None:
@@ -461,7 +489,19 @@ def restore_family(repo: str, ref: str, amend: bool) -> list[str]:
     return changed
 
 
-def run(repo: str, ref: str, apply: bool, amend: bool) -> int:
+def run(repo: str, ref: str, apply: bool, amend: bool, json_files: list[str] | None = None) -> int:
+    """Hub vintage guard, then the row-set check for caller-named JSON files.
+
+    `json_files` is what safe_push.sh passes (--json-file): whole-file publishers
+    committed alongside the hub whose rows must not be reverted on a push.
+    """
+    rc = _run_hub(repo, ref, apply, amend)
+    if rc != 0:
+        return rc
+    return _run_json_files(repo, ref, apply, amend, json_files or [])
+
+
+def _run_hub(repo: str, ref: str, apply: bool, amend: bool) -> int:
     if not blob_exists(repo, "HEAD", HUB) and not has_index_hub(repo):
         print("hub-vintage-guard: HEAD carries no %s - nothing to guard" % HUB)
         return 0
@@ -501,6 +541,74 @@ def run(repo: str, ref: str, apply: bool, amend: bool) -> int:
         "hub-vintage-guard: restored %d path(s) from %s%s: %s"
         % (len(changed), ref, "" if amend else " (index only)", ", ".join(changed))
     )
+    return 0
+
+
+def _json_file_verdict(repo: str, ref: str, path: str):
+    """Push verdict for one caller-named JSON file, or None when it cannot be judged.
+
+    Judges what the push would publish (HEAD's blob) against `ref`'s blob.
+    """
+    if path in HUB_FAMILY or not blob_exists(repo, ref, path):
+        return None
+    try:
+        local_raw = read_blob(repo, "HEAD", path)
+    except Exception:
+        return None
+    try:
+        remote_raw = read_blob(repo, ref, path)
+    except Exception:
+        return None
+    return row_set_reversion_for_push(local_raw, remote_raw)
+
+
+def _run_json_files(
+    repo: str, ref: str, apply: bool, amend: bool, json_files: list[str]
+) -> int:
+    """Restore caller-named whole-file JSON publishers that revert rows.
+
+    Same rule as --stale-paths but for a push: refuse only a copy that
+    RESURRECTS rows `ref` deleted (see row_set_reversion_for_push), because a
+    push that only drops rows is a normal close/prune. A file that cannot be
+    read or has no row identity is skipped, never failed: this is a last-line
+    guard, not a validator.
+    """
+    candidates = [p for p in json_files if p]
+    extra = os.environ.get("HUB_VINTAGE_GUARD_JSON_FILES", "")
+    if extra:
+        candidates.extend(extra.split(","))
+
+    restored: list[str] = []
+    for path in candidates:
+        path = (path or "").strip()
+        if not path or not path.lower().endswith(".json"):
+            continue
+        verdict = _json_file_verdict(repo, ref, path)
+        if verdict is None:
+            continue
+        dropped, resurrected = verdict
+        print(
+            "hub-vintage-guard: %s reverts %s: drops %d row(s) it still holds and "
+            "resurrects %d row(s) it deleted" % (path, ref, dropped, resurrected),
+            file=sys.stderr,
+        )
+        if not apply:
+            continue
+        if _git(repo, "checkout", ref, "--", path, check=False).returncode != 0:
+            print(
+                "hub-vintage-guard: ERROR cannot restore %s from %s" % (path, ref),
+                file=sys.stderr,
+            )
+            return 2
+        restored.append(path)
+
+    if restored:
+        print(
+            "hub-vintage-guard: restored %d JSON publisher(s) from %s%s: %s"
+            % (len(restored), ref, "" if amend else " (index only)", ", ".join(restored))
+        )
+        if amend:
+            _git(repo, "commit", "--amend", "--no-edit", "--allow-empty", check=False)
     return 0
 
 
@@ -609,13 +717,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--stale-paths", action="store_true")
     parser.add_argument(
         "--json-file", action="append", default=[], metavar="PATH",
-        help="caller-supplied JSON file to check for staleness against --ref (repeatable)",
+        help=(
+            "caller-supplied JSON file to check against --ref (repeatable): with "
+            "--stale-paths, refuse a copy that drops live rows; in the default push "
+            "mode, refuse a copy that resurrects rows --ref deleted"
+        ),
     )
     args = parser.parse_args(argv)
     ref = args.ref or "origin/%s" % args.branch
     if args.stale_paths:
         return stale_paths(args.repo, ref, args.json_file)
-    return run(args.repo, ref, apply=not args.check, amend=not args.no_amend)
+    return run(args.repo, ref, apply=not args.check, amend=not args.no_amend, json_files=args.json_file)
 
 
 if __name__ == "__main__":

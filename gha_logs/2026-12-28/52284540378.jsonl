@@ -1,0 +1,251 @@
+{"job": "1_finnhub-data.txt", "line": "﻿2026-12-28T11:25:11.6409176Z Current runner version: '2.338.2'"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6434543Z ##[group]Runner Image Provisioner"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6435555Z Hosted Compute Agent"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6436122Z Version: 20261207.648"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6436768Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6437470Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6438120Z Worker ID: {fe0a178a-3f28-40ab-90bf-1fa5ab7f8100}"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6438850Z Region: eastus3"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6439368Z Cloud: Azure"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6439924Z ##[endgroup]"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6441187Z ##[group]Operating System"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6441749Z Ubuntu"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6442312Z 26.04.1"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6443065Z LTS"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6443574Z ##[endgroup]"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6444143Z ##[group]Runner Image"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6444694Z Image: ubuntu-26.04"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6445300Z Version: 20261214.36.1"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6446510Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6447976Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6448866Z ##[endgroup]"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6450000Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6452220Z Contents: read"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6453262Z Metadata: read"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6453806Z ##[endgroup]"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6456070Z Secret source: Actions"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6457437Z Cache mode: write"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.6458305Z Prepare workflow directory"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.7063550Z Prepare all required actions"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.7180379Z Complete job name: finnhub-data"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.8136365Z ##[group]Run curl -s --max-time 15 \"https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=schema\" | python3 -c \""}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.8138057Z \u001b[36;1mcurl -s --max-time 15 \"https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=schema\" | python3 -c \"\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.8139238Z \u001b[36;1mimport sys, json\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.8139967Z \u001b[36;1mtry:\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.8140583Z \u001b[36;1m    d = json.load(sys.stdin)\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.8141525Z \u001b[36;1m    print('Schema:', 'OK' if d.get('ok') else d.get('error','unknown'))\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.8142719Z \u001b[36;1mexcept: print('Schema: response parse error')\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.8143750Z \u001b[36;1m\" || echo \"Schema: request failed (may already exist)\"\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.8751663Z shell: /usr/bin/bash -e {0}"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.8752903Z env:"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.8753664Z   SM_ADMIN_KEY: ***"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:11.8754181Z ##[endgroup]"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2835041Z Schema: OK"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2983844Z ##[group]Run echo \"Fetching Finnhub analyst ratings for 12 stocks...\""}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2984973Z \u001b[36;1mecho \"Fetching Finnhub analyst ratings for 12 stocks...\"\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2986879Z \u001b[36;1mRESULT=$(curl -s --retry 3 --retry-all-errors --connect-timeout 10 --max-time 120 \"https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=fetch_analyst&key=<redacted>\" || true)\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2988556Z \u001b[36;1mif [ -z \"$RESULT\" ]; then\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2989589Z \u001b[36;1m  echo \"  WARN: Finnhub analyst fetch returned empty/transport failure (degraded mode)\"\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2990663Z \u001b[36;1m  echo \"FINNHUB_DEGRADED=1\" >> \"$GITHUB_ENV\"\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2991396Z \u001b[36;1m  exit 0\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2992013Z \u001b[36;1mfi\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2992948Z \u001b[36;1mecho \"$RESULT\" | python3 -c \"\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2993727Z \u001b[36;1mimport sys, json\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2994349Z \u001b[36;1mtry:\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2995076Z \u001b[36;1m    d = json.load(sys.stdin)\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2995766Z \u001b[36;1m    if d.get('ok'):\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2996557Z \u001b[36;1m        print(f'  Ratings fetched: {d.get(\\\"ratings_fetched\\\", 0)}')\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2997618Z \u001b[36;1m        print(f'  Targets fetched: {d.get(\\\"targets_fetched\\\", 0)}')\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2998458Z \u001b[36;1m    else:\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.2999207Z \u001b[36;1m        print(f'  Error: {d.get(\\\"error\\\",\\\"unknown\\\")}')\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.3000346Z \u001b[36;1m        print('  WARN: keeping pipeline alive in degraded mode')\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.3001571Z \u001b[36;1mexcept Exception as e: print(f'::warning title=smart-money analyst fetch::unparseable response ({e})')\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.3003366Z \u001b[36;1m\" || { echo \"::warning title=smart-money analyst fetch::non-zero exit; last response: ${RESULT:0:300}\"; }\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.3028155Z shell: /usr/bin/bash -e {0}"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.3028882Z env:"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.3029611Z   SM_ADMIN_KEY: ***"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.3030206Z ##[endgroup]"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:12.3081482Z Fetching Finnhub analyst ratings for 12 stocks..."}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2826150Z   Ratings fetched: 48"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2827284Z   Targets fetched: 0"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2980851Z ##[group]Run echo \"Fetching Finnhub insider sentiment for 12 stocks...\""}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2981643Z \u001b[36;1mecho \"Fetching Finnhub insider sentiment for 12 stocks...\"\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2983009Z \u001b[36;1mRESULT=$(curl -s --retry 3 --retry-all-errors --connect-timeout 10 --max-time 90 \"https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=fetch_sentiment&key=<redacted>\" || true)\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2984025Z \u001b[36;1mif [ -z \"$RESULT\" ]; then\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2984609Z \u001b[36;1m  echo \"  WARN: Finnhub sentiment fetch returned empty/transport failure (degraded mode)\"\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2985244Z \u001b[36;1m  echo \"FINNHUB_DEGRADED=1\" >> \"$GITHUB_ENV\"\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2985708Z \u001b[36;1m  exit 0\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2986092Z \u001b[36;1mfi\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2986484Z \u001b[36;1mecho \"$RESULT\" | python3 -c \"\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2986949Z \u001b[36;1mimport sys, json\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2987354Z \u001b[36;1mtry:\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2987881Z \u001b[36;1m    d = json.load(sys.stdin)\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2988312Z \u001b[36;1m    if d.get('ok'):\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2988850Z \u001b[36;1m        print(f'  Tickers processed: {d.get(\\\"tickers_processed\\\", 0)}')\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2989460Z \u001b[36;1m        print(f'  Sentiment rows: {d.get(\\\"sentiment_rows\\\", 0)}')\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2990009Z \u001b[36;1m    else:\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2990463Z \u001b[36;1m        print(f'  Error: {d.get(\\\"error\\\",\\\"unknown\\\")}')\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2991165Z \u001b[36;1mexcept Exception as e: print(f'::warning title=smart-money sentiment fetch::unparseable response ({e})')\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.2992021Z \u001b[36;1m\" || { echo \"::warning title=smart-money sentiment fetch::non-zero exit; last response: ${RESULT:0:300}\"; }\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.3019531Z shell: /usr/bin/bash -e {0}"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.3020313Z env:"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.3021265Z   SM_ADMIN_KEY: ***"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.3021658Z ##[endgroup]"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:40.3071403Z Fetching Finnhub insider sentiment for 12 stocks..."}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5417783Z   Tickers processed: 12"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5418843Z   Sentiment rows: 0"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5487041Z ##[group]Run echo \"Verifying analyst data...\""}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5487970Z \u001b[36;1mecho \"Verifying analyst data...\"\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5488736Z \u001b[36;1mcurl -s --max-time 15 \"https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=analyst&ticker=AAPL\" | python3 -c \"\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5489414Z \u001b[36;1mimport sys, json\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5489792Z \u001b[36;1mtry:\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5490091Z \u001b[36;1m    d = json.load(sys.stdin)\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5490481Z \u001b[36;1m    if not d.get('ok'):\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5491013Z \u001b[36;1m        print(f'::error title=smart-money verify::{d.get(\\\"error\\\",\\\"unknown\\\")}'); sys.exit(1)\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5491554Z \u001b[36;1m    ratings = d.get('ratings') or []\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5491974Z \u001b[36;1m    target = d.get('price_target') or {}\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5492835Z \u001b[36;1m    print(f'  AAPL: {len(ratings)} rating periods, target_mean=\\${target.get(\\\"target_mean\\\", \\\"N/A\\\")}')\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5493652Z \u001b[36;1m    if not ratings:\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5494238Z \u001b[36;1m        print('::error title=smart-money verify::AAPL has no analyst ratings - fetch produced nothing'); sys.exit(1)\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5495181Z \u001b[36;1mexcept SystemExit: raise\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5495757Z \u001b[36;1mexcept Exception as e: print(f'::error title=smart-money verify::unreachable or unparseable ({e})'); sys.exit(1)\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5496378Z \u001b[36;1m\"\u001b[0m"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5519983Z shell: /usr/bin/bash -e {0}"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5520384Z env:"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5520833Z   SM_ADMIN_KEY: ***"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5521237Z ##[endgroup]"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.5563019Z Verifying analyst data..."}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.6843956Z   AAPL: 0 rating periods, target_mean=$N/A"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.6875462Z ##[error]AAPL has no analyst ratings - fetch produced nothing"}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.6884889Z ##[error]Process completed with exit code 1."}
+{"job": "1_finnhub-data.txt", "line": "2026-12-28T11:25:54.6992073Z Cleaning up orphan processes"}
+{"job": "finnhub-data", "line": "﻿2026-12-28T11:25:11.6408532Z Current runner version: '2.338.2'"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6434502Z ##[group]Runner Image Provisioner"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6435490Z Hosted Compute Agent"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6436119Z Version: 20261207.648"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6436765Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6437466Z Build Date: 2026-12-07T12:11:09Z"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6438116Z Worker ID: {fe0a178a-3f28-40ab-90bf-1fa5ab7f8100}"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6438846Z Region: eastus3"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6439365Z Cloud: Azure"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6439922Z ##[endgroup]"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6441182Z ##[group]Operating System"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6441746Z Ubuntu"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6442309Z 26.04.1"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6443056Z LTS"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6443570Z ##[endgroup]"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6444140Z ##[group]Runner Image"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6444690Z Image: ubuntu-26.04"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6445297Z Version: 20261214.36.1"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6446312Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6447971Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6448863Z ##[endgroup]"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6449997Z ##[group]GITHUB_TOKEN Permissions"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6452208Z Contents: read"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6453218Z Metadata: read"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6453803Z ##[endgroup]"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6456056Z Secret source: Actions"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6457427Z Cache mode: write"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.6458295Z Prepare workflow directory"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.7063503Z Prepare all required actions"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.7180344Z Complete job name: finnhub-data"}
+{"job": "finnhub-data", "line": "﻿2026-12-28T11:25:11.8136324Z ##[group]Run curl -s --max-time 15 \"https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=schema\" | python3 -c \""}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.8138051Z \u001b[36;1mcurl -s --max-time 15 \"https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=schema\" | python3 -c \"\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.8139234Z \u001b[36;1mimport sys, json\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.8139963Z \u001b[36;1mtry:\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.8140529Z \u001b[36;1m    d = json.load(sys.stdin)\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.8141513Z \u001b[36;1m    print('Schema:', 'OK' if d.get('ok') else d.get('error','unknown'))\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.8142705Z \u001b[36;1mexcept: print('Schema: response parse error')\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.8143746Z \u001b[36;1m\" || echo \"Schema: request failed (may already exist)\"\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.8751626Z shell: /usr/bin/bash -e {0}"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.8752891Z env:"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.8753659Z   SM_ADMIN_KEY: ***"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:11.8754175Z ##[endgroup]"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.2834927Z Schema: OK"}
+{"job": "finnhub-data", "line": "﻿2026-12-28T11:25:12.2983804Z ##[group]Run echo \"Fetching Finnhub analyst ratings for 12 stocks...\""}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.2984968Z \u001b[36;1mecho \"Fetching Finnhub analyst ratings for 12 stocks...\"\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.2986869Z \u001b[36;1mRESULT=$(curl -s --retry 3 --retry-all-errors --connect-timeout 10 --max-time 120 \"https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=fetch_analyst&key=<redacted>\" || true)\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.2988552Z \u001b[36;1mif [ -z \"$RESULT\" ]; then\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.2989585Z \u001b[36;1m  echo \"  WARN: Finnhub analyst fetch returned empty/transport failure (degraded mode)\"\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.2990660Z \u001b[36;1m  echo \"FINNHUB_DEGRADED=1\" >> \"$GITHUB_ENV\"\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.2991392Z \u001b[36;1m  exit 0\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.2992010Z \u001b[36;1mfi\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.2992937Z \u001b[36;1mecho \"$RESULT\" | python3 -c \"\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.2993723Z \u001b[36;1mimport sys, json\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.2994346Z \u001b[36;1mtry:\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.2994911Z \u001b[36;1m    d = json.load(sys.stdin)\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.2995762Z \u001b[36;1m    if d.get('ok'):\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.2996545Z \u001b[36;1m        print(f'  Ratings fetched: {d.get(\\\"ratings_fetched\\\", 0)}')\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.2997615Z \u001b[36;1m        print(f'  Targets fetched: {d.get(\\\"targets_fetched\\\", 0)}')\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.2998454Z \u001b[36;1m    else:\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.2999204Z \u001b[36;1m        print(f'  Error: {d.get(\\\"error\\\",\\\"unknown\\\")}')\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.3000343Z \u001b[36;1m        print('  WARN: keeping pipeline alive in degraded mode')\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.3001567Z \u001b[36;1mexcept Exception as e: print(f'::warning title=smart-money analyst fetch::unparseable response ({e})')\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.3003356Z \u001b[36;1m\" || { echo \"::warning title=smart-money analyst fetch::non-zero exit; last response: ${RESULT:0:300}\"; }\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.3028137Z shell: /usr/bin/bash -e {0}"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.3028877Z env:"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.3029607Z   SM_ADMIN_KEY: ***"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.3030202Z ##[endgroup]"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:12.3081415Z Fetching Finnhub analyst ratings for 12 stocks..."}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2826042Z   Ratings fetched: 48"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2827276Z   Targets fetched: 0"}
+{"job": "finnhub-data", "line": "﻿2026-12-28T11:25:40.2980828Z ##[group]Run echo \"Fetching Finnhub insider sentiment for 12 stocks...\""}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2981638Z \u001b[36;1mecho \"Fetching Finnhub insider sentiment for 12 stocks...\"\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2982996Z \u001b[36;1mRESULT=$(curl -s --retry 3 --retry-all-errors --connect-timeout 10 --max-time 90 \"https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=fetch_sentiment&key=<redacted>\" || true)\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2983986Z \u001b[36;1mif [ -z \"$RESULT\" ]; then\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2984604Z \u001b[36;1m  echo \"  WARN: Finnhub sentiment fetch returned empty/transport failure (degraded mode)\"\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2985240Z \u001b[36;1m  echo \"FINNHUB_DEGRADED=1\" >> \"$GITHUB_ENV\"\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2985704Z \u001b[36;1m  exit 0\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2986088Z \u001b[36;1mfi\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2986480Z \u001b[36;1mecho \"$RESULT\" | python3 -c \"\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2986945Z \u001b[36;1mimport sys, json\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2987351Z \u001b[36;1mtry:\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2987740Z \u001b[36;1m    d = json.load(sys.stdin)\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2988302Z \u001b[36;1m    if d.get('ok'):\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2988846Z \u001b[36;1m        print(f'  Tickers processed: {d.get(\\\"tickers_processed\\\", 0)}')\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2989456Z \u001b[36;1m        print(f'  Sentiment rows: {d.get(\\\"sentiment_rows\\\", 0)}')\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2990006Z \u001b[36;1m    else:\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2990460Z \u001b[36;1m        print(f'  Error: {d.get(\\\"error\\\",\\\"unknown\\\")}')\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2991160Z \u001b[36;1mexcept Exception as e: print(f'::warning title=smart-money sentiment fetch::unparseable response ({e})')\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.2992017Z \u001b[36;1m\" || { echo \"::warning title=smart-money sentiment fetch::non-zero exit; last response: ${RESULT:0:300}\"; }\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.3019510Z shell: /usr/bin/bash -e {0}"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.3020302Z env:"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.3021260Z   SM_ADMIN_KEY: ***"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.3021653Z ##[endgroup]"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:40.3071368Z Fetching Finnhub insider sentiment for 12 stocks..."}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5417679Z   Tickers processed: 12"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5418835Z   Sentiment rows: 0"}
+{"job": "finnhub-data", "line": "﻿2026-12-28T11:25:54.5487025Z ##[group]Run echo \"Verifying analyst data...\""}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5487964Z \u001b[36;1mecho \"Verifying analyst data...\"\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5488731Z \u001b[36;1mcurl -s --max-time 15 \"https://findtorontoevents.ca/live-monitor/api/smart_money.php?action=analyst&ticker=AAPL\" | python3 -c \"\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5489411Z \u001b[36;1mimport sys, json\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5489750Z \u001b[36;1mtry:\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5490088Z \u001b[36;1m    d = json.load(sys.stdin)\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5490478Z \u001b[36;1m    if not d.get('ok'):\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5491009Z \u001b[36;1m        print(f'::error title=smart-money verify::{d.get(\\\"error\\\",\\\"unknown\\\")}'); sys.exit(1)\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5491550Z \u001b[36;1m    ratings = d.get('ratings') or []\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5491971Z \u001b[36;1m    target = d.get('price_target') or {}\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5492827Z \u001b[36;1m    print(f'  AAPL: {len(ratings)} rating periods, target_mean=\\${target.get(\\\"target_mean\\\", \\\"N/A\\\")}')\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5493519Z \u001b[36;1m    if not ratings:\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5494234Z \u001b[36;1m        print('::error title=smart-money verify::AAPL has no analyst ratings - fetch produced nothing'); sys.exit(1)\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5495177Z \u001b[36;1mexcept SystemExit: raise\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5495754Z \u001b[36;1mexcept Exception as e: print(f'::error title=smart-money verify::unreachable or unparseable ({e})'); sys.exit(1)\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5496374Z \u001b[36;1m\"\u001b[0m"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5519969Z shell: /usr/bin/bash -e {0}"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5520381Z env:"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5520828Z   SM_ADMIN_KEY: ***"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5521232Z ##[endgroup]"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.5563003Z Verifying analyst data..."}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.6843912Z   AAPL: 0 rating periods, target_mean=$N/A"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.6875428Z ##[error]AAPL has no analyst ratings - fetch produced nothing"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:54.6884875Z ##[error]Process completed with exit code 1."}
+{"job": "finnhub-data", "line": "﻿2026-12-28T11:25:54.6992059Z Cleaning up orphan processes"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:04.7610000Z Requested labels: ubuntu-latest"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:04.7610000Z Job defined at: eltonaguiar/findtorontoevents_antigravity.ca/.github/workflows/smart-money-tracker.yml@refs/heads/main"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:04.7610000Z Waiting for a runner to pick up this job..."}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:04.7600000Z Evaluating finnhub-data.if"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:04.7600000Z Evaluating: (success() && (!(((needs.schedule-fields.outputs.dow == '0') && (needs.schedule-fields.outputs.hour == '14')))))"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:04.7600000Z Expanded: (true && !(('1-5' == '0') && (needs.schedule-fields.outputs.hour == '14')))"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:04.7600000Z Result: true"}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:04.9480000Z Job is waiting for a hosted runner to come online."}
+{"job": "finnhub-data", "line": "2026-12-28T11:25:04.9500000Z Job is about to start running on the hosted runner: GitHub Actions 1001310083"}

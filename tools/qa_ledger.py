@@ -114,7 +114,14 @@ ACTIONABLE = {"LONG", "SHORT", "BUY", "SELL", "STRONG_BUY", "STRONG_SELL"}
 # tolerance applies (which catches a miscomputed PnL); beyond it only a divergence too
 # large for drift to explain is flagged (which catches a wrong symbol or price scale —
 # the failure class the tight check was silently proxying for).
-_FRESH_MIN = float(os.environ.get("QA_FRESH_MIN", "15"))
+# 2026-12-30: default lowered 15 -> 5 min on observed drift. Run 52815372882
+# validated a 6-min-old snapshot against live quotes and flagged two EQUITY
+# MISMATCH criticals that were ordinary intraday movement, not bad data:
+# PANW published 100.45% vs finnhub 99.23% (1.22pp) and SNOW 29.70 vs 29.11
+# (0.59pp) - both just over the 0.5pp tolerance at 6 min of age. A real
+# miscomputed PnL is visible within the first minutes, so the tight check keeps
+# its value at 5 min while 15 min routinely turned drift into an hourly red.
+_FRESH_MIN = float(os.environ.get("QA_FRESH_MIN", "5"))
 
 # Freshness is asserted, not assumed. A stale picks file silently degrades every
 # comparison into a no-op (or into a drift false-positive), and the gate kept
@@ -131,6 +138,10 @@ _FRESH_MIN = float(os.environ.get("QA_FRESH_MIN", "15"))
 _MAX_SNAPSHOT_MIN = float(os.environ.get("QA_MAX_SNAPSHOT_MIN", "150"))
 SCALE_DIVERGENCE_PP = {"CRYPTO": 10.0}
 _DEFAULT_SCALE_DIVERGENCE_PP = 5.0
+
+
+# Cap on the per-flag critical lines printed to the run log (the JSON keeps all).
+_MAX_CRITICAL_LINES = 25
 
 
 def _snapshot_age_minutes(d: dict):
@@ -190,6 +201,7 @@ def run() -> int:
                                      "blank_tp_sl": 0, "demoted_no_tpsl": 0,
                                      "mismatch": 0, "stale_price": 0,
                                      "price_divergence": 0,
+                                     "pnl_divergence": 0,
                                      "out_of_bounds": 0, "self_inconsistent": 0,
                                      "quarantined": 0, "quarantine_leak": 0,
                                      "unverified_source": 0})
@@ -254,11 +266,16 @@ def run() -> int:
                               "verdict": "SELF_INCONSISTENT",
                               "detail": f"published {pnl_f:.2f}% vs own prices {own:.2f}%"})
 
-        # 4) PnL reasonability bound
+        # 4) PnL reasonability bound.
+        # 2026-12-30: PANW (EQUITY) reached a real +102.5% winner (entry 263.22 ->
+        # ~531, no split) and the old >100% hard bound failed the hourly gate on it.
+        # A >100% gain is plausible for a real winner, so 100-300% is reported
+        # (counted, not critical) and only >300% stays critical - that is the band
+        # where a bad price, not a winner, is the likely cause (e.g. a bond at 601%).
         if abs(pnl_f) > 100.0:
             c["out_of_bounds"] += 1
             flags.append({"symbol": sym, "asset_class": aclass,
-                          "verdict": "PNL_OUT_OF_BOUNDS",
+                          "verdict": "PNL_OUT_OF_BOUNDS" if abs(pnl_f) > 300.0 else "PNL_ABOVE_100_WARN",
                           "detail": f"|pnl|={pnl_f:.1f}% > 100%"})
 
         # 4b) a FOREX row published from the same feed this ledger validates
@@ -318,13 +335,26 @@ def run() -> int:
                           "detail": (f"published price {cur} vs external {ext_f} "
                                      f"({px_pct:.1f}% apart > {scale}pp, snapshot "
                                      f"{age_txt}) — drift cannot explain this")})
+        elif diff > scale:
+            # 2026-12-30: the stale branch only compared PRICES, so a published
+            # PnL wildly off the live quote while the published current_price
+            # happened to be close passed as stale_price. A diff past the scale
+            # threshold is the same "drift cannot explain this" class as a wrong
+            # price (wrong symbol, wrong scale, wrong PnL), so it stays critical.
+            c["pnl_divergence"] += 1
+            flags.append({"symbol": sym, "asset_class": aclass,
+                          "verdict": "PNL_DIVERGENCE",
+                          "detail": (f"published PnL {pnl_f:.2f}% vs external "
+                                     f"{recomputed:.2f}% (diff {diff:.2f}pp > "
+                                     f"{scale}pp, snapshot {age_txt}) — drift "
+                                     f"cannot explain this")})
         else:
             c["stale_price"] += 1
 
     critical = [f for f in flags if f["verdict"] in
                 ("UNPRICED", "UNVERIFIED_ZERO", "MISMATCH", "PNL_OUT_OF_BOUNDS",
                  "SELF_INCONSISTENT", "QUARANTINE_LEAK", "PRICE_DIVERGENCE",
-                 "STALE_SNAPSHOT")]
+                 "PNL_DIVERGENCE", "STALE_SNAPSHOT")]
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "snapshot_generated_at": d.get("generated_at"),
@@ -344,11 +374,17 @@ def run() -> int:
               f"zero={v['unverified_zero']} blank_tp/sl={v['blank_tp_sl']} "
               f"demoted={v['demoted_no_tpsl']} "
               f"mismatch={v['mismatch']} stale={v['stale_price']} "
-              f"div={v['price_divergence']} "
+              f"div={v['price_divergence']} pnl_div={v['pnl_divergence']} "
               f"bounds={v['out_of_bounds']} "
               f"self={v['self_inconsistent']} quar={v['quarantined']}"
               + (f" samefeed={v['unverified_source']}" if v["unverified_source"] else "")
               + (f" LEAK={v['quarantine_leak']}" if v["quarantine_leak"] else ""))
+    # 2026-12-30: the class line only shows bounds=1 - name the pick and the
+    # verdict so the red can be read from the log without the artifact.
+    for f in critical[:_MAX_CRITICAL_LINES]:
+        print(f"  CRITICAL {f['asset_class']:16} {f['symbol']}: {f['verdict']} - {f.get('detail', '')}")
+    if len(critical) > _MAX_CRITICAL_LINES:
+        print(f"  ... and {len(critical) - _MAX_CRITICAL_LINES} more critical flags in {OUT_JSON}")
     return 1 if critical else 0
 
 

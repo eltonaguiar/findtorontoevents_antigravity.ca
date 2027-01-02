@@ -76,20 +76,25 @@ jobs:
 
             git commit -m "MOMENTUM TRACKER [$(date -u '+%Y-%m-%d %H:%M UTC')] - $ACTIVE [skip ci]"
 
+            pushed=false
             for i in 1 2 3; do
               git rebase --abort 2>/dev/null || true
 
               if timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull --rebase origin main 2>/dev/null; then
-                bash .github/scripts/safe_push.sh && break
+                if bash .github/scripts/safe_push.sh; then pushed=true; break; fi
               else
                 git rebase --abort 2>/dev/null || true
                 timeout -k 10 "${GIT_PULL_TIMEOUT:-75}" git pull origin main --no-rebase -X ours 2>/dev/null || true
-                bash .github/scripts/safe_push.sh && break
+                if bash .github/scripts/safe_push.sh; then pushed=true; break; fi
               fi
 
               echo "Push attempt $i failed, retrying..."
               sleep 5
             done
+            if [ "$pushed" = false ]; then
+              echo "::error::push failed after all retries - this run's output was NOT published to main"
+              exit 1
+            fi
           fi
 
       - name: Print summary

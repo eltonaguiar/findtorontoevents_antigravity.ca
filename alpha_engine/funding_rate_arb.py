@@ -67,6 +67,13 @@ MIN_FUNDING_THRESHOLD = 0.0005
 # High-conviction threshold for directional picks (0.1% per 8h)
 HIGH_FUNDING_THRESHOLD = 0.001
 
+# Binance quotes funding per 8h by default, but ~half of USD-M perps settle
+# every 4h and a few every 1h (fapi/v1/fundingInfo, measured 2026-12-26:
+# 465 of 854 listed symbols 4h, 385 8h, 4 1h). Every threshold below is an
+# 8h rate, so a raw per-period rate must be scaled to 8h before comparison.
+FUNDING_INTERVAL_HOURS_DEFAULT = 8.0
+FUNDING_INFO_PATH = "/fapi/v1/fundingInfo"
+
 # TP/SL
 TP_PCT = 0.02   # 2%
 SL_PCT = 0.015  # 1.5%
@@ -265,6 +272,75 @@ def _annualized_pct(funding_rate_8h: float) -> float:
     return funding_rate_8h * 3 * 365 * 100
 
 
+def _interval_from_item(item: dict) -> float | None:
+    """Funding interval (hours) carried on a premiumIndex row, if any.
+
+    Bybit rows carry ``fundingIntervalHour``; OKX rows carry fundingTime /
+    nextFundingTime, whose gap is the interval. Binance rows carry neither -
+    that is what ``_fetch_funding_intervals`` is for.
+    """
+    for key in ("fundingIntervalHour", "funding_interval_hours"):
+        try:
+            hours = float(item.get(key) or 0)
+        except (TypeError, ValueError):
+            continue
+        if hours > 0:
+            return hours
+    try:
+        ft = float(item.get("fundingTime") or 0)
+        nft = float(item.get("nextFundingTime") or 0)
+    except (TypeError, ValueError):
+        return None
+    if ft > 0 and nft > ft:
+        gap = (nft - ft) / 3_600_000
+        if 0 < gap <= 24:
+            return gap
+    return None
+
+
+def _fetch_funding_intervals(session: requests.Session) -> dict[str, float]:
+    """Per-symbol funding interval in hours from Binance ``fundingInfo``.
+
+    Best-effort: a symbol absent from the map uses the 8h default, so any
+    failure here degrades to the pre-fix behaviour instead of dropping picks.
+    """
+    for base in FAPI_BASES:
+        try:
+            resp = session.get(f"{base}{FUNDING_INFO_PATH}",
+                               timeout=REQUEST_TIMEOUT, allow_redirects=False)
+            if resp.status_code != 200:
+                print(f"  [WARN] fundingInfo from {base} HTTP {resp.status_code}; assuming 8h intervals")
+                continue
+            if "json" not in resp.headers.get("Content-Type", "").lower():
+                print(f"  [WARN] fundingInfo from {base} non-JSON; assuming 8h intervals")
+                continue
+            data = resp.json()
+            intervals = {}
+            for row in data if isinstance(data, list) else []:
+                symbol = row.get("symbol")
+                try:
+                    hours = float(row.get("fundingIntervalHours") or 0)
+                except (TypeError, ValueError):
+                    continue
+                if symbol and hours > 0:
+                    intervals[symbol] = hours
+            if intervals:
+                return intervals
+        except Exception as exc:
+            print(f"  [WARN] fundingInfo from {base} failed: {exc}")
+    return {}
+
+
+def _normalize_to_8h(funding_rate: float, interval_hours: float | None) -> float:
+    """Express one funding period's rate as the equivalent 8h rate.
+
+    Thresholds, confidence and annualization are all quoted per 8h; a 1h
+    symbol's rate read as 8h over-states it 8x and a 4h symbol's 2x.
+    """
+    hours = interval_hours if interval_hours and interval_hours > 0 else FUNDING_INTERVAL_HOURS_DEFAULT
+    return funding_rate * FUNDING_INTERVAL_HOURS_DEFAULT / hours
+
+
 def scan_funding_rate_arb(verbose: bool = True) -> list[dict]:
     """
     Scan all Binance USDM perps for funding rate extremes and generate
@@ -294,6 +370,7 @@ def scan_funding_rate_arb(verbose: bool = True) -> list[dict]:
     if not all_indices:
         print("  No data retrieved. Exiting.")
         return []
+    funding_intervals = None  # fetched lazily: only Binance rows need it
 
     # Filter to USDT pairs only
     usdt_indices = [
@@ -304,15 +381,24 @@ def scan_funding_rate_arb(verbose: bool = True) -> list[dict]:
     if verbose:
         print(f"  Got {len(usdt_indices)} USDT perpetual pairs")
 
-    # 2. Filter for extreme funding rates
+    # 2. Filter for extreme funding rates (normalized to an 8h rate first:
+    #    thresholds are 8h rates and ~half of the perps settle every 4h)
     extremes = []
     for item in usdt_indices:
         try:
-            fr = float(item["lastFundingRate"])
+            raw_fr = float(item["lastFundingRate"])
         except (ValueError, TypeError):
             continue
+        interval = _interval_from_item(item)
+        if interval is None:
+            if funding_intervals is None:
+                funding_intervals = _fetch_funding_intervals(session)
+            interval = funding_intervals.get(item["symbol"])
+        if interval is None:
+            interval = FUNDING_INTERVAL_HOURS_DEFAULT
+        fr = _normalize_to_8h(raw_fr, interval)
         if abs(fr) >= MIN_FUNDING_THRESHOLD:
-            extremes.append((item["symbol"], fr, item))
+            extremes.append((item["symbol"], fr, item, raw_fr, interval))
 
     # Sort by absolute funding rate descending
     extremes.sort(key=lambda x: abs(x[1]), reverse=True)
@@ -322,7 +408,7 @@ def scan_funding_rate_arb(verbose: bool = True) -> list[dict]:
 
     # 3. Generate picks
     picks = []
-    for symbol, funding_rate, index_data in extremes:
+    for symbol, funding_rate, index_data, raw_funding_rate, funding_interval_h in extremes:
         # Direction: opposite of funding pressure
         if funding_rate > 0:
             direction = "SHORT"
@@ -371,7 +457,11 @@ def scan_funding_rate_arb(verbose: bool = True) -> list[dict]:
                     h_rate = float(h.get("fundingRate", 0))
                 except (ValueError, TypeError):
                     break
-                if abs(h_rate) >= MIN_FUNDING_THRESHOLD:
+                # History rows are per-period too: normalize with the row's own
+                # interval when it carries one, else the symbol interval already
+                # resolved for the current rate, before the 8h threshold.
+                h_interval = _interval_from_item(h) or funding_interval_h
+                if abs(_normalize_to_8h(h_rate, h_interval)) >= MIN_FUNDING_THRESHOLD:
                     consecutive_extreme += 1
                 else:
                     break
@@ -412,7 +502,7 @@ def scan_funding_rate_arb(verbose: bool = True) -> list[dict]:
             "elite_grade": "N/A",
             "reason": (
                 f"Funding Rate Arb | "
-                f"Funding: {funding_rate*100:.4f}%/8h "
+                f"Funding: {raw_funding_rate*100:.4f}%/{funding_interval_h:g}h "
                 f"({ann_rate:+.1f}% ann) | "
                 f"{'Longs' if funding_rate > 0 else 'Shorts'} overleveraged | "
                 f"Consecutive extreme periods: {consecutive_extreme}"
@@ -426,6 +516,8 @@ def scan_funding_rate_arb(verbose: bool = True) -> list[dict]:
             "unrealized_pnl": 0,
             "open_time": now_str,
             "funding_rate_8h": round(funding_rate * 100, 6),
+            "funding_rate_raw": round(raw_funding_rate * 100, 6),
+            "funding_interval_hours": funding_interval_h,
             "funding_rate_annualized": round(ann_rate, 2),
             "consecutive_extreme_periods": consecutive_extreme,
             "mark_price": mark_price,
@@ -438,7 +530,7 @@ def scan_funding_rate_arb(verbose: bool = True) -> list[dict]:
             arrow = "v" if direction == "SHORT" else "^"
             print(
                 f"  {arrow} {symbol:<14} "
-                f"FR={funding_rate*100:+.4f}%  "
+                f"FR={raw_funding_rate*100:+.4f}%/{funding_interval_h:g}h  "
                 f"Ann={ann_rate:+.1f}%  "
                 f"Conf={confidence:.0%}  "
                 f"Dir={direction}"

@@ -239,6 +239,9 @@ jobs:
         REMOTE_DIR="/findtorontoevents.ca/findstocks/alpha"
 
         # Upload all output files
+        # Keep lftp's exit code: a failed upload must fail this step, not
+        # just print a warning and leave the job green with nothing deployed.
+        set +e
         lftp -u "$FTP_USER,$FTP_PASS" "$FTP_SERVER" << FTPEOF
         set ssl:verify-certificate no
         set net:timeout 30
@@ -250,12 +253,15 @@ jobs:
         echo "Upload complete"
         bye
         FTPEOF
+        FTP_RC=$?
+        set -e
 
-        if [ $? -eq 0 ]; then
+        if [ "$FTP_RC" -eq 0 ]; then
           echo "Deployed to: https://findtorontoevents.ca/findstocks/alpha/"
           echo "Picks JSON:  https://findtorontoevents.ca/findstocks/alpha/latest_picks.json"
         else
-          echo "::warning::FTP upload failed"
+          echo "::error::FTP upload failed (lftp exit $FTP_RC) - picks were NOT deployed"
+          exit "$FTP_RC"
         fi
 
     #  Step 9: Upload artifacts 

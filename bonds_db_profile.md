@@ -1,7 +1,7 @@
 # backups DB Profile (ejaguiar1_backups)
 
 **Generated:** 2026-11-16  
-**Connection:** mysql.50webs.com / ejaguiar1_backups / backups1234560  
+**Connection:** mysql.50webs.com / ejaguiar1_backups / <REDACTED-see-secret-rotation>  
 **Tables:** 414 (brief said 412)  
 **Total Rows:** 34,580,324  
 **Total Size:** 33.65 GB

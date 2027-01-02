@@ -21,6 +21,23 @@ def load_picks():
     return data.get("picks", data.get("active_picks", []))
 
 
+def _iso_timestamp(raw) -> str:
+    """Normalize a pick stamp to ISO 8601.
+
+    audit_trail.recorder.compute_dedup_hash parses with datetime.fromisoformat
+    (Z -> +00:00 only), so a trailing " UTC" fails and the hash rounds to epoch 0
+    - every pick of that symbol|direction|entry_price would share one hash and
+    collide on at_raw_picks' UNIQUE dedup_hash.
+    """
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    for suffix, offset in ((" UTC", "+00:00"), (" EST", "-05:00"), (" EDT", "-04:00")):
+        if s.endswith(suffix):
+            return s[: -len(suffix)].replace(" ", "T", 1) + offset
+    return s
+
+
 def normalize(p):
     return {
         "symbol": p.get("symbol", ""),
@@ -30,7 +47,13 @@ def normalize(p):
         "stop_loss": p.get("stop_loss", p.get("sl_price", 0)),
         "confidence": p.get("confidence", p.get("ml_score", 0.5)),
         "strategy": p.get("strategy", p.get("id", "alpha_engine")),
-        "timestamp": p.get("timestamp", p.get("signal_time", "")),
+        # 2026-12-30: some integrations stamp only emitted_at (crypto_funding_carry_winner)
+        # or entry_time/created_at (prediction_market_consensus); an empty stamp hashes
+        # to epoch 0 and collides on at_raw_picks' UNIQUE dedup_hash under INSERT IGNORE.
+        "timestamp": _iso_timestamp(
+            p.get("timestamp") or p.get("signal_time") or p.get("emitted_at")
+            or p.get("entry_time") or p.get("created_at") or ""
+        ),
     }
 
 

@@ -58,6 +58,35 @@ foreach ($creators as $c) {
 }
 $creators = $deduped;
 
+// Handles are stored verbatim: a TikTok/Instagram username may contain '.' and '_', and a
+// slugifier that turned '.' into '-' is how the real handle @._mahammmm_ ended up stored as
+// "-_mahammmm_" (creator id -_mahammmm_-tiktok), which rendered a link to a profile that
+// does not exist. So this never rewrites a handle - it only strips the wrapping that users
+// paste in: whitespace, a leading '@', or a whole profile URL.
+function fc_clean_handle($handle) {
+    if (!is_string($handle)) return $handle;
+    $s = trim($handle);
+    if ($s === '') return $s;
+    if (preg_match('~^(?:https?://)?(?:www\.|m\.)?(?:tiktok\.com|instagram\.com|youtube\.com|youtu\.be|kick\.com|twitch\.tv|x\.com|twitter\.com)/(?:@)?([^/?#\s]+)~i', $s, $m)) {
+        $s = $m[1];
+    }
+    while (isset($s[0]) && $s[0] === '@') $s = substr($s, 1);
+    return $s;
+}
+foreach ($creators as $ci => $c) {
+    if (!isset($c['accounts']) || !is_array($c['accounts'])) continue;
+    foreach ($c['accounts'] as $ai => $a) {
+        if (!isset($a['username'])) continue;
+        $old = $a['username'];
+        $new = fc_clean_handle($old);
+        if ($new === $old) continue;
+        $creators[$ci]['accounts'][$ai]['username'] = $new;
+        if (isset($a['url']) && is_string($a['url']) && $old !== '' && strpos($a['url'], $old) !== false) {
+            $creators[$ci]['accounts'][$ai]['url'] = str_replace($old, $new, $a['url']);
+        }
+    }
+}
+
 // Server-side debug log removed: the /tmp file grew without limit and the same facts
 // are already recorded in sync_changelog.
 $log_entry = date('Y-m-d H:i:s') . " | User $user_id | Saving " . count($creators) . " creators\n";

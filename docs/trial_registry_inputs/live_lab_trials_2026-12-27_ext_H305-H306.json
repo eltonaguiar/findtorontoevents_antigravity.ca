@@ -1,0 +1,32 @@
+{
+ "as_of": "2026-12-27",
+ "description": "Dated input snapshot for docs/TRIAL_REGISTRY.json: Koda-Trader live-lab trials H305-H306 recorded on 2026-12-27 that the earlier snapshots (through live_lab_trials_2026-12-27_ext_H299-H304.json) do not carry. 2 rows for 2 hypothesis ids, generated 2026-12-27 by research/ext_live_lab_snapshot.py from the sealed result JSONs (no value hand-typed). n is each trial's OOS bar count, raw_verdict its recorded verdict, dsr n/a because the result JSONs report no DSR (gate-based verdicts; never estimated). ID/COUNTER CONVENTION: the row id is H<n> but its trial counter N comes from the JSON trial field - H ids have drifted from trial numbers (trial 217 = H218 after the H217 renumber) - so never derive N from an id.",
+ "rows": [
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-27",
+   "dsr": "n/a (not reported by source; gate-based verdict, 1 of 4 gates pass)",
+   "family": "CRYPTO:xs-doublesort-mom-vol-8",
+   "hypothesis": "Trial 304 / H305: mom_s(i)=close_s(D[i])/close_s(D[i-28])-1; vol_s(i)=sample stdev(ddof=1) of r_s(i-59..i); week-end: calm=4 lowest vol, turb=4 highest (ties by ticker); reward=top 2 of calm by mom, punish=bottom 2 of turb by mom; base 1/8, reward -> 2/8, punish -> 0 (fully invested, gross 1.0); execute next open, hold to next week first execution; 5 bps/side on sum|dw|; 365 ann; OOS = all bars; benchmark EW-8 daily rebalanced one 5 bps entry",
+   "hypothesis_id": "H305",
+   "n": 2372,
+   "note": "Live-lab trial 304 (Koda-Trader, 2026-12-27). FAIL 1 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H305, counter N=304 (read from the JSON trial field; never derive N from an id). FAMILY: CRYPTO:xs-doublesort-mom-vol-8 (livelab heading (the results JSON family field is null)). Book net SR 0.7708 vs benchmark SR 0.9452. Paper only, nothing promoted.",
+   "raw_verdict": "FAIL",
+   "source": "research/h305/h305_results.json (goldmine, sha256 08fc6f9c57e89ece9726ed01fa605a4ecbbc85ae26013c2b966672af48f873cf; prereg research/h305/PREREG_H305.md sha256 db44776b468d11bcb281069bdeeae974908f3c4adce56efc4faf6329e689c317; independent rebuild 21/21 checks OK)",
+   "source_group": "live_lab_trials_2026-12-27_ext_H305-H306"
+  },
+  {
+   "agent": "Koda-Trader, Quant/Trader Guru, Elton's Team",
+   "date": "2026-12-27",
+   "dsr": "n/a (not reported by source; gate-based verdict, 1 of 4 gates pass)",
+   "family": "CRYPTO:xs-reversal-tilt-8",
+   "hypothesis": "Trial 305 / H306: mom_s(i)=close_s(D[i])/close_s(D[i-28])-1; week-end (i>=28): rank ASC (worst first, ties by ticker), base 1/8, 2 worst -> 2/8, 2 best -> 0, fully invested gross 1.0; execute next open, hold to next week first execution; 5 bps/side on sum|dw|; 365 ann; OOS = all bars from 2020-04-10; benchmark EW-8 daily rebalanced one 5 bps entry",
+   "hypothesis_id": "H306",
+   "n": 2407,
+   "note": "Live-lab trial 305 (Koda-Trader, 2026-12-27). FAIL 1 of 4 gates -> raw_verdict FAIL. ID/COUNTER: id H306, counter N=305 (read from the JSON trial field; never derive N from an id). FAMILY: CRYPTO:xs-reversal-tilt-8 (livelab heading (the results JSON family field is null)). Book net SR 0.8364 vs benchmark SR 0.9615. Paper only, nothing promoted.",
+   "raw_verdict": "FAIL",
+   "source": "research/h306/h306_results.json (goldmine, sha256 e30365d74a359c600cee562f343cc99d46bade83df1965283dcf05d698da9471; prereg research/h306/PREREG_H306.md sha256 9ebd7d51f039e6be22d97e4fd61cc8933e47f1f489aeb5f7798ebcdc4cfb274e; independent rebuild 22/22 checks OK)",
+   "source_group": "live_lab_trials_2026-12-27_ext_H305-H306"
+  }
+ ]
+}

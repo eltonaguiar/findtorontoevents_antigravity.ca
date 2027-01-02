@@ -68,6 +68,7 @@
       ];
 
       var eventsTextPromise = null;
+      var parsedEvents = null;
 
       function loadEventsText() {
         if (eventsTextPromise) return eventsTextPromise;
@@ -114,7 +115,7 @@
                // handles year-ambiguous zombies whose end_date is also
                // past — they ARE excluded here, so eventData=null,
                // and Fix 2 sets shouldShow=false.
-               var _today = new Date().toISOString().slice(0, 10);
+               var _today = (function () { try { return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' }); } catch (_) { return new Date().toISOString().slice(0, 10); } })();
                events = events.filter(function(e) {
                  var _ed = String(e.date || e.start_date || e.startDate || '');
                  if (!_ed) return true; // undated / TBD events — keep for TBD display
@@ -200,6 +201,7 @@
                } catch (_) {}
 
                window.__RAW_EVENTS__ = events;
+              parsedEvents = events;
               console.log("✅ [events-cache] Loaded " + events.length + " events from " + src);
               return txt;
             })
@@ -271,11 +273,16 @@
         if (url && url.indexOf("events.json") !== -1) {
           return loadEventsText().then(function (txt) {
             // Each caller gets its own fresh Response — no body sharing, no clone race.
-            return new Response(txt, {
+            var resp = new Response(txt, {
               status: 200,
               statusText: "OK",
               headers: { "Content-Type": "application/json; charset=utf-8" }
             });
+            // 2026-12-31: share the already-parsed array so JSON.parse runs once per page load.
+            try {
+              resp.json = function () { return Promise.resolve(parsedEvents); };
+            } catch (_) {}
+            return resp;
           }).catch(function (e) {
             // Last-resort: surface a real failure to the caller so it can retry.
             return new Response(JSON.stringify({ error: e && e.message || String(e) }), {
@@ -358,7 +365,7 @@
   <script async="" src="/next/_next/static/chunks/ff1a16fafef87110.js"></script>
   <script async="" src="/next/_next/static/chunks/7c4eddd014120b50.js"></script>
   <script async="" src="/next/_next/static/chunks/f1a9dd578dc871d3.js"></script>
-  <script async="" src="/next/_next/static/chunks/afe53b3593ec888c.js"></script>
+  <script async="" src="/next/_next/static/chunks/afe53b3593ec888c.js?v=20261231c"></script>
   <script async="" src="/next/_next/static/chunks/1bbf7aa8dcc742fe.js"></script>
   <meta content="" name="next-size-adjust" />
   <meta content="public, max-age=300, stale-while-revalidate=60" http-equiv="Cache-Control" />
@@ -1143,8 +1150,8 @@
         </nav>
         <div class="p-4 border-t border-white/5 bg-black/20">
           <p class="text-[10px] text-[var(--text-3)] text-center opacity-50">Antigravity Systems v0.5.2</p>
-          <p class="text-[8px] text-[var(--text-3)] text-center opacity-30 mt-1" data-version="2026-01-29-parallel-fix"
-            style="display:none">Build: 2026-01-29-parallel-fix</p>
+          <p class="text-[8px] text-[var(--text-3)] text-center opacity-30 mt-1" data-version="2026-12-30-d85a1e8b"
+            style="display:none">Build: 2026-12-30-d85a1e8b</p>
         </div>
       </div>
     </div>
@@ -1495,7 +1502,7 @@
           fix your <a href="/WINDOWSFIXER/" class="hover:text-[var(--pk-300)] transition">windows boot issues</a>, and 
           find out if someone WITHOUT a supercomputer can beat the <a href="/findstocks/" class="hover:text-[var(--pk-300)] transition">stock</a> market with our <a href="/investments/" class="hover:text-[var(--pk-300)] transition">investment tools</a>
         </p>
-        <p class="text-sm text-[var(--text-3)] mt-2">Updated daily • Feb 4, 2026</p>
+        <p class="text-sm text-[var(--text-3)] mt-2">Updated daily • Dec 30, 2026</p>
       </header>
       <div class="max-w-4xl mx-auto px-4" id="horizontal-promo-container" suppressHydrationWarning>
         <div class="grid grid-cols-2 gap-4 py-6">
@@ -3781,6 +3788,7 @@
       _thisWeekChipActive = !!(_btnThisWeekChip && (_btnThisWeekChip.className || '').indexOf(_activeMarkerChip) !== -1);
       _thisMonthChipActive = !!(_btnThisMonthChip && (_btnThisMonthChip.className || '').indexOf(_activeMarkerChip) !== -1);
     } catch (_) {}
+    var _reactDateChipActive = _todayChipActive || _tomorrowChipActive || _thisWeekChipActive || _thisMonthChipActive;
     if (window.__tomorrowOverrideActive__) _tomorrowChipActive = true;
     if (window.__thisWeekOverrideActive__) _thisWeekChipActive = true;
     var _todayStrChip = [
@@ -3815,8 +3823,29 @@
     // resets the streak even though no pure-May card was rendered. We want the
     // streak to persist UNLESS a pure-period card was shown.
     let purePeriodShownCount = 0;
+    var _titleIndex = getTitleIndex();
+    var _todayStrLookup = _todayStrChip;
+    var _tmpNowTM = new Date();
+    var _curY_TM = _tmpNowTM.getFullYear();
+    var _curM0_TM = _tmpNowTM.getMonth();
+    var _curMStr_TM = String(_curM0_TM + 1).padStart(2, '0');
+    var _todayDayStr_TM = _curY_TM + '-' + _curMStr_TM + '-' + String(_tmpNowTM.getDate()).padStart(2, '0');
+    var _lastDayTM = new Date(_curY_TM, _curM0_TM + 1, 0).getDate();
+    var _monthEndStr_TM = _curY_TM + '-' + _curMStr_TM + '-' + String(_lastDayTM).padStart(2, '0');
+    var _dispDateMap = new Map();
     
     cards.forEach(function(card) {
+      // Per-card cache for __parseCardDisplayedDate__ (it reads card.innerText,
+      // which forces layout). Called up to 5x per card per pass otherwise.
+      var _dispDateCache;
+      function _getDispDate() {
+        if (_dispDateCache === undefined) {
+          _dispDateCache = (window.__parseCardDisplayedDate__ &&
+            window.__parseCardDisplayedDate__(card)) || null;
+          _dispDateMap.set(card, _dispDateCache);
+        }
+        return _dispDateCache;
+      }
       // Get event data from card
       const titleEl = card.querySelector('h2, h3, [class*="title"], [class*="Title"]');
       const locationEl = card.querySelector('[class*="location"], [class*="Location"]');
@@ -3845,26 +3874,33 @@
         // those 4 chars, causing cards to be filtered with the wrong event's
         // date -- collapsing entire categories of events from the grid.
         var _MIN_PARTIAL_MATCH_LEN = 20;
-        var _matchPredicate = function(e) {
-          var eTitle = (e.title || '').toLowerCase();
-          var cardTitle = title.toLowerCase();
-          if (!eTitle || !cardTitle) return false;
-          if (eTitle === cardTitle) return true;
-          // Only do prefix match when BOTH titles are long enough that a
-          // 20-char prefix is meaningfully unique.
-          if (cardTitle.length >= _MIN_PARTIAL_MATCH_LEN &&
-              eTitle.includes(cardTitle.substring(0, _MIN_PARTIAL_MATCH_LEN))) return true;
-          if (eTitle.length >= _MIN_PARTIAL_MATCH_LEN &&
-              cardTitle.includes(eTitle.substring(0, _MIN_PARTIAL_MATCH_LEN))) return true;
-          return false;
-        };
-        var _matches = window.__RAW_EVENTS__.filter(_matchPredicate);
+        // O(1) lookup against the cached title index instead of scanning every
+        // event per card. Replicates the former inline predicate exactly:
+        // exact match OR (cardTitle >= 20 and event title contains its 20-char
+        // prefix) OR (event title >= 20 and cardTitle contains its 20-char
+        // prefix).
+        var _cardTitleLower = title.toLowerCase();
+        var _matches = [];
+        if (_cardTitleLower) {
+          var _exactBucket = _titleIndex.get(_cardTitleLower);
+          if (_exactBucket) {
+            for (var _mi = 0; _mi < _exactBucket.length; _mi++) _matches.push(_exactBucket[_mi]);
+          }
+          var _card20 = _cardTitleLower.length >= _MIN_PARTIAL_MATCH_LEN
+            ? _cardTitleLower.substring(0, _MIN_PARTIAL_MATCH_LEN) : null;
+          _titleIndex.forEach(function(bucket, eTitle) {
+            if (!eTitle || eTitle === _cardTitleLower) return;
+            if (_card20 && eTitle.indexOf(_card20) !== -1) {
+              for (var k = 0; k < bucket.length; k++) _matches.push(bucket[k]);
+              return;
+            }
+            if (eTitle.length >= _MIN_PARTIAL_MATCH_LEN &&
+                _cardTitleLower.indexOf(eTitle.substring(0, _MIN_PARTIAL_MATCH_LEN)) !== -1) {
+              for (var k2 = 0; k2 < bucket.length; k2++) _matches.push(bucket[k2]);
+            }
+          });
+        }
         if (_matches.length > 0) {
-          var _todayStrLookup = [
-            __todayStart.getFullYear(),
-            String(__todayStart.getMonth() + 1).padStart(2, '0'),
-            String(__todayStart.getDate()).padStart(2, '0')
-          ].join('-');
           var _futureMatches = _matches.filter(function(e) {
             var d = String(e.date || '');
             return d.length >= 10 && d.substring(0, 10) >= _todayStrLookup;
@@ -3926,7 +3962,7 @@
       }
       
       // Multi-day filter
-      if (!showMultiDayEvents) {
+      if (!showMultiDayEvents && !_reactDateChipActive) {
         const isMultiDay = eventData ? isMultiDayEvent(eventData) : false;
         if (isMultiDay) {
           // Active-today exception: isMultiDayEvent() also keyword-matches
@@ -3956,27 +3992,14 @@
           // overlap May 5. WINDOW filters (This Week / This Month / Next
           // Month / All Dates) keep the active-today exception so legitimate
           // ongoing events surface within those longer ranges.
-          var _discreteDayActive = false;
-          var _anyDateFilterActive = false;
-          try {
-            var _todayBtn = _findReactChipByText('🔥 Today');
-            var _tmrwBtn = _findReactChipByText('Tomorrow');
-            var _wkBtn = _findReactChipByText('This Week');
-            var _tmBtn = _findReactChipByText('This Month');
-            var _activeMarker = 'from-[var(--pk-600)]';
-            if (_todayBtn && (_todayBtn.className || '').indexOf(_activeMarker) !== -1) _discreteDayActive = true;
-            if (_tmrwBtn && (_tmrwBtn.className || '').indexOf(_activeMarker) !== -1) _discreteDayActive = true;
-            // 2026-05-04 v2: long-duration multi-day events (>31 days) are
-            // EXHIBITIONS / ATTRACTIONS, not "events happening this week".
-            // User intent on This Week / This Month / Next Month is discrete
-            // events occurring within the window — not 7-month-long gallery
-            // shows like "Building Black AMORPHIA" (Feb 1 → Aug 31).
-            if (_wkBtn && (_wkBtn.className || '').indexOf(_activeMarker) !== -1) _anyDateFilterActive = true;
-            if (_tmBtn && (_tmBtn.className || '').indexOf(_activeMarker) !== -1) _anyDateFilterActive = true;
-            if (window.__nextMonthFilterActive__) _anyDateFilterActive = true;
-            if (window.__thisMonthOverrideActive__) _anyDateFilterActive = true;
-            if (_discreteDayActive) _anyDateFilterActive = true;
-          } catch (_) {}
+          // Reuse the chip-state values computed once at the top of applyFilters()
+          // (previously this re-ran 4 full document.querySelectorAll('button') scans
+          // per multi-day card).
+          var _discreteDayActive = _todayChipActive || _tomorrowChipActive;
+          var _anyDateFilterActive = _thisWeekChipActive || _thisMonthChipActive ||
+            _discreteDayActive ||
+            !!window.__nextMonthFilterActive__ ||
+            !!window.__thisMonthOverrideActive__;
           // Compute event duration in days; long-duration = >31 days.
           var _isLongDuration = false;
           if (eventData && eventData.date) {
@@ -4031,7 +4054,7 @@
       // displayed date. If we still cannot determine a date and the card is not
       // explicitly TBD-marked, treat it as past (better to drop a stale card than
       // surface a year-old one).
-      if (shouldShow) {
+      if (shouldShow && !_reactDateChipActive) {
         var _todayStr = [
           __todayStart.getFullYear(),
           String(__todayStart.getMonth() + 1).padStart(2, '0'),
@@ -4057,8 +4080,7 @@
           // mis-classification gets caught by period filters); if the parsed
           // value is < today we drop it. If parser returns null and the card
           // is not explicitly TBD-marked, drop it.
-          var _dispPE = window.__parseCardDisplayedDate__ &&
-                        window.__parseCardDisplayedDate__(card);
+          var _dispPE = _getDispDate();
           if (_dispPE) { _eStartPE = _dispPE; _eEndPE = _dispPE; }
         }
         if (!_eStartPE) {
@@ -4075,8 +4097,8 @@
       // Hard date-window enforcement for active React chips. This prevents
       // long-running multi-day cards (JAN/FEB/MAR labels) from leaking into
       // Tomorrow / This Week views.
-      if (shouldShow) {
-        var _dispChip = window.__parseCardDisplayedDate__ && window.__parseCardDisplayedDate__(card);
+      if (shouldShow && !_reactDateChipActive) {
+        var _dispChip = _getDispDate();
         if (_todayChipActive && (!_dispChip || _dispChip !== _todayStrChip)) shouldShow = false;
         else if (_tomorrowChipActive && (!_dispChip || _dispChip !== _tomorrowStrChip)) shouldShow = false;
         else if (_thisWeekChipActive && (!_dispChip || _dispChip < _todayStrChip || _dispChip > _weekEndStrChip)) shouldShow = false;
@@ -4087,8 +4109,8 @@
       // in the past, users read it as a filter failure ("Tomorrow shows MAR
       // 30", "This Week shows JAN 1"). Enforce a strict no-past-label rule
       // for the grid.
-      if (shouldShow) {
-        var _dispUX = window.__parseCardDisplayedDate__ && window.__parseCardDisplayedDate__(card);
+      if (shouldShow && !_reactDateChipActive) {
+        var _dispUX = _getDispDate();
         if (_dispUX && _dispUX < _todayStr) shouldShow = false;
       }
 
@@ -4116,13 +4138,8 @@
       // We fall back to the parsed card text only when eventData is unavailable
       // (e.g. cards rendered before window.__RAW_EVENTS__ resolves).
       if (shouldShow && window.__thisMonthOverrideActive__) {
-        var _now_TM = new Date();
-        var _curY = _now_TM.getFullYear();
-        var _curM0 = _now_TM.getMonth();
-        var _curMStr = String(_curM0 + 1).padStart(2, '0');
-        var _todayDayStr = _curY + '-' + _curMStr + '-' + String(_now_TM.getDate()).padStart(2, '0');
-        var _lastDayTM = new Date(_curY, _curM0 + 1, 0).getDate();
-        var _monthEndStr = _curY + '-' + _curMStr + '-' + String(_lastDayTM).padStart(2, '0');
+        var _todayDayStr = _todayDayStr_TM;
+        var _monthEndStr = _monthEndStr_TM;
 
         var _eStartTM = null;
         var _eEndTM = null;
@@ -4155,7 +4172,7 @@
             // Fallback: parse the displayed "MAY 1" header (single-day treatment).
             // Reached when eventData exists but its date field didn't parse, or
             // when __RAW_EVENTS__ isn't loaded yet (pre-fetch race window).
-            var _disp = window.__parseCardDisplayedDate__ && window.__parseCardDisplayedDate__(card);
+            var _disp = _getDispDate();
             if (_disp) { _eStartTM = _disp; _eEndTM = _disp; }
           }
         }
@@ -4235,7 +4252,7 @@
       !!window.__thisMonthOverrideActive__ ||
       !!window.__tomorrowOverrideActive__ ||
       !!window.__thisWeekOverrideActive__;
-    if (_strictDateWindowActive) {
+    if (_strictDateWindowActive && !_reactDateChipActive) {
       var _todayStrPost = [
         __todayStart.getFullYear(),
         String(__todayStart.getMonth() + 1).padStart(2, '0'),
@@ -4243,7 +4260,10 @@
       ].join('-');
       cards.forEach(function(card) {
         if (card.classList.contains('event-card-hidden')) return;
-        var _dispPost = window.__parseCardDisplayedDate__ && window.__parseCardDisplayedDate__(card);
+        // Same displayed date already parsed for this card in the main loop.
+        var _dispPost = _dispDateMap.has(card)
+          ? _dispDateMap.get(card)
+          : (window.__parseCardDisplayedDate__ && window.__parseCardDisplayedDate__(card));
         if (_dispPost && _dispPost < _todayStrPost) {
           card.classList.add('event-card-hidden');
           var _g = card.closest('.group');
@@ -4463,6 +4483,29 @@
       if (t) _thumbLookupMap[t] = ev;
     });
     return _thumbLookupMap;
+  }
+
+  // Title -> list of events index, rebuilt only when window.__RAW_EVENTS__ is
+  // replaced (same identity-keyed pattern as getThumbLookup). Replaces the
+  // per-card O(events) scan in applyFilters() with O(1) exact lookups plus a
+  // prefix pass over unique titles.
+  var _titleIndexMap = null;
+  var _titleIndexSrc = null;
+  function getTitleIndex() {
+    if (_titleIndexMap && _titleIndexSrc === window.__RAW_EVENTS__) return _titleIndexMap;
+    _titleIndexMap = new Map();
+    _titleIndexSrc = window.__RAW_EVENTS__;
+    if (!window.__RAW_EVENTS__) return _titleIndexMap;
+    var list = window.__RAW_EVENTS__;
+    for (var i = 0; i < list.length; i++) {
+      var ev = list[i];
+      var t = ((ev && ev.title) || '').toLowerCase();
+      if (!t) continue;
+      var bucket = _titleIndexMap.get(t);
+      if (bucket) bucket.push(ev);
+      else _titleIndexMap.set(t, [ev]);
+    }
+    return _titleIndexMap;
   }
 
   function findEventByTitle(title) {
@@ -4845,9 +4888,13 @@
     window.__nextMonthFilterActive__ = true;
     _setNextMonthChipClass(btn, true);
     // Let React finish its state update before we re-filter the DOM.
-    setTimeout(function () {
-      try { applyFilters(); applyThumbnails(); _renderNextMonthDateBadges(); } catch (e) {}
-    }, 120);
+    if (window.__scheduleApplyFilters__) {
+      window.__scheduleApplyFilters__(120, function () { try { _renderNextMonthDateBadges(); } catch (e) {} });
+    } else {
+      setTimeout(function () {
+        try { applyFilters(); applyThumbnails(); _renderNextMonthDateBadges(); } catch (e) {}
+      }, 120);
+    }
   }
 
   function _deactivateNextMonth(btn) {
@@ -4855,9 +4902,13 @@
     window.__nextMonthFilterActive__ = false;
     _setNextMonthChipClass(btn, false);
     _removeNextMonthDateBadges();
-    setTimeout(function () {
-      try { applyFilters(); applyThumbnails(); } catch (e) {}
-    }, 120);
+    if (window.__scheduleApplyFilters__) {
+      window.__scheduleApplyFilters__(120);
+    } else {
+      setTimeout(function () {
+        try { applyFilters(); applyThumbnails(); } catch (e) {}
+      }, 120);
+    }
   }
 
   function _injectNextMonthChip() {
@@ -5037,10 +5088,14 @@
         var thisMonthBtn = _findReactChipByText('This Month');
         if (thisMonthBtn) thisMonthBtn.click();
         window.__thisMonthOverrideActive__ = true;
-        setTimeout(function () {
-          _setThisMonthChipState(true);
-          try { applyFilters(); applyThumbnails(); } catch (_) {}
-        }, 200);
+        if (window.__scheduleApplyFilters__) {
+          window.__scheduleApplyFilters__(200, function () { _setThisMonthChipState(true); });
+        } else {
+          setTimeout(function () {
+            _setThisMonthChipState(true);
+            try { applyFilters(); applyThumbnails(); } catch (_) {}
+          }, 200);
+        }
       } else if (/Tomorrow/i.test(label)) {
         e.preventDefault();
         window.__thisMonthOverrideActive__ = false;
@@ -5054,10 +5109,14 @@
         }
         var allBtnT = _findReactChipByText('All Dates');
         if (allBtnT) allBtnT.click();
-        setTimeout(function () {
-          _setDateChipVisual('Tomorrow');
-          try { applyFilters(); applyThumbnails(); } catch (_) {}
-        }, 240);
+        if (window.__scheduleApplyFilters__) {
+          window.__scheduleApplyFilters__(240, function () { _setDateChipVisual('Tomorrow'); });
+        } else {
+          setTimeout(function () {
+            _setDateChipVisual('Tomorrow');
+            try { applyFilters(); applyThumbnails(); } catch (_) {}
+          }, 240);
+        }
         return;
       } else if (/This\s*Week/i.test(label)) {
         e.preventDefault();
@@ -5072,10 +5131,14 @@
         }
         var allBtnW = _findReactChipByText('All Dates');
         if (allBtnW) allBtnW.click();
-        setTimeout(function () {
-          _setDateChipVisual('This Week');
-          try { applyFilters(); applyThumbnails(); } catch (_) {}
-        }, 240);
+        if (window.__scheduleApplyFilters__) {
+          window.__scheduleApplyFilters__(240, function () { _setDateChipVisual('This Week'); });
+        } else {
+          setTimeout(function () {
+            _setDateChipVisual('This Week');
+            try { applyFilters(); applyThumbnails(); } catch (_) {}
+          }, 240);
+        }
         return;
       } else if (
         window.__thisMonthOverrideActive__ &&
@@ -5158,7 +5221,22 @@
       try { applyFilters(); applyThumbnails(); } catch(e) {}
       _selfModifying = false;
     }
-    setTimeout(safeApply, 2500);
+    // 2026-12-30: single coalesced scheduler. The old code ran up to 4 full
+    // applyFilters passes per chip click (800ms + 1800ms click timers, a
+    // 1200ms mutation-observer timer and direct calls from the date-chip
+    // override handlers). All triggers now funnel into ONE trailing pass.
+    var _applyTimer = null;
+    function scheduleApply(delay, afterFn) {
+      if (_applyTimer) clearTimeout(_applyTimer);
+      _applyTimer = setTimeout(function() {
+        _applyTimer = null;
+        safeApply();
+        if (hideSkeletons) hideSkeletons();
+        if (typeof afterFn === 'function') { try { afterFn(); } catch (_) {} }
+      }, delay == null ? 150 : delay);
+    }
+    window.__scheduleApplyFilters__ = scheduleApply;
+    scheduleApply(2500);
 
     // Re-apply only when React adds genuinely NEW event cards (not our own DOM edits)
     var observer = new MutationObserver(function(mutations) {
@@ -5176,11 +5254,7 @@
         }
       });
       if (newCards) {
-        clearTimeout(window._filterTimeout);
-        window._filterTimeout = setTimeout(function() {
-          safeApply();
-          hideSkeletons && hideSkeletons();
-        }, 1200);
+        scheduleApply(150);
       }
     });
 
@@ -5197,20 +5271,7 @@
       // 2026-05-04 P0: real user input -> reset oscillation guard so the
       // queued retry budget is replenished for a genuinely new DOM state.
       if (window._resetApplyFiltersGuard) window._resetApplyFiltersGuard();
-      clearTimeout(window._categoryClickTimeout);
-      clearTimeout(window._categoryClickTimeout2);
-      window._categoryClickTimeout = setTimeout(function() {
-        // 800ms (was 400ms): React needs time to finish re-rendering the
-        // filtered card list after a category/date click before we re-apply
-        // our own filters; 400ms races hydration on slower devices and the
-        // counter-sync ran against a stale DOM.
-        safeApply();
-      }, 800);
-      // Second pass catches late lazy-load waves and chip state flips that
-      // happen after the first render commit.
-      window._categoryClickTimeout2 = setTimeout(function() {
-        safeApply();
-      }, 1800);
+      scheduleApply(400);
     }, true);
   }
 

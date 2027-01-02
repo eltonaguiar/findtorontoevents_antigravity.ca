@@ -39,7 +39,7 @@ jobs:
             echo "spike_scan attempt $attempt: ${RESP:0:200}"
             if printf '%s' "$RESP" | grep -q '"ok":true'; then break; fi
             case "$RESP" in
-              *"<html"*|*"<HTML"*|*"<!DOCTYPE"*)
+              ""|*"<html"*|*"<HTML"*|*"<!DOCTYPE"*)
                 # Transient challenge: wait it out while the budget lasts.
                 if [ "$(date +%s)" -ge "$DEADLINE" ]; then break; fi
                 sleep 30 ;;
@@ -50,6 +50,8 @@ jobs:
           done
           if ! printf '%s' "$RESP" | grep -q '"ok":true'; then
             case "$RESP" in
+              "")
+                echo "::error::Empty response from torontoevent.net for the full ${CHALLENGE_BUDGET}s budget ($attempt attempts): the host refused or dropped every connection (curl failure, not an HTTP answer). Host/network side, not a code or secret fault. Ref #2324." ;;
               *"<html"*|*"<HTML"*|*"<!DOCTYPE"*)
                 echo "::error::Spike scan stayed behind the GoDaddy bot-challenge for the full ${CHALLENGE_BUDGET}s budget ($attempt attempts). The challenge outlasted the retry window; this is a host-side block, not a code or secret fault. Ref #2324." ;;
               *Unauthorized*)
@@ -76,7 +78,7 @@ jobs:
             echo "pattern_build attempt $attempt: ${RESP:0:200}"
             if printf '%s' "$RESP" | grep -q '"ok":true'; then break; fi
             case "$RESP" in
-              *"<html"*|*"<HTML"*|*"<!DOCTYPE"*)
+              ""|*"<html"*|*"<HTML"*|*"<!DOCTYPE"*)
                 if [ "$(date +%s)" -ge "$DEADLINE" ]; then break; fi
                 sleep 30 ;;
               *)
@@ -85,6 +87,8 @@ jobs:
           done
           if ! printf '%s' "$RESP" | grep -q '"ok":true'; then
             case "$RESP" in
+              "")
+                echo "::error::Empty response from torontoevent.net for the full ${CHALLENGE_BUDGET}s budget ($attempt attempts): the host refused or dropped every connection (curl failure, not an HTTP answer). Host/network side, not a code or secret fault. Ref #2324." ;;
               *"<html"*|*"<HTML"*|*"<!DOCTYPE"*)
                 echo "::error::Pattern build stayed behind the GoDaddy bot-challenge for the full ${CHALLENGE_BUDGET}s budget ($attempt attempts). Host-side block, not a code or secret fault. Ref #2324." ;;
               *Unauthorized*)

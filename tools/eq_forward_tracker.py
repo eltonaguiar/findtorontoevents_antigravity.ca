@@ -337,6 +337,19 @@ def days_between(a, b):
     return abs((date(ya, ma, da) - date(yb, mb, db)).days)
 
 
+def backtest_slice(trades, bt_end):
+    """The replay trades the hub's backtest ledger contains: exited by `bt_end`.
+
+    Cut on EXIT, not entry. The hub's window ends at the last exit its ledger
+    holds, so the ledger is exactly the trades that exited by that date. A cut
+    on `entry_ts <= forward_start` disagrees with it whenever a trade enters
+    after forward_start but exits before the window end, and the row then fails
+    its own gate on every run (the ETF tracker's 2026-12-29 failure, fixed the
+    same way in #2881).
+    """
+    return [t for t in trades if t["exit_ts"] <= bt_end]
+
+
 def resolve_forward_start(cli_value):
     env = os.environ.get("EQ_FORWARD_START", "").strip()
     if env:
@@ -417,21 +430,21 @@ def main():
             print("[error] %s: replay produced no trades" % rid)
             ok_all = False
             continue
-        # Regression gate must judge the BACKTEST slice only. Judging the full
-        # replay makes the first post-forward_start trade raise the count above
-        # the frozen hub n, so the gate refuses to emit the very trade that is
-        # the forward evidence.
-        bt = [t for t in trades if t["entry_ts"] <= forward_start]
+        # Regression gate must judge the BACKTEST slice only, and that slice is
+        # the hub ledger: the trades that exited by its window end (see
+        # backtest_slice). Judging the full replay makes the first
+        # post-forward_start trade raise the count above the frozen hub n, so the
+        # gate refuses to emit the very trade that is the forward evidence.
+        bt = backtest_slice(trades, bt_end)
         if not bt:
-            print("[error] %s: no backtest trades at or before forward_start" % rid)
+            print("[error] %s: no replay trades exited by the hub backtest end %s" % (rid, bt_end))
             ok_all = False
             continue
         hub_n = ev.get("n") or 0
-        # The gate judges the BACKTEST slice. The closed/open split further down
-        # must NOT reuse that slice's last exit: `bt` stops at forward_start, so
-        # its last exit always precedes every forward trade. Splitting on it
-        # files every forward trade as still-open, and the ledger never closes
-        # one -- the same permanent "0 forward trades" the gate fix removed.
+        # The closed/open split further down must NOT reuse that slice's last
+        # exit: it can precede a forward trade that exited later, and splitting
+        # on it files that trade as still-open, so the ledger never closes one.
+        # Split on the panel's last bar (data_end) instead.
         bt_replay_end = sorted(t["exit_ts"] for t in bt)[-1]
         rs = stats(bt)
         n_ok = len(bt) == hub_n

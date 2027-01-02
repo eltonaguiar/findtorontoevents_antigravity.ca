@@ -1,6 +1,6 @@
 # Weekly scorecard
 
-_generated 2026-12-21 06:35 UTC by `tools/weekly_scorecard.py`_
+_generated 2026-12-28 06:37 UTC by `tools/weekly_scorecard.py`_
 
 T-bill hurdle used throughout: **3.50%/yr**
 

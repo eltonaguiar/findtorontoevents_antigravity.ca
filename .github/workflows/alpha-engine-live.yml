@@ -116,7 +116,7 @@ jobs:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python cross_aggregation/enhanced_data_feeds.py || echo "Enhanced data feeds failed (non-fatal)"
+        run: python cross_aggregation/enhanced_data_feeds.py || echo "::warning title=enhanced data feeds::refresh failed - data/market_intel/latest_intel.json not updated (its own writer is the only consumer; not published by this job)"
 
       #  Report only 
       - name: Performance report
@@ -130,7 +130,7 @@ jobs:
         if: steps.mode.outputs.mode == 'train-ml'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/scanner.py --train-ml || echo "ML training skipped (insufficient data)"
+        run: python alpha_engine/scanner.py --train-ml || { echo "::error title=ML training::scanner --train-ml failed - rf_model.pkl stays stale and the commit step force-adds it anyway (insufficient data exits 0, so a non-zero exit is a real error)"; exit 1; }
 
       # Bootstrap PEAD earnings cache (per research/25_pead_risk_freshness_audit.md)
       # PEAD ships in commit 4c65e6698a but emits zero picks because data/earnings/
@@ -177,7 +177,7 @@ jobs:
                   print(f'  {t}: bootstrap fetch failed: {e}')
                   fail += 1
           print(f'PEAD bootstrap: {ok} cached, {fail} failed (out of {len(tickers)})')
-          " || echo "PEAD bootstrap step failed (non-fatal — PEAD will return [] this cycle)"
+          " || echo "::warning title=PEAD bootstrap::bootstrap failed - PEAD returns [] this cycle (cache is restored by actions/cache and is already populated)"
           # Fail-loud cache-size check (added 2026-04-30 — was silent on
           # under-population, masking the empty-cache bug that kept
           # vt_earnings_pead returning [] every run for ~2 weeks).
@@ -188,7 +188,7 @@ jobs:
           print(f'::notice::PEAD cache populated with {n} tickers')
           if n < 10:
               print(f'::warning::PEAD cache under-populated ({n} < 10 tickers) — vt_earnings_pead will return [] this cycle')
-          " || true
+          " || echo "::warning title=PEAD cache::cache-size check failed - PEAD cache population unknown this cycle"
 
       # Persist PEAD earnings cache across runs using actions/cache.
       # Previous approach (git commit) caused repo bloat with ~24 data
@@ -320,28 +320,28 @@ jobs:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/ml_strategy_reviver.py || echo 'ML Reviver failed (non-fatal)'
+        run: python alpha_engine/ml_strategy_reviver.py || echo "::warning title=ML reviver::failed - ML layer is HALTED (ML_AUDIT_2026-07-04); no picks are emitted or written"
 
       #  Isolated Signal Integrator 
       - name: Isolated Signal Integrator
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/isolated_signal_integrator.py || echo 'Isolated integrator failed (non-fatal)'
+        run: python alpha_engine/isolated_signal_integrator.py || echo "::warning title=isolated integrator::failed - integration_report.json is a report with no consumer in CI"
 
       #  Merge ML Crypto Predictor picks into alpha_engine data 
       - name: Merge ML Predictor picks
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/ml_predictor_merger.py || echo "ML Predictor merger failed (non-fatal)"
+        run: python alpha_engine/ml_predictor_merger.py || echo "::warning title=ML predictor merger::failed - ML layer is HALTED (ML_AUDIT_2026-07-04); no picks are written"
 
       #  Polymarket: run prediction scanner + merge signals into active picks 
       - name: Run Polymarket signals
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/polymarket_signals.py || echo "Polymarket signals failed (non-fatal)"
+        run: python alpha_engine/polymarket_signals.py || echo "::warning title=polymarket signals::failed - writes only its own gitignored signal file; the merger that writes active_picks.json is a hard failure above"
 
       - name: Merge Polymarket signals
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
@@ -354,7 +354,7 @@ jobs:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/kalshi_signals.py || echo "Kalshi signals failed (non-fatal)"
+        run: python alpha_engine/kalshi_signals.py || echo "::warning title=kalshi signals::failed - writes only its own gitignored signal file; consumers fall back to generating in-process"
 
       #  Prediction Market Consensus: Polymarket + Kalshi cross-source agreement 
       - name: Run Prediction Market Consensus
@@ -375,12 +375,12 @@ jobs:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python prediction_market_agents/pm_macro_overlay.py || echo "PM macro overlay skipped (non-fatal)"
+        run: python prediction_market_agents/pm_macro_overlay.py || echo "::warning title=PM macro overlay::failed - 0-pick-by-design overlay; consensus falls back to generating in-process"
 
       - name: PM accrual + freshness check (loud, non-blocking)
         # 2026-06-13 (D): surfaces a silent PM no-op as ::error instead of
         # another 6-day dead lane. Soft mode = never blocks pick emission.
-        run: python tools/pm_accrual_check.py || true
+        run: python tools/pm_accrual_check.py || echo "::warning title=PM accrual::check failed - advisory read-only check, it never blocks pick emission"
         timeout-minutes: 3
 
       #  PM odds history capture + lead/lag report (IDEA-H lead/lag prerequisite,
@@ -391,8 +391,8 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: |
-          python prediction_market_agents/pm_odds_history.py || echo "PM odds history capture failed (non-fatal)"
-          python prediction_market_agents/pm_lead_lag_analyzer.py || echo "PM lead/lag analyzer failed (non-fatal)"
+          python prediction_market_agents/pm_odds_history.py || echo "::warning title=PM odds history::capture failed - research history only, no consumer in this job"
+          python prediction_market_agents/pm_lead_lag_analyzer.py || echo "::warning title=PM lead/lag::analysis failed - research report only, no consumer in this job"
         timeout-minutes: 4
 
       #  LunarCrush/Social sentiment signals (galaxy score equivalent via free APIs)
@@ -401,7 +401,7 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
           LUNARCRUSH_API: ${{ secrets.LUNARCRUSH_API }}
-        run: python alpha_engine/lunarcrush_signal.py || echo "LunarCrush signals failed (non-fatal)"
+        run: python alpha_engine/lunarcrush_signal.py || echo "::warning title=LunarCrush::failed - the script is a self-test that writes nothing"
         timeout-minutes: 3
 
       #  CryptoPanic news sentiment + Fear & Greed contrarian signals
@@ -410,7 +410,7 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
           CRYPTOPANIC_API_KEY: ${{ secrets.CRYPTOPANIC_API_KEY }}
-        run: python alpha_engine/cryptopanic_feargreed.py || echo "CryptoPanic/F&G signals failed (non-fatal)"
+        run: python alpha_engine/cryptopanic_feargreed.py || echo "::warning title=CryptoPanic F&G::failed - derived sentiment cache only, no consumer in this job"
         timeout-minutes: 3
 
       #  Universal Price Enricher: fetch live prices for ALL picks (crypto + forex + stocks)
@@ -430,7 +430,7 @@ jobs:
       #  Check Top Picks Outcome: resolve TP/SL hits with multi-source price check 
       - name: Check top picks outcomes
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
-        run: python audit_dashboard/check_top_picks_outcome.py || echo "Outcome check failed (non-fatal)"
+        run: python audit_dashboard/check_top_picks_outcome.py || echo "::warning title=top picks outcome::resolution failed - optional secondary tracker; its output is not published by this job"
 
       #  Elite Scorer: score ALL picks (including copy trader / CTA / multi-asset) 
       - name: Score all picks with elite_scorer
@@ -757,7 +757,7 @@ jobs:
           if len(all_sent) > 500: all_sent = all_sent[-500:]
           json.dump(all_sent, open(sent_path, 'w'))
           print(f'Sent {sent}/{len(new_picks)} new Alpha picks to #fresh-picks')
-          " || echo "FreshPicks notification failed (non-fatal)"
+          " || echo "::warning title=FreshPicks notify::failed - Discord delivery is disabled by owner directive; the sent-ID file was not updated"
           else
             echo "No DISCORD_WEBHOOK_FRESHPICKS set, skipping"
           fi
@@ -767,14 +767,14 @@ jobs:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/tldr_winner_report.py || echo "TL;DR report failed (non-fatal)"
+        run: python alpha_engine/tldr_winner_report.py || echo "::warning title=TL;DR report::failed - needs audit_trail/data/dashboard_payload.json, which is gitignored and absent in CI; no consumer"
 
       #  Score Corrector: detect scoring inversions & calibrate 
       - name: Score Corrector (calibrate scoring)
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/score_corrector.py || echo "Score corrector failed (non-fatal)"
+        run: python alpha_engine/score_corrector.py || echo "::warning title=score corrector::failed - derived calibration report (score_corrections.json) with no consumer"
 
       #  Portfolio Insight Monitor: cross-portfolio analysis 
       - name: Portfolio Insight Monitor
@@ -805,17 +805,17 @@ jobs:
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python -m walk_forward_validator --mode strategy --save || echo "Walk-forward validation skipped (non-fatal)"
+        run: python -m walk_forward_validator --mode strategy --save || echo "::warning title=walk-forward::failed - this entry point is the demo validator that writes nothing"
 
       #  Filter Danger Analyzer: flag proven-loser filter values 
       - name: Filter Danger Analyzer
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
-        run: python alpha_engine/filter_danger_analyzer.py || echo "Filter danger analyzer failed (non-fatal)"
+        run: python alpha_engine/filter_danger_analyzer.py || echo "::warning title=filter danger::failed - needs the gitignored dashboard_payload.json (absent in CI); its report has no consumer"
 
       #  Strategy Consensus Matrix: true signal quality at strategy level 
       - name: Strategy Consensus Matrix
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
-        run: python alpha_engine/strategy_consensus_matrix.py || echo "Strategy consensus matrix failed (non-fatal)"
+        run: python alpha_engine/strategy_consensus_matrix.py || echo "::warning title=consensus matrix::failed - needs the gitignored dashboard_payload.json (absent in CI); its report has no consumer"
 
       #  Strong Signals: 5-filter institutional quality gate 
       - name: Strong Signals Filter
@@ -823,14 +823,14 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
         run: |
           echo "Running Strong Signals 5-filter pipeline..."
-          python alpha_engine/strong_signals.py || echo "Strong signals filter failed (non-fatal)"
+          python alpha_engine/strong_signals.py || echo "::warning title=strong signals::failed - output is gitignored (**/data/*_signals.json); no tracked consumer"
 
       #  Smart Picks Tracker: resolve batches to WON/LOST via live prices 
       - name: Track Smart Picks performance
         if: steps.mode.outputs.mode == 'full-cycle' || steps.mode.outputs.mode == 'validate-only'
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python alpha_engine/smart_picks_tracker.py || echo "Smart picks tracker failed (non-fatal)"
+        run: python alpha_engine/smart_picks_tracker.py || echo "::warning title=smart picks tracker::failed - smart_picks_history.json stays stale; the dashboard summary degrades gracefully"
 
       #  Institutional metrics: Sortino, drawdown, scorecard, overfit check 
       - name: Compute institutional cycle metrics
@@ -842,10 +842,10 @@ jobs:
           python cycle_metrics_runner.py || { echo "::warning::Cycle metrics incomplete; results will be published before failing the job"; exit 1; }
 
       - name: Verify audit sources staleness
-        run: python alpha_engine/audit_verify.py || echo "Audit verify failed"
+        run: python alpha_engine/audit_verify.py || echo "::warning title=audit verify::failed - read-only staleness check that exits 0 by design; nothing is written"
 
       - name: Pipeline Health Monitor
-        run: python alpha_engine/pipeline_health_monitor.py --json --write-flags || echo "Health monitor failed (non-fatal)"
+        run: python alpha_engine/pipeline_health_monitor.py --json --write-flags || echo "::warning title=pipeline health::failed - derived health report (pipeline_health.json) with no live consumer"
 
       - name: Push Alpha Engine picks to Audit Trail
         env:

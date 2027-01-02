@@ -226,3 +226,111 @@ def test_all_fail_no_snapshot_returns_empty(tmp_path):
     assert result == []
     assert not os.path.exists(fra.OUTPUT_FILE)
 
+
+
+# ---------------------------------------------------------------------------
+# Tests 10-15: funding rates are normalized to 8h before thresholding
+# ---------------------------------------------------------------------------
+def _scan_with(session, tmp_path, monkeypatch, history=()):
+    """Run scan_funding_rate_arb against a fake session; return picks by symbol."""
+    monkeypatch.setattr(fra, "OUTPUT_FILE", str(tmp_path / "funding_rate_picks.json"))
+    monkeypatch.setattr(fra, "FETCH_FAILED", False)
+    monkeypatch.setattr(fra.requests, "Session", lambda: session)
+    monkeypatch.setattr(fra, "_fetch_spot_price", lambda _s, symbol: {"A4HUSDT": 10.0, "A8HUSDT": 20.0, "A1HUSDT": 1.0}.get(symbol))
+    monkeypatch.setattr(fra, "_fetch_funding_rate_history", lambda *_a, **_k: list(history))
+    monkeypatch.setattr(fra.time, "sleep", lambda _s: None)
+    picks = fra.scan_funding_rate_arb(verbose=False)
+    return {p["symbol"]: p for p in picks}
+
+
+def _premium_session(funding_rows, funding_info=None):
+    """Fake session: premiumIndex returns funding_rows; fundingInfo returns funding_info."""
+    def side_effect(url, **kwargs):
+        if url.endswith(fra.FUNDING_INFO_PATH):
+            if isinstance(funding_info, Exception):
+                raise funding_info
+            if funding_info is None:
+                return FakeResponse(404, headers={"Content-Type": "text/html"}, text="not found")
+            return FakeResponse(200, headers={"Content-Type": "application/json"}, json_data=funding_info)
+        return FakeResponse(200, headers={"Content-Type": "application/json"}, json_data=funding_rows)
+    session = mock.MagicMock()
+    session.get.side_effect = side_effect
+    return session
+
+
+def test_4h_symbol_normalized_to_8h(tmp_path, monkeypatch):
+    """Same raw -0.1%/4h is -0.2%/8h: the pick records the 8h rate and interval."""
+    session = _premium_session(
+        [{"symbol": "A4HUSDT", "lastFundingRate": "-0.001", "markPrice": "10"},
+         {"symbol": "A8HUSDT", "lastFundingRate": "-0.001", "markPrice": "20"}],
+        funding_info=[{"symbol": "A4HUSDT", "fundingIntervalHours": 4}],
+    )
+    picks = _scan_with(session, tmp_path, monkeypatch)
+    assert picks["A4HUSDT"]["funding_interval_hours"] == 4
+    assert picks["A4HUSDT"]["funding_rate_raw"] == pytest.approx(-0.1)
+    assert picks["A4HUSDT"]["funding_rate_8h"] == pytest.approx(-0.2)
+    assert picks["A4HUSDT"]["confidence"] > picks["A8HUSDT"]["confidence"]
+    assert picks["A8HUSDT"]["funding_interval_hours"] == 8
+    assert picks["A8HUSDT"]["funding_rate_8h"] == pytest.approx(-0.1)
+
+
+def test_1h_symbol_below_raw_threshold_still_picked(tmp_path, monkeypatch):
+    """-0.02%/1h is -0.16%/8h: above MIN_FUNDING_THRESHOLD after normalization.
+
+    Pre-fix the raw rate (-0.0002) was compared to the 8h threshold (0.0005)
+    and silently dropped, so hourly-settling symbols only appeared at 8x moves.
+    """
+    session = _premium_session(
+        [{"symbol": "A1HUSDT", "lastFundingRate": "-0.0002", "markPrice": "1"}],
+        funding_info=[{"symbol": "A1HUSDT", "fundingIntervalHours": 1}],
+    )
+    picks = _scan_with(session, tmp_path, monkeypatch)
+    assert "A1HUSDT" in picks
+    assert picks["A1HUSDT"]["funding_rate_8h"] == pytest.approx(-0.16)
+    assert picks["A1HUSDT"]["funding_interval_hours"] == 1
+
+
+def test_funding_info_failure_defaults_to_8h(tmp_path, monkeypatch):
+    """A fundingInfo outage degrades to the 8h default, it does not drop picks."""
+    session = _premium_session(
+        [{"symbol": "A8HUSDT", "lastFundingRate": "-0.001", "markPrice": "20"}],
+        funding_info=RuntimeError("fundingInfo down"),
+    )
+    picks = _scan_with(session, tmp_path, monkeypatch)
+    assert picks["A8HUSDT"]["funding_interval_hours"] == 8
+    assert picks["A8HUSDT"]["funding_rate_8h"] == pytest.approx(-0.1)
+
+
+def test_4h_history_rows_normalized_before_consecutive_extreme(tmp_path, monkeypatch):
+    """History rows are per-period too: 0.0004/4h is 0.0008/8h, i.e. extreme.
+
+    Pre-fix each history row's raw rate was compared to the 8h threshold, so a
+    4h symbol's history was under-read 2x and consecutive_extreme stayed 0.
+    """
+    session = _premium_session(
+        [{"symbol": "A4HUSDT", "lastFundingRate": "-0.0006", "markPrice": "10"}],
+        funding_info=[{"symbol": "A4HUSDT", "fundingIntervalHours": 4}],
+    )
+    history = [{"fundingRate": "0.0004", "fundingTime": 1}] * 5
+    picks = _scan_with(session, tmp_path, monkeypatch, history=history)
+    assert picks["A4HUSDT"]["consecutive_extreme_periods"] == 5
+    # base confidence 0.0006*2*500 = 0.60, boosted +0.05 for >= 3 extreme periods
+    assert picks["A4HUSDT"]["confidence"] == pytest.approx(0.65)
+
+
+def test_8h_history_rows_compare_unchanged(tmp_path, monkeypatch):
+    """An 8h symbol's history keeps its old reading: 0.0004/8h is not extreme."""
+    session = _premium_session(
+        [{"symbol": "A8HUSDT", "lastFundingRate": "-0.001", "markPrice": "20"}],
+        funding_info=[{"symbol": "A8HUSDT", "fundingIntervalHours": 8}],
+    )
+    history = [{"fundingRate": "0.0004"}] * 5
+    picks = _scan_with(session, tmp_path, monkeypatch, history=history)
+    assert picks["A8HUSDT"]["consecutive_extreme_periods"] == 0
+
+
+def test_bybit_interval_hour_used_without_funding_info_call():
+    """Bybit rows carry their own interval; normalize from it, no extra request."""
+    assert fra._interval_from_item({"fundingIntervalHour": "4"}) == 4
+    assert fra._normalize_to_8h(0.001, 4) == pytest.approx(0.002)
+    assert fra._normalize_to_8h(0.001, None) == pytest.approx(0.001)
