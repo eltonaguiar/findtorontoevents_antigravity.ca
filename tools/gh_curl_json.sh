@@ -27,11 +27,12 @@
 #         4  the endpoint itself rejected the request (400/401/403/404/405/410/422)
 #         3  bad usage
 # Env: GH_CURL_MAX_TIME (default 60), GH_CURL_BACKOFF (default 20, x attempt)
+# Env: GH_CURL_ATTEMPTS (default 4) - can be overridden for flaky hosts
 
 set -uo pipefail
 
 URL="${1:-}"
-ATTEMPTS="${2:-4}"
+ATTEMPTS="${2:-${GH_CURL_ATTEMPTS:-4}}"
 MAX_TIME="${GH_CURL_MAX_TIME:-60}"
 BACKOFF="${GH_CURL_BACKOFF:-20}"
 
@@ -78,8 +79,12 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
 
   echo "gh_curl_json: attempt $attempt/$ATTEMPTS refused - $reason" >&2
   if [ "$attempt" -lt "$ATTEMPTS" ]; then
-    jitter=$(( RANDOM % (attempt * 5 + 1) ))
-    sleep $(( attempt * BACKOFF + jitter ))
+    if [ "$BACKOFF" -gt 0 ]; then
+      calc_backoff=$(( BACKOFF * attempt ))
+      jitter=$(( RANDOM % calc_backoff + 1 ))
+      total_wait=$(( calc_backoff + jitter ))
+      sleep "$total_wait"
+    fi
   fi
 done
 
