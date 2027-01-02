@@ -33,6 +33,7 @@ _None._
 |---|---|
 | Verified pilot daily | 82 |
 | Polymarket Prediction Market Signals (Multi-Asset) | 85 |
+| DB sync: reap temp PHP scripts | 87 |
 | GHCOPILOT prospective paper monitor | 90 |
 | Audit Impact Tracker | 91 |
 | Claude Code Gainer ML Tracker | 91 |
@@ -45,7 +46,6 @@ _None._
 | ALPHA ENGINE Gainer Capture (15min) | 94 |
 | Commodities Agent | 94 |
 | Deploy Vetted Master-Picks | 94 |
-| KIMI Goldmine Data Collection | 94 |
 
 ## Advisory findings (P2)
 
