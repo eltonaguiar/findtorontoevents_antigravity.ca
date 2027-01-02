@@ -35,17 +35,17 @@ def normalize(p):
     }
 
 
-def main():
+def main() -> int:
     try:
         from audit_trail import start_run, finish_run, record_raw_pick, record_event
     except ImportError as e:
         log.error("audit_trail not available: %s", e)
-        return
+        return 1
 
     picks = load_picks()
     if not picks:
         log.info("No KIMI picks to push")
-        return
+        return 0
 
     run_id = start_run(regime_data={"source": SOURCE})
     ok = 0
@@ -65,7 +65,17 @@ def main():
         pass
 
     log.info("KIMI: %d/%d picks pushed to audit trail", ok, len(picks))
+    if ok == 0:
+        # A push that recorded nothing must not exit 0: the workflow guard
+        # (audit_push.py || exit 1) can only go red when this script does, and a
+        # green job over a refused MySQL write is how 0/18 stayed invisible.
+        log.error("KIMI: no picks reached the audit trail (%d/%d) - failing here so "
+                  "the red names the DB push, not a later step", ok, len(picks))
+        return 1
+    if ok < len(picks):
+        log.warning("KIMI: partial push - %d/%d picks reached the audit trail", ok, len(picks))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
